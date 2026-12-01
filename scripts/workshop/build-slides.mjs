@@ -15,7 +15,7 @@
 
 import {
   readdirSync, readFileSync, mkdirSync, writeFileSync, rmSync, existsSync,
-  copyFileSync, statSync,
+  copyFileSync, statSync, realpathSync,
 } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,7 +75,7 @@ async function renderCodeBlock(highlighter, lang, code) {
 }
 
 async function renderSlideBody(highlighter, body) {
-  const lines = body.split('\n');
+  const lines = body.replace(/\r\n/g, '\n').split('\n');
   const out = [];
   let i = 0;
   while (i < lines.length) {
@@ -150,11 +150,15 @@ async function renderSlideBody(highlighter, body) {
   return out.join('\n');
 }
 
+// A Windows checkout with core.autocrlf=true gives every slide file CRLF line
+// endings. The frontmatter fence and the `---` slide separators are matched as
+// LF text, so every read below normalizes CRLF to LF first.
 function stripFrontmatter(raw) {
-  if (!raw.startsWith('---\n')) return raw;
-  const end = raw.indexOf('\n---\n', 4);
-  if (end === -1) return raw;
-  return raw.slice(end + 5);
+  const text = raw.replace(/\r\n/g, '\n');
+  if (!text.startsWith('---\n')) return text;
+  const end = text.indexOf('\n---\n', 4);
+  if (end === -1) return text;
+  return text.slice(end + 5);
 }
 
 function classifySlide(sourceFile, body) {
@@ -170,13 +174,13 @@ function classifySlide(sourceFile, body) {
   return '';
 }
 
-function loadSlideSources() {
-  const files = readdirSync(SLIDES_DIR)
+function loadSlideSources(slidesDir = SLIDES_DIR) {
+  const files = readdirSync(slidesDir)
     .filter((f) => f.endsWith('.md'))
     .sort();
   const slides = [];
   for (const f of files) {
-    const raw = readFileSync(join(SLIDES_DIR, f), 'utf8');
+    const raw = readFileSync(join(slidesDir, f), 'utf8').replace(/\r\n/g, '\n');
     const body = stripFrontmatter(raw);
     const chunks = body.split(/\n---\n/);
     for (const chunk of chunks) {
@@ -189,9 +193,9 @@ function loadSlideSources() {
   return slides;
 }
 
-function readWorkshopTitle() {
-  if (!existsSync(CURRICULUM)) return DEFAULT_TITLE;
-  const raw = readFileSync(CURRICULUM, 'utf8');
+function readWorkshopTitle(curriculumPath = CURRICULUM) {
+  if (!existsSync(curriculumPath)) return DEFAULT_TITLE;
+  const raw = readFileSync(curriculumPath, 'utf8').replace(/\r\n/g, '\n');
   if (!raw.startsWith('---\n')) return DEFAULT_TITLE;
   const end = raw.indexOf('\n---\n', 4);
   if (end === -1) return DEFAULT_TITLE;
@@ -344,7 +348,28 @@ async function main() {
   );
 }
 
-main().catch((err) => {
-  process.stderr.write(`build-slides: ${err.stack || err.message}\n`);
-  process.exit(1);
-});
+/**
+ * True when Node was started on this file (`node scripts/workshop/build-slides.mjs`), false when another module
+ * imports it for its helpers: a test must be able to import the helpers without running a build. The two paths are
+ * compared by real path. Started through a symlink or a Windows junction, `process.argv[1]` keeps the link's path
+ * while `import.meta.url` carries the real one, and a plain comparison would then skip the build and exit 0.
+ */
+function isCliEntryPoint() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  const self = fileURLToPath(import.meta.url);
+  try {
+    return realpathSync(resolve(entry)) === realpathSync(self);
+  } catch {
+    return resolve(entry) === self;
+  }
+}
+
+export { stripFrontmatter, loadSlideSources, readWorkshopTitle, renderSlideBody };
+
+if (isCliEntryPoint()) {
+  main().catch((err) => {
+    process.stderr.write(`build-slides: ${err.stack || err.message}\n`);
+    process.exit(1);
+  });
+}

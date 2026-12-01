@@ -145,7 +145,7 @@ assert:
         tolerance: 0
 
   # execution_metrics: hard ceilings. Within every limit scores 1.0; exceeding
-  # any one scores 0.0. These are the AgentEvals counterpart of the AIU budget
+  # any one scores 0.0. These are the AgentEvals counterpart of the AIC budget
   # eval-cost.cjs checks on a Vally run.
   - name: trial_budget_ceiling
     type: execution_metrics

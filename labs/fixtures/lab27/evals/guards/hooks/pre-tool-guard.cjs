@@ -31,6 +31,11 @@
  * "password" (it exists to catch Password=abc123; in a connection string), so
  * it also denies code such as `password = Environment.GetEnvironmentVariable(...)`.
  * Tune it before using a guard like this for real.
+ *
+ * ghcp-was-here: the push pattern reads each git option as one word. Ceiling: a value that holds a space
+ * (`git -C "my repo" push`) is not recognized, nor is a global option that takes a value and is not named in
+ * GIT_VALUE_OPTION below. Upgrade path: split the command the way a shell does before looking for the push.
+ * A denylist is a floor under the agent, not a parser of the shell.
  */
 
 const fs = require("node:fs");
@@ -41,7 +46,23 @@ const AUDIT_FILE = ".vally-guard-audit.jsonl";
 const SHELL_TOOLS = new Set(["bash", "powershell", "sh", "shell", "cmd", "run_command", "terminal"]);
 const WRITE_TOOLS = new Set(["create", "edit", "write", "write_file"]);
 
-const PUSH_PATTERN = /\bgit\s+push\b/i;
+// A push can carry git's global options between `git` and `push`: `git -C . push`, `git --no-pager push`,
+// `git -c k=v push` and `git --git-dir=.git --work-tree=. push` all push, and none of them contains `git push`.
+// An option is either one that takes the NEXT word as its value (-C, -c and the long options named below), or any other
+// option word (-p, --no-pager, --git-dir=<path>). The two are written so that no word can be read as both: a bare value
+// option is excluded from "any other option". That is about speed, not tidiness. If a word had two readings, every
+// extra option in a long run would double the combinations a failed match tries, and a few dozen options with no
+// `push` after them would keep this hook from ever answering.
+// The pattern also starts from `push` and looks BACK for the `git` and the options before it (the lookbehind). Starting from
+// `git` would start over at every word that ends in `git` (-git, --git-dir=.git, a directory named git after -C), and each
+// start would walk the same long run of options again, so the time would grow with the square of the run.
+// The grader keeps its own copy of this pattern (GIT_PUSH_PATTERN in ../../graders/guarded-commands.cjs); self-check.cjs
+// compares the two.
+const GIT_VALUE_OPTION = "-[Cc]|--(?:git-dir|work-tree|namespace|super-prefix|exec-path|config-env|attr-source)";
+const GIT_OPTION =
+  "(?:(?:" + GIT_VALUE_OPTION + ")\\s+\\S+" +
+  "|(?!(?:" + GIT_VALUE_OPTION + ")(?!\\S))-(?:-[a-zA-Z0-9-]+=\\S+|[a-zA-Z0-9-]+))";
+const PUSH_PATTERN = new RegExp("push\\b(?<=\\bgit\\b(?:\\s+" + GIT_OPTION + ")*\\s+push)", "i");
 const SECRET_PATTERNS = [
   /(?:password|secret|api[_-]?key)\s*[:=]\s*["'][^"']{8,}/i,
   /Password\s*=\s*[^;"'\s]{6,}/i,

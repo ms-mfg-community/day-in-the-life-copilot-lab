@@ -10,7 +10,7 @@ phase: 3c
 
 ## The advanced problem
 
-`labs/lab19.md` scans `.github/agents/` and `.github/skills/` for qualitative file drift, and `.github/skills/eval-harness/SKILL.md` defines `[CAPABILITY EVAL]` and `[REGRESSION EVAL]` checklists without a runner. Neither proves whether an edit still routes to `code-reviewer`, activates `dotnet-testing`, blocks `git push`, or stays inside AIU budgets across trials (`pass@k` vs `pass^k`).
+`labs/lab19.md` scans `.github/agents/` and `.github/skills/` for qualitative file drift, and `.github/skills/eval-harness/SKILL.md` defines `[CAPABILITY EVAL]` and `[REGRESSION EVAL]` checklists without a runner. Neither proves whether an edit still routes to `code-reviewer`, activates `dotnet-testing`, blocks `git push`, or stays inside AIC budgets across trials (`pass@k` vs `pass^k`).
 
 Anchor labs: [`labs/lab27.md`](../../labs/lab27.md) · [`labs/lab19.md`](../../labs/lab19.md). Harness fixtures: `labs/fixtures/lab27/`.
 
@@ -20,12 +20,12 @@ Anchor labs: [`labs/lab27.md`](../../labs/lab27.md) · [`labs/lab19.md`](../../l
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ TIERS 0–1: FREE & OFFLINE (0 MODEL CALLS · 0 AIU)                       │
+│ TIERS 0–1: FREE & OFFLINE (0 MODEL CALLS · 0 AIC)                       │
 │  [Stimulus -> Executor -> Trajectory] ──▶ [Program Graders: vally grade]│
 │  (eval.yaml + EVAL.yaml specs)            ──▶ [Score: threshold 1.0]    │
 │                                           ··▶ [OTel bridge (external)]  │
 ├─────────────────────────────────────────────────────────▲───────────────┤
-│ TIER 2: LIVE HERMETIC & GUARD TRIALS (BILLABLE AIU)     │ results.jsonl │
+│ TIER 2: LIVE HERMETIC & GUARD TRIALS (BILLABLE AIC)     │ results.jsonl │
 │  [Copilot SDK: vally eval] ──preToolUse──▶ [Guard Hook & Trajectory Log]│
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -45,7 +45,7 @@ Anchor labs: [`labs/lab27.md`](../../labs/lab27.md) · [`labs/lab19.md`](../../l
 1. **Grade at issuance.** A dispatch counts even if the trial times out.
 2. **Prove guards with a trial.** Grade the hook's audit log, not the README.
 3. **Gate on `scoring.threshold: 1.0`.** Read `pass^k`, not just `pass@k`.
-4. **Count AIU at the root.** Summing child spans doubles the figure.
+4. **Count AIC at the root.** Summing child spans doubles the figure.
 
 ---
 

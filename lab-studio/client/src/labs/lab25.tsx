@@ -31,7 +31,7 @@ export const lab25: Lab = {
   number: "25",
   title: "Telemetry, Log Analytics & the Improvement Loop",
   tagline:
-    "Copilot OpenTelemetry spans, the 2× AIU double-count trap, KQL outcome joins, and evidence-backed harness reviews.",
+    "Copilot OpenTelemetry spans, the 2× AIC double-count trap, KQL outcome joins, and evidence-backed harness reviews.",
   steps: [
     {
       key: "lab25/telemetry",
@@ -49,12 +49,12 @@ export const lab25: Lab = {
             <code>chat &lt;model&gt;</code> and{" "}
             <code>execute_tool &lt;tool&gt;</code> spans:
           </p>
-          <Snippet title="span tree and the 2× AIU double-count trap">{`invoke_agent (root, ParentSpanId == "")   ← carries the turn's total github.copilot.nano_aiu
+          <Snippet title="span tree and the 2× AIC double-count trap">{`invoke_agent (root, ParentSpanId == "")   ← carries the turn's total github.copilot.nano_aiu
 ├── chat claude-haiku-4.5                 ← ALSO carries nano_aiu for that model call
 └── execute_tool bash                     ← tool execution and error.type
 
 CRITICAL: Always filter SpanName == "invoke_agent" and isempty(ParentSpanId)
-when summing AIU. Summing all spans double-counts every chat span (2×).`}</Snippet>
+when summing AIC. Summing all spans double-counts every chat span (2×).`}</Snippet>
           <p>
             Author the governed <code>telemetry</code> managed-settings block
             with all six fine-grained <code>capture</code> classes off, legacy{" "}
@@ -99,7 +99,7 @@ when summing AIU. Summing all spans double-counts every chat span (2×).`}</Snip
                 </td>
                 <td>Copilot OTel exporter</td>
                 <td>
-                  Root-only AIU per task, model usage, tool error rates
+                  Root-only AIC per task, model usage, tool error rates
                 </td>
               </tr>
               <tr>
@@ -142,7 +142,7 @@ when summing AIU. Summing all spans double-counts every chat span (2×).`}</Snip
           </Note>
           <Quiz
             stepKey="lab25/kql"
-            question="A dashboard query sums github.copilot.nano_aiu across every row in CopilotSpans_CL and reports 226.4 AIU instead of the true 113.2 AIU. What caused the 2× overcount?"
+            question="A dashboard query sums github.copilot.nano_aiu across every row in CopilotSpans_CL and reports 226.4 AIC instead of the true 113.2 AIC. What caused the 2× overcount?"
             options={[
               "Log Analytics duplicates rows unless deduplicate() is called",
               "Both the root invoke_agent span and its child chat spans carry nano_aiu, and permission spans also have an empty ParentSpanId — cost queries must filter SpanName == 'invoke_agent' and isempty(ParentSpanId)",

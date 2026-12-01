@@ -1,9 +1,10 @@
 "use strict";
 
 /*
- * eval-cost.cjs: what did a Vally run cost, in AIU, without counting it twice?
+ * eval-cost.cjs: what did a Vally run cost, in AI credits (AIC), without counting it twice?
  *
- * Usage:  node eval-cost.cjs <results.jsonl> [--max-aiu <number>] [--json]
+ * Usage:  node eval-cost.cjs <results.jsonl> [--max-aic <number>] [--json]
+ *         (--max-aiu is still accepted, as the older spelling of --max-aic)
  *
  * It reads the results.jsonl that `vally eval` writes (one `trial-result`
  * record per trial, then one `run-summary`) and needs no model, no network and
@@ -13,8 +14,8 @@
  *   trajectory.metrics.tokenUsage          inputTokens, outputTokens, totalTokens,
  *                                          cacheReadTokens, cacheWriteTokens, callCount, cost
  *   token_usage events (one per model call) data.cost = { provider: "github-copilot", unit: "nano-aiu", amount }
- * 1 AIU = 1e9 nano-AIU. Vally does not convert to AI Credits and does not include
- * the LLM judge's own usage: this is the cost of the agent's trial only.
+ * 1 AIC = 1e9 nano-AIU. Vally records the raw nano-AIU amounts and does not convert them to AI credits,
+ * so this tool does. It does not include the LLM judge's own usage: this is the cost of the agent's trial only.
  *
  * A run is approved only when every trial is fully priced. A trial is priced from its
  * total, tokenUsage.cost, which Vally sets only when every token_usage event carries a
@@ -34,13 +35,19 @@
  * figure, so this tool sums the roots only and prints what the naive sum would
  * have said so the difference is visible.
  *
- * AIU is a usage unit, not a bill.
+ * AIC is a usage unit, not a bill.
+ *
+ * Names. A figure is reported under both of its names, `aic` and `aiu`, `totalAic` and `totalAiu`, `naiveAic` and
+ * `naiveAiu`, `maxAic` and `maxAiu`, and the ceiling is read from `options.maxAic` or `options.maxAiu` (the first wins), so
+ * a caller written against the older names keeps working. The raw wire unit keeps its name: nanoAiu, totalNanoAiu.
  */
 
 const fs = require("node:fs");
 
-const NANO_PER_AIU = 1e9;
-const DEFAULT_MAX_AIU = 5;
+const NANO_PER_AIC = 1e9;
+const NANO_PER_AIU = NANO_PER_AIC;
+const DEFAULT_MAX_AIC = 5;
+const DEFAULT_MAX_AIU = DEFAULT_MAX_AIC;
 const SYNTHESIZED_RUN_PREFIX = "run-lab27-recorded";
 
 function isNanoAiuCost(cost) {
@@ -103,7 +110,8 @@ function summarizeTrial(record) {
     wallTimeMs: numberOrZero(metrics.wallTimeMs),
     errors: numberOrZero(metrics.errorCount),
     nanoAiu: nano,
-    aiu: nano / NANO_PER_AIU,
+    aic: nano / NANO_PER_AIC,
+    aiu: nano / NANO_PER_AIC,
     eventNanoAiu: eventNano,
     eventCount: eventCount,
     costSource: source,
@@ -113,11 +121,12 @@ function summarizeTrial(record) {
 
 /**
  * Parse results.jsonl text. Returns the rows, the run id, the totals and a
- * budget verdict. `options.maxAiu` is the ceiling (default 5 AIU).
+ * budget verdict. `options.maxAic` is the ceiling (default 5 AIC); `options.maxAiu` is its older name.
  */
 function analyzeResultsJsonl(text, options) {
   const opts = options || {};
-  const maxAiu = Number.isFinite(opts.maxAiu) ? opts.maxAiu : DEFAULT_MAX_AIU;
+  const requested = Number.isFinite(opts.maxAic) ? opts.maxAic : opts.maxAiu;
+  const maxAic = Number.isFinite(requested) ? requested : DEFAULT_MAX_AIC;
   const trials = [];
   let runSummary = null;
   const warnings = [];
@@ -168,7 +177,7 @@ function analyzeResultsJsonl(text, options) {
 
   let status = "PASS";
   if (trials.length === 0) status = "UNKNOWN";
-  else if (totalNano / NANO_PER_AIU > maxAiu) status = "FAIL";
+  else if (totalNano / NANO_PER_AIC > maxAic) status = "FAIL";
   else if (priced < trials.length) status = "UNKNOWN";
 
   return {
@@ -177,18 +186,23 @@ function analyzeResultsJsonl(text, options) {
     trialCount: trials.length,
     pricedTrials: priced,
     totalNanoAiu: totalNano,
-    totalAiu: totalNano / NANO_PER_AIU,
-    naiveAiu: (totalNano + eventNano) / NANO_PER_AIU,
-    maxAiu: maxAiu,
+    totalAic: totalNano / NANO_PER_AIC,
+    totalAiu: totalNano / NANO_PER_AIC,
+    naiveAic: (totalNano + eventNano) / NANO_PER_AIC,
+    naiveAiu: (totalNano + eventNano) / NANO_PER_AIC,
+    maxAic: maxAic,
+    maxAiu: maxAic,
     status: status,
     synthesized: runId.indexOf(SYNTHESIZED_RUN_PREFIX) === 0,
     warnings: warnings,
   };
 }
 
-function formatAiu(value) {
+function formatAic(value) {
   return String(Number(value.toFixed(6)));
 }
+
+const formatAiu = formatAic;
 
 function pad(value, width, right) {
   const text = String(value);
@@ -205,44 +219,45 @@ function renderReport(analysis, source) {
   lines.push("");
   lines.push(
     pad("stimulus", 56) + pad("in tok", 8, true) + pad("out tok", 9, true) + pad("tools", 7, true) + pad("turns", 7, true) +
-      pad("nano-AIU", 14, true) + pad("AIU", 9, true),
+      pad("nano-AIU", 14, true) + pad("AIC", 9, true),
   );
   analysis.trials.forEach(function (row) {
     lines.push(
       pad(row.stimulus, 56) + pad(row.inputTokens, 8, true) + pad(row.outputTokens, 9, true) + pad(row.toolCalls, 7, true) +
-        pad(row.turns, 7, true) + pad(row.nanoAiu, 14, true) + pad(formatAiu(row.aiu), 9, true),
+        pad(row.turns, 7, true) + pad(row.nanoAiu, 14, true) + pad(formatAic(row.aic), 9, true),
     );
   });
   lines.push("");
-  lines.push("1 AIU = 1e9 nano-AIU. AIU is a usage unit, not a bill.");
+  lines.push("1 AIC = 1e9 nano-AIU. AIC is a usage unit, not a bill.");
   if (analysis.pricedTrials > 0) {
-    const ratio = analysis.totalAiu > 0 ? analysis.naiveAiu / analysis.totalAiu : 1;
+    const ratio = analysis.totalAic > 0 ? analysis.naiveAic / analysis.totalAic : 1;
     lines.push(
-      "Counting each trial total AND its per-call token_usage amounts would report " + formatAiu(analysis.naiveAiu) +
-        " AIU (" + ratio.toFixed(2) + "x): never add a root to its children.",
+      "Counting each trial total AND its per-call token_usage amounts would report " + formatAic(analysis.naiveAic) +
+        " AIC (" + ratio.toFixed(2) + "x): never add a root to its children.",
     );
   }
   analysis.warnings.forEach(function (warning) {
     lines.push("WARN: " + warning);
   });
-  lines.push("Budget ceiling: " + formatAiu(analysis.maxAiu) + " AIU (override with --max-aiu <number>)");
-  lines.push("Total root-only AIU: " + formatAiu(analysis.totalAiu) + " AIU | Budget status: " + analysis.status);
+  lines.push("Budget ceiling: " + formatAic(analysis.maxAic) + " AIC (override with --max-aic <number>)");
+  lines.push("Total root-only AIC: " + formatAic(analysis.totalAic) + " AIC | Budget status: " + analysis.status);
   return lines.join("\n") + "\n";
 }
 
 function usage() {
-  return "usage: node eval-cost.cjs <results.jsonl> [--max-aiu <number>] [--json]\n";
+  return "usage: node eval-cost.cjs <results.jsonl> [--max-aic <number>] [--json]\n";
 }
 
+/** --max-aic sets the ceiling; --max-aiu is its older spelling and sets the same value. */
 function parseArguments(argv) {
-  const parsed = { file: "", maxAiu: undefined, json: false };
+  const parsed = { file: "", maxAic: undefined, json: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--json") parsed.json = true;
-    else if (arg === "--max-aiu") {
+    else if (arg === "--max-aic" || arg === "--max-aiu") {
       i += 1;
-      parsed.maxAiu = Number(argv[i]);
-      if (!Number.isFinite(parsed.maxAiu) || parsed.maxAiu < 0) throw new Error("--max-aiu needs a non-negative number");
+      parsed.maxAic = Number(argv[i]);
+      if (!Number.isFinite(parsed.maxAic) || parsed.maxAic < 0) throw new Error(arg + " needs a non-negative number");
     } else if (arg.indexOf("--") === 0) throw new Error("unknown option " + arg);
     else if (parsed.file === "") parsed.file = arg;
     else throw new Error("unexpected argument " + arg);
@@ -270,13 +285,25 @@ function main(argv, io) {
     return 2;
   }
 
-  const analysis = analyzeResultsJsonl(text, { maxAiu: parsed.maxAiu });
+  const analysis = analyzeResultsJsonl(text, { maxAic: parsed.maxAic });
   stdout.write(parsed.json ? JSON.stringify(analysis, null, 2) + "\n" : renderReport(analysis, parsed.file));
   if (analysis.status === "PASS") return 0;
   return analysis.status === "FAIL" ? 1 : 2;
 }
 
-module.exports = { DEFAULT_MAX_AIU, NANO_PER_AIU, analyzeResultsJsonl, formatAiu, renderReport, summarizeTrial };
+module.exports = {
+  DEFAULT_MAX_AIC,
+  DEFAULT_MAX_AIU,
+  NANO_PER_AIC,
+  NANO_PER_AIU,
+  analyzeResultsJsonl,
+  formatAic,
+  formatAiu,
+  main,
+  parseArguments,
+  renderReport,
+  summarizeTrial,
+};
 
 if (require.main === module) {
   process.exitCode = main(process.argv.slice(2));

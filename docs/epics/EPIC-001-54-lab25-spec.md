@@ -27,7 +27,7 @@
 |---|---|---|---|
 | OTel env vars and defaults | A.3 item 2 | **Holds.** `COPILOT_OTEL_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `COPILOT_OTEL_FILE_EXPORTER_PATH`; protocol `http/json`; service name `github-copilot` | CLI reference, `#opentelemetry-monitoring` |
 | Span tree | `invoke_agent` root, `chat`, `execute_tool`; no `execute_hook` | **Holds**, plus: subagents also emit `invoke_agent` (kind INTERNAL), so "root" needs an empty parent; `permission` spans are also parentless, so "root" also needs the `invoke_agent` name | CLI reference; live file-exporter run with CLI 1.0.95 |
-| Cost attributes | `cost` is a multiplier; `nano_aiu` on root only | **Holds.** Live run: root 3.346875 AIU, chat child identical, all-spans sum 6.69375 | Live run |
+| Cost attributes | `cost` is a multiplier; `nano_aiu` on root only | **Holds.** Live run: root 3.346875 AIC, chat child identical, all-spans sum 6.69375 | Live run |
 | Capture switch | `captureContent` | **Changed.** A `capture` object with six classes (identity, prompts, responses, toolArguments, toolOutput, policyDetail) supersedes it; `captureContent` is legacy | OpenTelemetry concept page |
 | Supported clients | CLI and VS Code; the app emits no OTel | **Changed.** Capture controls are listed for Copilot CLI, the GitHub Copilot app, and VS Code with Agent Host. Same span tree from the app is unconfirmed | OpenTelemetry concept page |
 | Managed precedence | Managed can't be overridden | **Holds.** Managed values take precedence over env vars | OpenTelemetry concept page |

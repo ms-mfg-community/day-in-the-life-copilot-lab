@@ -41,7 +41,7 @@ function inspect(file) {
   const rootAiu = roots.reduce((a, r) => a + r.NanoAiu, 0) / NANO_PER_AIU;
   const allAiu = rows.reduce((a, r) => a + r.NanoAiu, 0) / NANO_PER_AIU;
   out(table(rows.map((r) => ({ SpanName: r.SpanName, Kind: r.SpanKind, Root: isRoot(r) ? 'yes' : '', ParentSpanId: r.ParentSpanId || '—', NanoAiu: r.NanoAiu, CorrelationKey: r.CorrelationKey || '—', BundleVersion: r.BundleVersion || '—' }))));
-  out(`\nRoot-only AIU: ${rootAiu}   Summing every span: ${allAiu}${roots.length && allAiu > rootAiu ? '  <- the double count' : ''}`);
+  out(`\nRoot-only AIC: ${rootAiu}   Summing every span: ${allAiu}${roots.length && allAiu > rootAiu ? '  <- the double count' : ''}`);
   if (!rows.some((r) => r.CorrelationKey)) out('No contoso.correlation_key on the resource: set OTEL_RESOURCE_ATTRIBUTES before starting the session.');
 }
 

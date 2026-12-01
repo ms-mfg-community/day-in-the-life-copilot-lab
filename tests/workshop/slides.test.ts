@@ -1,8 +1,27 @@
-import { describe, it, expect, beforeAll } from 'vitest';
-import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname, resolve, relative, isAbsolute } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
 import yaml from 'js-yaml';
+import {
+  loadSlideSources,
+  readWorkshopTitle,
+  renderSlideBody,
+  stripFrontmatter,
+} from '../../scripts/workshop/build-slides.mjs';
 
 /**
  * Phase 2 — Slide framework outcome tests.
@@ -25,6 +44,10 @@ import yaml from 'js-yaml';
  *      `cat labs/lab14.md` can't rot silently).
  *   6. Every `labNN` anchor-lab reference in the slide source resolves
  *      to a real lab id in `docs/_meta/registry.yaml`.
+ *   7. A Windows checkout (`core.autocrlf=true` gives every slide file CRLF
+ *      line endings) builds the same deck as an LF checkout: frontmatter is
+ *      stripped, `---` splits screens, and importing the build script does
+ *      not run a build.
  *
  * Deeper a11y (contrast, keyboard nav) is Phase 5 per plan.md.
  */
@@ -33,6 +56,7 @@ const REPO_ROOT = resolve(__dirname, '..', '..');
 const SLIDES_DIR = join(REPO_ROOT, 'workshop', 'slides');
 const DIST_DIR = join(REPO_ROOT, 'workshop', 'dist');
 const BUILT_INDEX = join(DIST_DIR, 'index.html');
+const BUILD_SCRIPT = join(REPO_ROOT, 'scripts', 'workshop', 'build-slides.mjs');
 const REGISTRY_PATH = join(REPO_ROOT, 'docs', '_meta', 'registry.yaml');
 
 function readAllSlideSource(): string {
@@ -67,6 +91,24 @@ describe('workshop slides — build pipeline', () => {
   it('produces workshop/dist/index.html', () => {
     expect(existsSync(BUILT_INDEX)).toBe(true);
     expect(statSync(BUILT_INDEX).size).toBeGreaterThan(0);
+  });
+
+  it('does not render a slide file’s YAML frontmatter as slide text', () => {
+    // On a CRLF checkout the frontmatter used to survive as a paragraph at the top of each module.
+    const html = readFileSync(BUILT_INDEX, 'utf8');
+
+    expect(html).not.toContain('anchor_labs:');
+    expect(html).not.toContain('module: M6b');
+    expect(html).not.toMatch(/\bmodule: M\d/);
+  });
+
+  it('splits the M6b slide file into its five screens', () => {
+    // The advanced problem, the pipeline and tier boundary, the comparison, the four rules and the takeaway.
+    const html = readFileSync(BUILT_INDEX, 'utf8');
+
+    const screens = html.match(/<section\b[^>]*data-source="65-module-6b-agent-evals-vally\.md"/g) ?? [];
+
+    expect(screens).toHaveLength(5);
   });
 
   it('sets <html lang="..."> for a11y', () => {
@@ -117,6 +159,135 @@ describe('workshop slides — build pipeline', () => {
       if (!ok) unresolved.push(ref);
     }
     expect(unresolved, `unresolved internal refs: ${unresolved.join(', ')}`).toEqual([]);
+  });
+});
+
+describe('workshop slides — a CRLF checkout builds the same deck as an LF one', () => {
+  // core.autocrlf=true gives a Windows checkout CRLF in every slide file. The build used to look for LF only, so the
+  // frontmatter stayed in the deck and a file's `---` lines never split it into screens.
+  const FRONTMATTER = '---\nmodule: M9\ntitle: "Frontmatter title"\nanchor_labs: ["lab27"]\n---\n';
+  const SCREENS = ['# One\n\nfirst screen', '## Two\n\n- a\n- b', '## Three\n\n```bash\necho hi\n```'];
+  const BODY = SCREENS.join('\n\n---\n\n') + '\n';
+  const crlf = (text: string): string => text.replace(/\n/g, '\r\n');
+
+  const directories: string[] = [];
+  afterAll(() => {
+    for (const directory of directories) rmSync(directory, { recursive: true, force: true });
+  });
+  /** A temporary directory holding `files`, written byte for byte. */
+  const directoryWith = (files: Record<string, string>): string => {
+    const directory = mkdtempSync(join(tmpdir(), 'slides-eol-'));
+    directories.push(directory);
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+    return directory;
+  };
+
+  it('strips the frontmatter of an LF file', () => {
+    expect(stripFrontmatter(FRONTMATTER + BODY)).toBe(BODY);
+  });
+
+  it('strips the frontmatter of a CRLF file exactly as it does an LF file', () => {
+    expect(stripFrontmatter(crlf(FRONTMATTER + BODY))).toBe(stripFrontmatter(FRONTMATTER + BODY));
+  });
+
+  it.each([
+    ['text with no frontmatter', BODY],
+    ['frontmatter that is never closed', '---\nmodule: M9\n\n# One\n'],
+  ])('leaves %s as it is, whatever its line endings', (_what, text) => {
+    expect(stripFrontmatter(text)).toBe(text);
+    expect(stripFrontmatter(crlf(text))).toBe(text);
+  });
+
+  it('splits a CRLF slide file into the same screens as the LF file, frontmatter removed', () => {
+    const lf = loadSlideSources(directoryWith({ '10-a.md': FRONTMATTER + BODY, '20-b.md': BODY }));
+    const withCrlf = loadSlideSources(directoryWith({ '10-a.md': crlf(FRONTMATTER + BODY), '20-b.md': crlf(BODY) }));
+
+    expect(withCrlf).toEqual(lf);
+    expect(lf.map((slide: { body: string }) => slide.body)).toEqual([...SCREENS, ...SCREENS]);
+    expect(lf.map((slide: { source: string }) => slide.source)).toEqual(['10-a.md', '10-a.md', '10-a.md', '20-b.md', '20-b.md', '20-b.md']);
+    for (const slide of withCrlf) expect(slide.body).not.toMatch(/\r|module:/);
+  });
+
+  it('reads the workshop title from CRLF frontmatter as it does from LF frontmatter', () => {
+    const curriculum = '---\ntitle: "Frontmatter title"\n---\n\n# Curriculum\n';
+    const lf = join(directoryWith({ 'curriculum.md': curriculum }), 'curriculum.md');
+    const withCrlf = join(directoryWith({ 'curriculum.md': crlf(curriculum) }), 'curriculum.md');
+
+    expect(readWorkshopTitle(lf)).toBe('Frontmatter title');
+    expect(readWorkshopTitle(withCrlf)).toBe('Frontmatter title');
+  });
+
+  it('renders a CRLF slide body exactly as it does an LF one', async () => {
+    // A stand-in for Shiki: the point is which lines reach the highlighter, not how it colors them.
+    const highlighter = { codeToHtml: (code: string) => `<pre>${code}</pre>` };
+    const body = `${SCREENS[2]}\n\n- first\n- second\n\n> quoted\n\nplain text\n`;
+
+    const rendered = await renderSlideBody(highlighter, crlf(body));
+
+    expect(rendered).toBe(await renderSlideBody(highlighter, body));
+    expect(rendered).toContain('<h2>Three</h2>');
+    expect(rendered).toContain('<pre data-lang="bash">echo hi</pre>');
+    expect(rendered).toContain('<li>first</li>');
+  });
+
+  it('builds nothing when another module imports the build script', () => {
+    const run = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(BUILD_SCRIPT).href)}); console.log('imported');`],
+      { encoding: 'utf8', cwd: tmpdir(), timeout: 60_000 },
+    );
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout.trim()).toBe('imported');
+  });
+
+  it.each([
+    ['directly', false],
+    ['through a symlink to its folder', true],
+  ])('still runs when node starts it %s', (_how, viaLink) => {
+    // The script is copied into a folder with no slides beside it. A run that reaches main() stops at "no slide source
+    // directory" and exits 1; one that wrongly decides it was only imported exits 0 in silence. Started through a link,
+    // argv[1] keeps the link's path while import.meta.url carries the real one, so the two are compared by real path.
+    const root = directoryWith({});
+    const folder = join(root, 'scripts', 'workshop');
+    mkdirSync(folder, { recursive: true });
+    copyFileSync(BUILD_SCRIPT, join(folder, 'build-slides.mjs'));
+    const entry = viaLink ? join(root, 'link', 'build-slides.mjs') : join(folder, 'build-slides.mjs');
+    if (viaLink) symlinkSync(folder, join(root, 'link'), 'junction');
+
+    const run = spawnSync(process.execPath, [entry], { encoding: 'utf8', cwd: root, timeout: 60_000 });
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toMatch(/no slide source directory/);
+  });
+
+  it('writes identical five-screen M6b decks from LF directly and CRLF through a junction', () => {
+    const source = readFileSync(join(SLIDES_DIR, '65-module-6b-agent-evals-vally.md'), 'utf8').replace(/\r\n/g, '\n');
+    const curriculum = '---\ntitle: "Evaluation & AIC"\n---\n\n# Workshop\n';
+    const decks: string[] = [];
+
+    for (const windowsCheckout of [false, true]) {
+      const root = directoryWith({});
+      const folder = join(root, 'scripts', 'workshop');
+      const slides = join(root, 'workshop', 'slides');
+      mkdirSync(folder, { recursive: true });
+      mkdirSync(slides, { recursive: true });
+      copyFileSync(BUILD_SCRIPT, join(folder, 'build-slides.mjs'));
+      writeFileSync(join(slides, '65-module-6b-agent-evals-vally.md'), windowsCheckout ? crlf(source) : source);
+      writeFileSync(join(root, 'workshop', 'curriculum.md'), windowsCheckout ? crlf(curriculum) : curriculum);
+      const entry = windowsCheckout ? join(root, 'link', 'build-slides.mjs') : join(folder, 'build-slides.mjs');
+      if (windowsCheckout) symlinkSync(folder, join(root, 'link'), 'junction');
+
+      const run = spawnSync(process.execPath, [entry], { encoding: 'utf8', cwd: root, timeout: 60_000 });
+
+      expect(run.status, run.stderr).toBe(0);
+      const html = readFileSync(join(root, 'workshop', 'dist', 'index.html'), 'utf8');
+      expect(html.match(/<section\b[^>]*data-source="65-module-6b-agent-evals-vally\.md"/g)).toHaveLength(5);
+      expect(html).toContain('<title>Evaluation &amp; AIC</title>');
+      expect(html).not.toMatch(/anchor_labs:|module: M6b|\r/);
+      decks.push(html);
+    }
+    expect(decks[1]).toBe(decks[0]);
   });
 });
 

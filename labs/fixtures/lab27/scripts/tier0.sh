@@ -14,7 +14,7 @@
 # It does not run Demo D, the mock-executor `vally eval` and its --require-pass exit-code
 # check: Lab 27 section 27.6 runs those by hand.
 #
-# Nothing here calls a model, so it spends 0 AIU. Run from anywhere:
+# Nothing here calls a model, so it spends 0 AIC. Run from anywhere:
 #
 #   bash labs/fixtures/lab27/scripts/tier0.sh
 
@@ -40,7 +40,7 @@ echo "== Tier 0, step 1 of 3: grader self-check (Demo A) =="
 node evals/graders/self-check.cjs || fail "self-check.cjs failed." "$?"
 
 echo
-echo "== Tier 0, step 2 of 3: root-only AIU on the recorded fixture (Demo C) =="
+echo "== Tier 0, step 2 of 3: root-only AIC on the recorded fixture (Demo C) =="
 node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl || fail "eval-cost.cjs failed." "$?"
 
 echo
@@ -76,4 +76,4 @@ else
 fi
 
 echo
-echo "tier0: OK (0 model calls, 0 AIU)"
+echo "tier0: OK (0 model calls, 0 AIC)"

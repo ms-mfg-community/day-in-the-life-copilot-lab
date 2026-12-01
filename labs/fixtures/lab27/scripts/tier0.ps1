@@ -16,7 +16,7 @@
   It does not run Demo D, the mock-executor `vally eval` and its --require-pass exit-code
   check: Lab 27 section 27.6 runs those by hand.
 
-  Nothing here calls a model, so it spends 0 AIU. Works in Windows PowerShell 5.1
+  Nothing here calls a model, so it spends 0 AIC. Works in Windows PowerShell 5.1
   and PowerShell 7. Run from anywhere:
 
     powershell -NoProfile -ExecutionPolicy Bypass -File labs/fixtures/lab27/scripts/tier0.ps1
@@ -48,7 +48,7 @@ try {
     if ($LASTEXITCODE -ne 0) { Fail "self-check.cjs exited with code $LASTEXITCODE." $LASTEXITCODE }
 
     Write-Host ""
-    Write-Host "== Tier 0, step 2 of 3: root-only AIU on the recorded fixture (Demo C) =="
+    Write-Host "== Tier 0, step 2 of 3: root-only AIC on the recorded fixture (Demo C) =="
     node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl
     if ($LASTEXITCODE -ne 0) { Fail "eval-cost.cjs exited with code $LASTEXITCODE." $LASTEXITCODE }
 
@@ -95,7 +95,7 @@ try {
     }
 
     Write-Host ""
-    Write-Host "tier0: OK (0 model calls, 0 AIU)"
+    Write-Host "tier0: OK (0 model calls, 0 AIC)"
 }
 finally {
     Pop-Location

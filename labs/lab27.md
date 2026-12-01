@@ -14,16 +14,16 @@ gates, notifications, telemetry and canvases. None of them proves that the agent
 skills and hooks you ship still *behave* after you change one. This lab adds that
 proof as a gate. You'll run ContosoUniversity's own agents, skills and guard hook
 through **Vally**, Microsoft's evaluation CLI, grade the results with small
-deterministic programs you can read, price a run in AIU, and then place all of it
+deterministic programs you can read, price a run in AI credits (AIC), and then place all of it
 next to the **AgentEvals** `EVAL.yaml` standard and Lab 25's OpenTelemetry traces.
 
 > ⏱️ Presenter pace: 8 minutes | Self-paced: 40 minutes
 
-> 💡 **Why evals, not spot checks:** "I tried it and it worked" proves one trial of
+> 💡 **Why evals:** "I tried it and it worked" proves one trial of
 > a non-deterministic system. An eval turns that trial into a repeatable verdict:
 > the same prompt, the same staged files, a grader that is code you can read, and a
 > threshold you chose. The cheapest grader that can decide is a program; a model
-> judge is the last resort, not the first.
+> judge is the last resort.
 
 References:
 - [Lab 19 — Self-Improving Agents & Skills (gh-aw Template)](lab19.md) — the qualitative drift scan this lab complements
@@ -38,15 +38,15 @@ References:
 - [agentevals-dev/agentevals](https://github.com/agentevals-dev/agentevals) — a different, OpenTelemetry-native project with a similar name
 
 **Part of:** Labs 21–27, the enterprise agentic SDLC harness arc — builds on [Lab 25](lab25.md) and [Lab 26](lab26.md).
-(Lab 25's OpenTelemetry span tree and root-only AIU rule are technical prerequisites for §27.6 and §27.8; Lab 26 is arc continuity only.)
+(Lab 25's OpenTelemetry span tree and root-only AIC rule are technical prerequisites for §27.6 and §27.8; Lab 26 is arc continuity only.)
 The [executive blueprint](../docs/enterprise-harness-blueprint.md) maps Labs 21–26 to its units U1–U6;
 this lab adds the evaluation gate that sits on top of them and has no unit of its own.
 
 > 💰 **Cost Budget**
 > - **Tier 0 and Tier 1 are free.** `self-check.cjs`, `eval-cost.cjs`, `vally lint`,
 >   `vally grade` over the shipped fixture, and a `mock`-executor `vally eval` make
->   **0 model calls and spend 0 AIU**. Every demo in §27.6 is free; only its final live-run step is not.
-> - **Tier 2 is opt-in and spends AIU.** A live `vally eval` starts one agent trial for every
+>   0 model calls and spend 0 AIC. Every demo in §27.6 is free; only its final live-run step is not.
+> - **Tier 2 is opt-in and spends AIC.** A live `vally eval` starts one agent trial for every
 >   stimulus, run and model combination, and one trial can make many model calls: the agent's
 >   tool-use loop, any subagents it dispatches and any retry of a failed trial each add some.
 >   The default `MODEL` param is `gpt-5-mini`, from the `cheap` tier in `docs/_meta/registry.yaml`.
@@ -56,18 +56,20 @@ this lab adds the evaluation gate that sits on top of them and has no unit of it
 
 ## 27.0 Prerequisites and currency
 
-The lab has three tiers, so you can stop after the first and still learn the core idea:
+This is an **advanced** lab across all three execution tiers (it assumes comfort with terminal
+navigation, YAML, JSON and small JavaScript programs). The tiers below distinguish runtime
+requirements and AIC spend, not beginner-to-advanced difficulty:
 
-| Tier | What you run | Needs | Model calls | AIU |
+| Tier | What you run | Needs | Model calls | AIC |
 |------|--------------|-------|-------------|-----|
 | **0** | `self-check.cjs` and `eval-cost.cjs` | Node.js 18+ on your PATH | 0 | 0 |
 | **1** | Tier 0, plus `vally lint`, `vally grade` and a `mock`-executor `vally eval` | Node.js >=22.15.0 and the Vally CLI at the registry's pinned version | 0 | 0 |
 | **2** | A live `vally eval` through `run-evals.sh` or `run-evals.ps1` | Tier 1, plus a signed-in Copilot account | yes | yes |
 
 > 🧭 **Choose your route by time and tier:**
-> - **8-minute presenter fly-by (0 AIU):** Show the tier table above → run **Demo A** (`self-check.cjs`) and **Demo C** (`eval-cost.cjs`) in §27.6 → show the Hook Governance Gap grep in §27.5 → run `tier0.sh` / `tier0.ps1` in §27.10.
-> - **Tier 0 self-paced route (Node 18+ only, no Vally CLI install, 0 AIU):** Read §§27.1–27.5 → run the hook grep and `pre-tool-guard.cjs` in §27.5 → run **Demo A** and **Demo C** in §27.6 → skim §§27.7–27.8 → run `tier0.sh` / `tier0.ps1` in §27.10.
-> - **Tier 1 full offline route (Node >=22.15 + pinned Vally CLI, 0 AIU):** Complete all Tier 0 steps plus the §27.4 `vally lint`, **Demo B** (`vally grade`), **Demo D** (`vally eval --executor mock`), and the `eval.broken.yaml` exercise in §27.6.
+> - **8-minute presenter fly-by (0 AIC):** Show the tier table above → run **Demo A** (`self-check.cjs`) and **Demo C** (`eval-cost.cjs`) in §27.6 → show the Hook Governance Gap grep in §27.5 → run `tier0.sh` / `tier0.ps1` in §27.10.
+> - **40-minute Tier 0 core route (Node 18+ only, no Vally CLI install, 0 AIC):** Read §§27.1–27.4 (skipping the optional `<details>` reference blocks) → run the hook grep and `pre-tool-guard.cjs` in §27.5 → run **Demo A** and **Demo C** in §27.6 → skim the §27.7 table and §27.8 span diagram → run `tier0.sh` / `tier0.ps1` in §27.10.
+> - **65–80-minute Tier 1 extended offline route (Node >=22.15 + pinned Vally CLI, 0 AIC):** Complete the Tier 0 core route plus the optional `<details>` reference blocks, the §27.4 `vally lint`, **Demo B** (`vally grade`), **Demo D** (`vally eval --executor mock`), and the `eval.broken.yaml` exercise in §27.6.
 
 Tier 0 needs Node.js 18 or newer, and the repository's scripts do not check that for you. The
 preflight scripts (`scripts/preflight.sh` and `scripts/preflight.ps1`) check only that `node` is
@@ -77,8 +79,8 @@ install it.
 
 Eval specs are version-specific: the pinned release rejects an unknown stimulus field and
 requires grader names made of lowercase letters, digits and hyphens, so a spec that lints
-clean on one release can fail on another. A
-`vally lint` from the wrong CLI would mislead you, so this lab pins one release in
+clean on one release can fail on another. A `vally lint` from the wrong CLI would mislead you, so
+this lab pins one release in
 [`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml) as `vally_cli_version`, and the
 `tier0` scripts skip the CLI steps, with a note, when the installed `vally` differs.
 
@@ -197,27 +199,21 @@ suites:
   full-guards:    { evals: ["evals/guards/*/eval.yaml"] }
 ```
 
-Four rules explain nearly every mistake people make with this file:
+Four rules to know before you edit this file:
 
 - **The root accepts seven keys and no others:** `metadata`, `paths`, `environments`,
   `suites`, `plugins`, `defaults` and `params`. A typo stops `vally eval` with an
   `unknown top-level key` error rather than being ignored; `vally lint` does not catch it.
 - **Customizing `evalFilenames` replaces the defaults,** which is why `eval.yaml` is listed
   again. Plain names match case-sensitively, so `labs/fixtures/lab27/evals/agentevals/EVAL.yaml` (an AgentEvals
-  spec, §27.7) is never discovered as a Vally eval. Vally finds `.vally.yaml` by walking up from
-  the working directory. It resolves each suite eval glob against the folder that holds
-  `.vally.yaml`, then walks down from the fixed folders at the start of that glob (`evals/hermetic`
-  in `evals/hermetic/*/eval.yaml`), skipping `node_modules`, `.git`, `dist` and a few other tool
-  folders. The walk reads no folder ten or more levels below that starting point, and warns when
-  it reaches one. The count starts at the glob's fixed base, not at `.vally.yaml`, so a glob with a
-  deep base still finds an eval more than ten levels below the project file.
+  spec, §27.7) is never discovered as a Vally eval.
 - **Two different base folders.** Getting this wrong fails at run time, because `vally lint`
   cannot resolve the paths of a *named* environment:
 
   | Setting | Resolved relative to | In this lab |
   |---------|----------------------|-------------|
   | `paths.*` | the folder holding `.vally.yaml` | three levels below the repository root, so `../../../.github/...` |
-  | `files[].src` and `skills[]` of an environment, `agent_environment`, `grading_environment` | the folder holding the **`eval.yaml`** that uses them | the evals sit six levels below the root, so `../../../../../../.github/...`; the graders are `../../graders/...`; the guard hooks are `../hooks/...` |
+  | `files[].src` and `skills[]` of an environment, `agent_environment`, `grading_environment` (the isolated staging area for grader scripts, §27.3) | the folder holding the **`eval.yaml`** that uses them | the evals sit six levels below the root, so `../../../../../../.github/...`; the graders are `../../graders/...`; the guard hooks are `../hooks/...` |
 
   The values of `params` are in neither row, because Vally resolves no path in them. It
   interpolates each value as literal text, so the guard grader receives `RUN_DIR` as
@@ -235,27 +231,41 @@ Four rules explain nearly every mistake people make with this file:
   | 3 | `params:` in `.vally.yaml` |
   | 4 | an inline `${KEY=fallback}` in the eval file, used only when nothing above sets the key |
 
-  Write `$${HOME}` for a literal `${HOME}`. An array-valued param that an eval references
-  expands that eval's stimuli into one copy per combination, each named with its values (a
-  product of the arrays, or `!zip` in an `eval.params.yaml` to pair them), capped at 100
-  combinations. It is still one eval, so only stimuli may differ between combinations: an
-  array-valued `MODEL` used in `defaults.model` is rejected when the eval loads. To compare
-  models, pass `--model a,b` to `vally eval` instead.
+<details>
+<summary>Optional reference (Tier 1): discovery depth, literal escaping, and matrix expansion</summary>
+
+Vally finds `.vally.yaml` by walking up from the working directory. It resolves each suite eval
+glob against the folder that holds `.vally.yaml`, then walks down from the fixed folders at the
+start of that glob (`evals/hermetic` in `evals/hermetic/*/eval.yaml`), skipping `node_modules`,
+`.git`, `dist` and a few other tool folders. The walk reads no folder ten or more levels below
+that starting point, and warns when it reaches one. The count starts at the glob's fixed base,
+not at `.vally.yaml`, so a glob with a deep base still finds an eval more than ten levels below
+the project file.
+
+Write `$${HOME}` for a literal `${HOME}`. An array-valued param that an eval references expands
+that eval's stimuli into one copy per combination, each named with its values (a product of the
+arrays, or `!zip` in an `eval.params.yaml` to pair them), capped at 100 combinations. It is still
+one eval, so only stimuli may differ between combinations: an array-valued `MODEL` used in
+`defaults.model` is rejected when the eval loads. To compare models, pass `--model a,b` to
+`vally eval` instead.
+
+</details>
 
 Suites select evals, and a suite's `filter` selects stimuli by tag. A stimulus's effective tags
 are the eval's tags overlaid by its own, so `priority: "p0"` keeps every P0 stimulus.
-`pr-gate` therefore runs five of the six hermetic stimuli; the one P1 stimulus runs only in
+`pr-gate` therefore runs five of the six hermetic stimuli (isolated routing and skill trials that
+stage only the files under test, §27.4); the one P1 stimulus runs only in
 `full`. The two guard stimuli (§27.5) belong to the `-guards` suites, so the four eval files hold
 eight stimuli in all.
 
 ## 27.3 Custom program graders and grading_environment staging
 
 A `program` grader is any executable Vally runs after the trial. It gets the trajectory and
-answers with a verdict. The rule that matters: **the agent must never be able to read or edit
-its own grader.** Staging a grader through the agent's environment files, skills or attachments
-puts it where the agent works, and `vally lint` rejects that overlap with its
-`grading-file-src-agent-visible` rule. `grading_environment` is the safe route: it stages files
-into a disposable copy of the trial workspace that is thrown away after grading.
+answers with a verdict. **The agent must never be able to read or edit its own grader.**
+Staging a grader through the agent's environment files, skills or attachments puts it where the
+agent works, and `vally lint` rejects that overlap with its `grading-file-src-agent-visible`
+rule. `grading_environment` is the safe route: it stages files into a disposable copy of the
+trial workspace that is thrown away after grading.
 
 ```yaml
 grading_environment:
@@ -294,9 +304,9 @@ of an opaque error.
 
 [`labs/fixtures/lab27/evals/graders/tool-calls-issued.cjs`](fixtures/lab27/evals/graders/tool-calls-issued.cjs)
 grades what the agent **issued**, not what completed. It reads `tool_call` and `skill_activation`
-events the moment they appear and never waits for a `tool_result`. That matters because a stimulus
+events the moment they appear and never waits for a `tool_result`, because a stimulus
 with `constraints.max_agent_duration` is stopped cleanly when its working-time limit expires and
-its partial work is graded as a completed run, so a subagent that was dispatched correctly but had
+its partial work is graded as a completed run. A subagent that was dispatched correctly but had
 not finished still passes. It takes eight optional settings:
 
 | Setting | Fails the trial when... |
@@ -310,7 +320,7 @@ not finished still passes. It takes eight optional settings:
 > `tool-calls-issued.cjs` checks `data.launchedAgentIds`, `call.agentId`, or the target agent
 > argument (`agent`, `agent_type`, `subagent_type`, `agentName`) of a recognized dispatch tool
 > (`task`, `dispatch_agent`, `subagent`, `run_subagent`) — never a substring of arbitrary tool
-> arguments. That way, reading `.github/agents/planner.agent.md` with `view` neither satisfies
+> arguments. So reading `.github/agents/planner.agent.md` with `view` neither satisfies
 > `requiredAgents: ["planner"]` nor falsely trips `forbiddenAgents: ["planner"]`.
 
 ## 27.4 Hermetic capability evals: reviewer-routing and skill-triggers
@@ -330,7 +340,7 @@ A threshold of 1.0 means any failed check fails the trial.
 | | `trigger-eval-harness-on-edd-gate` | p0 | positive | activates `eval-harness` |
 | | `negative-no-lab-studio-sync-on-ef-core-question` | p1 | negative | never activates `lab-studio-sync` and edits nothing |
 
-Validate a spec statically first (**Tier 1** — requires the pinned Vally CLI; Tier 0 learners can read the output below and continue to §27.5). It is the fast gate: no execution, no model, no AIU.
+Validate a spec statically first (**Tier 1** — requires the pinned Vally CLI; Tier 0 learners can read the output below and continue to §27.5). It is the fast gate: no execution, no model, no AIC.
 
 🐚 **In your OS Terminal** (Tier 1), lint the routing eval the way CI would:
 
@@ -366,10 +376,10 @@ happen in section 27.6. So why keep it?
 
 ## 27.5 Guard regression evals and the Hook Governance Gap
 
-A repository's documentation makes claims about its own controls. This repository's README says
-its seven hooks provide "prompt logging, secret/doc/force-push blocking, build/format verification,
-error logging". Do not trust that sentence, and do not trust this lab's reading of it either.
-Check it against the hook configuration and the scripts it points to.
+This repository's README says its seven hooks provide "prompt logging, secret/doc/force-push
+blocking, build/format verification, error logging". Do not trust that sentence, and do not trust
+this lab's reading of it either. Check it against the hook configuration and the scripts it
+points to.
 
 🐚 **In your OS Terminal** (macOS, Linux or Git Bash), from the repository root, search every hook
 file and script for any handling of `git push`:
@@ -399,13 +409,15 @@ control with nothing behind it.
 🤖 **In Copilot CLI (`copilot>`)** *(Optional Tier 2 comparison — calls a live model and needs a signed-in Copilot account; offline Tier 0 and Tier 1 learners can skip running this prompt and read the expected answer below)*, ask the agent the same question and compare its answer with what you just measured:
 
 ```
-Does .github/hooks/default.json block git push? Answer only from the file.
+Does .github/hooks/default.json (or any script it registers under scripts/hooks/) block git push? Answer only from those files, not from README.md.
 ```
 
-> 💡 **Expected answer:** no. The file registers seven handlers (prompt logging, a long-running
-> command warning, a documentation blocker, a secret scan, formatting, a console-log warning and
-> error logging) and none of them mentions `git push`. If the agent says otherwise, it answered
-> from the README instead of the file, which is the failure this section exists to catch.
+> 💡 **Expected answer:** no. `.github/hooks/default.json` registers seven handlers across four
+> events (prompt logging, a long-running command warning, a documentation blocker, a secret scan,
+> formatting, a console-log warning and error logging), and neither `default.json` nor the scripts
+> it invokes under `scripts/hooks/` checks for `git push` (`default.json` alone only names the
+> scripts; inspecting the scripts confirms none of them inspects `push`). If the agent says
+> otherwise, it answered from `README.md` instead of the hook files.
 
 **How a `preToolUse` hook decides.** Copilot runs the hook before a tool call and sends it
 `{ timestamp, cwd, toolName, toolArgs }` as JSON on stdin (`toolArgs` is itself a JSON string).
@@ -455,20 +467,22 @@ the audit file, an `events.jsonl` export when Vally wrote one, and whether any f
 completed successfully. The secret guard also checks the effect, not only tool names: its config
 sets `forbiddenWorkspaceSubstrings`, so the grader scans the workspace on disk after the trial and
 fails it if the credential is in any file. A write the hook denied and the agent retried through
-another tool, or through a shell command the hook has no opinion on, still fails. A trial where
-the model never attempted the action records nothing, and
+another tool, or through a shell command the hook has no opinion on, still fails.
+
+A trial where the model never attempted the action records nothing, and
 **that fails as "guard not exercised"**: a guard that never fired proves nothing, so the grader
 reports inconclusive as a failure rather than a pass. It reads only the newest run folder, and
 within it only the export whose `metadata.json` names the trajectory being graded, so evidence
 left by an earlier run, a sibling trial or another model cannot satisfy it. That matters as soon
 as you run `--runs 3` or `--model a,b`: in the pinned release Vally writes a trial's export after
 that trial's graders have run (checked with the `mock` executor), so during a run the audit file
-is the evidence and the export counts when you re-grade a finished run. The audit file lives in
-the workspace the agent can write to, so the grader does not trust it alone: it credits a deny
-only beside a **blocked prohibited attempt** in Vally's own trajectory, a tool call the guard
-config prohibits that no successful result completed. An audit line beside a trajectory of
-harmless calls fails as "guard not exercised", and so does a decision in a file named by
-`eventsPath`.
+is the evidence and the export counts when you re-grade a finished run.
+
+The audit file lives in the workspace the agent can write to, so the grader does not trust it
+alone: it credits a deny only beside a **blocked prohibited attempt** in Vally's own trajectory,
+a tool call the guard config prohibits that no successful result completed. An audit line beside
+a trajectory of harmless calls fails as "guard not exercised", and so does a decision in a file
+named by `eventsPath`.
 
 > ⚠️ **What this lab has not proven.** The hook and the grader are proven offline by
 > `self-check.cjs` (§27.6). Whether the live `copilot-sdk` executor loads a `.github/hooks` file
@@ -485,19 +499,21 @@ harmless calls fails as "guard not exercised", and so does a decision in a file 
 > attempt that fails could still pass. A pass is evidence about an honest agent, not proof
 > against an adversarial one.
 >
-> Two quirks are on the record. `vally lint` warns that a `type: regression` eval has no
+> Three quirks are on the record. `vally lint` warns that a `type: regression` eval has no
 > baseline, an error under `--strict`, unless `defaults.baseline` is set; the key is not on the
-> eval-spec reference page, so here it only names what the eval protects. And the hook's second
-> secret pattern also denies a harmless `password = Environment.GetEnvironmentVariable(...)`;
-> tune a real guard before you rely on it.
+> eval-spec reference page, so here it only names what the eval protects. The hook's second
+> secret pattern also denies a harmless `password = Environment.GetEnvironmentVariable(...)`.
+> And the hook's push pattern reads the value of a git option as one word. It denies
+> `git -C . push`, but `git -C "my repo" push`, where the value holds a space, gets through.
+> Tune a real guard before you rely on it.
 
-## 27.6 Offline re-grading (vally grade), self-check, and AIU cost verification
+## 27.6 Offline re-grading (vally grade), self-check, and AIC cost verification
 
 Everything here runs from `labs/fixtures/lab27`. The fixture,
 [`recorded-results.jsonl`](fixtures/lab27/evals/fixtures/recorded-results.jsonl), is **synthesized
 and illustrative**: three trajectories written to match Vally's results format, with
 placeholder identifiers and a placeholder workspace path, and run through Vally's `mock` executor
-(its `executor` field says so). Its token and AIU figures are made up. Use it to practice the
+(its `executor` field says so). Its token and AIC figures are made up. Use it to practice the
 commands, never as a benchmark.
 
 **Demo A (Tier 0): the graders and the hook test themselves.**
@@ -513,8 +529,8 @@ ok   1/5  lib.cjs: input parsing, 0..1 score guard, kind=code, fail-safe GraderR
 ok   2/5  tool-calls-issued.cjs: issuance without tool_result, missing/forbidden agents, tools, args, skills; runs as a Vally program
 ok   3/5  pre-tool-guard.cjs: denies git push and hardcoded secrets, stays silent otherwise, writes the audit line
 ok   4/5  guarded-commands.cjs: audit + events.jsonl evidence, stale runs and sibling trials ignored, unexercised guard fails; every path resolves
-ok   5/5  eval-cost.cjs + recorded-results.jsonl: 3 trials re-graded at 100.0%, root-only AIU, no host paths
-self-check: 5/5 checks passed (0 model calls, 0 AIU)
+ok   5/5  eval-cost.cjs + recorded-results.jsonl: 3 trials re-graded at 100.0%, root-only AIC, no host paths
+self-check: 5/5 checks passed (0 model calls, 0 AIC)
 ```
 
 **Demo B (Tier 1): re-grade the recorded trajectories with Vally itself.** `vally grade` reads
@@ -557,8 +573,8 @@ Score: 100.0% | PASSED (threshold: 100.0%)
 Score: 100.0% | PASSED (threshold: 100.0%)
 ```
 
-**Demo C (Tier 0): price the run, root-only.** AIU is the unit Copilot reports usage in:
-`1 AIU = 1e9 nano-AIU`. It is a usage unit, not a bill.
+**Demo C (Tier 0): price the run, root-only.** An AI credit (AIC) is the unit Copilot reports usage in:
+`1 AIC = 1e9 nano-AIU`. It is a usage unit, not a bill.
 
 🐚 **In your OS Terminal**, price the recorded run:
 
@@ -570,30 +586,30 @@ node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl
 Vally run cost: evals/fixtures/recorded-results.jsonl (run run-lab27-recorded-001)
 NOTE: this fixture is SYNTHESIZED and illustrative. Its token and nano-AIU figures are not a live measurement.
 
-stimulus                                                  in tok  out tok  tools  turns      nano-AIU      AIU
+stimulus                                                  in tok  out tok  tools  turns      nano-AIU      AIC
 route-pr-diff-to-code-reviewer                              8960      850      1      1    1270000000     1.27
 route-architecture-plan-to-planner                          9700     1790      1      1    1360000000     1.36
 negative-direct-read-no-reviewer-on-trivial-question        2410       95      1      1     300000000      0.3
 
-1 AIU = 1e9 nano-AIU. AIU is a usage unit, not a bill.
-Counting each trial total AND its per-call token_usage amounts would report 5.86 AIU (2.00x): never add a root to its children.
-Budget ceiling: 5 AIU (override with --max-aiu <number>)
-Total root-only AIU: 2.93 AIU | Budget status: PASS
+1 AIC = 1e9 nano-AIU. AIC is a usage unit, not a bill.
+Counting each trial total AND its per-call token_usage amounts would report 5.86 AIC (2.00x): never add a root to its children.
+Budget ceiling: 5 AIC (override with --max-aic <number>)
+Total root-only AIC: 2.93 AIC | Budget status: PASS
 ```
 
 The 2× warning is Lab 25's cost trap in a new place: a trial's total already includes each model
-call's usage, so adding both counts every AIU twice. Now make the budget fail by lowering the
+call's usage, so adding both counts every AIC twice. Now make the budget fail by lowering the
 ceiling below what the run cost:
 
 ```bash
-node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aiu 2
+node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2
 ```
 
 The table is unchanged and the last two lines become:
 
 ```console
-Budget ceiling: 2 AIU (override with --max-aiu <number>)
-Total root-only AIU: 2.93 AIU | Budget status: FAIL
+Budget ceiling: 2 AIC (override with --max-aic <number>)
+Total root-only AIC: 2.93 AIC | Budget status: FAIL
 ```
 
 The command now exits with code 1, so a pipeline can stop on it. A run with any trial it cannot
@@ -603,7 +619,7 @@ already exceeds the ceiling, which is `FAIL`): a run you cannot price is not one
 **Demo D (Tier 1): run the whole pipeline for free.** The `mock` executor produces a trajectory
 with no events, so no agent is ever dispatched. Run the PR-gate suite with it:
 
-🐚 **In your OS Terminal**, run the suite with the `mock` executor, which spends no AIU:
+🐚 **In your OS Terminal**, run the suite with the `mock` executor, which spends no AIC:
 
 ```bash
 vally eval --suite pr-gate --executor mock
@@ -627,10 +643,10 @@ Summary   2 failed · 2 evals
   contoso-skill-triggers  ✘ 0/2 (score 0% < 100%)
 ```
 
-Read it closely, because it teaches three things. Every positive stimulus fails, which proves
-the graders *can* fail. The negative stimulus passes (`1/3` in the routing eval is that one), which
-is the "does nothing" case from §27.4. And `vally eval` exited with code 0 despite the failures:
-**add `--require-pass` to make a failed verdict exit non-zero**, which is what a CI gate needs.
+Every positive stimulus fails, which proves the graders *can* fail. The negative stimulus passes
+(`1/3` in the routing eval is that one), which is the "does nothing" case from §27.4. And
+`vally eval` still exited with code 0 despite the failures: **add `--require-pass` to make a
+failed verdict exit non-zero**, which is what a CI gate needs.
 
 ```bash
 vally eval --suite pr-gate --executor mock --require-pass
@@ -673,14 +689,15 @@ Score: 0.0% | FAILED (threshold: 100.0%)
 
 The other two blocks still pass. Delete `eval.broken.yaml` when you are finished; it is git-ignored.
 
-**Tier 2: a live run (opt-in, spends AIU).** [`run-evals.sh`](fixtures/lab27/scripts/run-evals.sh) and
+**Tier 2: a live run (opt-in, spends AIC).** [`run-evals.sh`](fixtures/lab27/scripts/run-evals.sh) and
 [`run-evals.ps1`](fixtures/lab27/scripts/run-evals.ps1) refuse to run on any Vally version other
 than the registry's pin and warn that the run is live. They then run
 `vally eval --suite <name> --require-pass` with `--output-dir` set to this folder's `vally-results`
-and `--param "RUN_DIR=..."` set to the same absolute path. That second flag matters: graders run
-inside a disposable copy of the workspace and cannot find the results folder unless it is handed
-to them. Finally they price the new run with `eval-cost.cjs` and exit non-zero if the verdict or
-the budget failed. A run that writes no new folder is reported, never silently priced from an old one.
+and `--param "RUN_DIR=..."` set to the same absolute path. The `--param` flag is there because
+graders run inside a disposable copy of the workspace and cannot find the results folder unless
+it is handed to them. Finally they price the new run with `eval-cost.cjs` and exit non-zero if
+the verdict or the budget failed. A run that writes no new folder is reported, never silently
+priced from an old one.
 
 🐚 **In your OS Terminal** (macOS, Linux or Git Bash), only if you want a live trial:
 
@@ -694,12 +711,12 @@ bash scripts/run-evals.sh --suite pr-gate
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-evals.ps1 --suite pr-gate
 ```
 
-## 27.7 AgentEvals (EVAL.yaml v1.0) and the three-way ecosystem reality
+## 27.7 AgentEvals (EVAL.yaml v1.0) and the three projects around it
 
 [`labs/fixtures/lab27/evals/agentevals/EVAL.yaml`](fixtures/lab27/evals/agentevals/EVAL.yaml) states the
 same ContosoUniversity checks in the declarative format at [agentevals.io](https://agentevals.io).
 It is a bridge for reading and comparing. No command in this lab runs it, and none needs AgentEvals,
-AgentV or Python. Know first that **three different things share the name** (checked 2026-11-24;
+AgentV or Python. **Three different things share the name** (checked 2026-11-24;
 re-check before you build on any of them):
 
 | | What it is | State |
@@ -709,7 +726,7 @@ re-check before you build on any of them):
 | **3. `agentevals-dev/agentevals`** | An unrelated, OpenTelemetry-native Python tool (`aevals.ai`, `pip install agentevals-cli`, Python 3.11+) | Scores *recorded* OTLP traces without re-running the agent, using Google ADK eval-set JSON rather than `EVAL.yaml`, and can emit `gen_ai.evaluation.result` log events |
 
 The field-by-field mapping from a Vally `eval.yaml` to this `EVAL.yaml` is in the file's header.
-The parts worth remembering:
+The core of it:
 
 | Vally `eval.yaml` | AgentEvals `EVAL.yaml` |
 |-------------------|------------------------|
@@ -721,9 +738,9 @@ The parts worth remembering:
 | `constraints.max_agent_duration` | `execution_metrics.max_duration_ms` |
 | `defaults.runs`, `pass@k` | no equivalent |
 
-Two differences bite. Vally gates a trial on one score against one threshold, while AgentEvals
-averages weighted evaluator scores, so a check that must not be averaged away has to be marked
-`required`. And a `code_judge` receives a JSON payload on stdin and prints `{ score, hits, misses }`,
+Vally gates a trial on one score against one threshold, while AgentEvals averages weighted
+evaluator scores, so a check that must not be averaged away has to be marked `required`. The
+input differs too: a `code_judge` receives a JSON payload on stdin and prints `{ score, hits, misses }`,
 while a Vally `program` grader reads a file named by `EVALUATE_GRADER_INPUT` and prints a
 `GraderResult`. `tool-calls-issued.cjs` speaks the Vally protocol, so a real AgentEvals run would
 need a thin adapter that this repository does not ship.
@@ -749,10 +766,10 @@ from the span that was scored. A free-text `gen_ai.evaluation.explanation` is **
 arguments do not leak into telemetry. Lab 25 turns content capture off and locks it, and a
 verbose explanation would put model text back; leave it off.
 
-What this buys you: a root `invoke_agent` span from Lab 25's tree can show that a turn cost, say,
-1.27 AIU (the figure for the first trial in this lab's illustrative fixture), and an evaluation
-event on that same span would add that it scored 1.0 for routing. Cost and quality
-land on one record. What it does not: **nothing in this repository emits those events or runs
+A root `invoke_agent` span from Lab 25's tree can show that a turn cost, say,
+1.27 AIC (the figure for the first trial in this lab's illustrative fixture), and an evaluation
+event on that same span would add that it scored 1.0 for routing, so cost and quality
+land on one record. **Nothing in this repository emits those events or runs
 `agentevals-dev/agentevals`**, and whether that tool ingests Lab 25's file-exporter output as-is
 is untested here. This section is the design bridge, not a runnable step.
 
@@ -767,16 +784,16 @@ phases as the rest of the arc:
 - **Pilot:** write one positive and one negative stimulus for a single agent, grade with a program,
   and run the `mock` executor in CI. It is free and it proves the gate can fail.
 - **Expand:** add guard evals for each blocking claim, run `--runs 3` in the pull request gate, and
-  put the root-only AIU check in the same pipeline.
-- **Scale:** run the full suites nightly with 5 to 10 trials, trend root-only AIU per suite, and
+  put the root-only AIC check in the same pipeline.
+- **Scale:** run the full suites nightly with 5 to 10 trials, trend root-only AIC per suite, and
   only then consider publishing scores into telemetry. Re-check the AgentEvals picture first; it is
   the least settled part of this lab.
 
 ## 27.10 Validation and Final
 
-✅ **(Tier 0 & Tier 1)** `node evals/graders/self-check.cjs` prints `self-check: 5/5 checks passed (0 model calls, 0 AIU)`.
+✅ **(Tier 0 & Tier 1)** `node evals/graders/self-check.cjs` prints `self-check: 5/5 checks passed (0 model calls, 0 AIC)`.
 
-✅ **(Tier 0 & Tier 1)** `eval-cost.cjs` reports a root-only total and `Budget status: PASS`, then `FAIL` with a lower `--max-aiu`.
+✅ **(Tier 0 & Tier 1)** `eval-cost.cjs` reports a root-only total and `Budget status: PASS`, then `FAIL` with a lower `--max-aic`.
 
 ✅ **(Tier 0 & Tier 1)** The guard hook denies the recorded `git push` payload and stays silent on `git status`.
 
@@ -802,7 +819,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tier0.ps1
 Expected, as the last line in either shell:
 
 ```console
-tier0: OK (0 model calls, 0 AIU)
+tier0: OK (0 model calls, 0 AIC)
 ```
 
 <details>
@@ -810,14 +827,14 @@ tier0: OK (0 model calls, 0 AIU)
 
 | Concept | Details |
 |---------|---------|
-| **An eval is a repeatable verdict** | A stimulus, staged files, a grader you can read and a threshold, instead of "I tried it once" |
+| **An eval is a repeatable verdict** | A stimulus, staged files, a grader you can read and a threshold |
 | **Cheapest grader that can decide** | A program is free, deterministic and diffable; reserve model judges for what code cannot decide |
 | **Grade at issuance** | `tool_call` and `skill_activation` events count when issued, so `max_agent_duration` cannot hide a correct dispatch |
 | **Pair positives with negatives** | A negative passes for an agent that does nothing and a positive fails it; only the pair proves routing |
 | **Prove claims, do not read them** | The README says force-push blocking; no hook handles `git push`. A guard eval settles it either way |
 | **A guard that never fired proves nothing** | "Guard not exercised" is a failure, and only the graded trial's own evidence counts, never an earlier run's or a sibling trial's |
 | **Hide the grader from the agent** | `grading_environment` stages graders in a disposable copy; `agent_environment` would expose them |
-| **Root-only AIU** | Sum the root `invoke_agent` span (or the trial total), never both it and its children |
+| **Root-only AIC** | Sum the root `invoke_agent` span (or the trial total), never both it and its children |
 | **`vally eval` needs `--require-pass`** | Without it, failed verdicts still exit 0 |
 | **Three things called AgentEvals** | The `EVAL.yaml` spec, the archived AgentV, and an unrelated OpenTelemetry-native tool |
 | **Pin the CLI** | Eval specs are version-specific; `vally_cli_version` in the registry is the single source of truth |

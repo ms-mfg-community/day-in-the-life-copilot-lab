@@ -11,15 +11,15 @@
 
 ## 1. Target state
 
-Lab 27 closes Track 5 with the one thing Labs 21–26 do not give a team: a gate that can fail.
+Lab 27 closes Track 5 with a gate that can fail, which Labs 21–26 do not give a team.
 After it, a learner can run ContosoUniversity's own agents, skills and a `preToolUse` guard hook
 through Vally, grade the trajectories with small deterministic `program` graders they can read,
-price a run in root-only AIU, and place the AgentEvals `EVAL.yaml` standard and OpenTelemetry
+price a run in root-only AI credits (AIC), and place the AgentEvals `EVAL.yaml` standard and OpenTelemetry
 `gen_ai.evaluation.result` events beside it without mistaking the three things called "AgentEvals"
 for one.
 
 The single teaching idea: **a claim about an agent, a skill or a hook is only as good as the check
-that can fail it.** The lab makes that concrete with the Hook Governance Gap: the README says the
+that can fail it.** The Hook Governance Gap is the example: the README says the
 hooks provide "force-push blocking", and no hook handles `git push` at all. Everything in the lab
 runs offline and for free (Tier 0 and Tier 1); a live run (Tier 2) is an opt-in extra.
 
@@ -31,8 +31,8 @@ runs offline and for free (Tier 0 and Tier 1); a live run (Tier 2) is an opt-in 
 | **Tier** | `advanced` |
 | **Presenter minutes** | 8 |
 | **Self-paced minutes** | 40 |
-| **Prerequisites** | Lab 25 — §27.6 and §27.8 reuse its root-only AIU rule and its span tree (no hook span, `github.copilot.nano_aiu`). Lab 19 — §27.1 contrasts the qualitative drift scan with a deterministic gate. Lab 26 is arc continuity only, not a technical prerequisite. The `eval-harness` skill supplies the vocabulary (`[CAPABILITY EVAL]`, `pass@k`). |
-| **Write steps** | See the list below. Every write is inside the repository working tree and git-ignored, except the two marked **outside the tree**. (1) `npm install -g @microsoft/vally-cli@<vally_cli_version>` — a global install, **outside the tree**. (2) The Vally CLI's first-run telemetry notice writes a sentinel under the home folder, **outside the tree**, unless the learner opts out with `VALLY_TELEMETRY_OPTOUT=1`, which the lab does before any `vally` command. (3) `vally eval --executor mock` writes `labs/fixtures/lab27/vally-results/`. (4) `scripts/run-evals.{sh,ps1}` runs a **live** `vally eval`: real model calls that spend AIU and need a signed-in Copilot account, and writes the same folder. (5) Firing `pre-tool-guard.cjs` by hand appends `.vally-guard-audit.jsonl` in the folder it runs from. (6) The §27.6 exercise copies `eval.yaml` to `eval.broken.yaml` beside it. (7) The §27.5 prompt asks a live Copilot CLI session a question, which is a model call. Nothing writes to GitHub, and nothing edits tracked files. |
+| **Prerequisites** | Lab 25 — §27.6 and §27.8 reuse its root-only AIC rule and its span tree (no hook span, `github.copilot.nano_aiu`). Recommended background (not mandatory prerequisites; §27.1 supplies the needed context inline): Lab 19 (contrasting the qualitative drift scan with a deterministic gate) and the `eval-harness` skill (`[CAPABILITY EVAL]`, `pass@k`). Lab 26 is arc continuity only. |
+| **Write steps** | See the list below. Every write is inside the repository working tree and git-ignored, except the two marked **outside the tree**. (1) `npm install -g @microsoft/vally-cli@<vally_cli_version>` — a global install, **outside the tree**. (2) The Vally CLI's first-run telemetry notice writes a sentinel under the home folder, **outside the tree**, unless the learner opts out with `VALLY_TELEMETRY_OPTOUT=1`, which the lab does before any `vally` command. (3) `vally eval --executor mock` writes `labs/fixtures/lab27/vally-results/`. (4) `scripts/run-evals.{sh,ps1}` runs a **live** `vally eval`: real model calls that spend AIC and need a signed-in Copilot account, and writes the same folder. (5) Firing `pre-tool-guard.cjs` by hand appends `.vally-guard-audit.jsonl` in the folder it runs from. (6) The §27.6 exercise copies `eval.yaml` to `eval.broken.yaml` beside it. (7) The §27.5 prompt asks a live Copilot CLI session a question, which is a model call. Nothing writes to GitHub, and nothing edits tracked files. |
 | **`lab-forge` verdict** | **`run with §7 fenced`** — write steps exist, every one is enumerated in §7, and the run gate reports them UNVERIFIED and executes none. |
 
 ## 3. Acceptance criteria
@@ -46,9 +46,9 @@ runs offline and for free (Tier 0 and Tier 1); a live run (Tier 2) is an opt-in 
 | AC5 | Declared pacing agrees in three places: frontmatter `pace`, the inline `⏱️` callout, and `docs/_meta/registry.yaml` `labs.lab27` | `npx vitest run tests/lab-structure/lab27-contract` |
 | AC6 | Every model identifier the lab names appears in the `models:` block of `docs/_meta/registry.yaml`, and the lab hardcodes no Vally version (it reads `vally_cli_version` from the registry) | `npx vitest run tests/lab-structure/lab27-contract` |
 | AC7 | Every backticked repository path in the lab and in this spec resolves on disk | `npx vitest run tests/lab-structure/lab27-contract` |
-| AC8 | The fixture runs offline with zero model calls: `self-check.cjs` exits `0` ending `self-check: 5/5 checks passed (0 model calls, 0 AIU)`, and `eval-cost.cjs` exits `0` on the recorded fixture with `Budget status: PASS` | `node labs/fixtures/lab27/evals/graders/self-check.cjs` and `node labs/fixtures/lab27/evals/graders/eval-cost.cjs labs/fixtures/lab27/evals/fixtures/recorded-results.jsonl` |
+| AC8 | The fixture runs offline with zero model calls: `self-check.cjs` exits `0` ending `self-check: 5/5 checks passed (0 model calls, 0 AIC)`, and `eval-cost.cjs` exits `0` on the recorded fixture with `Budget status: PASS` | `node labs/fixtures/lab27/evals/graders/self-check.cjs` and `node labs/fixtures/lab27/evals/graders/eval-cost.cjs labs/fixtures/lab27/evals/fixtures/recorded-results.jsonl` |
 | AC9 | `.vally.yaml` and the four `eval.yaml` files carry the required keys, suites and graders, and every relative path in them resolves from the folder that governs it (the project file for `paths`, and for the path-valued `params`, which Vally passes through unresolved; each `eval.yaml` for `files[].src` and `skills[]`) | `npx vitest run tests/lab-structure/lab27-contract`; with the pinned CLI installed, also `vally lint -e <spec> --strict` for each spec |
-| AC10 | The guard hook denies `git push` and a hardcoded secret, stays silent otherwise, and writes its audit line; the repository's own hook configuration and scripts are untouched | `node labs/fixtures/lab27/evals/graders/self-check.cjs` and `git diff --exit-code .github/hooks/default.json scripts/hooks/` |
+| AC10 | The guard hook denies `git push` (including flag-interleaved forms such as `git -C . push`, `git --no-pager push` and `git -c k=v push`) and a hardcoded secret, stays silent otherwise, and writes its audit line; the repository's own hook configuration and scripts are untouched | `node labs/fixtures/lab27/evals/graders/self-check.cjs` and `git diff --exit-code .github/hooks/default.json scripts/hooks/` |
 | AC11 | The AgentEvals bridge file uses top-level `assert:` (never `execution.evaluators`), demonstrates all seven headline evaluator types, and is excluded from Vally discovery by its case-sensitive filename | `npx vitest run tests/lab-structure/lab27-contract` |
 | AC12 | The Track 5 range reads `Labs 21–27` in Labs 20–26, the blueprint and the README; Lab 26 links forward to Lab 27; the README table, counts and totals agree with the registry | `npx vitest run tests/lab-structure/lab27-contract tests/labs/lab-tracks` |
 | AC13 | No host path, user name or personal agent name appears in the lab, this spec or the fixtures | `npx vitest run tests/lab-structure/lab27-contract` |
@@ -78,7 +78,7 @@ runs offline and for free (Tier 0 and Tier 1); a live run (Tier 2) is an opt-in 
 | C11 | Whether the live `copilot-sdk` executor loads a hook file staged in a trial workspace | `research` | **Unverified, and the lab says so.** Needs one authenticated live run of a guard eval. Fenced in §7. Until then the hook and grader are proven offline only. |
 | C12 | AgentEvals: seven headline evaluator types and twelve in the reference; `assert:` supersedes `execution.evaluators`; no tagged release; the schema URL returns 404; `EntityProcess/agentv` archived 2026-10-16; `agentevals-dev/agentevals` is an unrelated OpenTelemetry-native Python tool | `research` | Public pages (https://agentevals.io, https://github.com/agentevals-dev/agentevals, https://github.com/EntityProcess/agentv), checked 2026-11-24 and dated in the header of `labs/fixtures/lab27/evals/agentevals/EVAL.yaml`. This is the least settled claim in the lab; re-check before a cohort. |
 | C13 | `gen_ai.evaluation.result` carries `gen_ai.evaluation.name`, `gen_ai.evaluation.score.value`, `gen_ai.evaluation.score.label`, `gen_ai.response.id` and `error.type`; the explanation is off by default | `research` | Same public sources and date as C12. The lab marks §27.8 as a design bridge, not a runnable step. |
-| C14 | Lab 25's span tree has a root `invoke_agent` carrying the turn's AIU, `chat` children, no hook span, and `1 AIU = 1e9 nano-AIU` | `free-check` | `labs/lab25.md` (span tree and attribute table); `eval-cost.cjs` computes the same conversion |
+| C14 | Lab 25's span tree has a root `invoke_agent` carrying the turn's AIC, `chat` children, no hook span, and `1 AIC = 1e9 nano-AIU` | `free-check` | `labs/lab25.md` (span tree and attribute table); `eval-cost.cjs` computes the same conversion |
 | C15 | The Vally CLI collects pseudonymous usage telemetry and the opt-out variables are `VALLY_TELEMETRY_OPTOUT` and `DO_NOT_TRACK` | `free-check` | The first-run notice the pinned CLI prints on stderr names both variables |
 | C16 | `recorded-results.jsonl` is synthesized and illustrative | `free-check` | Its `metadata.executor` is `mock`; `eval-cost.cjs` prints a NOTE saying so |
 | C17 | Vally writes a trial's `events.jsonl` and `metadata.json` (which names the trial's `trajectoryId` and `executorSessionId`) after that trial's graders have run, so while a trial is graded only the other trials' exports exist | `free-check` | `vally eval --executor mock --workers 1` on a throwaway spec with three trials and a program grader that lists the run folder: trial 1 sees no trial folder, trial 2 sees only trial 0's `metadata.json`, trial 3 sees those of trials 0 and 1. Observed with the pinned release on 2026-11-24, and read in the installed packages' trial runner and session-log writer. |
@@ -107,7 +107,7 @@ runs offline and for free (Tier 0 and Tier 1); a live run (Tier 2) is an opt-in 
 |---|---|---|
 | D1 | `labs/lab26.md`, closing paragraph | Declared the arc complete at Lab 26 with no forward link. Fixed by this change: the Track 5 range is now 21–27 and the file ends with a `**Next:**` link to Lab 27. |
 | D2 | `README.md`, the Hooks row of the repository-contents table | Claims "force-push blocking" and "build/format verification". No hook handles `git push`, and none runs a build. **Not fixed by this lab, by design:** Lab 27 documents and proves it (§27.5). |
-| D3 | `labs/fixtures/lab27/evals/guards/hooks/pre-tool-guard.cjs` | The second secret pattern also denies a harmless `password = Environment.GetEnvironmentVariable(...)`. Accepted and documented in the hook header and in §27.5; tune before real use. |
+| D3 | `labs/fixtures/lab27/evals/guards/hooks/pre-tool-guard.cjs` | The second secret pattern also denies a harmless `password = Environment.GetEnvironmentVariable(...)`, and the push pattern reads each git option as one whitespace-delimited word so a quoted option value containing a space (`git -C "my repo" push`) is not matched. Accepted and documented in the hook header and in §27.5; tune before real use. |
 | D4 | `labs/fixtures/lab27/evals/guards/*/eval.yaml` | `defaults.baseline` exists only to satisfy `vally lint --strict` for a `type: regression` eval; nothing reads it. Documented in the eval header and in §27.5. |
 | D5 | `labs/fixtures/lab27/evals/graders/guarded-commands.cjs`, `labs/fixtures/lab27/evals/guards/hooks/pre-tool-guard.cjs` | The hook and the agent's shell run as the same OS user, so the audit file the hook writes in the trial workspace is writable by the agent, and moving it elsewhere cannot isolate it (Vally's program-grader reference says to keep trusted data outside the workspace). Accepted and disclosed in §27.5: the grader credits a workspace audit line only beside a blocked prohibited attempt in Vally's trajectory, so an agent that both forges the line and makes a failing prohibited attempt could still pass. |
 
@@ -119,7 +119,7 @@ The run gate reports every item below as UNVERIFIED and executes none of them:
   home-folder telemetry sentinel when the learner has not opted out.
 - Any `vally eval` that does not pass `--executor mock`, and both
   `labs/fixtures/lab27/scripts/run-evals.sh` and `labs/fixtures/lab27/scripts/run-evals.ps1` —
-  real model calls, AIU spend, and a signed-in Copilot account.
+  real model calls, AIC spend, and a signed-in Copilot account.
 - The §27.5 Copilot CLI prompt — a live session and a model call.
 - The §27.6 VS Code edit of `eval.broken.yaml` — a GUI step.
 - Installing or running `agentevals-dev/agentevals` (`pip install agentevals-cli`) — not part of

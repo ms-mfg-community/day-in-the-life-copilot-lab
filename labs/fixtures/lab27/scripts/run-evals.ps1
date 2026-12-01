@@ -3,7 +3,7 @@
   Lab 27 live run: run one named Vally suite against a real model, then price the run.
 
 .DESCRIPTION
-  THIS IS A LIVE RUN. It calls a real model through the Copilot SDK and spends AIU.
+  THIS IS A LIVE RUN. It calls a real model through the Copilot SDK and spends AIC.
   Everything that needs no model lives in tier0.ps1; run that first.
 
   Accepts the same flags as run-evals.sh, in either spelling:
@@ -23,7 +23,7 @@
        cannot find that directory unless it is handed to them: RUN_DIR is the absolute path that
        guarded-commands.cjs walks (newest <timestamp> only) to find events.jsonl.
     3. Finds the newest <timestamp> directory and runs eval-cost.cjs on its results.jsonl, so the
-       run's root-only AIU is checked against the budget ceiling.
+       run's root-only AIC is checked against the budget ceiling.
     4. Exits non-zero if the eval verdict OR the cost check failed.
 
   Works in Windows PowerShell 5.1 and PowerShell 7. Run from anywhere:
@@ -46,7 +46,7 @@ function Show-Usage {
     Write-Host "Usage: run-evals.ps1 [--suite <pr-gate|full|pr-gate-guards|full-guards>] [--model <model>]"
     Write-Host "  --suite   named suite from .vally.yaml (default: pr-gate)"
     Write-Host "  --model   model ID to evaluate instead of the one each eval spec pins"
-    Write-Host "This is a LIVE run: it calls a real model and spends AIU. tier0.ps1 spends none."
+    Write-Host "This is a LIVE run: it calls a real model and spends AIC. tier0.ps1 spends none."
 }
 
 function Fail([string]$Message, [int]$Code = 1) {
@@ -112,7 +112,7 @@ if ($installed -ne $pinned) {
 
 $modelNote = ""
 if ($Model) { $modelNote = " on model '$Model'" }
-Write-Host "run-evals: LIVE run of suite '$Suite'$modelNote - this calls a real model and spends AIU."
+Write-Host "run-evals: LIVE run of suite '$Suite'$modelNote - this calls a real model and spends AIC."
 Write-Host "run-evals: results go to $ResultsDir"
 if (-not (Test-Path $ResultsDir)) { New-Item -ItemType Directory -Force -Path $ResultsDir | Out-Null }
 
@@ -148,7 +148,7 @@ try {
     if ($isNew) { $resultsFile = Join-Path $newest.FullName "results.jsonl" }
     if ($resultsFile -and (Test-Path $resultsFile)) {
         Write-Host ""
-        Write-Host "== Root-only AIU for $($newest.Name) =="
+        Write-Host "== Root-only AIC for $($newest.Name) =="
         node evals/graders/eval-cost.cjs $resultsFile
         $costRc = $LASTEXITCODE
     }
@@ -168,5 +168,5 @@ if ($evalRc -ne 0) {
 if ($costRc -ne 0) {
     Fail "the eval verdict passed but the cost check exited with code $costRc." $costRc
 }
-Write-Host "run-evals: OK - suite '$Suite' passed and the run is within the AIU budget."
+Write-Host "run-evals: OK - suite '$Suite' passed and the run is within the AIC budget."
 exit 0

@@ -229,7 +229,7 @@ gen_ai.evaluation.score.label: pass
 gen_ai.response.id:            <copied from the span that was scored>
 
 # Cost stays where Lab 25 put it: sum github.copilot.nano_aiu on the ROOT
-# invoke_agent span only. Adding its chat children counts every AIU twice.`;
+# invoke_agent span only. Adding its chat children counts every AIC twice.`;
 
 export const lab27: Lab = {
   id: "lab27",
@@ -263,11 +263,15 @@ export const lab27: Lab = {
             correctly but had not returned yet still has to pass. That means
             reading <code>tool_call</code> and <code>skill_activation</code>{" "}
             events the moment they appear, never waiting for a{" "}
-            <code>tool_result</code>. Hooks need the same care:{" "}
+            <code>tool_result</code>. The same goes for hooks:{" "}
             <code>.github/hooks/default.json</code> registers seven handlers and
             none of them blocks <code>git push</code>, and a Copilot trace has no{" "}
             <code>execute_hook</code> span, so a guard has to be proven by a
-            deterministic check, not read from documentation.
+            deterministic check, not read from documentation. Even a proven
+            guard has a ceiling. One that reads the value of a git option as one
+            word denies <code>git -C . push</code> and misses{" "}
+            <code>git -C &quot;my repo&quot; push</code>, because the value
+            holds a space.
           </p>
           <table>
             <thead>
@@ -417,8 +421,12 @@ export const lab27: Lab = {
       body: (
         <>
           <p>
-            Three different things share the name &ldquo;AgentEvals&rdquo;, and
-            only one of them is a trace evaluator:
+            Three different projects share the name &ldquo;AgentEvals&rdquo; (
+            <code>agentevals.io</code>, the archived{" "}
+            <code>EntityProcess/agentv</code>, and{" "}
+            <code>agentevals-dev/agentevals</code>), and only the last one
+            evaluates recorded traces. Here is how Vally and the two active
+            projects fit together:
           </p>
           <table>
             <thead>
@@ -481,20 +489,18 @@ export const lab27: Lab = {
           </Snippet>
           <Quiz
             stepKey="lab27/agentevals-otel"
-            question="When bridging Vally trial runs, AgentEvals EVAL.yaml specs, and Lab 25 OpenTelemetry traces, how do evaluation results and AIU cost relate on the trace?"
+            question="When bridging Vally trial runs, AgentEvals EVAL.yaml specs, and Lab 25 OpenTelemetry traces, how do evaluation results and AIC cost relate on the trace?"
             options={[
-              "An evaluation event replaces the AIU attribute, so cost is read from the gen_ai.evaluation.result event instead of the span",
-              "The gen_ai.evaluation.result log event attaches the score and label to the invoke_agent (or chat) span it judged, while AIU cost is still summed from the root invoke_agent span only, because adding its chat children counts every AIU twice",
+              "An evaluation event replaces the AIC attribute, so cost is read from the gen_ai.evaluation.result event instead of the span",
+              "The gen_ai.evaluation.result log event attaches the score and label to the invoke_agent (or chat) span it judged, while AIC cost is still summed from the root invoke_agent span only, because adding its chat children counts every AIC twice",
               "Vally writes gen_ai.evaluation.result events into otel-spans.jsonl automatically, so no cost rule and no separate evaluator is needed",
             ]}
             correct={1}
             explain="An evaluation event is a result attached to a span, not a cost record. Lab 25's rule is unchanged: a root invoke_agent span already totals its chat children, so only the root is summed."
           />
           <Note>
-            <strong>Track 5 &amp; Series Complete!</strong> All 27 labs across 5
-            learning tracks — from core customizations and cloud agents to
-            multi-agent orchestration, enterprise governance, and the end-to-end
-            agentic SDLC harness with Vally and AgentEvals evaluation gates.
+            <strong>Track 5 and the series are complete.</strong> Lab 27 is the
+            last of the 27 labs, across five tracks.
           </Note>
         </>
       ),

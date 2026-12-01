@@ -114,8 +114,8 @@ test("offline runners separate Tier 0 from free Tier 1 and never execute agents"
         assert.equal(run.status, 0, label);
         assert.match(run.stdout, /Tier 1 \(free\), step 3 of 3/, label);
         assert.match(run.stdout, /self-check: 5\/5 checks passed/, label);
-        assert.match(run.stdout, /Total root-only AIU: 2\.93 AIU \| Budget status: PASS/, label);
-        assert.equal(run.stdout.trimEnd().split(/\r?\n/).at(-1), "tier0: OK (0 model calls, 0 AIU)", label);
+        assert.match(run.stdout, /Total root-only AIC: 2\.93 AIC \| Budget status: PASS/, label);
+        assert.equal(run.stdout.trimEnd().split(/\r?\n/).at(-1), "tier0: OK (0 model calls, 0 AIC)", label);
         assert.equal(fs.existsSync(path.join(fixture, "vally-results")), false, label);
         const calls = fs.existsSync(callsFile)
           ? fs.readFileSync(callsFile, "utf8").trim().split(/\r?\n/).map(JSON.parse) : [];

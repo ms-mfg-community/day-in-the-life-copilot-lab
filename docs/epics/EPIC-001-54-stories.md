@@ -95,7 +95,7 @@ or #56 changed.
 - **2026-10-12.** Correction from #53 adopted: the stage signal moved to repo-root
   `stage-events/<feature>.jsonl`, gained `artifact` and `classification`, and approvals
   gained the author-equals-approver and owner checks.
-- **2026-10-12.** A live CLI run confirmed the span tree, the identical root and chat AIU,
+- **2026-10-12.** A live CLI run confirmed the span tree, the identical root and chat AIC,
   and that parentless `permission` spans exist — so the root test checks the name too.
 - **2026-10-12.** Docs re-verification found `capture` superseding `captureContent` and the
   Copilot app listed for capture controls (spec §5, D1 and D2).

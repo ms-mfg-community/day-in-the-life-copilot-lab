@@ -6,7 +6,7 @@
 #   --suite   pr-gate | full | pr-gate-guards | full-guards   (default: pr-gate)
 #   --model   a model ID to evaluate instead of the one each eval spec pins
 #
-# THIS IS A LIVE RUN. It calls a real model through the Copilot SDK and spends AIU.
+# THIS IS A LIVE RUN. It calls a real model through the Copilot SDK and spends AIC.
 # Everything that needs no model lives in tier0.sh; run that first.
 #
 # What it does
@@ -21,7 +21,7 @@
 #      cannot find that directory unless it is handed to them: RUN_DIR is the absolute path that
 #      guarded-commands.cjs walks (newest <timestamp> only) to find events.jsonl.
 #   3. Finds the newest <timestamp> directory and runs eval-cost.cjs on its results.jsonl, so
-#      the run's root-only AIU is checked against the budget ceiling.
+#      the run's root-only AIC is checked against the budget ceiling.
 #   4. Exits non-zero if the eval verdict OR the cost check failed.
 
 set -uo pipefail
@@ -36,7 +36,7 @@ usage() {
   echo "Usage: run-evals.sh [--suite <pr-gate|full|pr-gate-guards|full-guards>] [--model <model>]"
   echo "  --suite   named suite from .vally.yaml (default: pr-gate)"
   echo "  --model   model ID to evaluate instead of the one each eval spec pins"
-  echo "This is a LIVE run: it calls a real model and spends AIU. tier0.sh spends none."
+  echo "This is a LIVE run: it calls a real model and spends AIC. tier0.sh spends none."
 }
 
 fail() {
@@ -95,7 +95,7 @@ if [ "$INSTALLED" != "$PINNED" ]; then
   fail "the vally on PATH reports '${INSTALLED:-no version}' but docs/_meta/registry.yaml pins $PINNED. Install the pinned version: npm install -g @microsoft/vally-cli@$PINNED"
 fi
 
-echo "run-evals: LIVE run of suite '$SUITE'${MODEL:+ on model '$MODEL'} - this calls a real model and spends AIU."
+echo "run-evals: LIVE run of suite '$SUITE'${MODEL:+ on model '$MODEL'} - this calls a real model and spends AIC."
 echo "run-evals: results go to $RESULTS_DIR"
 mkdir -p "$RESULTS_DIR"
 
@@ -121,7 +121,7 @@ NEWEST="$(newest_run_dir)"
 COST_RC=0
 if [ -n "$NEWEST" ] && [ "$NEWEST" != "$BEFORE" ] && [ -f "$RESULTS_DIR/$NEWEST/results.jsonl" ]; then
   echo
-  echo "== Root-only AIU for $NEWEST =="
+  echo "== Root-only AIC for $NEWEST =="
   node evals/graders/eval-cost.cjs "$RESULTS_DIR/$NEWEST/results.jsonl"
   COST_RC=$?
 else
@@ -138,4 +138,4 @@ if [ "$COST_RC" -ne 0 ]; then
   echo "run-evals: FAILED - the eval verdict passed but the cost check exited with code $COST_RC." >&2
   exit "$COST_RC"
 fi
-echo "run-evals: OK - suite '$SUITE' passed and the run is within the AIU budget."
+echo "run-evals: OK - suite '$SUITE' passed and the run is within the AIC budget."
