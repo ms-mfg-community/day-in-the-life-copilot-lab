@@ -114,7 +114,7 @@ export const lab23: Lab = {
             label="Resolve the 10-step overlaid workflow, pause at review-qa, and resume"
             lines={[
               "specify workflow resolve speckit",
-              "specify workflow run speckit",
+              'specify workflow run speckit --input spec="Cap course enrollment at the course capacity"',
               "specify workflow status 7996baf9 --json",
               "specify workflow resume 7996baf9",
             ]}

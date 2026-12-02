@@ -23,8 +23,11 @@ repo's real GitHub issues/PRs** and the **ContosoUniversity .NET solution**.
   the selected epic, parses its child/dependency list, loads each child
   issue's linked PR/check data, and loads recent workflow runs via `gh`.
 - Every mutating action (`dispatch`, `save_draft`, `publish`) requires a
-  **per-instance capability token** that is only ever exposed inside the
-  canvas's own rendered HTML, never guessable from the agent side alone.
+  **per-instance capability token** (`crypto.randomUUID()`) rendered inside
+  the canvas's HTML (`<code id="capability-token">`, `<meta name="capability-token">`,
+  and `window.CAPABILITY_TOKEN`) so the human can paste it into chat or let
+  the agent read it from the open panel; it is scoped to that `instanceId`
+  and never guessable without opening the canvas.
 - All untrusted display data (issue/PR titles, labels) is HTML-escaped
   before being interpolated into the rendered canvas (`lib/render.mjs`).
   `fixtures/adversarial-board.json` exists specifically to prove this.

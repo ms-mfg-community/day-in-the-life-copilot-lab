@@ -179,7 +179,8 @@ blocked by **#53**) — that's your next actionable item in a real sprint.
 > `Capability token:` value displayed directly under the canvas title in the
 > rendered panel (or let the agent read `<meta name="capability-token">` /
 > `window.CAPABILITY_TOKEN` from the local `url` returned by `open_canvas`) and
-> pass it as `capabilityToken`.
+> pass it as `capabilityToken`. That token is a session-scoped `crypto.randomUUID()`
+> tied to the open canvas instance and ends as soon as the panel closes.
 
 ## 26.4 Code Map: The .NET Solution, Live
 

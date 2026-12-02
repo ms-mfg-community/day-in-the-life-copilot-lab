@@ -539,7 +539,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
       "Resolve the 10-step overlaid workflow, pause at review-qa, and resume",
     cmdLines: [
       "specify workflow resolve speckit",
-      "specify workflow run speckit",
+      'specify workflow run speckit --input spec="Cap course enrollment at the course capacity"',
       "specify workflow status 7996baf9 --json",
       "specify workflow resume 7996baf9",
     ],

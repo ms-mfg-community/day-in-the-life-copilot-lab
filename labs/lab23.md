@@ -23,9 +23,9 @@ You'll also learn exactly where that enforcement ends.
 The [executive blueprint](../docs/enterprise-harness-blueprint.md) explains why the arc exists.
 
 > 🔐 **Privilege & Admin Requirements (What runs locally vs. what needs an admin)**
-> - **100% Local (no admin or Copilot auth required):** §23.0–§23.6, §23.8, and the structural checks in §23.9 (`specify workflow info`, `specify extension add --dev`, `specify workflow overlay add`, `specify workflow overlay list speckit`, `specify workflow resolve speckit`, and `specify bundle validate`) run offline in your 🐚 **OS Terminal** inside `contoso-sdlc-demo/`.
+> - **100% Local (no admin or Copilot auth required):** §23.0–§23.4, §23.6, the local gate rehearsal in §23.5 and §23.8, and the structural checks in §23.9 (`specify workflow info`, `specify extension add --dev`, `specify workflow overlay add`, `specify workflow overlay list speckit`, `specify workflow resolve speckit`, and `specify bundle validate`) run offline in your 🐚 **OS Terminal** inside `contoso-sdlc-demo/`.
 > - **Requires Authenticated Copilot CLI Coding Agent:** §23.7 (and the optional live run check at the end of §23.9). `specify workflow run speckit --input spec="..."` dispatches `speckit.contoso-review.epic` and `speckit.contoso-review.qa-review` to an authenticated 🤖 **Copilot CLI** coding agent, then pauses at `review-epic` and `review-qa`, recorded in `.specify/workflows/runs/<run-id>/state.json`.
-> - **Requires Repository Admin (Branch Protection & Rulesets):** §23.5 and §23.8. A Spec Kit gate is a local terminal pause that records a choice, not a verified user identity, so a durable gate in production needs repository branch protection and `CODEOWNERS` review rules (Lab 24 implements them).
+> - **Requires Repository Admin (Branch Protection & Rulesets for production enforcement):** Closing the §23.5 and §23.8 caveats in production. A Spec Kit gate is a local terminal pause that records a choice, not a verified user identity, so a durable gate on real pull requests needs repository branch protection and `CODEOWNERS` review rules (Lab 24 implements them).
 
 ![Animated execution diagram of Lab 23 showing the 10-step overlaid speckit workflow, gate pause state.json under .specify/workflows/runs/, and the reject-fix-resume loop](../docs/images/labs/lab23-sdlc-gates-rework.svg)
 

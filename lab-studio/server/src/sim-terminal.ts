@@ -2586,7 +2586,7 @@ function nodeRoute(flags: string[]): TermResult {
 
 // Lab 24: approvals.mjs
 
-/** What `approvals.mjs --count` prints for the seeded pr-comments.json fixture. */
+/** Human-readable summary of `approvals.mjs --count <pr-comments.json>` for the bench (mirrors labs/lab24.md §24.8; the real script prints JSON). */
 const APPROVALS_SUMMARY = [
   "invalid:  2   dana-dev posted a review-qa approval naming casey-qa",
   "              casey-qa's APPROVED review carried a reject marker",
@@ -2597,7 +2597,7 @@ const APPROVALS_SUMMARY = [
 function nodeApprovals(flags: string[]): TermResult {
   if (flags.includes("--record")) {
     return simError(
-      "approvals.mjs --record writes an approval marker for a real PR comment. Lab Studio simulates only --count <pr-comments.json>.",
+      "approvals.mjs --record prints an HTML approval marker to stdout for pasting into a PR review. Lab Studio simulates the --count <pr-comments.json> verification step.",
     );
   }
   return simResult(...APPROVALS_SUMMARY.map((line) => simText(line)));
