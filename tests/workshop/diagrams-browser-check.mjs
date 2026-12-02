@@ -20,7 +20,7 @@
 // Playwright is found the way the SPA's own browser checks find it (scripts/spa/lib/playwright.mjs). Nothing here is arranged for
 // the figures: it reads the built pages as a browser renders them.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { after, afterEach, before, describe, test } from 'node:test';
@@ -30,6 +30,7 @@ import { launchBrowser } from '../../scripts/spa/lib/playwright.mjs';
 const ROOT = process.cwd();
 const DECK = path.join(ROOT, 'workshop/dist/index.html');
 const SPA_DIST = path.join(ROOT, 'workshop/spa/dist');
+const SVG_DIR = path.join(ROOT, 'docs/images/labs');
 const SPECS = JSON.parse(readFileSync(path.join(ROOT, 'workshop/spa/content/diagrams.json'), 'utf8')).diagrams;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 
@@ -723,5 +724,210 @@ describe('the Lab 27 pipeline picture (docs/images/labs/vally-eval-pipeline.svg)
 
     assert.ok(picture.texts.length > 30, `the picture draws its text: ${picture.texts.length} texts`);
     assert.deepEqual(collisions(picture), []);
+  });
+});
+
+describe('all thirteen stand-alone lab SVGs in Chromium', () => {
+  const names = [
+    'cli-env-context-diagnose.svg',
+    'hooks-lifecycle-15-events.svg',
+    'lab21-managed-settings-lockdown.svg',
+    'lab22-speckit-org-catalog.svg',
+    'lab23-sdlc-gates-rework.svg',
+    'lab24-funnel-task-dispatch.svg',
+    'lab26-copilot-app-canvases.svg',
+    'otel-span-tree.svg',
+    'three-surfaces-guide.svg',
+    'vally-eval-pipeline.svg',
+    'vscode-agent-debug-logs.svg',
+    'vscode-chat-debug-view.svg',
+    'vscode-customizations-and-hooks.svg',
+  ];
+  const animated = new Set(names.filter((name) => /^lab2[1-4]-|^lab26-/.test(name)));
+
+  async function audit(name, reducedMotion) {
+    const context = await newContext({ viewport: { width: 1700, height: 1100 }, reducedMotion });
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    await page.goto(pathToFileURL(path.join(SVG_DIR, name)).href);
+    await page.waitForTimeout(150);
+
+    const result = await page.evaluate(() => {
+      const svg = document.documentElement;
+      const view = {
+        width: svg.viewBox.baseVal.width,
+        height: svg.viewBox.baseVal.height,
+      };
+      const rootMatrix = svg.getScreenCTM();
+      const toRoot = (rect) => {
+        if (!rootMatrix) return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+        const inverse = rootMatrix.inverse();
+        const one = new DOMPoint(rect.left, rect.top).matrixTransform(inverse);
+        const two = new DOMPoint(rect.right, rect.bottom).matrixTransform(inverse);
+        return {
+          x: Math.min(one.x, two.x),
+          y: Math.min(one.y, two.y),
+          width: Math.abs(two.x - one.x),
+          height: Math.abs(two.y - one.y),
+        };
+      };
+      const boxOf = (element) => {
+        const rect = element.getBoundingClientRect();
+        return toRoot(rect);
+      };
+      const inside = (small, large, slack = 0.75) =>
+        small.x >= large.x - slack &&
+        small.y >= large.y - slack &&
+        small.x + small.width <= large.x + large.width + slack &&
+        small.y + small.height <= large.y + large.height + slack;
+      const parseColor = (value) => {
+        const match = /rgba?\(([^)]+)\)/.exec(value);
+        if (!match) return null;
+        const parts = match[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+        if (parts.length < 3 || parts.slice(0, 3).some(Number.isNaN)) return null;
+        return { rgb: parts.slice(0, 3), alpha: parts.length > 3 ? parts[3] : 1 };
+      };
+      const luminance = ({ rgb }) => {
+        const channels = rgb.map((value) => {
+          const channel = value / 255;
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+      };
+      const shapes = [...svg.querySelectorAll('rect, circle, ellipse, polygon')];
+      const paintedShapes = shapes.map((element) => {
+        const style = getComputedStyle(element);
+        return {
+          element,
+          box: boxOf(element),
+          color: parseColor(style.fill),
+          opacity: Number(style.opacity),
+        };
+      }).filter((shape) => shape.color && shape.color.alpha > 0 && shape.opacity > 0);
+      const fallback = paintedShapes.find((shape) => shape.box.x <= 0.5 && shape.box.y <= 0.5 && shape.box.width >= view.width - 1 && shape.box.height >= view.height - 1)?.color;
+      const overflows = [];
+      const contrast = [];
+      const texts = [...svg.querySelectorAll('text')];
+      const contrastNodes = [...svg.querySelectorAll('text, tspan')];
+
+      for (const text of texts) {
+        const box = boxOf(text);
+        const value = (text.textContent || '').replace(/\s+/g, ' ').trim();
+        const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        if (!inside(box, { x: 0, y: 0, width: view.width, height: view.height })) {
+          overflows.push(`${value}: outside the viewBox (${box.x.toFixed(1)},${box.y.toFixed(1)} ${box.width.toFixed(1)}x${box.height.toFixed(1)})`);
+        }
+        const candidates = paintedShapes.filter((shape) =>
+          center.x >= shape.box.x - 0.5 &&
+          center.x <= shape.box.x + shape.box.width + 0.5 &&
+          center.y >= shape.box.y - 0.5 &&
+          center.y <= shape.box.y + shape.box.height + 0.5 &&
+          !shape.element.classList.contains('bg') &&
+          !shape.element.classList.contains('lane') &&
+          Boolean(text.compareDocumentPosition(shape.element) & Node.DOCUMENT_POSITION_PRECEDING),
+        ).sort((a, b) => (a.box.width * a.box.height) - (b.box.width * b.box.height));
+        const container = candidates[0]?.box;
+        if (container && !inside(box, container)) {
+          overflows.push(`${value}: outside its smallest painted container`);
+        }
+      }
+
+      for (const node of contrastNodes) {
+        const value = (node.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!value || !/[\p{L}\p{N}]/u.test(value)) continue;
+        const foreground = parseColor(getComputedStyle(node).fill);
+        if (!foreground) continue;
+        const nodeBox = boxOf(node);
+        const center = { x: nodeBox.x + nodeBox.width / 2, y: nodeBox.y + nodeBox.height / 2 };
+        const candidates = paintedShapes.filter((shape) =>
+          center.x >= shape.box.x - 0.5 &&
+          center.x <= shape.box.x + shape.box.width + 0.5 &&
+          center.y >= shape.box.y - 0.5 &&
+          center.y <= shape.box.y + shape.box.height + 0.5 &&
+          Boolean(node.compareDocumentPosition(shape.element) & Node.DOCUMENT_POSITION_PRECEDING),
+        ).sort((a, b) => (a.box.width * a.box.height) - (b.box.width * b.box.height));
+        const background = candidates[0]?.color ?? fallback;
+        if (!background) continue;
+        const high = Math.max(luminance(foreground), luminance(background));
+        const low = Math.min(luminance(foreground), luminance(background));
+        contrast.push({ value, ratio: (high + 0.05) / (low + 0.05) });
+      }
+
+      const durations = [...svg.querySelectorAll('*')].flatMap((element) => {
+        const style = getComputedStyle(element);
+        const animations = style.animationDuration.split(',').map(Number.parseFloat).filter((duration) => duration > 0);
+        const transitions = style.transitionDuration.split(',').map(Number.parseFloat).filter((duration) => duration > 0);
+        return style.animationName !== 'none' && animations.length > 0
+          ? [{ element: element.getAttribute('class') || element.localName, animations, transitions }]
+          : transitions.length > 0
+            ? [{ element: element.getAttribute('class') || element.localName, animations: [], transitions }]
+            : [];
+      });
+      return {
+        view,
+        textCount: texts.length,
+        overflows,
+        minContrast: contrast.reduce((minimum, item) => item.ratio < minimum.ratio ? item : minimum, { value: '', ratio: Infinity }),
+        reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        durations,
+      };
+    });
+
+    return { ...result, pageErrors, page };
+  }
+
+  test('renders without text overflow, keeps text at least 4.5:1, and suppresses animation for reduced motion', async () => {
+    assert.deepEqual(readdirSync(SVG_DIR).filter((name) => name.endsWith('.svg')).sort(), [...names].sort());
+
+    const reports = [];
+    const screenDir = process.env.LAB_SVG_QA_SCREENSHOT_DIR;
+    if (screenDir) mkdirSync(screenDir, { recursive: true });
+    for (const name of names) {
+      const reduced = await audit(name, 'reduce');
+      reports.push({ name, ...reduced, animated: 0 });
+      assert.equal(reduced.reducedMotion, true, `${name}: the browser emulates reduced motion`);
+      assert.equal(reduced.durations.length, 0, `${name}: no animation or transition survives reduced motion`);
+      assert.deepEqual(reduced.pageErrors, [], `${name}: no browser error`);
+      assert.ok(reduced.textCount > 10, `${name}: the browser laid out real SVG text`);
+      if (animated.has(name)) {
+        const normal = await audit(name, 'no-preference');
+        reports.at(-1).animated = normal.durations.length;
+        assert.ok(normal.durations.length > 0, `${name}: the normal picture is animated`);
+        if (screenDir) {
+          await normal.page.screenshot({ path: path.join(screenDir, `AC2-${name.replace(/\.svg$/, '')}.png`) });
+        }
+      } else if (screenDir) {
+        await reduced.page.screenshot({ path: path.join(screenDir, `AC2-${name.replace(/\.svg$/, '')}.png`) });
+      }
+    }
+
+    const minContrast = reports.reduce(
+      (minimum, report) => report.minContrast.ratio < minimum.minContrast.ratio ? report : minimum,
+      reports[0],
+    );
+    const failures = reports.flatMap((report) => {
+      const found = [...report.overflows];
+      if (report.minContrast.ratio < 4.5) found.push(`minimum contrast ${report.minContrast.ratio.toFixed(3)}:1 on "${report.minContrast.value}"`);
+      return found.map((failure) => `${report.name}: ${failure}`);
+    });
+    const overflowCount = reports.reduce((total, report) => total + report.overflows.length, 0);
+    if (screenDir) {
+      const gallery = await (await newContext({ viewport: { width: 1800, height: 1200 } })).newPage();
+      const cards = names.map((name) => {
+        const source = readFileSync(path.join(SVG_DIR, name)).toString('base64');
+        const report = reports.find((item) => item.name === name);
+        return `<section><h2>${name}</h2><img alt="${name}" src="data:image/svg+xml;base64,${source}"><p>${report.textCount} text nodes · ${report.overflows.length} overflows · min ${report.minContrast.ratio.toFixed(2)}:1 · motion ${report.animated}</p></section>`;
+      }).join('');
+      await gallery.setContent(`<!doctype html><meta charset="utf-8"><style>
+        *{box-sizing:border-box}body{margin:0;padding:32px;background:#080c12;color:#e6edf3;font:18px Segoe UI,sans-serif}
+        header{display:flex;justify-content:space-between;align-items:end;margin-bottom:24px}h1{margin:0;font-size:34px}        .pass{color:#3fb950;font-weight:700}.fail{color:#f85149;font-weight:700}
+        main{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}section{background:#161b22;border:1px solid #30363d;border-radius:12px;overflow:hidden}
+        h2{margin:0;padding:10px 12px;font-size:16px}img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#0d1117}
+        p{margin:0;padding:8px 12px;color:#9da7b3;font-size:14px}
+      </style><header><div><h1>PR #92 · AC2 · Chromium SVG proof</h1><p>All 13 diagrams rendered in headless Chromium</p></div><div class="${failures.length ? 'fail' : 'pass'}">${failures.length ? 'FAIL' : '13/13 PASS'} · ${overflowCount} overflows · min ${minContrast.minContrast.ratio.toFixed(2)}:1 · reduced motion = 0 animations</div></header><main>${cards}</main>`);
+      await gallery.screenshot({ path: path.join(screenDir, 'AC2-all-13-svgs.png'), fullPage: true });
+    }
+    assert.deepEqual(failures, [], `all SVGs pass; lowest contrast was ${minContrast.name} (${minContrast.minContrast.ratio.toFixed(3)}:1)`);
   });
 });

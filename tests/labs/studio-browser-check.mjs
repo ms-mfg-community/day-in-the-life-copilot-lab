@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import path from 'node:path';
@@ -29,6 +29,13 @@ let serverOutput = '';
 let base;
 let context;
 let page;
+const screenshotDir = process.env.LAB_STUDIO_QA_SCREENSHOT_DIR;
+
+async function evidence(name) {
+  if (!screenshotDir) return;
+  mkdirSync(screenshotDir, { recursive: true });
+  await page.screenshot({ path: path.join(screenshotDir, name), fullPage: true });
+}
 
 async function availablePort() {
   const reservation = createServer();
@@ -519,6 +526,7 @@ test('track5Labs21To24And26.browser.insertRunCmdVerifyAndQuizCompleteInRealBrows
     await page.locator('.verify-msg.pass').waitFor();
     assert.match(await page.locator('.verify-msg.pass').innerText(), lab.verifyAfter);
     assert.equal((await progress())[bundleKey], true);
+    await evidence(`Lab${lab.number}-studio-browser.png`);
 
     // Step 2: the quiz.
     await page.locator('.rail-steps button').nth(1).click();
@@ -535,6 +543,7 @@ test('track5Labs21To24And26.browser.insertRunCmdVerifyAndQuizCompleteInRealBrows
   assert.match(await workspaceFile('.specify/workflows/runs/7996baf9/state.json'), /"status": "completed"/);
   assert.equal((await page.locator('.rail-track-progress').allTextContents())[4], '10/15');
   assert.equal(await page.locator('.rail-lab-head.done').count(), TRACK5_LABS.length);
+  await evidence('AC4-lab-studio-e2e.png');
 });
 
 // Lab 23's first step invites the learner to break the overlay (`on_reject: rework`). The bench's Cmd and the
