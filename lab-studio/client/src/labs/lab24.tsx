@@ -1,4 +1,4 @@
-import { FileCard, Note, Quiz, Snippet } from "./content";
+import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
 import type { Lab } from "./types";
 
 const TASKS_MD = `# Tasks: 001-enrollment-cap
@@ -49,6 +49,16 @@ export const lab24: Lab = {
       verifyId: "lab24/task-prompt",
       body: (
         <>
+          <Note>
+            <strong>Privilege and admin boundary.</strong> The validator, the
+            router and the approvals counter are plain Node scripts. They need
+            no admin rights and no model, and in the bench their output is
+            simulated and tagged SIM. Going live is different. Switching the
+            funnel from staged to real writes needs an organization Projects
+            admin token plus repository write access, and{" "}
+            <code>speckit.taskstoissues</code> needs an authenticated GitHub
+            remote and the GitHub MCP server.
+          </Note>
           <p>
             To dispatch implementation tasks to agents without mid-session
             hand-holding, Contoso extends <code>tasks.md</code> via the{" "}
@@ -82,6 +92,21 @@ export const lab24: Lab = {
             path="specs/001-enrollment-cap/tasks.md"
             content={TASKS_MD}
             label="specs/001-enrollment-cap/tasks.md"
+          />
+          <p>
+            Now run the three scripts the funnel leans on. The validator checks
+            the task prompt you just wrote and dispatches <code>T014</code> to
+            its tier. The router turns the rework stage event into one
+            notification target. The approvals counter reads the PR comments and
+            throws out the two forged markers. None of them calls a model.
+          </p>
+          <Cmd
+            label="Validate the task prompt, compute the route, and audit PR approvals"
+            lines={[
+              "node labs/fixtures/lab24/contoso-sdlc/scripts/validate-tasks.mjs specs/001-enrollment-cap/tasks.md --dispatch T014",
+              "node labs/fixtures/lab24/scripts/route.mjs --events labs/fixtures/lab24/stage-events",
+              "node labs/fixtures/lab24/scripts/approvals.mjs --count labs/fixtures/lab24/approvals/pr-comments.json",
+            ]}
           />
         </>
       ),

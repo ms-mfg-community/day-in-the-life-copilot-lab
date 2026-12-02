@@ -32,10 +32,17 @@ You'll build three things:
 [Lab 23](lab23.md), and chains forward to [Lab 25](lab25.md). The
 [executive blueprint](../docs/enterprise-harness-blueprint.md) frames the arc as unit U4.
 
+> 🔐 **Privilege & Admin Requirements (What runs locally vs. what needs an admin)**
+> - **100% Local (no admin or Copilot auth required — 30-Minute Core Path):** §24.1–§24.5 (through `--print` and `--dispatch`), §24.7 package install (`specify workflow add --dev` and `specify bundle validate`), §24.8 (`approvals.mjs --record` and `--count`), and §24.12 (`route.mjs`, `validate-tasks.mjs`, `approvals.mjs --count`, `gh aw compile sdlc-funnel --strict`, and `npx vitest run tests/lab24`) run deterministically in your 🐚 **OS Terminal** against the repository fixtures.
+> - **Requires GitHub Organization Projects Admin + Repository Admin/Write:** §24.3. Switching `.github/workflows/sdlc-funnel.md` from the workshop's `staged: true` to live writes needs a custom token with Organization Projects write permission (`update-project`), real org member handles in `roles.json` and `CODEOWNERS`, and repository triage/write access for `assign-to-user` and `add-reviewer`.
+> - **Requires Authenticated Remote + GitHub MCP Server + Installed Role Agent (Optional Live Path):** The optional `copilot -p` execution at the end of §24.5, §24.6 (`speckit.taskstoissues`), posting live PR review markers in §24.8, and the optional live repository run in §24.7/§24.9 require a GitHub `origin` remote with issue/PR write access, the GitHub MCP server (`list_issues`, `issue_write`), the Lab 21 role agents installed, and an authenticated 🤖 **Copilot CLI** session.
+
+![Animated execution diagram of Lab 24 showing stage-event correlation keys routed by route.mjs, task-as-prompt validation and T016 dispatch, and approvals.mjs rejecting forged PR markers](../docs/images/labs/lab24-funnel-task-dispatch.svg)
+
 > 💰 **Cost Budget**
 > - Expected token footprint: low. Routing, approvals and task validation run in code with
 >   no model; only the `sdlc-funnel` agent spends tokens, once per stage transition, to word
->   a notification whose recipients code already chose.
+>   a notification whose recipients the code already chose.
 > - The task-prompt validator runs offline in CI and never calls a model.
 > - See [docs/token-and-model-guide.md](../docs/token-and-model-guide.md) for model choice.
 
@@ -80,9 +87,9 @@ a GitHub remote and a coding agent.
 
 ## 24.1 Who's up next, and where they work
 
-The funnel starts from a role table: for each stage, who's notified next, which Project
-status the work moves to, and which tool that person actually works in. It's
-[`labs/fixtures/lab24/roles.json`](../labs/fixtures/lab24/roles.json):
+The funnel starts from a role table,
+[`labs/fixtures/lab24/roles.json`](../labs/fixtures/lab24/roles.json), that says who's
+notified when each stage finishes:
 
 | Stage that just finished | Next step | Notified | Their surface | Project status |
 |---|---|---|---|---|
@@ -96,10 +103,10 @@ status the work moves to, and which tool that person actually works in. It's
 | `rework` (spec-scope) | `review-spec` | `blake-lead` | Pull request | Spec re-review |
 
 The **surface** column matters. A PM or business user writes the epic and the spec in the
-**GitHub Copilot app**, in conversation, with no local dev environment. The tech lead
-reviews the plan in the **IDE**, beside the code. The developer works the tasks in the
-**Copilot CLI**, where a task prompt can be dispatched as is. QA and the tasks review
-happen on the **pull request**, where `CODEOWNERS` already decides who must review. So
+GitHub Copilot app, in conversation, with no local dev environment. The tech lead
+reviews the plan in the IDE, beside the code. The developer works the tasks in the
+Copilot CLI, where a task prompt can be dispatched as is. QA and the tasks review
+happen on the pull request, where `CODEOWNERS` already decides who must review. So
 the funnel's message tells each person where to go as well as what's ready.
 
 The table also lists each gate's **owner**: the one person whose approval counts (§24.8).
@@ -175,8 +182,8 @@ It identifies the exact bytes that reached the next person, whatever commit they
 
 Open [`.github/workflows/sdlc-funnel.md`](../.github/workflows/sdlc-funnel.md). It
 triggers on a push that changes `stage-events/**`. It follows the same safe-outputs
-pattern as `generate-prd.md` and `weekly-content-audit.md`, with one difference that
-matters: **the agent doesn't decide where anything goes.**
+pattern as `generate-prd.md` and `weekly-content-audit.md`, except that **the agent
+doesn't decide where anything goes.**
 
 **1. A deterministic step computes the route before the agent starts.**
 
@@ -427,8 +434,11 @@ node $V $T --dispatch T016    # {"agent":"task-executor","tier":"standard","mode
 ```
 
 `model` is the first model in the registry's tier and `fallback_model` is the first in the
-fallback tier, so the task names a tier and the registry picks the model. To run it as a
-fresh process with the Lab 21 bundle's agent installed:
+fallback tier, so the task names a tier and the registry picks the model. The local fixture
+check stops right here with the printed `--dispatch` JSON. On the **optional live path**
+(once the Lab 21 bundle's `task-executor` agent is installed and you have granted the
+required tool permissions in your 🐚 **OS Terminal**), you can dispatch it as a fresh
+process:
 
 ```bash
 copilot -p "$(node $V $T --print T016)" --agent task-executor --model <model>
@@ -509,7 +519,7 @@ specify bundle validate --path ../labs/fixtures/lab22/contoso-sdd-bundle
 cd ..
 ```
 
-**Optional live run (requires your fork with `.github/workflows/sdlc-funnel.md` and an open pull request).** Note that `contoso-sdlc-demo/` is a gitignored local scratch folder for inspecting Spec Kit's package and bundle resolution; the GitHub Actions funnel (`.github/workflows/sdlc-funnel.md`) watches `stage-events/**` at the **repository root** of your fork. Because Spec Kit resolves installed packages per project, bootstrap the **repository root** once (installing the extension, presets, and workflow there) and pass root-relative `manifest` and `registry` inputs so they override `workflow.yml`'s `../` demo-subfolder defaults:
+**Optional live run (requires your fork with `.github/workflows/sdlc-funnel.md` and an open pull request).** `contoso-sdlc-demo/` is a gitignored local scratch folder for inspecting Spec Kit's package and bundle resolution. The GitHub Actions funnel (`.github/workflows/sdlc-funnel.md`) watches `stage-events/**` at the **repository root** of your fork, and Spec Kit resolves installed packages per project, so bootstrap the repository root once: install the extension, the presets, and the workflow there. Then pass root-relative `manifest` and `registry` inputs to override the `../` demo-subfolder defaults in `workflow.yml`:
 
 **WSL/Bash:**
 
@@ -561,9 +571,9 @@ the funnel notifies whoever is next. The run pauses at each gate, as it did in L
 > lives in `state.json` on one laptop, and it's overwritten when the gate runs again. You
 > can't count rejections from it, and you can't tell who approved anything.
 
-So each gate's **approval of record** is a durable GitHub artifact, made by the gate's
-owner: a PR review, or a comment, with a marker in it.
-🐚 **In your OS Terminal (from the repository root)**, [`approvals.mjs`](../labs/fixtures/lab24/scripts/approvals.mjs) writes the marker:
+So each gate's **approval of record** is a durable GitHub artifact made by the gate's
+owner: a PR review or a comment with a marker in it.
+🐚 **In your OS Terminal (from the repository root):** [`approvals.mjs`](../labs/fixtures/lab24/scripts/approvals.mjs) writes the marker:
 
 **WSL/Bash:**
 
@@ -585,8 +595,10 @@ node labs/fixtures/lab24/scripts/approvals.mjs --record --gate review-plan `
 <!-- contoso-approval {"correlation_key":"001-enrollment-cap/plan/-/3f9a2c1e","gate":"review-plan","run_id":"3f9a2c1e","verdict":"approve","approver":"blake-lead","artifact_sha":"…"} -->
 ```
 
-Paste it into the review or comment you're leaving. When you resume the gate, answer it
-the same way.
+On the **optional live repository path**, the gate owner pastes that HTML comment into the
+GitHub PR review or issue comment they leave, and then answers the paused Spec Kit gate the
+same way. On the **local fixture path**, you don't post to GitHub — you verify the
+seeded PR review/comment snapshot below.
 
 **Count from GitHub, not from Spec Kit.** `--count` reads the PR's reviews and the
 issue's comments as the GitHub API returns them. A marker counts only if:
@@ -657,7 +669,7 @@ resumes. QA's reject marker records `escalated_to: "@blake-lead"`, and the funne
 
 **2. Record the rework event**, which notifies the person named in the table above.
 
-> 💡 **Fixture path vs. optional live path:** On the default offline fixture path, this rework event, `T016` (`supersedes: T014`), and `qa-review.md` are already seeded under `labs/fixtures/lab24/` (you routed and validated them in §24.3 and §24.5, and you will verify them in §24.12). The commands in steps 2 and 5 below show how the **optional live repository path** (from §24.7, in a repository with Spec Kit and `contoso-sdlc` installed at the root and a run paused on `review-qa`) executes the rework transition.
+> 💡 **Fixture path vs. optional live path:** On the default offline fixture path, this rework event, `T016` (`supersedes: T014`), and `qa-review.md` are already seeded under `labs/fixtures/lab24/`. You routed and validated them in §24.3 and §24.5, and you'll verify them in §24.12. The commands in steps 2 and 5 below show how the **optional live repository path** (from §24.7, in a repository with Spec Kit and `contoso-sdlc` installed at the root and a run paused on `review-qa`) runs the rework transition.
 
 🐚 **In your OS Terminal (optional live repository path):**
 
@@ -850,8 +862,7 @@ specify bundle validate --path ../labs/fixtures/lab22/contoso-sdd-bundle
 ## Versions and pins
 
 This lab reads every version it depends on from the content registry at
-[`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml). No version string
-is hardcoded in this file. See the registry's re-verification obligations
-before running this lab with a cohort.
+[`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml). See the registry's
+re-verification obligations before running this lab with a cohort.
 
 **Next:** [Lab 25 — Telemetry, Log Analytics & the Improvement Loop](lab25.md)

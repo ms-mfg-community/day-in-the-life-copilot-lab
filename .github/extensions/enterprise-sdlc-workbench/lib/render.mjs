@@ -44,6 +44,7 @@ function page({ title, token, body, revision = 0 }) {
 </head>
 <body>
 <h1>${escapeHtml(title)}</h1>
+<p style="font-size:12px;color:#59636e;">Capability token: <code id="capability-token">${escapeHtml(token)}</code></p>
 ${body}
 <script>
   window.CAPABILITY_TOKEN = ${JSON.stringify(token)};

@@ -1,4 +1,4 @@
-import { FileCard, Note, Quiz, Snippet } from "./content";
+import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
 import type { Lab } from "./types";
 
 const OVERLAY_YML = `id: contoso-stages
@@ -51,6 +51,16 @@ export const lab23: Lab = {
       verifyId: "lab23/overlay",
       body: (
         <>
+          <Note>
+            <strong>Privilege and admin boundary.</strong> Resolving an overlay
+            needs no admin rights. Here it runs in the bench, with simulated
+            output tagged SIM. Two parts of the real flow need more.{" "}
+            <code>specify workflow run</code> dispatches the epic and QA-review
+            commands to an authenticated Copilot CLI coding agent. And a gate is
+            a local pause that records a choice, not who made it, so a durable
+            gate in production needs a repository admin to set branch protection
+            and <code>CODEOWNERS</code> rules (Lab 24 builds those).
+          </Note>
           <p>
             Spec Kit&apos;s base workflow runs{" "}
             <code>
@@ -85,6 +95,29 @@ export const lab23: Lab = {
             path=".specify/workflows/overlays/speckit/contoso-stages.yml"
             content={OVERLAY_YML}
             label=".specify/workflows/overlays/speckit/contoso-stages.yml"
+          />
+          <p>
+            Resolve the overlay, run it, and take the rework path.{" "}
+            <code>resolve</code> shows which layer each of the 10 steps came
+            from. <code>run</code> parks the run on the <code>review-qa</code>{" "}
+            gate and writes its state to{" "}
+            <code>.specify/workflows/runs/7996baf9/state.json</code>.{" "}
+            <code>status</code> reads that state back, and <code>resume</code>{" "}
+            answers the gate again. Then change <code>on_reject: retry</code> to{" "}
+            <code>rework</code> in your overlay and run these again. Only{" "}
+            <code>abort</code>, <code>skip</code> and <code>retry</code> are
+            valid, so it is refused. Real Spec Kit catches that one only at{" "}
+            <code>run</code>, as the next step explains. Insert the card again
+            to put the file back.
+          </p>
+          <Cmd
+            label="Resolve the 10-step overlaid workflow, pause at review-qa, and resume"
+            lines={[
+              "specify workflow resolve speckit",
+              "specify workflow run speckit",
+              "specify workflow status 7996baf9 --json",
+              "specify workflow resume 7996baf9",
+            ]}
           />
         </>
       ),

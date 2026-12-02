@@ -64,7 +64,9 @@ Embedding map (AC8): `three-surfaces-guide` → `setup`, `lab01`; `vscode-custom
 `lab06`; `vscode-agent-debug-logs` → `lab06`, `lab07`, `docs/debugging-and-observability.md`;
 `vscode-chat-debug-view` → `lab02`, `docs/debugging-and-observability.md`; `cli-env-context-diagnose` →
 `lab01`, `lab04`, `lab06`; `hooks-lifecycle-15-events` → `lab06`, `docs/copilot-config-reference.md`;
-`otel-span-tree` → `lab06`, `docs/debugging-and-observability.md`.
+`otel-span-tree` → `lab06`, `docs/debugging-and-observability.md`; `lab21-managed-settings-lockdown` → `lab21`;
+`lab22-speckit-org-catalog` → `lab22`; `lab23-sdlc-gates-rework` → `lab23`; `lab24-funnel-task-dispatch` → `lab24`;
+`lab26-copilot-app-canvases` → `lab26`.
 
 ## 4. Outside-world claims
 

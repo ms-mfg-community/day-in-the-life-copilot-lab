@@ -9,19 +9,25 @@ registry: docs/_meta/registry.yaml
 
 # 23 — Custom SDLC Stages, Gates & the Rework Loop
 
-Your SDLC has stages Spec Kit doesn't ship. Contoso frames an **epic** before
-anyone writes a spec, and runs a **QA review** after implementation — and the
+Your SDLC has stages Spec Kit doesn't ship. Contoso frames an epic before
+anyone writes a spec, and runs a QA review after implementation — and the
 default five-phase flow has neither. You'll add both without forking anything:
 an **extension** declares the stages, an **overlay** places them, and **gates**
 stop the work until someone approves it.
 
-You'll also learn exactly where that enforcement ends, because it ends sooner
-than it looks.
+You'll also learn exactly where that enforcement ends.
 
 > ⏱️ Presenter pace: 7 minutes | Self-paced: 35 minutes
 
 **Part of:** Labs 21–27, the enterprise agentic SDLC harness arc — builds on [Lab 22](lab22.md).
 The [executive blueprint](../docs/enterprise-harness-blueprint.md) explains why the arc exists.
+
+> 🔐 **Privilege & Admin Requirements (What runs locally vs. what needs an admin)**
+> - **100% Local (no admin or Copilot auth required):** §23.0–§23.6, §23.8, and the structural checks in §23.9 (`specify workflow info`, `specify extension add --dev`, `specify workflow overlay add`, `specify workflow overlay list speckit`, `specify workflow resolve speckit`, and `specify bundle validate`) run offline in your 🐚 **OS Terminal** inside `contoso-sdlc-demo/`.
+> - **Requires Authenticated Copilot CLI Coding Agent:** §23.7 (and the optional live run check at the end of §23.9). `specify workflow run speckit --input spec="..."` dispatches `speckit.contoso-review.epic` and `speckit.contoso-review.qa-review` to an authenticated 🤖 **Copilot CLI** coding agent, then pauses at `review-epic` and `review-qa`, recorded in `.specify/workflows/runs/<run-id>/state.json`.
+> - **Requires Repository Admin (Branch Protection & Rulesets):** §23.5 and §23.8. A Spec Kit gate is a local terminal pause that records a choice, not a verified user identity, so a durable gate in production needs repository branch protection and `CODEOWNERS` review rules (Lab 24 implements them).
+
+![Animated execution diagram of Lab 23 showing the 10-step overlaid speckit workflow, gate pause state.json under .specify/workflows/runs/, and the reject-fix-resume loop](../docs/images/labs/lab23-sdlc-gates-rework.svg)
 
 > ⚠️ **Spec Kit moves fast.** Nothing in this lab hardcodes a version: every
 > command reads the pin from
@@ -36,8 +42,8 @@ References:
 ## 23.0 Prerequisites and currency
 
 > 💡 Versions and pins live in
-> [`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml). This lab names no
-> version inline — read `spec_kit_version` and substitute it.
+> [`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml). Read
+> `spec_kit_version` and substitute it.
 
 You need [Lab 22](lab22.md) done, and the Spec Kit CLI at the pinned release:
 
@@ -52,7 +58,7 @@ cd contoso-sdlc-demo
 ```
 
 Replace `<version>` with `spec_kit_version` from the registry. `--commands` is the
-Copilot **CLI** layout — see Lab 22 §22.2 if you need the reasoning.
+Copilot CLI layout — see Lab 22 §22.2 if you need the reasoning.
 
 > 💡 `contoso-sdlc-demo/` is learner scratch and is gitignored. Delete it when you're done.
 
@@ -82,12 +88,10 @@ steps:
     command: speckit.implement
 ```
 
-Two things to notice.
-
 **There are already gates.** Review happens between spec and plan, and between plan and
 tasks. You're not introducing the idea of a gate — you're adding two of your own.
 
-**The workflow ends on `implement`.** There is **no gate after implementation**. Whatever
+**The workflow ends on `implement`.** There is no gate after implementation. Whatever
 the agent built goes unreviewed as far as this workflow is concerned. That's the gap
 Contoso's QA-review stage fills.
 
@@ -101,7 +105,7 @@ Two new commands, two new gates. Nothing in core changes.
 
 ## 23.2 Declare the stages: the `contoso-review` extension
 
-A **command** that doesn't exist can't be placed in a workflow, so the extension comes
+A command that doesn't exist can't be placed in a workflow, so the extension comes
 first. Open `labs/fixtures/lab23/contoso-review/extension.yml`:
 
 ```yaml
@@ -126,7 +130,7 @@ provides:
       runtimes: ["bash", "powershell"]
 ```
 
-Three rules here will bite you, and only one of them is obvious.
+Three rules apply here.
 
 > ⚠️ **1. A command's middle segment must equal `extension.id` — exactly.**
 > The id is `contoso-review`, so the commands are `speckit.contoso-review.epic` and
@@ -138,8 +142,8 @@ Three rules here will bite you, and only one of them is obvious.
 > 'contoso-review'
 > ```
 >
-> Note *where* that fires: at **install**, not when the YAML is parsed. A manifest that
-> loads fine can still be rejected.
+> It fires at **install**, not when the YAML is parsed, so a manifest that loads fine
+> can still be rejected.
 
 > ⚠️ **2. Templates and scripts are _not_ namespaced.** Command names are dotted and
 > prefixed; template and script names are plain lowercase-and-hyphen slugs —
@@ -149,8 +153,7 @@ Three rules here will bite you, and only one of them is obvious.
 > ⚠️ **3. `strategy` is preset-only — you cannot use it here.** In Lab 22 you composed
 > templates with `replace`, `wrap` and `append`. Extension-provided templates **always
 > replace**, and a `strategy:` key in this file is rejected outright rather than ignored:
-> *"'strategy' is not authorable for extension-provided artifacts"*. If you're carrying
-> habits over from Lab 22, this is the one that catches you.
+> *"'strategy' is not authorable for extension-provided artifacts"*.
 
 **Why one script entry covers two files.** `provides.scripts` takes one `file` per entry,
 and `runtimes` is **informational metadata only** — Spec Kit never uses it to select or
@@ -199,7 +202,7 @@ A table in the epic is yours, changes when the epic changes, and gives a reviewe
 picture in the one file the epic gate puts in front of them.
 
 > ⚠️ **Nothing enforces this.** It is a convention your `epic` command writes down, not a
-> constraint Spec Kit checks — the same honesty that applies to stage ordering (§23.8).
+> constraint Spec Kit checks. The same is true of stage ordering (§23.8).
 
 ## 23.3 Install and verify the extension
 
@@ -307,7 +310,7 @@ Step attribution:
 Your stages are in, core is untouched, and `resolve` tells you which layer every step
 came from.
 
-**Four things about overlays that are not guessable.**
+**Four details about overlays.**
 
 > ⚠️ **It lands under the _extended_ workflow's id, not its own.** The file is now at
 > `.specify/workflows/overlays/speckit/contoso-stages.yml` — `speckit`, because that's
@@ -350,7 +353,7 @@ A gate is a step type, and it is small:
 
 `message` is required. `options` defaults to `[approve, reject]`.
 
-**`on_reject` accepts exactly three values. There are no others.**
+**`on_reject` accepts exactly three values.**
 
 | Value | What rejection does |
 |---|---|
@@ -359,16 +362,16 @@ A gate is a step type, and it is small:
 | `skip` | The gate **completes** and the choice is recorded — downstream steps decide |
 
 > ⚠️ **Do not invent a fourth.** `on_reject: rework` is rejected — *"'on_reject' must be
-> 'abort', 'skip', or 'retry'"*. And note **when**: that error appears at
-> `specify workflow run`, not at `overlay add` or `resolve`. See §23.8.
+> 'abort', 'skip', or 'retry'"*. The error appears at `specify workflow run`, not at
+> `overlay add` or `resolve`. See §23.8.
 
-> ⚠️ **The trap that costs you a review.** Rejection is matched against the words
-> **`reject`** and **`abort`** only. Name your rejection option something friendlier —
-> `rework`, `needs-work`, `changes-requested` — and the gate treats it as **approval** and
-> walks straight past the review it exists to enforce. There's a partial guard:
-> `options` must contain a `reject` or `abort` choice when `on_reject` is `abort` or
-> `retry`. But `options: [approve, reject, rework]` satisfies that guard and still
-> silently approves whenever a reviewer picks `rework`.
+> ⚠️ **A friendlier rejection option is read as approval.** The gate matches rejection
+> against the words `reject` and `abort` only. Name your rejection option `rework`,
+> `needs-work`, or `changes-requested` and the gate treats it as **approval**, walking
+> straight past the review it exists to enforce. There's a partial guard: `options` must
+> contain a `reject` or `abort` choice when `on_reject` is `abort` or `retry`. But
+> `options: [approve, reject, rework]` satisfies that guard and still silently approves
+> whenever a reviewer picks `rework`.
 
 > 💡 **Show the reviewer what they're approving.** A gate can render a file into the
 > prompt with `show_file: specs/001-checkout/spec.md` — up to 200 lines. A reviewer who
@@ -383,7 +386,7 @@ A gate is a step type, and it is small:
 
 ## 23.6 The rework loop
 
-US-3.3 of this arc asks for rework to be a first-class path. Here is the honest answer:
+US-3.3 of this arc asks for rework to be a first-class path.
 
 > ⚠️ **A gate cannot send work back to an earlier stage.** There is no `goto`, no
 > `on_reject: <step-id>`, no rewind. `on_reject` is `abort`, `skip` or `retry` — and
@@ -408,18 +411,17 @@ The run state on disk is what makes this safe — the run is parked, not lost, a
 > edit. Get the changed spec or plan reviewed outside the run, for example on the PR that
 > changes it, before you resume. [Lab 24](lab24.md) classifies rejections this way.
 
-**Two variants worth knowing.** Use `on_reject: skip` and the gate completes with the
+**Two variants.** Use `on_reject: skip` and the gate completes with the
 verdict recorded in its output, so a downstream `if` or `switch` step can route the
-rejection instead of stopping. And if you genuinely need an earlier stage to **re-run**,
+rejection instead of stopping. And if you need an earlier stage to **re-run**,
 that's a `do-while` (or `while`) step wrapping the stages, looping while the gate's choice
 is still a rejection — `max_iterations` defaults to 10. That's a bigger construct than
 this lab ships, and it brings the expression language with it.
 
-> ⚠️ **If you do reach for a loop, the `condition` will catch you.** It must be a
-> **single complete `{{ }}` block**. Write `condition: inputs.count > 100` and it is never
-> evaluated at all — a non-empty string is always truthy, so the loop runs to
-> `max_iterations` every time. Spec Kit's validator does flag this, in three different
-> flavours. Read the message.
+> ⚠️ **A loop's `condition` must be a single complete `{{ }}` block.** Write
+> `condition: inputs.count > 100` and it is never evaluated at all — a non-empty string
+> is always truthy, so the loop runs to `max_iterations` every time. Spec Kit's
+> validator does flag this, in three different flavors. Read the message.
 
 **What happens to `tasks.md` when the spec changes.** Re-running `speckit.tasks`
 **regenerates** the file from the template and the current design artifacts. Nothing reads,
@@ -427,18 +429,19 @@ preserves or merges the previous `tasks.md`, and every regenerated task comes ba
 unchecked. So if rework changes the spec, treat the task list as disposable — record
 progress in the QA review or your tracker, not in checkboxes you're about to overwrite.
 
-## 23.7 Run it
+## 23.7 Run it (Optional Authenticated Path)
 
-🐚 **In your OS Terminal:**
+If you have an authenticated 🤖 **Copilot CLI** session ready, run the composed workflow in your 🐚 **OS Terminal** and pass the required `spec` input:
 
 ```bash
-specify workflow run speckit
+specify workflow run speckit --input spec="Cap course enrollment at the course capacity"
 ```
 
 The run starts at your `epic` stage, which **dispatches `speckit.contoso-review.epic` to
 your coding agent** — so run this where the agent is available, the same way you'd invoke
-any Spec Kit command. When the command returns, the run reaches `review-epic`, the gate
-renders in your terminal and waits. Then, from another shell or after it pauses:
+any Spec Kit command. When the command returns, the run reaches `review-epic`, and the gate
+renders in your terminal (`[1] approve` / `[2] reject`). Choose `2` (`reject`) so the gate's
+`on_reject: retry` policy parks the run in `status: paused`. Then inspect and resume it:
 
 ```bash
 specify workflow status                 # every run
@@ -457,9 +460,8 @@ specify workflow resume <run-id>
 ```
 
 The run id is an eight-character string. `state.json` is written atomically, so a reader
-never sees a half-written file. Note the fourth file: the run keeps **its own copy of the
-composed workflow**, so changing an overlay mid-run doesn't retarget a run already in
-flight.
+never sees a half-written file. The fourth file is the run's own copy of the composed
+workflow, so changing an overlay mid-run doesn't retarget a run already in flight.
 
 > 💡 **Gates don't fail in CI — they pause.** When stdin isn't a terminal, a gate returns
 > `PAUSED` instead of prompting. Your pipeline parks the run and a human resumes it later.
@@ -468,16 +470,15 @@ flight.
 
 ## 23.8 The honest caveats
 
-This is the part of the lab that matters most. Four of these are limits, and the fifth
-is the one that wastes an afternoon.
+Four of these are limits. The fifth is about validation.
 
 **1. Invoking a command directly is not blocked.** The workflow engine *dispatches*
 commands; it does not *intercept* them. Nothing stops anyone running `speckit.plan`
 straight from their agent and skipping your epic stage entirely — ordering is a convention
 **unless** the work is driven through `specify workflow run`.
 
-> 💡 **How you'd invoke it directly depends on the layout**, and it's worth knowing because
-> neither form is a dotted slash command:
+> 💡 **How you invoke it directly depends on the layout**, and neither form is a dotted
+> slash command:
 >
 > | Layout | Direct invocation |
 > |---|---|
@@ -494,22 +495,21 @@ is enforcement.
 `before_`/`after_` pairs for its own commands only — `specify`, `plan`, `tasks`,
 `implement`, `analyze`, `checklist`, `clarify`, `constitution`, `converge` and
 `taskstoissues`. Twenty events, and **`before_epic` is not one of them**, because you
-cannot hook a phase core doesn't define. **And nothing tells you.** Put `before_epic:` in
-`extension.yml` and it validates, installs, and then never fires. No error, no warning —
-just a hook that doesn't happen.
+cannot hook a phase core doesn't define. Put `before_epic:` in `extension.yml` and it
+validates, installs, and then never fires, with no error and no warning.
 
-> 💡 **Check the list yourself rather than trusting a doc.** The authoritative source is
-> the installed command bodies, which is what actually emits the hooks. 🐚 **In your OS Terminal**, with the
+> 💡 **Check the list yourself.** The authoritative source is the installed command
+> bodies, which is what actually emits the hooks. 🐚 **In your OS Terminal**, with the
 > `--commands` layout this lab uses, they're in `.github/agents/`:
 >
 > ```powershell
 > Select-String -Path .github\agents\speckit.*.agent.md -Pattern 'hooks\.(before|after)_'
 > ```
 >
-> (On the default **skills** layout it's `.github/skills/speckit-*/SKILL.md` instead.)
+> (On the default skills layout it's `.github/skills/speckit-*/SKILL.md` instead.)
 > Both return the same twenty events. Spec Kit's own extension API reference has lagged
 > that list before — at the pinned release it still names only nine commands and omits
-> `converge`. **Derive it, don't read it.**
+> `converge`.
 
 **3. Feature state is not the Git branch.** The active feature is whatever
 `.specify/feature.json` points at. **`git checkout` alone does not switch features** —
@@ -518,11 +518,11 @@ commands resolve from that file, not from your branch. It's excluded by a manage
 (`SPECIFY_FEATURE_DIRECTORY` overrides it; `SPECIFY_FEATURE_NO_PERSIST=1` stops scripts
 rewriting it when several agents share one checkout.)
 
-**4. A gate cannot rewind the workflow.** Covered in §23.6, repeated because it's the
-assumption most people arrive with.
+**4. A gate cannot rewind the workflow.** Covered in §23.6.
 
-**5. ⚠️ Validation is staged, and a `✓` does not mean what you think.** Each stage checks
-different things, and a mistake surfaces only at the stage that looks for it:
+**5. Validation is staged, so a `✓` from one command doesn't mean the overlay works.**
+Each stage checks different things, and a mistake surfaces only at the stage that looks
+for it:
 
 | Command | Catches | Misses |
 |---|---|---|
@@ -535,13 +535,18 @@ and fails at `run`. **Run all three, in that order, before you believe an overla
 
 ## 23.9 Verify
 
-🐚 **In your OS Terminal:** run these and confirm each one:
+🐚 **In your OS Terminal:** run the local structural checks first (no agent authentication required):
 
 ```bash
 specify extension list                       # contoso-review, Commands: 2
 specify workflow overlay list speckit        # contoso-stages, enabled
 specify workflow resolve speckit             # 10 steps, 4 attributed to the overlay
-specify workflow run speckit                 # runs the epic command, then stops at the gate
+```
+
+If you also ran the optional authenticated agent path in §23.7, confirm the run and its paused state in your 🐚 **OS Terminal**:
+
+```bash
+specify workflow run speckit --input spec="Cap course enrollment at the course capacity"
 specify workflow status --json               # the paused run, machine-readable
 ```
 
@@ -580,8 +585,7 @@ specify workflow status --json               # the paused run, machine-readable
 ## Versions and pins
 
 This lab reads every version it depends on from the content registry at
-[`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml). No version string
-is hardcoded in this file. See the registry's re-verification obligations
-before running this lab with a cohort.
+[`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml). See the registry's
+re-verification obligations before running this lab with a cohort.
 
 **Next:** [Lab 24 — The Notification Funnel & Executable Tasks](lab24.md)

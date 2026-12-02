@@ -112,6 +112,14 @@ function runShellLine(line: string): TermResult {
             "  vally --version | lint | eval | grade  Vally evaluation CLI (Lab 27, simulated)",
             "dim",
           ),
+          text(
+            "  specify preset | bundle | workflow …   Spec Kit CLI (Labs 22–24, simulated)",
+            "dim",
+          ),
+          text(
+            "  node <script>.mjs …                    lab fixture scripts (Labs 21 & 24, simulated)",
+            "dim",
+          ),
         ],
       };
     case "pwd":
@@ -139,6 +147,10 @@ function runShellLine(line: string): TermResult {
       return policyCommand(args);
     case "vally":
       return vallyCommand(args);
+    case "node":
+      return nodeCommand(args);
+    case "specify":
+      return specifyCommand(args);
     case "cd":
       return {
         blocks: [
@@ -325,6 +337,9 @@ function copilotCliCommand(args: string[]): TermResult {
   }
   if (first === "plugin") {
     return pluginCommand(args.slice(1));
+  }
+  if (first === "extensions") {
+    return extensionsCommand();
   }
   if (
     first === "-p" ||
@@ -551,6 +566,8 @@ function runCopilotSessionLine(line: string): TermResult {
       return skillsCommand(argv.slice(1));
     case "/mcp":
       return mcpCommand(argv.slice(1));
+    case "/extensions":
+      return extensionsCommand();
     case "/instructions":
       return instructionsCommand();
     case "/model": {
@@ -584,7 +601,7 @@ function runCopilotSessionLine(line: string): TermResult {
       return {
         blocks: [
           text(
-            `${cmd}: unknown slash command. Try /agent, /skills list, /mcp list, /instructions, /new, /exit.`,
+            `${cmd}: unknown slash command. Try /agent, /skills list, /mcp list, /extensions, /instructions, /new, /exit.`,
             "error",
           ),
         ],
@@ -2390,4 +2407,934 @@ function vallyCommand(args: string[]): TermResult {
     default:
       return vresult(...vlines([VALLY_USAGE], "dim"));
   }
+}
+
+// ------------------------------------- simulated harness commands (labs 21-26)
+//
+// `node <lab script>`, `specify …` and `/extensions` are simulated. Every block they
+// print goes through `simText`, which sets `sim: true`, so the terminal badges it as
+// SIMULATED. Where a lab card writes a file the real tool would read (the QA reviewer
+// agent, the preset and its wrap template, the workflow overlay, `tasks.md`), the
+// command reads that file and fails the way the real tool does when it is missing or
+// wrong. What the real tools take from fixtures the learner never authors (stage
+// events, PR comments, catalogs, the bundle) prints the fixed output the labs
+// captured. The values that mirror a repository pin (the Spec Kit version, the
+// tier -> model table) are held to docs/_meta/registry.yaml by sim-terminal.test.ts.
+
+/** A simulated block: the only way these commands build output, so `sim` is never forgotten. */
+const simText = (t: string, tone?: TermBlock["tone"]): TermBlock =>
+  text(t, tone, true);
+const simResult = (...blocks: TermBlock[]): TermResult => ({ blocks });
+const simError = (...lines: string[]): TermResult =>
+  simResult(...lines.map((line) => simText(line, "error")));
+/** Workspace file text with LF endings, so the parsers below never meet a stray `\r`. */
+const readText = (path: string): string =>
+  readWorkspaceFile(path).replace(/\r\n/g, "\n");
+
+// ---- /extensions and `copilot extensions` (lab 26)
+
+function extensionsCommand(): TermResult {
+  return simResult(
+    simText(
+      "project:enterprise-sdlc-workbench [running] — canvases: sdlc-board, code-map, release-composer",
+      "success",
+    ),
+  );
+}
+
+// ---- node <lab script> (labs 21 and 24)
+
+const NODE_SCRIPTS = {
+  install: "enterprise-harness-bundle/scripts/install.mjs",
+  route: "labs/fixtures/lab24/scripts/route.mjs",
+  validateTasks: "labs/fixtures/lab24/contoso-sdlc/scripts/validate-tasks.mjs",
+  approvals: "labs/fixtures/lab24/scripts/approvals.mjs",
+} as const;
+
+function nodeCommand(args: string[]): TermResult {
+  const script = (args[0] ?? "").replace(/\\/g, "/").replace(/^\.\//, "");
+  const flags = args.slice(1);
+  switch (script) {
+    case NODE_SCRIPTS.install:
+      return nodeInstallDryRun();
+    case NODE_SCRIPTS.route:
+      return nodeRoute(flags);
+    case NODE_SCRIPTS.validateTasks:
+      return nodeValidateTasks(flags);
+    case NODE_SCRIPTS.approvals:
+      return nodeApprovals(flags);
+    default:
+      return simError(
+        `node: ${script ? `cannot run ${script}` : "no script given"} — Lab Studio simulates only these lab scripts:`,
+        ...Object.values(NODE_SCRIPTS).map((s) => `  node ${s}`),
+      );
+  }
+}
+
+// Lab 21: install.mjs
+
+const BUNDLE_HEADER =
+  "enterprise-harness-bundle dry-run: enterprise-harness@0.1.0";
+/** The learner's copy of the bundle's `agents/qa-reviewer.md`. */
+const BUNDLE_QA_AGENT = "enterprise/qa-reviewer.agent.md";
+const BUNDLE_QA_ENTRYPOINT = "agents/qa-reviewer.md";
+const BUNDLE_RESOLVED = {
+  agents: [
+    "agents/spec-author.md",
+    "agents/task-executor.md",
+    BUNDLE_QA_ENTRYPOINT,
+  ],
+  skills: [
+    "skills/spec-authoring/SKILL.md",
+    "skills/task-execution/SKILL.md",
+    "skills/qa-review/SKILL.md",
+  ],
+  hooks: [] as string[],
+  prompts: [] as string[],
+};
+
+/**
+ * Why a `qa-reviewer` definition breaks the Lab 21 write boundary in its tool list:
+ * no explicit `qa-boundary/write_verdict`, or an `edit` (or other write alias, or `*`).
+ * Mirrors the tool-list half of the `lab21/bundle` check in verify.ts, and
+ * sim-terminal.test.ts keeps the two in agreement. The verifier also wants the
+ * agent-scoped `qa-boundary` MCP server declared; the dry-run does not read that.
+ */
+function qaReviewerToolProblems(raw: string): string[] {
+  const { data } = parseFrontmatter(raw);
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw)?.[1] ?? "";
+  const block =
+    /^tools:\s*(?:\[(.*)\]|(\r?\n(?:\s*-\s*[^\r\n]+\r?\n?)+))/m.exec(
+      frontmatter,
+    );
+  const tools = data.tools || block?.[1] || block?.[2] || "";
+  const problems: string[] = [];
+  if (!tools.includes("qa-boundary/write_verdict")) {
+    problems.push("tools must include qa-boundary/write_verdict");
+  }
+  if (
+    /\*/.test(tools) ||
+    /\b(?:edit|multiedit|write|notebookedit)\b/i.test(tools)
+  ) {
+    problems.push(
+      "tools must not include edit, a write alias, or a * wildcard (its only sanctioned write is qa-boundary/write_verdict)",
+    );
+  }
+  return problems;
+}
+
+function bundleDryRunFailure(errors: string[]): TermResult {
+  const resolved = {
+    ...BUNDLE_RESOLVED,
+    agents: BUNDLE_RESOLVED.agents.filter((a) => a !== BUNDLE_QA_ENTRYPOINT),
+  };
+  return simError(
+    `${BUNDLE_HEADER} ok=false`,
+    ...errors.map((e) => `  - ${e}`),
+    JSON.stringify({ ok: false, errors, resolved }),
+  );
+}
+
+function nodeInstallDryRun(): TermResult {
+  if (!fileExists(BUNDLE_QA_AGENT)) {
+    return bundleDryRunFailure([
+      `missing agents entrypoint: ${BUNDLE_QA_ENTRYPOINT} (Lab Studio reads your copy at ${BUNDLE_QA_AGENT}; insert it from the step card first)`,
+    ]);
+  }
+  const problems = qaReviewerToolProblems(readWorkspaceFile(BUNDLE_QA_AGENT));
+  if (problems.length > 0) {
+    return bundleDryRunFailure(
+      problems.map((p) => `${BUNDLE_QA_ENTRYPOINT}: ${p}`),
+    );
+  }
+  return simResult(
+    simText(`${BUNDLE_HEADER} ok=true`, "success"),
+    simText(
+      JSON.stringify({ ok: true, errors: [], resolved: BUNDLE_RESOLVED }),
+    ),
+  );
+}
+
+// Lab 24: route.mjs
+
+/** What the real router prints for the rework stage event in the Lab 24 fixtures. */
+const ROUTE_RESULT = {
+  correlation_key: "001-enrollment-cap/rework/T016/3f9a2c1e",
+  stage: "rework",
+  transition: "rework",
+  classification: "implementation",
+  artifact: "specs/001-enrollment-cap/tasks.md",
+  next: "implement",
+  notify: "dana-dev",
+  surface: "Copilot CLI",
+  project_status: "Rework",
+  escalated_to: null,
+  target: { kind: "pr", number: 42 },
+  assignees: ["dana-dev"],
+  reviewers: ["blake-lead", "dana-dev"],
+  team_reviewers: [] as string[],
+};
+
+function nodeRoute(flags: string[]): TermResult {
+  if (flags.includes("--check")) {
+    return simError(
+      "route.mjs --check compares an agent's safe outputs with the route inside the sdlc-funnel workflow run. Lab Studio simulates only the route itself: --events <stage-events>.",
+    );
+  }
+  return simResult(simText(JSON.stringify(ROUTE_RESULT, null, 2)));
+}
+
+// Lab 24: approvals.mjs
+
+/** What `approvals.mjs --count` prints for the seeded pr-comments.json fixture. */
+const APPROVALS_SUMMARY = [
+  "invalid:  2   dana-dev posted a review-qa approval naming casey-qa",
+  "              casey-qa's APPROVED review carried a reject marker",
+  'counts:   {"approve": 4, "reject": 1, "escalated": 0}',
+  "rework_rounds: 1 of 2",
+];
+
+function nodeApprovals(flags: string[]): TermResult {
+  if (flags.includes("--record")) {
+    return simError(
+      "approvals.mjs --record writes an approval marker for a real PR comment. Lab Studio simulates only --count <pr-comments.json>.",
+    );
+  }
+  return simResult(...APPROVALS_SUMMARY.map((line) => simText(line)));
+}
+
+// Lab 24: validate-tasks.mjs
+
+/** The one task file the lab studio's Lab 24 card writes. */
+const TASKS_FILE = "specs/001-enrollment-cap/tasks.md";
+const TASK_TIERS = ["cheap", "standard", "premium"] as const;
+type TaskTier = (typeof TASK_TIERS)[number];
+/** The first model of each tier in docs/_meta/registry.yaml. */
+const TIER_MODELS: Record<TaskTier, string> = {
+  cheap: "claude-haiku-4.5",
+  standard: "claude-sonnet-5",
+  premium: "claude-opus-5",
+};
+/** What a prompt falls back to when it names no `fallback_tier`. */
+const NEXT_TIER: Record<TaskTier, TaskTier> = {
+  cheap: "standard",
+  standard: "premium",
+  premium: "premium",
+};
+const MAX_OWNED_FILES = 3;
+const TASK_EXECUTION_MODES = ["agent", "split", "human"];
+const TASK_LINE = /^- \[[ xX]\] (T\d{3,})\b/;
+const TASK_FENCE = /^(\s*)```yaml task-prompt\s*$/;
+const CORRELATION_KEY =
+  /^\d{3}-[a-z0-9-]+\/[a-z-]+\/(?:-|T\d{3,})\/[0-9a-f]{8}$/;
+/**
+ * QA's rejection of T014 produces this rework task (see the route output). It
+ * supersedes T014 and inherits its agent and tier, so `--dispatch T016` resolves
+ * through T014's prompt when the file carries no T016 block of its own.
+ */
+const REWORK_TASK = { id: "T016", supersedes: "T014" };
+
+const isTier = (value: string | undefined): value is TaskTier =>
+  TASK_TIERS.some((tier) => tier === value);
+
+interface TaskPrompt {
+  id: string;
+  line: number;
+  /** The fenced block, dedented to the fence's own indent. */
+  yaml: string;
+}
+
+/** Split tasks.md into each T task's `yaml task-prompt` block, and the tasks that have none. */
+function extractTaskPrompts(markdown: string): {
+  prompts: TaskPrompt[];
+  withoutPrompt: { id: string; line: number }[];
+} {
+  const lines = markdown.split("\n");
+  const tasks: { id: string; line: number; hasPrompt: boolean }[] = [];
+  const prompts: TaskPrompt[] = [];
+  let current = -1;
+  let fence:
+    { indent: number; id: string; line: number; body: string[] } | undefined;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (fence) {
+      if (line.trim() === "```") {
+        prompts.push({
+          id: fence.id,
+          line: fence.line,
+          yaml: fence.body.join("\n"),
+        });
+        fence = undefined;
+      } else {
+        fence.body.push(line.replace(new RegExp(`^ {0,${fence.indent}}`), ""));
+      }
+      continue;
+    }
+    const task = TASK_LINE.exec(line);
+    if (task) {
+      tasks.push({ id: task[1] ?? "", line: i + 1, hasPrompt: false });
+      current = tasks.length - 1;
+      continue;
+    }
+    if (/^#{1,6} /.test(line)) {
+      current = -1;
+      continue;
+    }
+    const open = TASK_FENCE.exec(line);
+    if (open) {
+      const owner = tasks[current];
+      if (owner) owner.hasPrompt = true;
+      fence = {
+        indent: (open[1] ?? "").length,
+        id: owner?.id ?? `prompt ${prompts.length + 1}`,
+        line: owner?.line ?? i + 1,
+        body: [],
+      };
+    }
+  }
+  if (fence) {
+    prompts.push({
+      id: fence.id,
+      line: fence.line,
+      yaml: fence.body.join("\n"),
+    });
+  }
+  return {
+    prompts,
+    withoutPrompt: tasks.filter((t) => !t.hasPrompt),
+  };
+}
+
+/** A top-level YAML list, block (`- item`) or inline (`[a, b]`); undefined when the key is absent. */
+function listOf(yaml: string, key: string): string[] | undefined {
+  const inline = new RegExp(`^${key}:\\s*\\[(.*)\\]\\s*$`, "m").exec(yaml)?.[1];
+  const unquote = (s: string): string => s.trim().replace(/^["']|["']$/g, "");
+  if (inline !== undefined) {
+    return inline.split(",").map(unquote).filter(Boolean);
+  }
+  return topLevelBlock(yaml, key)?.flatMap((line) => {
+    const item = /^\s*-\s+(.+?)\s*$/.exec(line)?.[1];
+    return item ? [unquote(item)] : [];
+  });
+}
+
+/** What is wrong with one `yaml task-prompt` block (nothing when it is sound). */
+function taskPromptProblems(yaml: string): string[] {
+  const owned = listOf(yaml, "owned_files");
+  const protectedFiles = listOf(yaml, "do_not_modify");
+  const acceptance = topLevelBlock(yaml, "acceptance");
+  const tier = scalarOf(yaml, "tier");
+  const key = scalarOf(yaml, "correlation_key");
+  const missing = [
+    owned === undefined ? "owned_files" : "",
+    protectedFiles === undefined ? "do_not_modify" : "",
+    acceptance === undefined ? "acceptance" : "",
+    tier === undefined ? "tier" : "",
+    key === undefined ? "correlation_key" : "",
+  ].filter(Boolean);
+  if (missing.length > 0) return [`missing fields: ${missing.join(", ")}`];
+
+  const problems: string[] = [];
+  const ownedFiles = owned ?? [];
+  const doNotModify = protectedFiles ?? [];
+  if (ownedFiles.length === 0) {
+    problems.push("owned_files must be a non-empty list");
+  } else if (ownedFiles.length > MAX_OWNED_FILES) {
+    problems.push(
+      `sizing: more than ${MAX_OWNED_FILES} owned files, split the task`,
+    );
+  }
+  if (doNotModify.length === 0) {
+    problems.push("do_not_modify must be a non-empty list");
+  }
+  for (const file of ownedFiles) {
+    if (
+      doNotModify.some((d) =>
+        d.endsWith("/") ? file.startsWith(d) : file === d,
+      )
+    ) {
+      problems.push(`${file} is both owned and do-not-modify`);
+    }
+  }
+  const acceptanceText = (acceptance ?? []).join("\n");
+  if (
+    !scalarOf(acceptanceText, "command") ||
+    !scalarOf(acceptanceText, "expect")
+  ) {
+    problems.push("acceptance needs a command and an expect");
+  }
+  if (!isTier(tier)) {
+    problems.push(
+      `tier ${tier} is not a registry tier (${TASK_TIERS.join(", ")}); name a tier, never a model ID`,
+    );
+  }
+  const fallback = scalarOf(yaml, "fallback_tier");
+  if (fallback !== undefined) {
+    if (!isTier(fallback)) {
+      problems.push(
+        `fallback_tier ${fallback} is not a registry tier (${TASK_TIERS.join(", ")})`,
+      );
+    } else if (fallback === tier) {
+      problems.push("fallback_tier must differ from tier");
+    }
+  }
+  const execution = scalarOf(yaml, "execution");
+  if (execution !== undefined && !TASK_EXECUTION_MODES.includes(execution)) {
+    problems.push(
+      `execution must be one of ${TASK_EXECUTION_MODES.join(" | ")}`,
+    );
+  }
+  if (!CORRELATION_KEY.test(key ?? "")) {
+    problems.push(
+      "correlation_key must be <feature>/<stage>/<task>/<run>, four segments, for example 001-enrollment-cap/implement/T014/3f9a2c1e",
+    );
+  }
+  return problems;
+}
+
+/** The `{agent, tier, model, fallback_model, execution}` line `--dispatch` prints. */
+function dispatchTask(
+  prompts: TaskPrompt[],
+  id: string | undefined,
+): TermResult {
+  if (!id || id.startsWith("-")) {
+    return simError(
+      "validate-tasks.mjs: --dispatch needs a task id, for example --dispatch T014",
+    );
+  }
+  const prompt =
+    prompts.find((p) => p.id === id) ??
+    (id === REWORK_TASK.id
+      ? prompts.find((p) => p.id === REWORK_TASK.supersedes)
+      : undefined);
+  if (!prompt) {
+    return simError(
+      `validate-tasks.mjs: no task ${id} (the file has ${prompts.map((p) => p.id).join(", ")})`,
+    );
+  }
+  const execution = scalarOf(prompt.yaml, "execution") ?? "agent";
+  if (execution === "human") {
+    return simError(
+      `validate-tasks.mjs: ${prompt.id} is execution: human, so it is not dispatched`,
+    );
+  }
+  const tier = scalarOf(prompt.yaml, "tier");
+  if (!isTier(tier)) {
+    return simError(`validate-tasks.mjs: tier ${tier} is not a registry tier`);
+  }
+  const fallbackTier = scalarOf(prompt.yaml, "fallback_tier");
+  return simResult(
+    simText(
+      JSON.stringify({
+        agent: scalarOf(prompt.yaml, "agent") ?? "task-executor",
+        tier,
+        model: TIER_MODELS[tier],
+        fallback_model:
+          TIER_MODELS[isTier(fallbackTier) ? fallbackTier : NEXT_TIER[tier]],
+        execution,
+      }),
+    ),
+  );
+}
+
+function nodeValidateTasks(flags: string[]): TermResult {
+  if (flags.includes("--print") || flags.includes("--stamp-run")) {
+    return simError(
+      "validate-tasks.mjs --print and --stamp-run are not simulated. Lab Studio validates the task prompt and answers --dispatch <task-id>.",
+    );
+  }
+  // The studio workspace has one tasks file, so the path argument (the lab text uses
+  // labs/fixtures/lab24/specs/...) never changes which file is read.
+  if (!fileExists(TASKS_FILE)) {
+    return simError(
+      `validate-tasks.mjs: ${TASKS_FILE} not found. Insert it from the step card first.`,
+    );
+  }
+  const { prompts, withoutPrompt } = extractTaskPrompts(readText(TASKS_FILE));
+  const errors = [
+    ...withoutPrompt.map(
+      (t) => `${TASKS_FILE}: line ${t.line} ${t.id}: no yaml task-prompt block`,
+    ),
+    ...prompts.flatMap((p) =>
+      taskPromptProblems(p.yaml).map(
+        (problem) => `${TASKS_FILE}: line ${p.line} ${p.id}: ${problem}`,
+      ),
+    ),
+  ];
+  if (prompts.length === 0 && withoutPrompt.length === 0) {
+    errors.push(
+      `${TASKS_FILE}: no T tasks found, so there is no yaml task-prompt block to check`,
+    );
+  }
+  if (errors.length > 0) return simError(...errors);
+
+  const dispatch = flags.indexOf("--dispatch");
+  if (dispatch !== -1) return dispatchTask(prompts, flags[dispatch + 1]);
+  return simResult(
+    simText(
+      `${TASKS_FILE}: ${prompts.length} task prompt${prompts.length === 1 ? "" : "s"} valid`,
+      "success",
+    ),
+  );
+}
+
+// ---- specify … (labs 22-24)
+
+/** Mirrors `spec_kit_version` in docs/_meta/registry.yaml. */
+const SPECIFY_VERSION = "1.0.12";
+const SPECIFY_USAGE =
+  "specify (simulated) — supported: --version | check | preset (list | resolve <template> | catalog list | add <id>) | bundle validate | workflow (resolve speckit | run speckit | status [run-id] [--json] | resume <run-id>)";
+
+function specifyCommand(args: string[]): TermResult {
+  const [group, ...rest] = args;
+  switch (group) {
+    case "--version":
+    case "-V":
+    case "version":
+    case "check":
+      return simResult(
+        simText(
+          `specify ${SPECIFY_VERSION} (simulated — pinned in docs/_meta/registry.yaml)`,
+        ),
+      );
+    case "preset":
+      return specifyPreset(rest);
+    case "bundle":
+      return specifyBundle(rest);
+    case "workflow":
+      return specifyWorkflow(rest);
+    default:
+      return simResult(simText(SPECIFY_USAGE, "dim"));
+  }
+}
+
+// Lab 22: presets and catalogs
+
+const PRESET_MANIFEST = ".specify/presets/contoso-sdd/preset.yml";
+const PRESET_PLAN_TEMPLATE =
+  ".specify/presets/contoso-sdd/templates/plan-template.md";
+const PRESET_SPEC_TEMPLATE =
+  ".specify/presets/contoso-sdd/templates/spec-template.md";
+const PRESET_LABEL = "contoso-sdd v1.0.0";
+
+function specifyPreset(args: string[]): TermResult {
+  const [sub, ...rest] = args;
+  switch (sub) {
+    case "list":
+      return presetList();
+    case "resolve":
+      return presetResolve(rest.find((a) => !a.startsWith("-")));
+    case "catalog":
+      return rest[0] === "list"
+        ? presetCatalogList()
+        : simResult(simText("usage: specify preset catalog list", "dim"));
+    case "add":
+      return presetAdd(rest);
+    default:
+      return simResult(simText(SPECIFY_USAGE, "dim"));
+  }
+}
+
+function presetList(): TermResult {
+  if (!fileExists(PRESET_MANIFEST)) {
+    return simError(
+      `No preset installed: ${PRESET_MANIFEST} not found. Insert it from the step card first.`,
+    );
+  }
+  return simResult(
+    simText(
+      "Contoso SDD Standards (contoso-sdd) v1.0.0 — enabled — priority 10 (replace, wrap, append)",
+    ),
+  );
+}
+
+function presetResolve(name: string | undefined): TermResult {
+  if (!name) {
+    return simError(
+      "usage: specify preset resolve <template-name>, for example plan-template",
+    );
+  }
+  if (name === "spec-template") {
+    return simResult(
+      simText(
+        `spec-template: ${PRESET_SPEC_TEMPLATE} (top layer from: ${PRESET_LABEL}, strategy: replace)`,
+      ),
+    );
+  }
+  if (name === "plan-template") {
+    if (!fileExists(PRESET_PLAN_TEMPLATE)) {
+      return simError(
+        `plan-template: ${PRESET_PLAN_TEMPLATE} not found. Insert it from the step card first.`,
+      );
+    }
+    if (!readText(PRESET_PLAN_TEMPLATE).includes("{CORE_TEMPLATE}")) {
+      return simResult(
+        simText(
+          `Warning: composition error: Wrap strategy in '${PRESET_LABEL}' is missing the {CORE_TEMPLATE} placeholder.`,
+          "error",
+        ),
+        simText(
+          "The wrapper must contain {CORE_TEMPLATE} to indicate where the lower-priority content should be inserted.",
+          "error",
+        ),
+        simText(
+          "Warning: composition cannot produce output (no base layer with 'replace' strategy)",
+          "error",
+        ),
+        simText(
+          `Put {CORE_TEMPLATE} back in ${PRESET_PLAN_TEMPLATE} (once), then resolve again.`,
+          "dim",
+        ),
+      );
+    }
+    return simResult(
+      simText(
+        `plan-template: composition chain (top layer from: ${PRESET_LABEL}, strategy: wrap)`,
+      ),
+      simText("1. [base] core → .specify/templates/plan-template.md"),
+      simText(`2. [wrap] ${PRESET_LABEL} → ${PRESET_PLAN_TEMPLATE}`),
+    );
+  }
+  return simError(
+    `Error: template '${name}' not found. preset resolve takes a template name (spec-template, plan-template), not a preset id.`,
+  );
+}
+
+function presetCatalogList(): TermResult {
+  return simResult(
+    simText("contoso-approved (priority 1) — install allowed"),
+    simText("community (priority 2) — discovery only"),
+  );
+}
+
+function presetAdd(args: string[]): TermResult {
+  let id: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "--dev" || arg === "--from" || arg === "--priority") i++;
+    else if (!arg.startsWith("-")) id ??= arg;
+  }
+  if (flagValue(args, "--from") !== undefined) {
+    return simResult(
+      simText(
+        "specify preset add --from <url> downloads an archive from a remote host, which Lab Studio does not simulate.",
+        "dim",
+      ),
+    );
+  }
+  if (flagValue(args, "--dev") !== undefined) {
+    return fileExists(PRESET_MANIFEST)
+      ? simResult(
+          simText(
+            "✓ Preset 'contoso-sdd' v1.0.0 is installed at .specify/presets/contoso-sdd/ (you authored it in place, so there is nothing to copy).",
+            "success",
+          ),
+        )
+      : simError(
+          `No preset to install: ${PRESET_MANIFEST} not found. Insert it from the step card first.`,
+        );
+  }
+  if (!id) {
+    return simError(
+      "usage: specify preset add <preset-id> | --dev <dir> | --from <url>",
+    );
+  }
+  if (id === "contoso-sdd") {
+    return fileExists(PRESET_MANIFEST)
+      ? simError(
+          "Preset 'contoso-sdd' is already installed. Use 'specify preset remove contoso-sdd' first.",
+        )
+      : simError(
+          "Preset 'contoso-sdd' was not found in any active catalog (the contoso-approved URL is illustrative). Install your local copy with specify preset add --dev <dir>.",
+        );
+  }
+  return simError(
+    `Error: Preset '${id}' is from the 'community' catalog which is discovery-only (install not allowed). Add the catalog with --install-allowed or install from the preset's repository directly with --from.`,
+  );
+}
+
+function specifyBundle(args: string[]): TermResult {
+  if (args[0] !== "validate") {
+    return simResult(
+      simText(
+        "usage: specify bundle validate [--path <dir>] [--offline]",
+        "dim",
+      ),
+    );
+  }
+  return simResult(
+    simText("✓ contoso-sdd is well-formed and valid.", "success"),
+  );
+}
+
+// Lab 23: the overlaid speckit workflow, its paused run and the rework loop
+
+const WORKFLOW_ID = "speckit";
+const OVERLAY_ID = "contoso-stages";
+const OVERLAY_FILE = `.specify/workflows/overlays/${WORKFLOW_ID}/${OVERLAY_ID}.yml`;
+const BASE_STEPS = [
+  "specify",
+  "review-spec",
+  "plan",
+  "review-plan",
+  "tasks",
+  "implement",
+];
+const ON_REJECT_VALUES = ["abort", "skip", "retry"];
+const OVERLAY_SOURCE = `project:${OVERLAY_ID}`;
+/** The ten steps of the overlaid workflow, each with the layer it came from. */
+const WORKFLOW_STEPS: readonly (readonly [string, string])[] = [
+  ["epic", OVERLAY_SOURCE],
+  ["review-epic", OVERLAY_SOURCE],
+  ["specify", "base"],
+  ["review-spec", "base"],
+  ["plan", "base"],
+  ["review-plan", "base"],
+  ["tasks", "base"],
+  ["implement", "base"],
+  ["qa-review", OVERLAY_SOURCE],
+  ["review-qa", OVERLAY_SOURCE],
+];
+const RUN_ID = "7996baf9";
+const RUNS_DIR = ".specify/workflows/runs";
+const runStateFile = (id: string): string => `${RUNS_DIR}/${id}/state.json`;
+const isRunId = (id: string): boolean => /^[0-9a-f]{8}$/.test(id);
+
+type RunState = Record<string, unknown>;
+
+export interface OverlayCheck {
+  problems: string[];
+  /** The only complaint is an `on_reject` value real Spec Kit defers to `workflow run`. */
+  deferredToRun: boolean;
+}
+
+/**
+ * What is wrong with the learner's overlay (nothing when it is sound).
+ * `specify workflow resolve` and `run` both judge the file with this, and so does the
+ * lab23/overlay verifier, so the three can never disagree about the same overlay.
+ */
+export function checkOverlay(): OverlayCheck {
+  if (!fileExists(OVERLAY_FILE)) {
+    return {
+      problems: [
+        `Error: no overlay found for workflow '${WORKFLOW_ID}'. Insert ${OVERLAY_FILE} from the step card first; it lives under the extended workflow's id.`,
+      ],
+      deferredToRun: false,
+    };
+  }
+  const yml = readText(OVERLAY_FILE);
+  const problems: string[] = [];
+  if (!/^extends:\s*speckit\s*(?:#.*)?$/m.test(yml)) {
+    problems.push(
+      `Error: overlay '${OVERLAY_ID}' must declare 'extends: ${WORKFLOW_ID}'.`,
+    );
+  }
+  const anchors = [
+    ...yml.matchAll(/^\s*-?\s*insert_(before|after):\s*(\S+)/gm),
+  ].map((m) => ({ op: m[1] ?? "", anchor: m[2] ?? "" }));
+  const unknown = anchors.flatMap((a, index) =>
+    BASE_STEPS.includes(a.anchor)
+      ? []
+      : [
+          `  - Edit ${index}: anchor '${a.anchor}' does not match any base step id.`,
+        ],
+  );
+  if (unknown.length > 0) {
+    problems.push(
+      `Error: Overlay '${OVERLAY_ID}' has invalid edits:`,
+      ...unknown,
+    );
+  }
+  const placed = (op: string, anchor: string): boolean =>
+    anchors.some((a) => a.op === op && a.anchor === anchor);
+  if (!placed("before", "specify") || !placed("after", "implement")) {
+    problems.push(
+      `Error: overlay '${OVERLAY_ID}' must anchor its stages on base steps: 'insert_before: specify' for epic and review-epic, 'insert_after: implement' for qa-review and review-qa.`,
+    );
+  }
+  const structural = problems.length;
+  const onReject = [...yml.matchAll(/^\s*on_reject:\s*([\w-]+)/gm)].map(
+    (m) => m[1] ?? "",
+  );
+  const invalid = [
+    ...new Set(onReject.filter((v) => !ON_REJECT_VALUES.includes(v))),
+  ];
+  if (invalid.length > 0) {
+    problems.push(
+      `Error: overlay '${OVERLAY_ID}': 'on_reject' must be 'abort', 'skip', or 'retry' (found '${invalid.join("', '")}').`,
+    );
+  } else if (!onReject.includes("retry")) {
+    problems.push(
+      `Error: overlay '${OVERLAY_ID}': set 'on_reject: retry' on the gates so a rejection pauses the run on the gate instead of aborting it.`,
+    );
+  }
+  return { problems, deferredToRun: structural === 0 && invalid.length > 0 };
+}
+
+function describeRun(run: RunState): string {
+  const id = String(run.run_id ?? "");
+  const status = String(run.status ?? "unknown");
+  return status === "paused"
+    ? `Status: paused | Run ID: ${id} (stopped at gate ${String(run.current_step_id ?? "")} — resume with: specify workflow resume ${id})`
+    : `Status: ${status} | Run ID: ${id}`;
+}
+
+/** The run's state, or the error message to print when it cannot be read. */
+function readRun(id: string): RunState | string {
+  if (!fileExists(runStateFile(id))) {
+    return `Error: run '${id}' not found under ${RUNS_DIR}/. Start one with: specify workflow run ${WORKFLOW_ID}`;
+  }
+  try {
+    const parsed: unknown = JSON.parse(readText(runStateFile(id)));
+    if (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed)
+    ) {
+      return parsed as RunState;
+    }
+  } catch {
+    // Falls through to the error below.
+  }
+  return `Error: ${runStateFile(id)} is not a JSON run state.`;
+}
+
+function listRunIds(): string[] {
+  try {
+    return readdirSync(safePath(RUNS_DIR), { withFileTypes: true })
+      .filter((e) => e.isDirectory() && fileExists(runStateFile(e.name)))
+      .map((e) => e.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+function specifyWorkflow(args: string[]): TermResult {
+  const [sub, ...rest] = args;
+  switch (sub) {
+    case "resolve":
+      return workflowResolve(rest[0]);
+    case "run":
+      return workflowRun(rest[0]);
+    case "status":
+      return workflowStatus(rest);
+    case "resume":
+      return workflowResume(rest[0]);
+    default:
+      return simResult(simText(SPECIFY_USAGE, "dim"));
+  }
+}
+
+function workflowIdProblem(
+  id: string | undefined,
+  verb: string,
+): TermResult | undefined {
+  if (id === WORKFLOW_ID) return undefined;
+  return simError(
+    id
+      ? `Error: workflow '${id}' not found. Lab Studio simulates the '${WORKFLOW_ID}' workflow.`
+      : `usage: specify workflow ${verb} ${WORKFLOW_ID}`,
+  );
+}
+
+function workflowResolve(id: string | undefined): TermResult {
+  const unknownWorkflow = workflowIdProblem(id, "resolve");
+  if (unknownWorkflow) return unknownWorkflow;
+  const { problems, deferredToRun } = checkOverlay();
+  if (problems.length > 0) {
+    return simResult(
+      ...problems.map((p) => simText(p, "error")),
+      ...(deferredToRun
+        ? [
+            simText(
+              "Heads-up: real Spec Kit passes this at 'specify workflow resolve' and fails it only at 'specify workflow run' (Lab 23, caveat 5). Lab Studio checks it at both so you see it early.",
+              "dim",
+            ),
+          ]
+        : []),
+    );
+  }
+  return simResult(
+    simText("Step attribution:", "accent"),
+    ...WORKFLOW_STEPS.map(([step, source]) =>
+      simText(`  • ${step}: ${source}`),
+    ),
+  );
+}
+
+function workflowRun(id: string | undefined): TermResult {
+  const unknownWorkflow = workflowIdProblem(id, "run");
+  if (unknownWorkflow) return unknownWorkflow;
+  const { problems } = checkOverlay();
+  if (problems.length > 0) return simError(...problems);
+  // The earlier gates are taken as approved: the run parks on review-qa, the gate the rework loop uses.
+  const run = {
+    run_id: RUN_ID,
+    workflow_id: WORKFLOW_ID,
+    status: "paused",
+    current_step_id: "review-qa",
+    on_reject: "retry",
+  };
+  writeWorkspaceFile(runStateFile(RUN_ID), JSON.stringify(run));
+  return simResult(simText(describeRun(run), "accent"));
+}
+
+function workflowStatus(args: string[]): TermResult {
+  const json = args.includes("--json");
+  const runId = args.find((a) => !a.startsWith("-"));
+  if (runId !== undefined && !isRunId(runId)) {
+    return simError(
+      `Error: '${runId}' is not a run id (eight hex characters, for example ${RUN_ID}).`,
+    );
+  }
+  const runs: RunState[] = [];
+  for (const id of runId === undefined ? listRunIds() : [runId]) {
+    const run = readRun(id);
+    if (typeof run === "string") return simError(run);
+    runs.push(run);
+  }
+  if (json) {
+    return simResult(
+      simText(JSON.stringify(runId === undefined ? runs : runs[0], null, 2)),
+    );
+  }
+  if (runs.length === 0) {
+    return simResult(
+      simText(
+        `No workflow runs yet. Start one with: specify workflow run ${WORKFLOW_ID}`,
+        "dim",
+      ),
+    );
+  }
+  return simResult(...runs.map((run) => simText(describeRun(run), "accent")));
+}
+
+function workflowResume(id: string | undefined): TermResult {
+  if (id === undefined)
+    return simError("usage: specify workflow resume <run-id>");
+  if (!isRunId(id)) {
+    return simError(
+      `Error: '${id}' is not a run id (eight hex characters, for example ${RUN_ID}).`,
+    );
+  }
+  const run = readRun(id);
+  if (typeof run === "string") return simError(run);
+  if (run.status !== "paused") {
+    return simError(
+      `Error: run ${id} is ${String(run.status)}, not paused, so there is nothing to resume.`,
+    );
+  }
+  const gate =
+    typeof run.current_step_id === "string" ? run.current_step_id : "review-qa";
+  writeWorkspaceFile(
+    runStateFile(id),
+    `${JSON.stringify({ ...run, status: "completed" }, null, 2)}\n`,
+  );
+  return simResult(
+    simText(
+      `✓ Resumed run ${id} at gate ${gate} → approved. Workflow completed.`,
+      "success",
+    ),
+  );
 }

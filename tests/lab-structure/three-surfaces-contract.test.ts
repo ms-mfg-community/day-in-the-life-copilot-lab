@@ -416,6 +416,11 @@ const SVG_NAMES = [
   'cli-env-context-diagnose',
   'hooks-lifecycle-15-events',
   'otel-span-tree',
+  'lab21-managed-settings-lockdown',
+  'lab22-speckit-org-catalog',
+  'lab23-sdlc-gates-rework',
+  'lab24-funnel-task-dispatch',
+  'lab26-copilot-app-canvases',
 ].map((n) => `${n}.svg`);
 const svgPath = (name: string): string => join(IMAGE_DIR, name);
 
@@ -427,6 +432,11 @@ const EMBEDDED_IN: Record<string, string[]> = {
   'cli-env-context-diagnose.svg': ['labs/lab01.md', 'labs/lab04.md', 'labs/lab06.md'],
   'hooks-lifecycle-15-events.svg': ['labs/lab06.md', 'docs/copilot-config-reference.md'],
   'otel-span-tree.svg': ['labs/lab06.md', 'docs/debugging-and-observability.md'],
+  'lab21-managed-settings-lockdown.svg': ['labs/lab21.md'],
+  'lab22-speckit-org-catalog.svg': ['labs/lab22.md'],
+  'lab23-sdlc-gates-rework.svg': ['labs/lab23.md'],
+  'lab24-funnel-task-dispatch.svg': ['labs/lab24.md'],
+  'lab26-copilot-app-canvases.svg': ['labs/lab26.md'],
 };
 
 /** Text each diagram must carry, so a caption in a lab cannot promise what the picture lacks. */
@@ -499,6 +509,50 @@ const REQUIRED_LABELS: Record<string, string[]> = {
     'invoke_agent explore',
     'github.copilot.hook.start',
     'github.copilot.hook.end',
+  ],
+  'lab21-managed-settings-lockdown.svg': [
+    'extraKnownMarketplaces',
+    'enabledPlugins',
+    'strictKnownMarketplaces',
+    'enterprise-harness@contoso-plugins',
+    'copilot/managed-settings.json',
+    'copilot/teams/pilot.json',
+    'SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0',
+  ],
+  'lab22-speckit-org-catalog.svg': [
+    'spec-template',
+    'plan-template',
+    'tasks-template',
+    '{CORE_TEMPLATE}',
+    'preset-catalogs.yml',
+    'discovery only',
+    'specify bundle validate',
+  ],
+  'lab23-sdlc-gates-rework.svg': [
+    'speckit.contoso-review.epic',
+    'speckit.contoso-review.qa-review',
+    'contoso-stages',
+    'review-epic',
+    'review-qa',
+    'on_reject',
+    'state.json',
+    'specify workflow resume',
+  ],
+  'lab24-funnel-task-dispatch.svg': [
+    '001-enrollment-cap/rework/T016/3f9a2c1e',
+    'route.mjs',
+    'validate-tasks.mjs',
+    'approvals.mjs',
+    'supersedes: T014',
+    'staged: true',
+  ],
+  'lab26-copilot-app-canvases.svg': [
+    'enterprise-sdlc-workbench',
+    'sdlc-board',
+    'code-map',
+    'release-composer',
+    'window.CAPABILITY_TOKEN',
+    'filter_by_state',
   ],
 };
 

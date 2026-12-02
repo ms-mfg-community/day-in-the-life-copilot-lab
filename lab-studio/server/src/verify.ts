@@ -7,6 +7,7 @@ import {
   readWorkspaceFile,
 } from "./sandbox.js";
 import {
+  checkOverlay,
   commandHistory,
   parseVallyEval,
   runIssuedGraderCases,
@@ -774,8 +775,13 @@ const advancedChecks: Record<string, Check> = {
     if (!/insert_before:\s*specify/.test(overlay) || !/insert_after:\s*implement/.test(overlay)) {
       return fail("Anchor the new steps on base workflow steps (`insert_before: specify` and `insert_after: implement`).");
     }
-    if (!/on_reject:\s*retry/.test(overlay)) {
-      return fail("Configure the gates with `on_reject: retry` (`rework` is not a valid Spec Kit `on_reject` value).");
+    // The step's own `specify workflow resolve` and `run` judge this same file with checkOverlay, so ask it too
+    // instead of keeping a looser copy of its rules. "`on_reject: retry` appears somewhere" let an overlay with one
+    // gate left on `retry` and the other on `rework` verify while the bench refused to run it.
+    const { problems } = checkOverlay();
+    if (problems.length > 0) {
+      const detail = problems.map((p) => p.replace(/^Error:\s*/, "").trim()).join(" ");
+      return fail(`\`specify workflow run speckit\` refuses this overlay, so it cannot verify: ${detail} Fix the file, or insert the card again, then verify.`);
     }
     return pass("Workflow overlay verified: anchored on base steps (`specify` and `implement`) with `on_reject: retry`.");
   },

@@ -4,7 +4,10 @@
 // Required: LAB_STUDIO_QA_SCRATCH (this session's scratch directory).
 // Playwright comes from the existing Node track, or LAB_STUDIO_QA_PLAYWRIGHT_MODULE.
 // LAB_STUDIO_QA_BROWSER_CHANNEL can select an installed chrome/msedge browser.
-// No remote GitHub operations or model requests are made by these four tests.
+// No remote GitHub operations or model requests are made by these six tests. The one
+// live line the Lab 26 check meets, `copilot` (it starts a Copilot SDK session, which
+// needs a sign-in and talks to GitHub), is answered by a stub at the browser's network
+// edge; every other terminal line reaches the real server.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -18,7 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const STUDIO = path.join(ROOT, 'lab-studio');
-const PATH_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 11, 13, 14, 16, 17, 18, 19, 20];
+const PATH_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 11, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
 const require = createRequire(import.meta.url);
 let browser;
 let server;
@@ -139,17 +142,17 @@ async function workspaceFile(file) {
   return (await response.json()).content;
 }
 
-test('homeAndRail.browser.showFourTracksAndPreserveExistingProgressAndNumericLocations', async () => {
+test('homeAndRail.browser.showFiveTracksAndPreserveExistingProgressAndNumericLocations', async () => {
   assert.deepEqual(await location(), { labIdx: 9, stepIdx: 0 });
   await page.locator('.rail-brand').click();
-  assert.equal(await page.locator('.home-hero .eyebrow').textContent(), 'Everything GitHub Copilot · 20 labs · 4 tracks');
+  assert.equal(await page.locator('.home-hero .eyebrow').textContent(), 'Everything GitHub Copilot · 27 labs · 5 tracks');
   assert.deepEqual(await page.locator('.home-hero .track-section').evaluateAll((sections) =>
     sections.map((section) => section.getAttribute('aria-labelledby')),
-  ), ['home-track1', 'home-track2', 'home-track3', 'home-track4']);
+  ), ['home-track1', 'home-track2', 'home-track3', 'home-track4', 'home-track5']);
   assert.deepEqual(await page.locator('.home-hero tbody td:first-child code').allTextContents(),
     PATH_NUMBERS.map((number) => String(number).padStart(2, '0')));
-  assert.deepEqual(await page.locator('.rail-track-progress').allTextContents(), ['1/30', '1/21', '0/12', '0/11']);
-  assert.match(await page.locator('.home-hero .step-nav').innerText(), /2\/74 steps verified/);
+  assert.deepEqual(await page.locator('.rail-track-progress').allTextContents(), ['1/30', '1/21', '0/12', '0/11', '0/15']);
+  assert.match(await page.locator('.home-hero .step-nav').innerText(), /2\/89 steps verified/);
   assert.match(await page.locator('.home-hero tbody tr').first().innerText(), /1\/4/);
   const clipping = await page.locator('.rail-track-header, .home-hero .track-head').evaluateAll((headers) =>
     headers.filter((header) => header.scrollWidth > header.clientWidth + 1).length,
@@ -254,4 +257,284 @@ test('hooks.browser.deepDiveAndBothQuizzesPersistOnlyCorrectAnswersWithoutRegist
   assert.equal((await progress())['lab06/types'], true);
   assert.equal((await progress())['lab06/debug'], true);
   assert.equal(await workspaceFile('.github/hooks/default.json'), originalHooks);
+});
+
+// Track 5 labs whose first step is interactive. Per lab: the cards Step 1 writes, the terminal
+// lines its Cmd runs and what they must print, and what Verify says before and after.
+const TRACK5_LABS = [
+  {
+    number: 21,
+    keys: ['lab21/bundle', 'lab21/lockdown'],
+    files: ['enterprise/qa-reviewer.agent.md'],
+    verifyBefore: /enterprise\/qa-reviewer\.agent\.md/,
+    verifyAfter: /QA reviewer boundary verified/,
+    cmdLabel: 'Run the bundle installer dry-run in the bench terminal',
+    cmdLines: ['node enterprise-harness-bundle/scripts/install.mjs'],
+    output: [
+      'enterprise-harness-bundle dry-run: enterprise-harness@0.1.0 ok=true',
+      '{"ok":true,"errors":[],"resolved":{"agents":["agents/spec-author.md","agents/task-executor.md","agents/qa-reviewer.md"],"skills":["skills/spec-authoring/SKILL.md","skills/task-execution/SKILL.md","skills/qa-review/SKILL.md"],"hooks":[],"prompts":[]}}',
+    ],
+    liveLines: [],
+  },
+  {
+    number: 22,
+    keys: ['lab22/preset', 'lab22/catalog'],
+    files: ['.specify/presets/contoso-sdd/preset.yml', '.specify/presets/contoso-sdd/templates/plan-template.md'],
+    verifyBefore: /\.specify\/presets\/contoso-sdd\/preset\.yml/,
+    verifyAfter: /Preset manifest and wrapped plan template verified/,
+    cmdLabel: 'Resolve the template stack and inspect catalog governance',
+    cmdLines: [
+      'specify preset list',
+      'specify preset resolve plan-template',
+      'specify preset catalog list',
+      'specify bundle validate --path ../labs/fixtures/lab22/contoso-sdd-bundle --offline',
+    ],
+    output: [
+      'Contoso SDD Standards (contoso-sdd) v1.0.0 — enabled — priority 10 (replace, wrap, append)',
+      '1. [base] core → .specify/templates/plan-template.md',
+      '2. [wrap] contoso-sdd v1.0.0 → .specify/presets/contoso-sdd/templates/plan-template.md',
+      'contoso-approved (priority 1) — install allowed',
+      'community (priority 2) — discovery only',
+      '✓ contoso-sdd is well-formed and valid.',
+    ],
+    liveLines: [],
+  },
+  {
+    number: 23,
+    keys: ['lab23/overlay', 'lab23/caveats'],
+    files: ['.specify/workflows/overlays/speckit/contoso-stages.yml'],
+    verifyBefore: /contoso-stages\.yml/,
+    verifyAfter: /Workflow overlay verified/,
+    cmdLabel: 'Resolve the 10-step overlaid workflow, pause at review-qa, and resume',
+    cmdLines: [
+      'specify workflow resolve speckit',
+      'specify workflow run speckit',
+      'specify workflow status 7996baf9 --json',
+      'specify workflow resume 7996baf9',
+    ],
+    output: [
+      'Step attribution:',
+      '• epic: project:contoso-stages',
+      '• qa-review: project:contoso-stages',
+      '• specify: base',
+      'Status: paused | Run ID: 7996baf9 (stopped at gate review-qa — resume with: specify workflow resume 7996baf9)',
+      '"status": "paused"',
+      '✓ Resumed run 7996baf9 at gate review-qa → approved. Workflow completed.',
+    ],
+    liveLines: [],
+  },
+  {
+    number: 24,
+    keys: ['lab24/task-prompt', 'lab24/funnel'],
+    files: ['specs/001-enrollment-cap/tasks.md'],
+    verifyBefore: /specs\/001-enrollment-cap\/tasks\.md/,
+    verifyAfter: /Executable task prompt verified/,
+    cmdLabel: 'Validate the task prompt, compute the route, and audit PR approvals',
+    cmdLines: [
+      'node labs/fixtures/lab24/contoso-sdlc/scripts/validate-tasks.mjs specs/001-enrollment-cap/tasks.md --dispatch T014',
+      'node labs/fixtures/lab24/scripts/route.mjs --events labs/fixtures/lab24/stage-events',
+      'node labs/fixtures/lab24/scripts/approvals.mjs --count labs/fixtures/lab24/approvals/pr-comments.json',
+    ],
+    output: [
+      '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}',
+      '"correlation_key": "001-enrollment-cap/rework/T016/3f9a2c1e"',
+      '"notify": "dana-dev"',
+      '"project_status": "Rework"',
+      'invalid: 2 dana-dev posted a review-qa approval naming casey-qa',
+      'counts: {"approve": 4, "reject": 1, "escalated": 0}',
+      'rework_rounds: 1 of 2',
+    ],
+    liveLines: [],
+  },
+  {
+    number: 26,
+    keys: ['lab26/canvas', 'lab26/trust'],
+    files: ['.github/extensions/sdlc-filter/filter.mjs'],
+    verifyBefore: /filter\.mjs/,
+    verifyAfter: /Canvas filter and HTML escaper executed and verified/,
+    cmdLabel: 'Inspect the workbench extension and canvas registration',
+    cmdLines: ['copilot', '/extensions', '/exit'],
+    restart: true,
+    output: [
+      'project:enterprise-sdlc-workbench [running] — canvases: sdlc-board, code-map, release-composer',
+      'Session closed. Back at the workspace shell.',
+    ],
+    // `copilot` is answered by the stub below; `/exit` is the real server's own, unbadged line.
+    liveLines: ['Starting GitHub Copilot session (live, via @github/copilot-sdk)…', 'Session closed. Back at the workspace shell.'],
+  },
+];
+
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const exactText = (value) => new RegExp(`^${escapeRegExp(value)}$`);
+const squash = (value) => value.replace(/\s+/g, ' ').trim();
+
+function fileCard(file) {
+  return page.locator('.manual .snippet').filter({
+    has: page.locator('.snippet-head span').filter({ hasText: exactText(file) }),
+  });
+}
+
+async function answerQuiz(key, correct) {
+  const wrong = correct === 0 ? 1 : 0;
+  await page.locator('.quiz input[type=radio]').nth(wrong).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  await page.locator('.quiz-result.no').waitFor();
+  assert.equal((await progress())[key], undefined, `${key}: a wrong answer must not complete the step`);
+  await page.locator('.quiz input[type=radio]').nth(correct).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  await page.locator('.quiz-result.ok').waitFor();
+  assert.equal((await progress())[key], true, `${key}: the right answer completes the step`);
+}
+
+test('track5Labs21To24And26.browser.insertRunCmdVerifyAndQuizCompleteInRealBrowser', async () => {
+  // The only stubbed line: `copilot` would start a live Copilot SDK session. Everything else, including
+  // `/extensions` and `/exit` in that session, goes to the real server.
+  const stubbed = [];
+  await page.route('**/api/terminal', async (route) => {
+    const request = route.request().postDataJSON();
+    if (request.mode === 'shell' && request.line.trim() === 'copilot') {
+      stubbed.push(request.line);
+      await route.fulfill({
+        json: {
+          blocks: [{ text: 'Starting GitHub Copilot session (live, via @github/copilot-sdk)…', tone: 'accent' }],
+          mode: 'copilot',
+        },
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  for (const lab of TRACK5_LABS) {
+    const [bundleKey, quizKey] = lab.keys;
+    await openLab(lab.number);
+    assert.deepEqual(await location(), { labIdx: lab.number - 1, stepIdx: 0 });
+    assert.equal(await page.locator('.rail-steps button').count(), 2, `Lab ${lab.number} keeps its two steps`);
+    assert.match(await page.locator('.manual .note').first().innerText(), /^Privilege and admin boundary\./,
+      `Lab ${lab.number}: the privilege note leads Step 1`);
+
+    // Verify fails with guidance until the cards are written.
+    const verify = page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true });
+    await verify.click();
+    await page.locator('.verify-msg.fail').waitFor();
+    assert.match(await page.locator('.verify-msg.fail').innerText(), lab.verifyBefore);
+    assert.equal((await progress())[bundleKey], undefined, `${bundleKey}: not verified before any card is written`);
+
+    // Insert for me: every card writes exactly what it shows.
+    for (const file of lab.files) {
+      const card = fileCard(file);
+      assert.equal(await card.count(), 1, `${file}: one card`);
+      const shown = await card.locator('pre').innerText();
+      await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
+      await card.getByRole('button', { name: 'Written ✓', exact: true }).waitFor();
+      assert.equal((await workspaceFile(file)).trimEnd(), shown.trimEnd(), `${file}: the saved file matches the card`);
+    }
+
+    // The Cmd: shown as typed, then run in the bench terminal. Clear the terminal first so this lab's
+    // output is the only output on screen (earlier labs in this test already ran theirs).
+    const cmd = page.locator('.manual .snippet').filter({
+      has: page.getByRole('button', { name: 'Run it ▸', exact: true }),
+    });
+    assert.equal(await cmd.count(), 1, `Lab ${lab.number}: exactly one Cmd`);
+    assert.equal(await cmd.locator('.snippet-head span').first().innerText(), lab.cmdLabel);
+    // A Cmd that opens with `copilot` says it restarts a session that is already open.
+    assert.equal((await cmd.locator('.snippet-head').innerText()).includes('restarts the session'), lab.restart === true);
+    const shownLines = (await cmd.locator('pre').innerText()).split('\n');
+    assert.deepEqual(shownLines.map((line) => line.replace(/^(\$|copilot>) /, '')), lab.cmdLines);
+    await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+    await page.getByLabel('Terminal input').fill('clear');
+    await page.getByLabel('Terminal input').press('Enter');
+    await page.waitForFunction(() => document.querySelectorAll('.terminal .term-line, .terminal .term-cmd').length === 0);
+    await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+    await page.locator('.terminal .term-line', { hasText: lab.output.at(-1) }).first().waitFor();
+    assert.ok(await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).isEnabled(), 'the Cmd is idle again once its lines finish');
+
+    const typed = (await page.locator('.terminal .term-cmd').allInnerTexts()).map((line) => line.replace(/^(\$|copilot ❯)\s*/, ''));
+    assert.deepEqual(typed, lab.cmdLines, `Lab ${lab.number}: the terminal ran each line, in order`);
+    const terminal = squash(await page.locator('.terminal .term-scroll').innerText());
+    for (const expected of lab.output) {
+      assert.ok(terminal.includes(squash(expected)), `Lab ${lab.number}: terminal shows ${expected}\n${terminal}`);
+    }
+    assert.equal(await page.locator('.terminal .term-line.error').count(), 0, `Lab ${lab.number}: no error lines`);
+    const unbadged = await page.locator('.terminal .term-line:not(:has(.sim-tag))').allInnerTexts();
+    assert.deepEqual(unbadged.map(squash), lab.liveLines,
+      `Lab ${lab.number}: every simulated line carries the SIM tag; only the live session lines do not`);
+
+    // Verify now passes against the same files.
+    await verify.click();
+    await page.locator('.verify-msg.pass').waitFor();
+    assert.match(await page.locator('.verify-msg.pass').innerText(), lab.verifyAfter);
+    assert.equal((await progress())[bundleKey], true);
+
+    // Step 2: the quiz.
+    await page.locator('.rail-steps button').nth(1).click();
+    assert.deepEqual(await location(), { labIdx: lab.number - 1, stepIdx: 1 });
+    await answerQuiz(quizKey, 1);
+  }
+
+  assert.deepEqual(stubbed, ['copilot'], 'only the live session start was stubbed');
+  const finished = await progress();
+  for (const lab of TRACK5_LABS) {
+    for (const key of lab.keys) assert.equal(finished[key], true, `${key} is recorded as done`);
+  }
+  // The Lab 23 run really parked on its gate and was resumed on the server.
+  assert.match(await workspaceFile('.specify/workflows/runs/7996baf9/state.json'), /"status": "completed"/);
+  assert.equal((await page.locator('.rail-track-progress').allTextContents())[4], '10/15');
+  assert.equal(await page.locator('.rail-lab-head.done').count(), TRACK5_LABS.length);
+});
+
+// Lab 23's first step invites the learner to break the overlay (`on_reject: rework`). The bench's Cmd and the
+// step's Verify judge that one file, so they must agree, and inserting the card again must put the file back.
+test('lab23Overlay.browser.reworkOnOneGateIsRefusedByTheBenchAndTheVerifierUntilTheCardIsInsertedAgain', async () => {
+  const file = '.specify/workflows/overlays/speckit/contoso-stages.yml';
+  await openLab(23);
+  const card = fileCard(file);
+  await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
+  await card.getByRole('button', { name: 'Written ✓', exact: true }).waitFor();
+  const original = await workspaceFile(file);
+
+  // The learner changes the gate the run parks on, review-qa, which is the last one. The first gate still says retry.
+  const retry = 'on_reject: retry';
+  const lastGate = original.lastIndexOf(retry);
+  assert.ok(lastGate > original.indexOf(retry), 'the card has two gates');
+  const edited = `${original.slice(0, lastGate)}on_reject: rework${original.slice(lastGate + retry.length)}`;
+  const saved = await context.request.put(`${base}/api/sandbox/file`, {
+    headers: { Origin: base },
+    data: { path: file, content: edited },
+  });
+  assert.equal(saved.status(), 200);
+
+  // The bench refuses it: resolve and run both name the bad value, and no run is parked for status or resume to find.
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  const cmd = page.locator('.manual .snippet').filter({
+    has: page.getByRole('button', { name: 'Run it ▸', exact: true }),
+  });
+  await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.terminal .term-line.error')]
+    .filter((line) => line.textContent.includes("run '7996baf9' not found")).length === 2);
+  assert.equal(await page.locator('.terminal .term-line.error', { hasText: "(found 'rework')" }).count(), 2);
+  assert.equal(await page.locator('.terminal .term-line', { hasText: 'Status: paused' }).count(), 0);
+  const parked = await context.request.get(`${base}/api/sandbox/file`, {
+    params: { path: '.specify/workflows/runs/7996baf9/state.json' },
+  });
+  assert.equal(parked.status(), 404, 'a refused run writes no state');
+
+  // So the verifier refuses it too, for the same reason, and records nothing.
+  const verify = page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true });
+  await verify.click();
+  await page.locator('.verify-msg.fail').waitFor();
+  assert.match(await page.locator('.verify-msg.fail').innerText(), /found 'rework'/);
+  assert.equal((await progress())['lab23/overlay'], undefined, 'a refused overlay must not complete the step');
+
+  // Insert the card again, as the step says, and the same Verify passes.
+  const [rewrite] = await Promise.all([
+    page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().endsWith('/api/sandbox/file')),
+    card.getByRole('button', { name: 'Written ✓', exact: true }).click(),
+  ]);
+  assert.equal(rewrite.status(), 200);
+  assert.equal(await workspaceFile(file), original);
+  await verify.click();
+  await page.locator('.verify-msg.pass').waitFor();
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /Workflow overlay verified/);
+  assert.equal((await progress())['lab23/overlay'], true);
 });
