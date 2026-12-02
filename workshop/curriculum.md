@@ -197,6 +197,12 @@ as self-paced follow-up paths back to their lab READMEs:
   displacing M1–M6, so it is **self-paced only**. Its registry entries
   still carry `pace_workshop_minutes` because the workshop-pace audit
   checks every lab.
+- Supplemental slide modules **`M5b`** (15 min, `gh` CLI extensions),
+  **`M5c`** (12 min, Copilot CLI extensions + hooks), and **`M6b`**
+  (15 min, agent/skill/model evaluations with Vally, AgentEvals & OTel)
+  — shipped in `workshop/slides/` and `workshop/spa/content/deck.json`
+  as optional swap-in or post-workshop capstone modules outside the
+  160-minute `M1`–`M6` default 4-hour route.
 
 ## Phase-1 change log
 

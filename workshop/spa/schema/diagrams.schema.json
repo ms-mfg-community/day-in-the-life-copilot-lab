@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ms-mfg-community/day-in-the-life-copilot-lab/workshop/spa/schema/diagrams.schema.json",
   "title": "Teaching SPA diagrams",
-  "description": "The drawn form of a diagram a slide carries as a block of box-drawing text. A diagram names the segment it belongs to and a `match`, a phrase its text block contains; the shell draws it in place of that block and keeps the block as the text version. A block no diagram matches stays as it is. Labels are short: the slide, not this file, is where a diagram is explained.",
+  "description": "The drawn form of a diagram a slide carries as a block of box-drawing text. A diagram names the segment it belongs to and a `match`, a phrase its text block contains; the shell draws it in place of that block and keeps the block as the text version. A block no diagram matches stays as it is. Labels are short, because they are drawn in boxes and read from the back of a room; what a node or an edge means is said in its `detail`, one or two sentences the detail panel shows when it is chosen or stepped to.",
   "type": "object",
   "additionalProperties": false,
   "required": ["diagrams"],
@@ -27,6 +27,11 @@
         "segment": { "description": "The segment whose slide holds the text block.", "$ref": "#/$defs/id" },
         "match": { "description": "A phrase the text block contains, so that an edited block that no longer says it is left as text.", "type": "string", "minLength": 4 },
         "title": { "description": "The accessible name of the drawing.", "type": "string", "minLength": 1 },
+        "absorbs": {
+          "description": "The opening words of the blocks (a bullet, a numbered item or a paragraph) that follow the drawing on its slide and say what its nodes already say. On a presented slide (the Reveal.js deck) the drawing says them when a node is chosen, and the build moves those blocks to the slide's speaker notes, so the room is not asked to read a picture and its caption both; the Teaching SPA keeps them on the page.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
         "steps": { "description": "A cycle of steps drawn as a row of chips above the nodes.", "type": "array", "minItems": 2, "items": { "type": "string", "minLength": 1 } },
         "bands": {
           "description": "Horizontal bands behind rows of nodes, each with a label.",
@@ -55,7 +60,12 @@
               "col": { "type": "integer", "minimum": 0 },
               "row": { "type": "integer", "minimum": 0 },
               "kind": { "enum": ["box", "actor", "gate", "model", "note"] },
-              "warn": { "description": "A caveat drawn under the label.", "type": "string", "minLength": 1 }
+              "icon": {
+                "description": "The glyph in the node's corner; the kind has a default (actor: user, gate: shield, model: spark, note: doc, box: layers).",
+                "enum": ["user", "shield", "spark", "doc", "layers", "terminal", "check", "disk", "loop", "gear", "server", "branch", "flag", "signal", "folder", "file", "key", "mask", "clock", "chat", "stack"]
+              },
+              "warn": { "description": "A caveat drawn under the label.", "type": "string", "minLength": 1 },
+              "detail": { "description": "What the detail panel says when the node is chosen, in a sentence or two. Without it, the node's lines and caveat are said.", "type": "string", "minLength": 1 }
             }
           }
         },
@@ -69,6 +79,7 @@
               "from": { "$ref": "#/$defs/id" },
               "to": { "$ref": "#/$defs/id" },
               "label": { "type": "string", "minLength": 1 },
+              "detail": { "description": "What the detail panel says when the step-through is on this edge. Without it, the edge's label and the node it arrives at are said.", "type": "string", "minLength": 1 },
               "dashed": { "type": "boolean" }
             }
           }

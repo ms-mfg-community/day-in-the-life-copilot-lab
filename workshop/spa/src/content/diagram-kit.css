@@ -1,0 +1,673 @@
+/*
+ * The look of a drawn figure: a flow (figure.diagram) or a tree (figure.tree), as diagram-kit.mjs writes them. One stylesheet for
+ * both places they are shown, the Teaching SPA (imported by styles.css) and the Reveal.js deck (written into the page by
+ * scripts/workshop/build-slides.mjs); each host maps its own palette onto the --dg-* tokens below and sets the size of the type
+ * with the font-size of .diagram / .tree, so this file names no color of its own beyond the defaults.
+ *
+ *   Tokens (all optional; :where() keeps the defaults at zero specificity, so a host overrides them with any selector):
+ *     --dg-font --dg-mono                 type families
+ *     --dg-bg --dg-grid                   the stage and the dots of its grid
+ *     --dg-surface --dg-surface-2         a node; a band, a note
+ *     --dg-text --dg-muted                text; secondary text (4.5:1 on both surfaces)
+ *     --dg-wire --dg-line --dg-line-strong   the connectors (3:1 on the stage); a hairline; a border
+ *     --dg-accent --dg-accent-soft --dg-accent-ink   the one accent; its tint; text on it
+ *     --dg-warm --dg-warm-soft            the billable / probabilistic side
+ *     --dg-danger --dg-focus --dg-shadow --dg-radius
+ *     --dg-max-h                          the tallest the stage may be (a presented slide has a height; a page has none)
+ *
+ *   What is drawn is scaled: the stage is an inline-size container, and a node's type, padding and border are in units of the
+ *   drawing (--u = one drawing unit = 100cqw / --dg-w), so the picture keeps its proportions at any width, and its type shrinks
+ *   with it. A picture whose type has got too small to read stops being a picture and becomes a list of the same nodes in
+ *   reading order, at the page's own type size: narrower than 60.3rem (see "narrow" below for where that number comes from).
+ *
+ *   A host's own rules for button, ul and p must not reach into a figure, so every rule for a control here is written with two
+ *   classes (.diagram .diagram__node): that outranks an element-and-attribute rule such as button[aria-pressed].
+ *
+ *   State is never carried by color alone: a chosen or current node has a thicker border and a ring, a current edge is thicker
+ *   and carries its label in a heavier line, a disabled step button is dashed and loses its fill, and a focused control has a
+ *   3px outline held off it. Motion exists only under prefers-reduced-motion: no-preference, and stops by itself after three turns.
+ */
+
+:where(.diagram, .tree) {
+  --dg-font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --dg-mono: ui-monospace, 'Cascadia Code', 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
+  --dg-bg: #ffffff;
+  --dg-grid: #dde3ec;
+  --dg-surface: #ffffff;
+  --dg-surface-2: #eef2f7;
+  --dg-text: #161a22;
+  --dg-muted: #525c6c;
+  --dg-wire: #5f6b7b;
+  --dg-line: #d6dce5;
+  --dg-line-strong: #aeb7c4;
+  --dg-accent: #1a5fb4;
+  --dg-accent-soft: #e6effc;
+  --dg-accent-ink: #ffffff;
+  --dg-warm: #8a5a00;
+  --dg-warm-soft: #fff4dc;
+  --dg-danger: #b3261e;
+  --dg-focus: #1a5fb4;
+  --dg-shadow: rgba(16, 24, 40, 0.14);
+  --dg-radius: 1rem;
+}
+
+.diagram,
+.tree {
+  margin: 1rem 0 1.5rem;
+  padding: 0;
+  color: var(--dg-text);
+  font-family: var(--dg-font);
+  text-align: left;
+}
+
+.diagram {
+  container: dg / inline-size;
+  --u: calc(100cqw / var(--dg-w));
+}
+
+/* -- the stage */
+
+.diagram .diagram__stage {
+  position: relative;
+  container-type: inline-size;
+  width: min(100%, calc(var(--dg-max-h, 100000px) * var(--dg-w) / var(--dg-h)));
+  margin-inline: auto;
+  border: 1px solid var(--dg-line);
+  border-radius: var(--dg-radius);
+  background-color: var(--dg-bg);
+  background-image: radial-gradient(circle at 1px 1px, var(--dg-grid) 1px, transparent 1.3px);
+  background-size: 22px 22px;
+}
+
+.diagram .diagram__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.diagram .diagram__nodes {
+  position: absolute;
+  inset: 0;
+}
+
+/* -- bands and the strip of steps */
+
+.diagram .diagram__band-fill {
+  fill: var(--dg-surface-2);
+  stroke: var(--dg-line-strong);
+  stroke-width: 1.4;
+  stroke-dasharray: 6 5;
+}
+
+.diagram .diagram__band--hot .diagram__band-fill {
+  fill: var(--dg-warm-soft);
+  stroke: var(--dg-warm);
+}
+
+.diagram .diagram__band-tag {
+  fill: var(--dg-surface);
+  stroke: var(--dg-line-strong);
+  stroke-width: 1.4;
+}
+
+.diagram .diagram__band--hot .diagram__band-tag {
+  stroke: var(--dg-warm);
+}
+
+.diagram .diagram__band-label {
+  font: 700 14px var(--dg-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  fill: var(--dg-text);
+}
+
+.diagram .diagram__chip rect {
+  fill: var(--dg-accent-soft);
+  stroke: var(--dg-accent);
+  stroke-width: 1.5;
+}
+
+.diagram .diagram__chip text {
+  font: 650 15.5px var(--dg-mono);
+  fill: var(--dg-text);
+}
+
+.diagram .diagram__chip-arrow {
+  fill: none;
+  stroke: var(--dg-wire);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* -- connectors */
+
+.diagram .diagram__wire-line {
+  fill: none;
+  stroke: var(--dg-wire);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.diagram .diagram__wire--dashed .diagram__wire-line {
+  stroke-dasharray: 8 7;
+}
+
+.diagram .diagram__wire-head {
+  fill: var(--dg-wire);
+  stroke: none;
+}
+
+.diagram .diagram__wire-glow {
+  fill: none;
+  stroke: var(--dg-accent);
+  stroke-width: 10;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.diagram .diagram__wire-label rect {
+  fill: var(--dg-surface);
+  stroke: var(--dg-line-strong);
+  stroke-width: 1.3;
+}
+
+.diagram .diagram__wire-label text {
+  font: 600 15px var(--dg-font);
+  fill: var(--dg-text);
+}
+
+.diagram .diagram__wire.is-active .diagram__wire-line {
+  stroke: var(--dg-accent);
+  stroke-width: 3.8;
+}
+
+.diagram .diagram__wire.is-active .diagram__wire-head {
+  fill: var(--dg-accent);
+}
+
+.diagram .diagram__wire.is-active .diagram__wire-glow {
+  opacity: 0.16;
+}
+
+.diagram .diagram__wire.is-active .diagram__wire-label rect {
+  stroke: var(--dg-accent);
+  stroke-width: 2.4;
+}
+
+.diagram .diagram__wire.is-active .diagram__wire-label text {
+  font-weight: 800;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .diagram .diagram__wire.is-current .diagram__wire-line {
+    stroke-dasharray: 9 7;
+    animation: dg-flow 0.8s linear 3;
+  }
+
+  @keyframes dg-flow {
+    to {
+      stroke-dashoffset: -16;
+    }
+  }
+}
+
+/* -- nodes */
+
+.diagram .diagram__node {
+  --dg-node-line: var(--dg-wire);
+  --dg-node-bg: var(--dg-surface);
+  --dg-chip: var(--dg-surface-2);
+  --dg-chip-ink: var(--dg-text);
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: calc(var(--u) * 3);
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: calc(var(--u) * 12) calc(var(--u) * 16);
+  border: calc(var(--u) * 2) solid var(--dg-node-line);
+  border-radius: calc(var(--u) * 14);
+  background: var(--dg-node-bg);
+  box-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 7) var(--dg-shadow);
+  color: var(--dg-text);
+  font: 400 calc(var(--u) * 14.5) / calc(var(--u) * 19) var(--dg-font);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.diagram .diagram__node--actor {
+  border-style: dashed;
+}
+
+.diagram .diagram__node--gate {
+  --dg-node-line: var(--dg-accent);
+  --dg-node-bg: var(--dg-accent-soft);
+  --dg-chip: var(--dg-accent);
+  --dg-chip-ink: var(--dg-accent-ink);
+}
+
+.diagram .diagram__node--model {
+  --dg-node-line: var(--dg-warm);
+  --dg-node-bg: var(--dg-warm-soft);
+  --dg-chip: var(--dg-warm);
+  --dg-chip-ink: #ffffff;
+}
+
+.diagram .diagram__node--note {
+  --dg-node-bg: var(--dg-surface-2);
+  border-style: dotted;
+}
+
+.diagram .diagram__node:hover {
+  --dg-node-line: var(--dg-accent);
+  border-color: var(--dg-accent);
+  background: var(--dg-node-bg);
+  color: var(--dg-text);
+}
+
+.diagram .diagram__node.is-lit,
+.diagram .diagram__node[aria-pressed='true'] {
+  --dg-node-line: var(--dg-accent);
+  border-color: var(--dg-accent);
+  border-width: calc(var(--u) * 3.2);
+  padding: calc(var(--u) * 10.8) calc(var(--u) * 14.8);
+  box-shadow: 0 0 0 calc(var(--u) * 5) var(--dg-accent-soft), 0 calc(var(--u) * 6) calc(var(--u) * 16) var(--dg-shadow);
+}
+
+.diagram .diagram__node[aria-pressed='true'] .diagram__node-label::after {
+  content: ' ·';
+}
+
+.diagram .diagram__node-head {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 10);
+}
+
+.diagram .diagram__node-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 28);
+  height: calc(var(--u) * 28);
+  border-radius: 50%;
+  background: var(--dg-chip);
+  color: var(--dg-chip-ink);
+}
+
+.diagram .diagram__node-icon svg,
+.tree .tree__icon svg {
+  width: 62%;
+  height: 62%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.diagram .diagram__node-label {
+  font-size: calc(var(--u) * 17);
+  font-weight: 700;
+  line-height: calc(var(--u) * 22);
+  letter-spacing: -0.005em;
+}
+
+.diagram .diagram__node-sub {
+  color: var(--dg-muted);
+}
+
+.diagram .diagram__node-warn {
+  margin-top: calc(var(--u) * 2);
+  padding-top: calc(var(--u) * 5);
+  border-top: 1px dashed var(--dg-line-strong);
+  color: var(--dg-danger);
+  font-size: calc(var(--u) * 13.5);
+  line-height: calc(var(--u) * 18);
+}
+
+/* -- the controls: step back, where it is, step on; and what is being shown */
+
+.diagram .diagram__tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75em;
+  margin-top: 0.9em;
+  font-size: 1em;
+}
+
+.diagram .diagram__step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  min-width: 24px;
+  min-height: 2.25em;
+  margin: 0;
+  padding: 0.3em 1em;
+  border: 1.5px solid var(--dg-wire);
+  border-radius: 999px;
+  background: var(--dg-surface);
+  color: var(--dg-text);
+  font: 650 0.95em / 1.2 var(--dg-font);
+  cursor: pointer;
+}
+
+.diagram .diagram__step-btn:hover {
+  border-color: var(--dg-accent);
+  background: var(--dg-accent-soft);
+  color: var(--dg-text);
+}
+
+.diagram .diagram__step-btn[aria-disabled='true'],
+.diagram .diagram__step-btn[aria-disabled='true']:hover {
+  border: 1.5px dashed var(--dg-line-strong);
+  background: transparent;
+  color: var(--dg-muted);
+  cursor: default;
+}
+
+.diagram .diagram__badge {
+  min-width: 7.5em;
+  padding: 0.3em 0.9em;
+  border-radius: 999px;
+  background: var(--dg-accent);
+  color: var(--dg-accent-ink);
+  font: 700 0.9em / 1.2 var(--dg-mono);
+  text-align: center;
+}
+
+.diagram .diagram__detail,
+.tree .diagram__detail {
+  box-sizing: border-box;
+  min-height: 3.6em;
+  margin: 0.7em 0 0;
+  padding: 0.6em 0.9em;
+  border-left: 4px solid var(--dg-accent);
+  border-radius: 0 0.5em 0.5em 0;
+  background: var(--dg-surface-2);
+  color: var(--dg-text);
+  font-size: 0.95em;
+  line-height: 1.45;
+}
+
+.diagram .diagram__detail-title,
+.tree .diagram__detail-title {
+  font-weight: 700;
+}
+
+.diagram .diagram__detail-body,
+.tree .diagram__detail-body {
+  color: var(--dg-text);
+}
+
+.diagram .diagram__title {
+  margin: 0.6em 0 0;
+  color: var(--dg-muted);
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.diagram .diagram__text {
+  margin-top: 0.5em;
+  color: var(--dg-muted);
+  font-size: 0.85em;
+}
+
+.diagram .diagram__text summary {
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.diagram .diagram__text pre {
+  font-size: 0.8em;
+}
+
+/* -- focus: a ring held off the control, 3px, on every control a figure has */
+
+.diagram .diagram__node:focus-visible,
+.diagram .diagram__step-btn:focus-visible,
+.tree .tree__toggle:focus-visible,
+.tree .tree__leaf:focus-visible {
+  outline: 3px solid var(--dg-focus);
+  outline-offset: 3px;
+}
+
+/* -- narrow: the picture becomes the list it is drawn from
+ *
+ * A drawing's type is in drawing units, so it is only as big as the picture is wide. The smallest type a flow draws is the caveat
+ * under a node, 13.5 units (GEOMETRY.warnFs), and the widest flow is about 1240 units, so to keep that caveat at 10.5px a picture
+ * may not be narrower than 10.5px x 1240 / 13.5 = 964px: 60.3rem at the default root size of 16px. Narrower than that the figure is
+ * the list, in the page's own type size, and rem keeps the number honest for a reader whose default text is larger. It is the
+ * figure's width that is compared, not the window's, so the enlarge dialog is judged by the room it has, and a figure in the body of a
+ * collapsible section (indented, so 994px at the most) stays a picture for as long as it can. A flow wider than 1240 units needs a
+ * wider number here; tests/workshop/diagrams-browser-check.mjs draws every flow at every width and says so.
+ */
+
+@container dg (max-width: 60.3rem) {
+  .diagram .diagram__stage {
+    --u: 1px;
+    width: min(100%, 40rem);
+    aspect-ratio: auto !important;
+    border: 0;
+    background: none;
+  }
+
+  .diagram .diagram__svg {
+    display: none;
+  }
+
+  .diagram .diagram__nodes {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .diagram .diagram__node {
+    position: static;
+    width: auto !important;
+    height: auto !important;
+    padding: 0.7rem 0.9rem;
+    border-width: 2px;
+    font-size: 0.95rem;
+    line-height: 1.45;
+  }
+
+  .diagram .diagram__node-label {
+    font-size: 1.05rem;
+    line-height: 1.35;
+  }
+
+  .diagram .diagram__node-icon {
+    width: 1.8rem;
+    height: 1.8rem;
+  }
+
+  .diagram .diagram__node-warn {
+    font-size: 0.88rem;
+    line-height: 1.4;
+  }
+
+  .diagram .diagram__node.is-lit,
+  .diagram .diagram__node[aria-pressed='true'] {
+    border-width: 3px;
+    padding: 0.62rem 0.82rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .diagram .diagram__node,
+  .diagram .diagram__step-btn,
+  .diagram .diagram__badge,
+  .tree .tree__toggle,
+  .tree .tree__leaf {
+    border: 2px solid ButtonText;
+  }
+
+  .diagram .diagram__node.is-lit,
+  .diagram .diagram__node[aria-pressed='true'],
+  .tree .tree__leaf[aria-pressed='true'] {
+    border-color: Highlight;
+  }
+
+  .diagram .diagram__wire-line,
+  .diagram .diagram__chip-arrow {
+    stroke: CanvasText;
+  }
+
+  .diagram .diagram__wire-head {
+    fill: CanvasText;
+  }
+}
+
+/* -- the tree: folders fold, a row can be chosen */
+
+/* A host's own rule for a list (the Reveal theme sets display on ul) must not undo the attribute that folds a folder. */
+.tree [hidden],
+.diagram [hidden] {
+  display: none !important;
+}
+
+.tree {
+  padding: 0.9em 1em 0.8em;
+  border: 1px solid var(--dg-line);
+  border-radius: var(--dg-radius);
+  background-color: var(--dg-bg);
+  background-image: radial-gradient(circle at 1px 1px, var(--dg-grid) 1px, transparent 1.3px);
+  background-size: 22px 22px;
+}
+
+.tree .tree__list {
+  margin: 0;
+  padding: 0 0 0 1.5em;
+  list-style: none;
+}
+
+.tree > .tree__list {
+  padding-left: 0;
+}
+
+.tree .tree__list .tree__list {
+  margin-left: 0.85em;
+  border-left: 2px solid var(--dg-line-strong);
+}
+
+.tree .tree__item {
+  min-width: 0;
+  margin: 0.1em 0;
+  padding: 0;
+}
+
+.tree .tree__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1em 1.1em;
+  min-width: 0;
+  min-height: 2em;
+  font-family: var(--dg-mono);
+  font-size: 0.95em;
+}
+
+.tree .tree__toggle,
+.tree .tree__leaf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.4em;
+  min-width: 24px;
+  max-width: 100%;
+  min-height: 24px;
+  margin: 0;
+  padding: 0.15em 0.65em 0.15em 0.3em;
+  border: 1.5px solid transparent;
+  border-radius: 0.55em;
+  background: transparent;
+  color: var(--dg-text);
+  font: 650 1em / 1.35 var(--dg-mono);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.tree .tree__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tree .tree__toggle:hover,
+.tree .tree__leaf:hover {
+  border-color: transparent;
+  background: var(--dg-accent-soft);
+  color: var(--dg-text);
+}
+
+.tree .tree__leaf[aria-pressed='true'] {
+  border-color: var(--dg-accent);
+  border-radius: 0.55em;
+  background: var(--dg-accent-soft);
+  box-shadow: inset 0.25em 0 0 var(--dg-accent);
+}
+
+.tree .tree__chevron {
+  flex: none;
+  box-sizing: border-box;
+  width: 0.5em;
+  height: 0.5em;
+  margin: 0 0.25em 0 0.15em;
+  border-right: 2px solid var(--dg-muted);
+  border-bottom: 2px solid var(--dg-muted);
+  transform: rotate(-45deg);
+}
+
+.tree .tree__toggle[aria-expanded='true'] .tree__chevron {
+  transform: rotate(45deg) translate(-0.1em, -0.1em);
+}
+
+.tree .tree__chevron--none {
+  visibility: hidden;
+}
+
+.tree .tree__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.tree .tree__icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.tree .tree__icon--folder {
+  color: var(--dg-accent);
+}
+
+.tree .tree__icon--file {
+  color: var(--dg-muted);
+}
+
+.tree .tree__note {
+  color: var(--dg-muted);
+  font: 400 0.9em / 1.35 var(--dg-font);
+}
+
+.tree .diagram__detail {
+  margin-top: 0.8em;
+}
+
+.tree .diagram__detail-title {
+  font-family: var(--dg-mono);
+}

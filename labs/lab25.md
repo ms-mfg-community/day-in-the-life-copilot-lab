@@ -94,6 +94,15 @@ invoke_agent                  ← root (empty parent). Carries the turn's total 
 
 There is **no `execute_hook` span**. Hooks don't appear as their own spans.
 
+The tree above is the documented logical hierarchy. The picture below draws one observed trace as a
+waterfall, with sample timings: there, a subagent's `invoke_agent` span sits under the
+`execute_tool task` span that launched it, and hook activity shows as `github.copilot.hook.start`
+and `.end` span *events* on the root. Those two details were observed on a current build and are
+not documented, so they can change. [Lab 06](lab06.md) §6.4.1 walks you through recording a trace
+of your own.
+
+![OpenTelemetry GenAI span hierarchy for one Copilot CLI turn, drawn as a waterfall: a root invoke_agent span, chat model calls, and an execute_tool task span that holds a child invoke_agent explore subagent span with its own chat and execute_tool spans. Diamonds on the root span mark github.copilot.hook.start and github.copilot.hook.end span events, so hooks appear as events and never as spans of their own.](../docs/images/labs/otel-span-tree.svg)
+
 The attributes this lab uses:
 
 | Attribute | On | Meaning |

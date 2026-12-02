@@ -1,5 +1,48 @@
-import { FileCard, Note, Quiz, Snippet } from "./content";
+import { FileCard, Note, Quiz, SpanTreeDiagram } from "./content";
+import type { SpanSpec, UnitSpec } from "./diagram-logic";
 import type { Lab } from "./types";
+
+/**
+ * One turn's spans, with the figures the "2× double count" quiz in step 2 uses: the root and its
+ * chat span each carry 113.2 AIC, and the tool carries none. Usage is stored the way the exporter
+ * writes it, in nano-AIU (1 AIC = 1e9 nano-AIU).
+ */
+export const SPAN_TREE: SpanSpec[] = [
+  {
+    id: "invoke_agent",
+    spanName: "invoke_agent",
+    parentSpanId: "",
+    nanoAiu: 113_200_000_000,
+    role: 'root · ParentSpanId == ""',
+    summary:
+      "The root span of the turn. It carries the turn's total github.copilot.nano_aiu, 113.2 AIC (sample fixture), and that total already includes every model call beneath it. Permission spans also have an empty ParentSpanId, so a cost query filters on the span name as well.",
+  },
+  {
+    id: "chat",
+    spanName: "chat claude-haiku-4.5",
+    parentSpanId: "invoke_agent",
+    nanoAiu: 113_200_000_000,
+    role: "model call",
+    summary:
+      "One model call. It ALSO carries github.copilot.nano_aiu for that call, 113.2 AIC (sample fixture), the same usage the root already totals. Add it to the root and every AIC is counted twice: the 2× double count.",
+  },
+  {
+    id: "execute_tool",
+    spanName: "execute_tool bash",
+    parentSpanId: "invoke_agent",
+    nanoAiu: 0,
+    role: "tool run",
+    summary:
+      "A tool execution, with error.type when it fails. It is not a model call, so it carries no model cost: 0 AIC.",
+  },
+];
+
+export const AIC_UNIT: UnitSpec = {
+  id: "github.copilot.nano_aiu",
+  label: "github.copilot.nano_aiu → AIC",
+  summary:
+    "The attribute a span uses for usage, written in nano-AIU. 1 AIC = 1e9 nano-AIU, so the root's 113.2 AIC (sample fixture) is 113,200,000,000 nano-AIU. Lead with AIC (raw nano-AIU divided by 1e9); keep raw nano-AIU in parentheses or span attributes only.",
+};
 
 const TELEMETRY_SETTINGS = `{
   "telemetry": {
@@ -49,12 +92,23 @@ export const lab25: Lab = {
             <code>chat &lt;model&gt;</code> and{" "}
             <code>execute_tool &lt;tool&gt;</code> spans:
           </p>
-          <Snippet title="span tree and the 2× AIC double-count trap">{`invoke_agent (root, ParentSpanId == "")   ← carries the turn's total github.copilot.nano_aiu
-├── chat claude-haiku-4.5                 ← ALSO carries nano_aiu for that model call
-└── execute_tool bash                     ← tool execution and error.type
-
-CRITICAL: Always filter SpanName == "invoke_agent" and isempty(ParentSpanId)
-when summing AIC. Summing all spans double-counts every chat span (2×).`}</Snippet>
+          <SpanTreeDiagram
+            id="lab25-span-tree"
+            title="span tree and the 2× AIC double-count trap"
+            spans={SPAN_TREE}
+            unit={AIC_UNIT}
+            rule={
+              <>
+                <strong>CRITICAL:</strong> Always filter{" "}
+                <code>
+                  SpanName == &quot;invoke_agent&quot; and
+                  isempty(ParentSpanId)
+                </code>{" "}
+                when summing AIC. Summing all spans double-counts every chat
+                span (2×).
+              </>
+            }
+          />
           <p>
             Author the governed <code>telemetry</code> managed-settings block
             with all six fine-grained <code>capture</code> classes off, legacy{" "}

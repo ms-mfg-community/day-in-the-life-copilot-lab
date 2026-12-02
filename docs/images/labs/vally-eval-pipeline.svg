@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700" role="img" aria-labelledby="vally-title vally-desc">
+  <title id="vally-title">Vally's five-stage evaluation pipeline and its two cost bands</title>
+  <desc id="vally-desc">A left-to-right pipeline of five numbered stage cards joined by arrows: Stimulus, Executor, Trajectory, Graders and Score. Under each card is the artifact it works with: eval.yaml plus prompts; copilot or mock; events.jsonl plus workspace plus spans; program, prompt or panel graders; and a PASS or FAIL verdict with an AIC budget. The program graders Lab 27 ships cost 0 AIC. Prompt and panel graders are LLM judges that call a model during eval or grade, so they can be billable. A rubric in EVAL.yaml is an AgentEvals spec, not a Vally grader. Below the pipeline, two bands mark the cost boundary, and each repeats the five stages as a row of markers. The first band covers Tier 0: self-check, eval-cost and Tier 1: lint, grade, mock eval. Both cost 0 AIC, run offline and fit every edit or pull request; there the Executor is the mock executor and the Trajectory is recorded. Tier 0 tests the grader and accounting scripts directly. Tier 1 adds three commands: vally lint checks eval.yaml statically and touches only the Stimulus; vally grade starts at the Trajectory and runs program graders on a recorded one; and vally eval with the mock executor runs all five stages offline at 0 AIC. The second band covers Tier 2: live eval, which is billable, runs the live copilot CLI and captures the trajectory live. It suits runs when prompts, models or hooks change. Vally records token_usage events whose cost.unit is nano-aiu there, and dividing by 1e9 gives AIC; github.copilot.nano_aiu is the Lab 25 OpenTelemetry attribute on the root invoke_agent span. Stimulus, Graders and Score run the same way in every tier.</desc>
+  <style>
+    .bg{fill:#0d1117}
+    .card{fill:#161b22;stroke:#58a6ff;stroke-width:2}
+    .tray{fill:#10151c;stroke:#5f6a77;stroke-width:2}
+    .tick{stroke:#5f6a77;stroke-width:2}
+    .arrow{stroke:#58a6ff;stroke-width:3;fill:none}
+    .head{fill:#58a6ff}
+    .badge{fill:#0d1117;stroke:#58a6ff;stroke-width:2}
+    .zoneA{fill:#0c1b2e;stroke:#2f6db5;stroke-width:2}
+    .zoneB{fill:#231a08;stroke:#a67c1a;stroke-width:2}
+    .railA{stroke:#3b7bc4;stroke-width:3}
+    .railB{stroke:#a67c1a;stroke-width:3}
+    .dotA{fill:#58a6ff;stroke:#0c1b2e;stroke-width:4}
+    .dotB{fill:#e3b341;stroke:#231a08;stroke-width:4}
+    .chipA{fill:#173a66;stroke:#58a6ff;stroke-width:2}
+    .chipB{fill:#4a350a;stroke:#e3b341;stroke-width:2}
+    .pillA{fill:#143056;stroke:#58a6ff;stroke-width:2}
+    .pillB{fill:#3d2c09;stroke:#e3b341;stroke-width:2}
+    .legdot{fill:#9da7b3}
+    .legpill{fill:none;stroke:#9da7b3;stroke-width:2}
+    .h1{font:700 30px -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#e6edf3}
+    .sub{font:400 18px -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#9da7b3}
+    .stage{font:700 24px -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#e6edf3;text-anchor:middle}
+    .num{font:700 16px -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#79c0ff;text-anchor:middle}
+    .art{font:500 17px ui-monospace,'Cascadia Code','SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;fill:#e6edf3;text-anchor:middle}
+    .chipTA{font:700 18px -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#e6f1ff;text-anchor:middle}
+    .chipTB{font:700 18px -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#ffe9a8;text-anchor:middle}
+    .costA{font:500 17px ui-monospace,'Cascadia Code','SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;fill:#e6edf3;text-anchor:end}
+    .costB{font:500 17px ui-monospace,'Cascadia Code','SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;fill:#f0d48a;text-anchor:end}
+    .pillTA{font:700 18px ui-monospace,'Cascadia Code','SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;fill:#cfe6ff;text-anchor:middle}
+    .pillTB{font:700 18px ui-monospace,'Cascadia Code','SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;fill:#ffe9a8;text-anchor:middle}
+    .cap{font:400 16px -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#9da7b3;text-anchor:middle}
+    .leg{font:400 16px -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;fill:#9da7b3}
+  </style>
+
+  <rect class="bg" width="1200" height="700"/>
+  <text class="h1" x="24" y="52">Vally evaluation pipeline: five stages, two cost bands</text>
+  <text class="sub" x="24" y="82">Every eval runs the same five stages. The tier decides whether the Executor is a mock or the live copilot CLI.</text>
+
+  <!-- Stage cards, left to right -->
+  <rect class="card" x="24" y="122" width="200" height="60" rx="12"/>
+  <rect class="card" x="262" y="122" width="200" height="60" rx="12"/>
+  <rect class="card" x="500" y="122" width="200" height="60" rx="12"/>
+  <rect class="card" x="738" y="122" width="200" height="60" rx="12"/>
+  <rect class="card" x="976" y="122" width="200" height="60" rx="12"/>
+  <text class="stage" x="124" y="160">Stimulus</text>
+  <text class="stage" x="362" y="160">Executor</text>
+  <text class="stage" x="600" y="160">Trajectory</text>
+  <text class="stage" x="838" y="160">Graders</text>
+  <text class="stage" x="1076" y="160">Score</text>
+  <circle class="badge" cx="50" cy="122" r="14"/><text class="num" x="50" y="128">1</text>
+  <circle class="badge" cx="288" cy="122" r="14"/><text class="num" x="288" y="128">2</text>
+  <circle class="badge" cx="526" cy="122" r="14"/><text class="num" x="526" y="128">3</text>
+  <circle class="badge" cx="764" cy="122" r="14"/><text class="num" x="764" y="128">4</text>
+  <circle class="badge" cx="1002" cy="122" r="14"/><text class="num" x="1002" y="128">5</text>
+
+  <!-- Arrows between the cards -->
+  <path class="arrow" d="M230 152 H246"/><polygon class="head" points="256,152 246,146 246,158"/>
+  <path class="arrow" d="M468 152 H484"/><polygon class="head" points="494,152 484,146 484,158"/>
+  <path class="arrow" d="M706 152 H722"/><polygon class="head" points="732,152 722,146 722,158"/>
+  <path class="arrow" d="M944 152 H960"/><polygon class="head" points="970,152 960,146 960,158"/>
+
+  <!-- The artifact under each stage -->
+  <line class="tick" x1="124" y1="182" x2="124" y2="198"/>
+  <line class="tick" x1="362" y1="182" x2="362" y2="198"/>
+  <line class="tick" x1="600" y1="182" x2="600" y2="198"/>
+  <line class="tick" x1="838" y1="182" x2="838" y2="198"/>
+  <line class="tick" x1="1076" y1="182" x2="1076" y2="198"/>
+  <rect class="tray" x="24" y="198" width="200" height="92" rx="12"/>
+  <rect class="tray" x="262" y="198" width="200" height="92" rx="12"/>
+  <rect class="tray" x="500" y="198" width="200" height="92" rx="12"/>
+  <rect class="tray" x="738" y="198" width="200" height="92" rx="12"/>
+  <rect class="tray" x="976" y="198" width="200" height="92" rx="12"/>
+  <text class="art" x="124" y="238">eval.yaml</text>
+  <text class="art" x="124" y="260">+ prompts</text>
+  <text class="art" x="362" y="249">copilot / mock</text>
+  <text class="art" x="600" y="227">events.jsonl</text>
+  <text class="art" x="600" y="249">+ workspace</text>
+  <text class="art" x="600" y="271">+ spans</text>
+  <text class="art" x="838" y="238">program /</text>
+  <text class="art" x="838" y="260">prompt / panel</text>
+  <text class="art" x="1076" y="238">PASS / FAIL</text>
+  <text class="art" x="1076" y="260">+ AIC budget</text>
+
+  <!-- Band A: Tier 0 and Tier 1 -->
+  <rect class="zoneA" x="24" y="312" width="1152" height="144" rx="14"/>
+  <rect class="chipA" x="44" y="324" width="322" height="34" rx="17"/>
+  <text class="chipTA" x="205" y="347">Tier 0: self-check, eval-cost</text>
+  <rect class="chipA" x="378" y="324" width="338" height="34" rx="17"/>
+  <text class="chipTA" x="547" y="347">Tier 1: lint, grade, mock eval</text>
+  <text class="costA" x="1156" y="347">0 AIC · offline · every edit/PR</text>
+  <line class="railA" x1="124" y1="394" x2="1076" y2="394"/>
+  <circle class="dotA" cx="124" cy="394" r="8"/>
+  <rect class="pillA" x="274" y="372" width="176" height="44" rx="22"/>
+  <text class="pillTA" x="362" y="400">mock</text>
+  <rect class="pillA" x="512" y="372" width="176" height="44" rx="22"/>
+  <text class="pillTA" x="600" y="400">recorded</text>
+  <circle class="dotA" cx="838" cy="394" r="8"/>
+  <circle class="dotA" cx="1076" cy="394" r="8"/>
+  <text class="cap" x="124" y="440">Stimulus</text>
+  <text class="cap" x="362" y="440">Executor</text>
+  <text class="cap" x="600" y="440">Trajectory</text>
+  <text class="cap" x="838" y="440">Graders</text>
+  <text class="cap" x="1076" y="440">Score</text>
+
+  <!-- Band B: Tier 2 -->
+  <rect class="zoneB" x="24" y="468" width="1152" height="144" rx="14"/>
+  <rect class="chipB" x="44" y="480" width="206" height="34" rx="17"/>
+  <text class="chipTB" x="147" y="503">Tier 2: live eval</text>
+  <text class="costB" x="1156" y="503">Billable AIC · token_usage nano-aiu ÷ 1e9 · when prompts, models or hooks change</text>
+  <line class="railB" x1="124" y1="550" x2="1076" y2="550"/>
+  <circle class="dotB" cx="124" cy="550" r="8"/>
+  <rect class="pillB" x="274" y="528" width="176" height="44" rx="22"/>
+  <text class="pillTB" x="362" y="556">copilot CLI</text>
+  <rect class="pillB" x="512" y="528" width="176" height="44" rx="22"/>
+  <text class="pillTB" x="600" y="556">captured live</text>
+  <circle class="dotB" cx="838" cy="550" r="8"/>
+  <circle class="dotB" cx="1076" cy="550" r="8"/>
+  <text class="cap" x="124" y="596">Stimulus</text>
+  <text class="cap" x="362" y="596">Executor</text>
+  <text class="cap" x="600" y="596">Trajectory</text>
+  <text class="cap" x="838" y="596">Graders</text>
+  <text class="cap" x="1076" y="596">Score</text>
+
+  <!-- Legend -->
+  <circle class="legdot" cx="36" cy="644" r="7"/>
+  <text class="leg" x="52" y="650">same in every tier</text>
+  <rect class="legpill" x="232" y="633" width="40" height="22" rx="11"/>
+  <text class="leg" x="284" y="650">changes with the tier · lint: Stimulus · grade: Trajectory → Score · mock eval: all 5</text>
+  <text class="leg" x="29" y="677">The program graders Lab 27 ships cost 0 AIC. Prompt and panel graders are LLM judges that call a model, so they can be billable.</text>
+</svg>

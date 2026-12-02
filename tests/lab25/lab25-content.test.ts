@@ -65,6 +65,31 @@ describe('lab25 content: U5 claims the lab must make', () => {
   });
 });
 
+describe('lab25 content: the span tree and the observed trace', () => {
+  // The prose between the ASCII tree and the waterfall picture, on one line so that a wrap in the Markdown cannot break a match.
+  const prose = (): string =>
+    LAB.slice(LAB.indexOf('The tree above is'), LAB.indexOf('![OpenTelemetry GenAI span hierarchy')).replace(/\s+/g, ' ').trim();
+
+  it('says the ASCII tree is the documented logical hierarchy', () => {
+    expect(prose()).toMatch(/^The tree above is the documented logical hierarchy\./);
+  });
+
+  it('says that an observed trace nests the subagent invoke_agent span under the execute_tool task span that launched it', () => {
+    expect(prose()).toMatch(/one observed trace as a waterfall/);
+    expect(prose()).toMatch(/a subagent's `invoke_agent` span sits under the `execute_tool task` span that launched it/);
+  });
+
+  it('says hook activity is span events on the root, without repeating that hooks are not spans', () => {
+    expect(prose()).toMatch(/`github\.copilot\.hook\.start` and `\.end` span \*events\* on the root\./);
+    expect(prose()).not.toContain('never as a span of its own');
+  });
+
+  it('says Lab 06 walks the reader through recording a trace of their own', () => {
+    expect(prose()).toContain('[Lab 06](lab06.md) §6.4.1 walks you through recording a trace of your own.');
+    expect(prose()).not.toContain('records a trace of your own');
+  });
+});
+
 describe('lab25 content: readers see AI credits (AIC), never AIU', () => {
   // Copilot CLI reports usage in AI credits: 1 AIC = 1e9 nano-AIU. `nano-AIU` is the raw unit the spans record, so it stays,
   // and so do the code identifiers (NanoAiu, TaskAiu, RootOnlyAiu, NANO_PER_AIU, cost_p95_aiu_per_task): the word boundary

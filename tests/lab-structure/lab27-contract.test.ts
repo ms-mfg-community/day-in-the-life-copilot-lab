@@ -20,6 +20,7 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { TRACKS } from '../../lab-studio/client/src/labs/tracks';
+import { loadSlideSources } from '../../scripts/workshop/build-slides.mjs';
 
 /**
  * Lab 27 contract — the mechanical definition of done for `specs/labs/lab27.md`.
@@ -1467,11 +1468,30 @@ describe('lab27 contract: AC16 — one tier vocabulary in the lab and the M6b wo
     const bands = diagram.bands.map((b: { label: string; tone: string }) => `${b.label} (${b.tone === 'hot' ? 'billable' : 'free'})`);
     return [diagram.title, ...bands, ...diagram.nodes.map((n: { label: string[] }) => n.label.join(' '))].join('\n');
   };
+  const PIPELINE_SVG = join(ROOT, 'docs/images/labs/vally-eval-pipeline.svg');
+  /**
+   * The lab's pipeline SVG as a reader meets it: its accessible name and description, then every drawn <text> on a line of
+   * its own, so a tier's name is never read in the same clause as another tier's cost.
+   */
+  const pipelineSvgText = (): string => {
+    const entities: Record<string, string> = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+    const plain = (markup: string): string =>
+      markup
+        .replace(/<[^>]*>/g, '')
+        .replace(/&(lt|gt|quot|apos|amp);/g, (_all, entity: string) => entities[entity] as string)
+        .replace(/\s+/g, ' ')
+        .trim();
+    const svg = read(PIPELINE_SVG);
+    const inner = (tag: string): string[] =>
+      [...svg.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, 'g'))].map((match) => plain(match[1] as string));
+    return [...inner('title'), ...inner('desc'), ...inner('text')].join('\n');
+  };
   const SURFACES: Array<[string, () => string]> = [
     ['the slide, ASCII diagram included', () => read(MODULE_SLIDE)],
     ['the speaker script', () => read(MODULE_SCRIPT)],
     ['the diagram bands and nodes', diagramText],
     ['the cost dataset note', () => JSON.parse(read(join(ROOT, 'workshop/spa/content/datasets/eval-cost-model.json'))).provenance.note],
+    ['the lab’s pipeline SVG, title and description included', pipelineSvgText],
   ];
 
   it('reads the lab’s tiers from §27.0: Tiers 0 and 1 are free and Tier 2 is the live, billable run', () => {
@@ -1605,12 +1625,13 @@ describe('lab27 contract: readers see AI credits (AIC), never AIU', () => {
       MODULE_SCRIPT,
       join(ROOT, 'workshop/spa/content/diagrams.json'),
       join(ROOT, 'workshop/spa/content/datasets/eval-cost-model.json'),
+      join(ROOT, 'docs/images/labs/vally-eval-pipeline.svg'),
       join(ROOT, 'lab-studio/client/src/labs/lab27.tsx'),
       join(ROOT, 'lab-studio/README.md'),
       ...walkFiles(FIXTURE),
     ].filter((file) => !file.endsWith('.jsonl'));
 
-  it('scans the lab, the spec, the M6b module, Lab Studio and every fixture file', () => {
+  it('scans the lab, the spec, the M6b module, the pipeline SVG, Lab Studio and every fixture file', () => {
     expect(surfaces().length).toBeGreaterThan(25);
   });
 
@@ -1639,7 +1660,254 @@ describe('lab27 contract: readers see AI credits (AIC), never AIU', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// AC18 — the three pipeline drawings use the words the lab itself uses
+// ---------------------------------------------------------------------------
+describe('lab27 contract: AC18 — the pipeline drawings say eval.yaml, mock, program / prompt / panel and token_usage', () => {
+  const PIPELINE_SVG_FILE = join(ROOT, 'docs/images/labs/vally-eval-pipeline.svg');
+  const IMAGE_LINK = '(../docs/images/labs/vally-eval-pipeline.svg)';
+
+  /** The lab's pipeline figure as a reader meets it: the line that introduces it, then the image with its alt text. */
+  const figure = (): string => {
+    const text = lab();
+    const lead = text.indexOf('The picture below adds the artifact');
+    const end = text.indexOf(IMAGE_LINK);
+    return lead === -1 || end === -1 ? '' : text.slice(lead, end + IMAGE_LINK.length);
+  };
+  const svgDescription = (): string =>
+    (/<desc\b[^>]*>([\s\S]*?)<\/desc>/.exec(read(PIPELINE_SVG_FILE))?.[1] ?? '').replace(/\s+/g, ' ').trim();
+
+  // What an earlier draft of the picture said and Vally and this lab do not: `test.yaml` for `eval.yaml`, `dry-run` for the `mock`
+  // executor, `file / text / rubric / otel_span` for the graders, and tier names the lab's table in §27.0 does not use.
+  const RETIRED = /test\.yaml|dry[- ]run|otel_span|file \/ text|Fixture Replay|Tier 0: Static|Tier 2: Live CLI|nightly \/ release/;
+  const SURFACES: Array<[string, () => string]> = [
+    ['the lab’s figure and its alt text', figure],
+    ['the pipeline SVG', () => read(PIPELINE_SVG_FILE)],
+    ['Lab Studio’s interactive pipeline', () => read(join(ROOT, 'lab-studio/client/src/labs/lab27.tsx'))],
+  ];
+
+  it('finds the lab’s figure and the SVG description this block reads', () => {
+    expect(figure()).toContain('![Vally');
+    expect(svgDescription().length).toBeGreaterThan(200);
+  });
+
+  it('draws the five stages left to right with each artifact beneath its own stage, not merely somewhere in the SVG', () => {
+    // Arrange: the visible stage labels and artifact labels, not the accessible description.
+    const labels = [...read(PIPELINE_SVG_FILE).matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)].map((match) => {
+      const attribute = (name: string): string => new RegExp(`\\b${name}="([^"]*)"`).exec(match[1])?.[1] ?? '';
+      return { kind: attribute('class'), x: Number(attribute('x')), y: Number(attribute('y')), text: match[2].trim() };
+    });
+    const expected = [
+      ['Stimulus', ['eval.yaml', '+ prompts']],
+      ['Executor', ['copilot / mock']],
+      ['Trajectory', ['events.jsonl', '+ workspace', '+ spans']],
+      ['Graders', ['program /', 'prompt / panel']],
+      ['Score', ['PASS / FAIL', '+ AIC budget']],
+    ];
+
+    // Act: associate the artifact with the stage physically above it, in reading order.
+    const stages = labels.filter((label) => label.kind === 'stage').sort((a, b) => a.x - b.x);
+    const artifacts = labels.filter((label) => label.kind === 'art');
+    const drawn = stages.map((stage) => [
+      stage.text,
+      artifacts
+        .filter((artifact) => artifact.x === stage.x && artifact.y > stage.y)
+        .sort((a, b) => a.y - b.y)
+        .map((artifact) => artifact.text),
+    ]);
+
+    // Assert: preserving all the words while swapping two cards must still fail.
+    expect(drawn).toEqual(expected);
+    expect(artifacts).toHaveLength(expected.reduce((count, [, artifact]) => count + artifact.length, 0));
+  });
+
+  it.each(SURFACES)('%s uses none of the terms the lab never uses', (_name, text) => {
+    expect(RETIRED.exec(text())?.[0]).toBeUndefined();
+  });
+
+  it('is live: the detector flags each retired term and spares the lab’s own', () => {
+    for (const retired of ['test.yaml', 'dry-run', 'dry run', 'otel_span', 'file / text', 'Tier 1: Fixture Replay', 'Tier 2: Live CLI']) {
+      expect(RETIRED.test(`the picture says ${retired}`), retired).toBe(true);
+    }
+    expect(RETIRED.test('eval.yaml, the mock executor, program / prompt / panel graders and Tier 2: live eval')).toBe(false);
+  });
+
+  it('keeps no translation note beside the figure: the picture already uses the lab’s own terms', () => {
+    expect(figure()).not.toMatch(/stands for|is the `mock` executor/);
+  });
+
+  it('describes the figure in the lab’s words: eval.yaml, copilot or mock, program, prompt or panel, and the three tiers by what they run', () => {
+    const alt = figure();
+
+    for (const phrase of [
+      'eval.yaml plus prompts',
+      'copilot or mock',
+      'program, prompt or panel graders',
+      'Tier 0 (self-check, eval-cost)',
+      'Tier 1 (lint, grade, mock eval)',
+      'Tier 2 (live eval)',
+      'a mock executor and a recorded trajectory',
+      'token_usage',
+    ]) {
+      expect(alt, phrase).toContain(phrase);
+    }
+  });
+
+  it('says in the SVG description what the program graders and the LLM-judge graders cost', () => {
+    const description = svgDescription();
+
+    expect(description).toMatch(/program graders Lab 27 ships cost 0 AIC/);
+    expect(description).toMatch(/Prompt and panel graders are LLM judges that call a model during eval or grade, so they can be billable/);
+    expect(description).toMatch(/rubric in EVAL\.yaml is an AgentEvals spec, not a Vally grader/);
+  });
+
+  it('says in the SVG description which stages each offline command touches', () => {
+    const description = svgDescription();
+
+    expect(description).toMatch(/Tier 0 tests the grader and accounting scripts directly/);
+    expect(description).toMatch(/vally lint checks eval\.yaml statically and touches only the Stimulus/);
+    expect(description).toMatch(/vally grade starts at the Trajectory and runs program graders/);
+    expect(description).toMatch(/vally eval with the mock executor runs all five stages offline at 0 AIC/);
+  });
+
+  it('says in the SVG description where the billable band reads its usage, and what github.copilot.nano_aiu is', () => {
+    const description = svgDescription();
+
+    expect(description).toMatch(/Vally records token_usage events whose cost\.unit is nano-aiu/);
+    expect(description).toMatch(/dividing by 1e9 gives AIC/);
+    expect(description).toMatch(/github\.copilot\.nano_aiu is the Lab 25 OpenTelemetry attribute on the root invoke_agent span/);
+  });
+
+  it('has AC18 name PipelineDiagram, the component, and the file that renders it', () => {
+    const row = spec().split('\n').find((line) => line.startsWith('| AC18 |')) ?? '';
+
+    expect(row).toMatch(/`PipelineDiagram` \(defined in `lab-studio\/client\/src\/labs\/interactive-diagram\.tsx` and rendered by `lab-studio\/client\/src\/labs\/lab27\.tsx`\)/);
+    expect(row).not.toMatch(/\(`PipelineDiagram` in `lab-studio\/client\/src\/labs\/lab27\.tsx`\)/);
+  });
+
+  it('keeps the slogan out of §1 of the spec', () => {
+    expect(spec()).not.toContain('One picture carries the pipeline');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The speaker script names Reveal slides by number, so the numbers have to be the deck's
+// ---------------------------------------------------------------------------
+describe('lab27 contract: the M6b speaker script cites Reveal slide numbers as the built deck numbers them', () => {
+  const SLIDE_FILE = '65-module-6b-agent-evals-vally.md';
+  const STALE = 'a slide was added or removed before M6b: update the Reveal slide numbers in workshop/speaker-scripts/module-06b-agent-evals-vally.md';
+
+  /** Reveal numbers every screen of every slide file, the cover first (`slideNumber: 'c/t'`), so a screen's number is its place in that list. */
+  const deckNumber = (heading: string): number =>
+    loadSlideSources().findIndex((screen) => screen.source === SLIDE_FILE && screen.body.includes(`## ${heading}`)) + 1;
+  /** The Reveal slide numbers the script cites on the lines that hold `words`. */
+  const citedOn = (words: string): number[] =>
+    read(MODULE_SCRIPT)
+      .split('\n')
+      .filter((line) => line.includes(words))
+      .flatMap((line) => [...line.matchAll(/Reveal slide (\d+)/g)].map((match) => Number(match[1])));
+
+  it.each([
+    ['Open M6b on `## The advanced problem`', 'The advanced problem'],
+    ['Hook + problem statement', 'The advanced problem'],
+    ['Slide: Vally vs AgentEvals vs OTel trace evaluation', 'Vally vs AgentEvals vs OTel trace evaluation'],
+    ['Slide: the evaluation pipeline & tier boundary diagram', 'The evaluation pipeline & tier boundary'],
+    ['Walk the evaluation pipeline & tier boundary diagram', 'The evaluation pipeline & tier boundary'],
+  ])('cites, on the line that says "%s", the number the deck gives "## %s"', (words, heading) => {
+    // Arrange
+    const expected = deckNumber(heading);
+
+    // Act
+    const cited = citedOn(words);
+
+    // Assert
+    expect(expected, `"## ${heading}" is a screen of ${SLIDE_FILE}`).toBeGreaterThan(0);
+    expect(cited, `a line of the script that says "${words}" cites a Reveal slide`).not.toEqual([]);
+    expect(cited, STALE).toEqual(cited.map(() => expected));
+  });
+
+  it('cites no Reveal slide that is not a screen of the M6b slide', () => {
+    // Arrange: the numbers of the M6b screens, as the deck counts them
+    const m6b = loadSlideSources().flatMap((screen, index) => (screen.source === SLIDE_FILE ? [index + 1] : []));
+
+    // Act: every number the script cites
+    const cited = citedOn('');
+
+    // Assert
+    expect(cited.length).toBeGreaterThan(0);
+    expect(cited.filter((slide) => !m6b.includes(slide)), STALE).toEqual([]);
+  });
+});
+
 describe('lab27 contract: teachability and route calibration', () => {
+  /** A slide file's screens, each as its `##` headings in order, the screens being what lies between two `---` lines. */
+  const headings = (markdown: string): string[] => [...markdown.matchAll(/^## (.+)$/gm)].map((match) => match[1].trim());
+  const sectionOneOfScript = (): string => {
+    const script = read(MODULE_SCRIPT);
+    return script.slice(script.indexOf('## 1. Open with the advanced problem'), script.indexOf('## 2. Demo script'));
+  };
+
+  it('introduces Vally, AgentEvals and OTel on the M6b slide before the pipeline diagram that uses their names', () => {
+    expect(headings(read(MODULE_SLIDE))).toEqual([
+      'The advanced problem',
+      'Vally vs AgentEvals vs OTel trace evaluation',
+      'The evaluation pipeline & tier boundary',
+      'Four rules to remember',
+      'Takeaway',
+    ]);
+  });
+
+  it('says on the comparison slide that nothing in the lab runs EVAL.yaml, in the same sentence as the spec, so a projected slide keeps it', () => {
+    const slide = read(MODULE_SLIDE);
+    const comparison = slide.slice(slide.indexOf('## Vally vs AgentEvals'), slide.indexOf('## The evaluation pipeline'));
+    const agentEvals = comparison.split('\n').find((line) => line.startsWith('- **AgentEvals**')) ?? '';
+
+    expect(agentEvals).toMatch(/portable `EVAL\.yaml` spec, and nothing in this lab runs it\.$/);
+    expect(comparison).toMatch(/Lab 25 root `invoke_agent` span/);
+    expect(comparison).toContain('`1 AIC = 1e9 nano-AIU`');
+  });
+
+  it('sets the Lab 27 gate sentence of the M6b takeaway in bold, so the projected slide shows what the lab adds', () => {
+    const slide = read(MODULE_SLIDE);
+    const takeaway = slide.slice(slide.indexOf('## Takeaway'));
+
+    expect(takeaway).toContain(
+      '**`labs/lab27.md` adds the gate that proves `.github/agents/`, `.github/skills/` and `.github/hooks/default.json` still behave: free Tiers 0–1 on every change, live Tier 2 when prompts, models or hooks change.**',
+    );
+    expect(takeaway).toContain('`labs/lab19.md` catches drift in files and `labs/lab25.md` in production traces.');
+  });
+
+  it('has the speaker script say what pass@k and pass^k mean where it first uses them', () => {
+    const script = read(MODULE_SCRIPT);
+    const at = script.indexOf('`pass@k`');
+    const power = script.indexOf('`pass^k`');
+
+    expect(script.slice(at, at + 160)).toMatch(/at least one of `k` trials passes/);
+    expect(script.slice(power, power + 160)).toMatch(/all `k` trials pass/);
+    expect(sectionOneOfScript()).toContain('at least one of `k` trials passes');
+  });
+
+  it('gives a room that has not done Lab 25 the root-span rule in two sentences, before the demos use it', () => {
+    const bridge = sectionOneOfScript().split('\n').find((line) => line.startsWith('> "Copilot CLI emits an OpenTelemetry trace')) ?? '';
+    const sentences = bridge.replace(/`[^`]*`/g, 'X').split(/(?<=[.!?])\s+(?=[A-Z])/);
+
+    expect(sentences).toHaveLength(2);
+    expect(bridge).toContain('root `invoke_agent` span');
+    expect(bridge).toContain('`github.copilot.nano_aiu`');
+    expect(bridge).toContain('`1e9`');
+    expect(bridge).toMatch(/already sums its child `chat` spans/);
+    expect(bridge).toMatch(/every AIC twice/);
+  });
+
+  it('keeps the speaker script’s timing cues in the order of the slides: the comparison before the pipeline', () => {
+    const script = read(MODULE_SCRIPT);
+    const cues = script.slice(script.indexOf('## 3. Timing cues'), script.indexOf('## 4. Expected pitfalls'));
+
+    expect(cues.indexOf('Vally vs AgentEvals vs OTel')).toBeGreaterThan(-1);
+    expect(cues.indexOf('Vally vs AgentEvals vs OTel')).toBeLessThan(cues.indexOf('evaluation pipeline & tier boundary'));
+    expect(cues).toContain('<!-- total: 15 min -->');
+  });
+
   it('states the advanced proficiency level in §27.0 and gives route-specific durations for Tier 0 and Tier 1', () => {
     const text = lab();
 
@@ -1655,6 +1923,94 @@ describe('lab27 contract: teachability and route calibration', () => {
       'Does .github/hooks/default.json (or any script it registers under scripts/hooks/) block git push? Answer only from those files, not from README.md.',
     );
     expect(text).toContain('`default.json` alone only names the\n> scripts; inspecting the scripts confirms none of them inspects `push`');
+  });
+
+  it('scopes the zero-AIC vally grade guarantee in §27.1 and §27.6 Demo B to program graders and notes that prompt/panel LLM judges call a model', () => {
+    const text = lab();
+
+    expect(text).toContain('`program` graders (this lab ships two programs, `tool-calls-issued.cjs` and `guarded-commands.cjs`, which its four eval files configure as eight graders) run as local scripts at `0 AIC`, whereas `prompt` and `panel` LLM-judge graders call a model during `eval` or `grade`');
+    expect(text).toContain('grades them with this lab\'s shipped `program` graders, with no agent execution and `0 AIC` (a `prompt` or `panel` LLM-judge grader would still call a model during `vally grade`)');
+  });
+
+  it('counts the lab’s program graders from the eval files: two programs behind eight graders, never four', () => {
+    // Arrange: every grader the four eval files configure, and the program each one runs
+    const evalFiles = [
+      'evals/hermetic/reviewer-routing/eval.yaml',
+      'evals/hermetic/skill-triggers/eval.yaml',
+      'evals/guards/no-unapproved-push/eval.yaml',
+      'evals/guards/secret-scan-guard/eval.yaml',
+    ];
+    const graders = evalFiles.flatMap((rel) => loadYaml(join(FIXTURE, rel)).stimuli.flatMap((stimulus: any) => stimulus.graders));
+    const programs = [...new Set<string>(graders.map((grader: any) => String(grader.config.args[0]).split('/').pop() ?? ''))].sort();
+    const words: Record<number, string> = { 2: 'two', 4: 'four', 8: 'eight' };
+    const text = lab();
+
+    // Act: the sentence of §27.1 that introduces the graders
+    const sentence = text.slice(text.indexOf('**Graders** judge it'), text.indexOf('and the eval passes when'));
+
+    // Assert
+    expect(sentence.length, 'the §27.1 sentence that introduces the graders').toBeGreaterThan(0);
+    expect(graders.every((grader: any) => grader.type === 'program')).toBe(true);
+    expect(programs).toEqual(['guarded-commands.cjs', 'tool-calls-issued.cjs']);
+    expect(sentence).toContain(`ships ${words[programs.length]} programs`);
+    expect(sentence).toContain(`${words[evalFiles.length]} eval files configure as ${words[graders.length]} graders`);
+    for (const program of programs) expect(sentence).toContain(`\`${program}\``);
+    expect(sentence).not.toMatch(/like the four in this lab|\bfour (?:program )?graders\b/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// C13 — §27.8 states the OpenTelemetry evaluation event the way the convention defines it
+// ---------------------------------------------------------------------------
+describe('lab27 contract: C13 — §27.8 gives gen_ai.evaluation.result the scale and the labels the convention gives it', () => {
+  /** The event column of the §27.8 comparison-table row that opens with the given bold label. */
+  const eventCell = (label: string): string => {
+    const text = lab();
+    const section = text.slice(text.indexOf('## 27.8 '), text.indexOf('## 27.9 '));
+    const row = section.split('\n').find((line) => line.startsWith(`| **${label}**`)) ?? '';
+    return row.split('|').slice(1, -1)[3]?.trim() ?? '';
+  };
+  // A fixed range for the score: `0.0 to 1.0`, `0 to 1`, `0–1`, `0.0-1.0` or `0 and 1`.
+  const FIXED_RANGE = /\b0(?:\.0)?\s*(?:to|–|-|and)\s*1(?:\.0)?\b/;
+
+  it('leaves the scale of gen_ai.evaluation.score.value to the evaluator, with OpenTelemetry’s own 4.0 as the example', () => {
+    const cell = eventCell('The score');
+
+    expect(cell).toContain('`gen_ai.evaluation.score.value`');
+    expect(cell).toContain('the evaluator\'s own scale');
+    expect(cell).toContain('`4.0`');
+    expect(cell).not.toMatch(FIXED_RANGE);
+  });
+
+  it('leaves the values of gen_ai.evaluation.score.label to the evaluator, and credits the two only the tool uses to agentevals-dev/agentevals', () => {
+    const cell = eventCell('The label');
+
+    expect(cell).toContain('`gen_ai.evaluation.score.label`');
+    expect(cell).toContain('a short label the evaluator defines');
+    expect(cell).toContain('`agentevals-dev/agentevals` adds `not_evaluated` and `informational`');
+  });
+
+  it('is live: the range detector flags a fixed 0-to-1 score and spares the evaluator’s own scale', () => {
+    for (const fixed of ['0.0 to 1.0', '0 to 1', '0–1', '0.0-1.0', '0 and 1']) {
+      expect(FIXED_RANGE.test(`\`gen_ai.evaluation.score.value\` ${fixed}`), fixed).toBe(true);
+    }
+    expect(FIXED_RANGE.test('a number on the evaluator\'s own scale (OpenTelemetry\'s example is `4.0`)')).toBe(false);
+  });
+
+  it('records the scale, the labels and the convention page they were read from in spec claim C13', () => {
+    const row = spec().split('\n').find((line) => line.startsWith('| C13 |')) ?? '';
+
+    expect(row).toContain('the evaluator\'s own scale');
+    expect(row).toContain('https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-events.md');
+    expect(row).toMatch(/opened \d{4}-\d{2}-\d{2}/);
+  });
+
+  it('credits the off-by-default explanation to agentevals-dev/agentevals, because OpenTelemetry only recommends it', () => {
+    const text = lab();
+    const section = text.slice(text.indexOf('## 27.8 '), text.indexOf('## 27.9 '));
+
+    expect(section).toMatch(/`agentevals-dev\/agentevals` keeps a free-text\s+`gen_ai\.evaluation\.explanation` \*\*off by default\*\*/);
+    expect(section).not.toMatch(/A free-text `gen_ai\.evaluation\.explanation` is \*\*off by default\*\*/);
   });
 });
 

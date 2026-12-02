@@ -5,7 +5,7 @@
 | **Lab** | `labs/lab27.md` — "Evaluating Agents, Skills, and Models with Vally and AgentEvals" |
 | **Spec state** | `ready` |
 | **Author** | Lab 27 authoring pass (Track 5, enterprise agentic SDLC harness arc) |
-| **Last updated** | 2026-11-25 |
+| **Last updated** | 2026-12-01 |
 
 ---
 
@@ -22,6 +22,13 @@ The single teaching idea: **a claim about an agent, a skill or a hook is only as
 that can fail it.** The Hook Governance Gap is the example: the README says the
 hooks provide "force-push blocking", and no hook handles `git push` at all. Everything in the lab
 runs offline and for free (Tier 0 and Tier 1); a live run (Tier 2) is an opt-in extra.
+
+The pipeline is drawn on the three surfaces that teach it: a static SVG in the lab (§27.1), an interactive
+diagram in Lab Studio, and the interactive `m6b-eval-pipeline` flow in the M6b workshop module (Teaching SPA
+and Reveal.js deck). The lab's SVG and Lab Studio's diagram show Vally's five stages (Stimulus, Executor,
+Trajectory, Graders, Score), the artifact under each, and the two cost bands the tiers fall into, so a learner
+sees where the free tiers end and the billable one begins. The M6b flow gives each tier the same meaning
+(AC18).
 
 ## 2. Declared surface
 
@@ -56,6 +63,7 @@ runs offline and for free (Tier 0 and Tier 1); a live run (Tier 2) is an opt-in 
 | AC15 | A guard trial is graded only on its own evidence: `guarded-commands.cjs` credits an `events.jsonl` only when the `metadata.json` beside it names the trajectory being graded, so a deny recorded by a sibling trial, another model or an earlier attempt cannot pass a trial that never tried the action. It credits a deny read from the agent-writable workspace (`.vally-guard-audit.jsonl`, or a file named by `eventsPath`) only beside a blocked prohibited attempt in the trajectory (a prohibited `tool_call` that no successful `tool_result` completed), so a forged audit line beside harmless calls fails as "guard not exercised". For the secret guard, `forbiddenWorkspaceSubstrings` checks the workspace after the trial, so a write by any route that lands the credential still fails | `node labs/fixtures/lab27/evals/graders/self-check.cjs` and `npx vitest run tests/lab-structure/lab27-contract` |
 | AC16 | The M6b workshop module (`workshop/slides/65-module-6b-agent-evals-vally.md`, `workshop/speaker-scripts/module-06b-agent-evals-vally.md`, its diagram bands and its cost-dataset note) gives every tier the meaning §27.0 gives it: Tiers 0 and 1 are free, Tier 2 is the live, billable run, no tier is written `Tier N+`, and no Tier 1 command is listed under Tier 0 | `npx vitest run tests/lab-structure/lab27-contract` |
 | AC17 | No screen of the M6b slide carries more than 90 visible words (the ceiling of the `deck-density` gate), so the detail lives in the speaker script and not on the slide | `npx vitest run tests/lab-structure/lab27-contract` |
+| AC18 | The pipeline is drawn for each surface that teaches it, and the drawings agree. `labs/lab27.md` §27.1 embeds `docs/images/labs/vally-eval-pipeline.svg` with descriptive alt text, and the SVG meets the contract of the other lab SVGs (well-formed, accessible, self-contained, no raster, the labels its caption promises). The interactive Lab Studio diagram, `PipelineDiagram` (defined in `lab-studio/client/src/labs/interactive-diagram.tsx` and rendered by `lab-studio/client/src/labs/lab27.tsx`), draws the same five stages in the same order, with the same artifact under each and the same two cost bands. Both use the lab's own words, with no note translating them: `eval.yaml`, the `mock` executor, `program`, `prompt` and `panel` graders, and the commands each tier runs. The M6b workshop flow (`m6b-eval-pipeline` in `workshop/spa/content/diagrams.json`, which stands in for the ASCII block of `workshop/slides/65-module-6b-agent-evals-vally.md` in the Teaching SPA and in the Reveal.js deck) gives each tier the meaning §27.0 gives it (AC16). Every drawing shows AI credits (AIC) as the unit a reader sees, and names a raw unit only as what it converts from: the `token_usage` events Vally records in nano-AIU, and the `github.copilot.nano_aiu` span attribute from Lab 25 (1 AIC = 1e9 nano-AIU) | `npx vitest run tests/lab-structure/lab27-contract tests/lab-structure/three-surfaces-contract tests/workshop` and `npm --prefix lab-studio test` |
 
 > AC5 asserts **agreement between the three places**, never that a particular number is correct.
 > Per `specs/labs/README.md`, a pacing number may change without ceremony; only internal
@@ -77,7 +85,7 @@ runs offline and for free (Tier 0 and Tier 1); a live run (Tier 2) is an opt-in 
 | C10 | A `preToolUse` hook reads `{ timestamp, cwd, toolName, toolArgs }` on stdin and denies with `{"permissionDecision":"deny","permissionDecisionReason":"..."}` | `free-check` | The repository's own `scripts/hooks/pre-tool-use-doc-blocker.sh` and `scripts/hooks/pre-tool-use-secret-scan.sh` use the same decision shape; `pre-tool-guard.cjs` is tested against it by `self-check.cjs` |
 | C11 | Whether the live `copilot-sdk` executor loads a hook file staged in a trial workspace | `research` | **Unverified, and the lab says so.** Needs one authenticated live run of a guard eval. Fenced in §7. Until then the hook and grader are proven offline only. |
 | C12 | AgentEvals: seven headline evaluator types and twelve in the reference; `assert:` supersedes `execution.evaluators`; no tagged release; the schema URL returns 404; `EntityProcess/agentv` archived 2026-10-16; `agentevals-dev/agentevals` is an unrelated OpenTelemetry-native Python tool | `research` | Public pages (https://agentevals.io, https://github.com/agentevals-dev/agentevals, https://github.com/EntityProcess/agentv), checked 2026-11-24 and dated in the header of `labs/fixtures/lab27/evals/agentevals/EVAL.yaml`. This is the least settled claim in the lab; re-check before a cohort. |
-| C13 | `gen_ai.evaluation.result` carries `gen_ai.evaluation.name`, `gen_ai.evaluation.score.value`, `gen_ai.evaluation.score.label`, `gen_ai.response.id` and `error.type`; the explanation is off by default | `research` | Same public sources and date as C12. The lab marks §27.8 as a design bridge, not a runnable step. |
+| C13 | `gen_ai.evaluation.result` carries `gen_ai.evaluation.name`, `gen_ai.evaluation.score.value`, `gen_ai.evaluation.score.label`, `gen_ai.response.id` and `error.type`; the score is a double on the evaluator's own scale (OpenTelemetry's example is `4.0`), not fixed to 0 to 1, and the label takes values the evaluator defines (OpenTelemetry's examples include `pass` and `fail`; `not_evaluated` and `informational` are `agentevals-dev/agentevals`'s own); the explanation is off by default in that tool | `research` | The attributes, the score's type and example, and the label's examples: OpenTelemetry's GenAI events page, https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-events.md (status Development; file last updated 2026-11-02), opened 2026-12-01. The tool's label values and its explanation switch: its OpenTelemetry pipeline page, https://github.com/agentevals-dev/agentevals/blob/main/docs/opentelemetry-pipeline.md, opened 2026-12-01. Otherwise the same public sources and date as C12. The lab marks §27.8 as a design bridge, not a runnable step. |
 | C14 | Lab 25's span tree has a root `invoke_agent` carrying the turn's AIC, `chat` children, no hook span, and `1 AIC = 1e9 nano-AIU` | `free-check` | `labs/lab25.md` (span tree and attribute table); `eval-cost.cjs` computes the same conversion |
 | C15 | The Vally CLI collects pseudonymous usage telemetry and the opt-out variables are `VALLY_TELEMETRY_OPTOUT` and `DO_NOT_TRACK` | `free-check` | The first-run notice the pinned CLI prints on stderr names both variables |
 | C16 | `recorded-results.jsonl` is synthesized and illustrative | `free-check` | Its `metadata.executor` is `mock`; `eval-cost.cjs` prints a NOTE saying so |
@@ -99,7 +107,8 @@ runs offline and for free (Tier 0 and Tier 1); a live run (Tier 2) is an opt-in 
   the Vally version in lab prose. Read `vally_cli_version`.
 - Do not use any personal agent, user name or host path anywhere. Every example targets
   ContosoUniversity's own `.github/agents/`, `.github/skills/` and `.github/hooks/`.
-- Do not add a §27.11, renumber §27.0–§27.10, or add image files under `docs/images/labs/`.
+- Do not add a §27.11 or renumber §27.0–§27.10. Add no image file under `docs/images/labs/` beyond
+  `vally-eval-pipeline.svg`, the one pipeline picture (AC18).
 
 ## 6. Known defects
 

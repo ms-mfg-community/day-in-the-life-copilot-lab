@@ -5,7 +5,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CONTENT, DATASET, DECK, INTERACTIONS, QASandbox } from './helpers/qa-sandbox';
+import { CONTENT, DATASET, DECK, DIAGRAMS, INTERACTIONS, QASandbox } from './helpers/qa-sandbox';
 import { SLOW, runNode } from './helpers/run-node';
 
 interface Deck {
@@ -13,6 +13,13 @@ interface Deck {
 }
 interface Inventory {
   interactions: Array<{ id: string; segment: string; dataset?: string }>;
+}
+interface Diagrams {
+  diagrams: Array<{
+    id: string;
+    nodes: Array<{ id: string; label: string[]; col: number; row: number }>;
+    edges: Array<{ from: string; to: string }>;
+  }>;
 }
 interface Dataset {
   id: string;
@@ -95,6 +102,39 @@ describe('QA semantic validation: IDs and sibling references', () => {
     else dataset.outputs.push(structuredClone(dataset.outputs[0]));
     box.writeJson(DATASET, dataset);
     expectInvalid(DATASET, `/${field}/${dataset[field].length - 1}/id`);
+  }, SLOW);
+
+  // A node id is what a click, a step and an edge all find a node by, so two nodes with one id press together and the
+  // second hides the first from the edges. Ids repeat across diagrams on purpose (`user` is in two of them): only a repeat
+  // inside one diagram is wrong, which the real content passing the validator already shows.
+  it('rejects a node ID used twice in one diagram, and names the ID', () => {
+    const file = box.json<Diagrams>(DIAGRAMS);
+    const { nodes } = file.diagrams[0];
+    const [first] = nodes;
+    nodes.push({ ...structuredClone(first), col: nodes.length + 9 });
+    box.writeJson(DIAGRAMS, file);
+    const path = `/diagrams/0/nodes/${nodes.length - 1}/id`;
+    expectInvalid(DIAGRAMS, path);
+    const error = checked(box.validate(DIAGRAMS))[0].errors.find((candidate) => candidate.path === path);
+    expect(error?.message).toContain(`"${first.id}"`);
+    expect(error?.message).toContain('/diagrams/0/nodes/0/id');
+  }, SLOW);
+
+  it.each(['from', 'to'] as const)('rejects an edge whose %s names a node the diagram does not have', (end) => {
+    const file = box.json<Diagrams>(DIAGRAMS);
+    file.diagrams[0].edges[0][end] = 'qa-no-such-node';
+    box.writeJson(DIAGRAMS, file);
+    expectInvalid(DIAGRAMS, `/diagrams/0/edges/0/${end}`);
+  }, SLOW);
+
+  it('rejects an edge to a node that only another diagram has', () => {
+    const file = box.json<Diagrams>(DIAGRAMS);
+    const [one, other] = file.diagrams;
+    const foreign = other.nodes.find((node) => !one.nodes.some((own) => own.id === node.id));
+    expect(foreign, 'a node of the second diagram that the first lacks').toBeDefined();
+    one.edges[0].to = (foreign as Diagrams['diagrams'][number]['nodes'][number]).id;
+    box.writeJson(DIAGRAMS, file);
+    expectInvalid(DIAGRAMS, '/diagrams/0/edges/0/to');
   }, SLOW);
 });
 

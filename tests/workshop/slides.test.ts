@@ -48,6 +48,12 @@ import {
  *      line endings) builds the same deck as an LF checkout: frontmatter is
  *      stripped, `---` splits screens, and importing the build script does
  *      not run a build.
+ *   8. Every diagram of the Teaching SPA is drawn as an interactive
+ *      `<figure class="diagram">`, and no box of text (`┌───`) is left.
+ *   9. No slide shows more words than the density gate allows (90), but a
+ *      reference slide that declares itself exempt; what a slide leaves out
+ *      is in its speaker notes (`data-notes`), not in an `<aside>`, which the
+ *      gate would count.
  *
  * Deeper a11y (contrast, keyboard nav) is Phase 5 per plan.md.
  */
@@ -103,7 +109,7 @@ describe('workshop slides — build pipeline', () => {
   });
 
   it('splits the M6b slide file into its five screens', () => {
-    // The advanced problem, the pipeline and tier boundary, the comparison, the four rules and the takeaway.
+    // The advanced problem, the comparison of Vally, AgentEvals and OTel, the pipeline and tier boundary, the four rules and the takeaway.
     const html = readFileSync(BUILT_INDEX, 'utf8');
 
     const screens = html.match(/<section\b[^>]*data-source="65-module-6b-agent-evals-vally\.md"/g) ?? [];
@@ -125,6 +131,67 @@ describe('workshop slides — build pipeline', () => {
         `<img> without alt: ${tag}`,
       ).toBe(true);
     }
+  });
+
+  it('draws every diagram of the Teaching SPA as an interactive figure', () => {
+    const html = readFileSync(BUILT_INDEX, 'utf8');
+    const described = JSON.parse(readFileSync(join(REPO_ROOT, 'workshop', 'spa', 'content', 'diagrams.json'), 'utf8')).diagrams as unknown[];
+
+    const figures = html.match(/<figure class="diagram"/g) ?? [];
+
+    expect(described.length).toBeGreaterThan(0);
+    expect(figures).toHaveLength(described.length);
+  });
+
+  it('leaves no raw box of text: no ┌─── drawing and no box-drawing or branch character anywhere', () => {
+    const html = readFileSync(BUILT_INDEX, 'utf8');
+
+    expect(html).not.toContain('┌───');
+    expect(html.match(/[┌┐└┘├┤┬┴┼│─▲▼▶◀]/g) ?? []).toEqual([]);
+  });
+
+  it('shows no slide with more words than the density gate allows, but those it declares exempt with a reason', () => {
+    const html = readFileSync(BUILT_INDEX, 'utf8');
+    // What the gate counts: every text node of a section, but a script's, a style's and an svg's, entities read as characters.
+    const words = (markup: string): number =>
+      (
+        markup
+          .replace(/<(?:script|style|svg|noscript)\b[\s\S]*?<\/(?:script|style|svg|noscript)>/g, ' ')
+          .replace(/<[^>]*>/g, ' ')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'")
+          .replace(/&amp;/g, '&')
+          .match(/[A-Za-z0-9][A-Za-z0-9\-\u2019'.]*/g) ?? []
+      ).length;
+    const sections = [...html.matchAll(/<section\b([^>]*)>([\s\S]*?)<\/section>/g)].map((match) => ({
+      reason: match[1].match(/data-density-exempt="([^"]*)"/)?.[1] ?? '',
+      source: match[1].match(/data-source="([^"]*)"/)?.[1] ?? '',
+      slide: match[1].match(/data-slide="(\d+)"/)?.[1] ?? '',
+      words: words(match[2]),
+    }));
+
+    const over = sections.filter((section) => section.reason === '' && section.words > 90).map((section) => `slide ${section.slide} of ${section.source}: ${section.words} words`);
+
+    expect(sections.length).toBeGreaterThan(50);
+    expect(over).toEqual([]);
+    expect(sections.filter((section) => section.reason !== '').every((section) => section.words > 90)).toBe(true);
+  });
+
+  it('hands the presenter, in the notes Reveal shows in its speaker view, what a slide leaves out', () => {
+    const html = readFileSync(BUILT_INDEX, 'utf8');
+    const takeaway = [...html.matchAll(/<section\b([^>]*)>([\s\S]*?)<\/section>/g)].find((match) => match[2].includes('One surface, one job.'));
+
+    expect(takeaway, 'the takeaway of M1 is not in the deck').toBeDefined();
+    expect(takeaway?.[2]).not.toContain('Compose the five surfaces deliberately');
+    expect(takeaway?.[1]).toMatch(/data-notes="[^"]*Compose the five surfaces deliberately/);
+  });
+
+  it('keeps the speaker notes out of the text of the slide: an aside would count as visible words', () => {
+    const html = readFileSync(BUILT_INDEX, 'utf8');
+
+    expect(html).not.toContain('<aside');
   });
 
   it('resolves every internal href/src to a file on disk', () => {
@@ -328,6 +395,17 @@ describe('workshop slides — source cross-references', () => {
     }
     const unknown = [...refs].filter((r) => !labIds.has(r));
     expect(unknown, `slide source references unknown lab ids: ${unknown.join(', ')}`).toEqual([]);
+  });
+
+  it('passes a file to --additional-mcp-config with an @ prefix, because the flag reads a bare path as a JSON string', () => {
+    // The flag takes a JSON string or @path. A demo that names a file must say `@`; a JSON string, an `@path` and a flag that is only
+    // named in a sentence are all left alone.
+    const bare = readAllSlideSource()
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .flatMap((line, index) => [...line.matchAll(/--additional-mcp-config\s+([^\s'"{@`\\][^\s`]*)/g)].map((m) => `line ${index + 1}: ${m[1]}`));
+
+    expect(bare, `a file path without the @ prefix:\n${bare.join('\n')}`).toEqual([]);
   });
 });
 
