@@ -25,9 +25,13 @@ demo app).
     measure it, and runs at the 1920×1080 stage the theme was designed for.
   - The Teaching SPA draws the same six flows (it drew three) and still
     explores trees.
-  - Lab 27 gains `docs/images/labs/vally-eval-pipeline.svg`, the eighth lab
-    diagram. In Lab Studio the Lab 25 span tree and the Lab 27 pipeline are
-    interactive: pick a span or a stage with the mouse or the arrow keys.
+  - Lab 27 gains `docs/images/labs/vally-eval-pipeline.svg`, and Labs 21, 22,
+    23, 24, and 26 gain five Track 5 execution SVGs (`lab21-managed-settings-lockdown.svg`,
+    `lab22-speckit-org-catalog.svg`, `lab23-sdlc-gates-rework.svg`,
+    `lab24-funnel-task-dispatch.svg`, `lab26-copilot-app-canvases.svg`), bringing
+    `docs/images/labs/` to thirteen lab diagrams. In Lab Studio the Lab 25 span
+    tree and the Lab 27 pipeline are interactive: pick a span or a stage with the
+    mouse or the arrow keys.
   - New checks: `tests/workshop/diagram-kit.test.ts`,
     `tests/workshop/diagram-slides.test.ts`, and a browser check,
     `tests/workshop/diagrams-browser-check.mjs`. `npm run test:diagrams`

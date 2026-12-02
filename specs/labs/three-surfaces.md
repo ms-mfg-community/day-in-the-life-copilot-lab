@@ -9,7 +9,7 @@
 
 | | |
 |---|---|
-| **Lab** | all of `labs/*.md` (`setup`, `lab01`–`lab20`, `lab-hardening`, `lab-copilot-cli-extensions`, `lab-gh-extensions`) and the track appendices under `labs/appendices/`; the thirteen SVGs in `docs/images/labs/`; the two guides that embed several of them (`docs/debugging-and-observability.md`, `docs/copilot-config-reference.md`) |
+| **Lab** | all of `labs/*.md` (`setup`, `lab01`–`lab27`, `lab-hardening`, `lab-copilot-cli-extensions`, `lab-gh-extensions`) and the track appendices under `labs/appendices/`; the thirteen SVGs in `docs/images/labs/`; the two guides that embed several of them (`docs/debugging-and-observability.md`, `docs/copilot-config-reference.md`) |
 | **Spec state** | `ready` |
 | **Author** | John / Copilot (2026-11-13) |
 | **Last updated** | 2026-12-01 |
