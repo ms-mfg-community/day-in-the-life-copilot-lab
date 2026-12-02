@@ -603,6 +603,22 @@ describe('three-surfaces contract: the spec exists and governs', () => {
     expect(existsSync(SPEC), `expected a cross-lab spec at ${rel(SPEC)}`).toBe(true);
   });
 
+  it('the spec publishes the complete merged SVG inventory and required embedding targets', () => {
+    const map = read(SPEC).split('Embedding map (AC8):')[1]?.split('## 4.')[0] ?? '';
+    const entries = map.trim().replace(/\.\s*$/, '').split(';').map((entry) => {
+      const [name, ...targets] = [...entry.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+      return [
+        `${name}.svg`,
+        targets.map((target) => target.startsWith('docs/') ? target : `labs/${target}.md`).sort(),
+      ] as const;
+    });
+
+    expect(entries).toHaveLength(SVG_NAMES.length);
+    expect(Object.fromEntries(entries)).toEqual(Object.fromEntries(
+      Object.entries(EMBEDDED_IN).map(([name, targets]) => [name, [...targets].sort()]),
+    ));
+  });
+
   it('the lab set this contract governs is exactly labs/*.md', () => {
     const onDisk = MAIN_LAB_MARKDOWN.map((f) => rel(f)).sort();
     const expected = LAB_NAMES.map((n) => rel(labFile(n))).sort();

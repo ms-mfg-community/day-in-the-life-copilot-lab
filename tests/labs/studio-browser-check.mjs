@@ -4,7 +4,7 @@
 // Required: LAB_STUDIO_QA_SCRATCH (this session's scratch directory).
 // Playwright comes from the existing Node track, or LAB_STUDIO_QA_PLAYWRIGHT_MODULE.
 // LAB_STUDIO_QA_BROWSER_CHANNEL can select an installed chrome/msedge browser.
-// No remote GitHub operations or model requests are made by these six tests. The one
+// No remote GitHub operations or model requests are made by these seven tests. The one
 // live line the Lab 26 check meets, `copilot` (it starts a Copilot SDK session, which
 // needs a sign-in and talks to GitHub), is answered by a stub at the browser's network
 // edge; every other terminal line reaches the real server.
@@ -257,6 +257,60 @@ test('hooks.browser.deepDiveAndBothQuizzesPersistOnlyCorrectAnswersWithoutRegist
   assert.equal((await progress())['lab06/types'], true);
   assert.equal((await progress())['lab06/debug'], true);
   assert.equal(await workspaceFile('.github/hooks/default.json'), originalHooks);
+});
+
+// The imported diagram components must also work in the production bundle, beside Track 5's adapted steps.
+test('mergedDiagrams.browser.builtLab25And27KeepTheirCostControlsIndependentAcrossLabsAndViewports', async () => {
+  const beforeProgress = await progress();
+  await openLab(25);
+  const span = page.locator('.manual figure.idg');
+  const chat = span.locator('[data-diagram-node="chat"]');
+  assert.equal(await span.locator('.idg-total strong').innerText(), '113.2 AIC');
+  await chat.click();
+  await span.getByRole('button', { name: /All spans/ }).click();
+  assert.equal(await span.locator('.idg-total strong').innerText(), '226.4 AIC');
+  assert.equal(await chat.getAttribute('aria-pressed'), 'true');
+  assert.equal(await chat.locator('.idg-tag').innerText(), 'counted');
+  await span.getByRole('button', { name: /Root only/ }).click();
+  assert.equal(await span.locator('.idg-total strong').innerText(), '113.2 AIC');
+  assert.equal(await chat.locator('.idg-tag').innerText(), 'filtered out');
+
+  await openLab(27);
+  const pipeline = page.locator('.manual figure.idg');
+  const executor = pipeline.locator('[data-diagram-node="executor"]');
+  const free = pipeline.locator('[data-diagram-band="free"]');
+  const billable = pipeline.locator('[data-diagram-band="billable"]');
+  await free.click();
+  await executor.click();
+  assert.equal(await executor.locator('.idg-stage-tag').innerText(), 'mock');
+  await billable.click();
+  assert.equal(await executor.getAttribute('aria-pressed'), 'true');
+  assert.equal(await executor.locator('.idg-stage-tag').innerText(), 'copilot CLI');
+  assert.equal(await free.getAttribute('aria-pressed'), 'false');
+  assert.match(await pipeline.locator('.idg-facts .is-selected').innerText(), /Tier 2 · Billable AIC/i);
+  await pipeline.getByRole('button', { name: /Next/ }).click();
+  assert.equal(await pipeline.locator('[data-diagram-node][aria-pressed="true"]').getAttribute('data-diagram-node'), 'trajectory');
+  assert.equal(await pipeline.locator('[data-diagram-node="trajectory"] .idg-stage-tag').innerText(), 'captured live');
+  assert.equal(await billable.getAttribute('aria-pressed'), 'true');
+  await pipeline.getByRole('button', { name: /Previous/ }).click();
+  await billable.click();
+  assert.equal(await executor.getAttribute('aria-pressed'), 'true');
+  assert.equal(await pipeline.locator('.idg-stage.is-hit').count(), 0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await pipeline.locator('[data-diagram-node]').count(), 5);
+  await pipeline.getByRole('button', { name: /Next/ }).click();
+  assert.equal(await pipeline.locator('[data-diagram-node][aria-pressed="true"]').getAttribute('data-diagram-node'), 'trajectory');
+  assert.equal(await pipeline.locator('.idg-badge').innerText(), 'Step 3 of 5');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await openLab(25);
+  assert.equal(await span.locator('.idg-total strong').innerText(), '113.2 AIC',
+    'returning to Lab 25 starts a fresh diagram instead of sharing Lab 27 state');
+  assert.equal(await span.locator('[data-diagram-node][aria-pressed="true"]').count(), 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await span.getByRole('button', { name: /All spans/ }).click();
+  assert.equal(await span.locator('.idg-total strong').innerText(), '226.4 AIC');
+  assert.deepEqual(await progress(), beforeProgress, 'exploring diagrams does not complete either lab');
 });
 
 // Track 5 labs whose first step is interactive. Per lab: the cards Step 1 writes, the terminal
