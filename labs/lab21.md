@@ -9,16 +9,23 @@ registry: docs/_meta/registry.yaml
 
 # 21 — The Tech Lead's Plugin & Marketplace Lockdown
 
-This lab packages three role agents for an enterprise agentic SDLC and applies
-centrally managed controls to the plugin marketplaces they may use. It extends
-[Lab 11](lab11.md)'s plugin distribution pattern and
+You'll package three role agents for an enterprise agentic SDLC, then apply
+centrally managed controls to the plugin marketplaces they may use. The lab
+extends [Lab 11](lab11.md)'s plugin distribution pattern and
 [Lab 16](lab16.md)'s `managed-settings.json` governance mechanism.
 
 > ⏱️ Presenter pace: 6 minutes | Self-paced: 30 minutes
 
-**Part of:** Labs 21–27, the enterprise agentic SDLC harness arc — starts the arc. The
-funding decision, native-vs-DIY ledger and rollout order are in the
+**Part of:** Labs 21–27, the enterprise agentic SDLC harness arc. This lab starts
+the arc. The funding decision, native-vs-DIY ledger and rollout order are in the
 [executive blueprint](../docs/enterprise-harness-blueprint.md).
+
+> 🔐 **Privilege & Admin Requirements (What runs locally vs. what needs an admin)**
+> - **100% Local (no admin required):** §21.2 bundle dry-run (`node enterprise-harness-bundle/scripts/install.mjs`) and the local contract and eval suite (`npx vitest run tests/enterprise-harness-bundle/`). Both run in your 🐚 **OS Terminal** with no organization or machine privileges.
+> - **Requires GitHub Enterprise / Organization Admin:** §21.3, §21.4, and §21.6. An admin selects the managed-settings source organization in Enterprise **AI Controls**, commits `copilot/managed-settings.json`, `copilot/team-mappings.json`, and `copilot/teams/pilot.json` to `<source-org>/.github-private`, and hosts the private plugin marketplace repository.
+> - **Requires OS Administrator / MDM:** §21.3 testing `permissions.disableBypassPermissionsMode` against Spec Kit's `-p --yolo` invocation (`github/copilot-cli#4528` / EPIC-001 Q8). That test has to write to the machine-level managed-settings location: `%ProgramFiles%\GitHubCopilot\managed-settings.json` (or MDM registry key `HKLM\SOFTWARE\Policies\GitHubCopilot`) on Windows, `/Library/Application Support/GitHubCopilot/managed-settings.json` on macOS, `/etc/github-copilot/managed-settings.json` on Linux.
+
+![Animated execution diagram of Lab 21 showing Enterprise AI Controls and .github-private managed-settings.json, strictKnownMarketplaces allowing only the three approved repositories, and the local install.mjs dry-run and QA verdict boundary](../docs/images/labs/lab21-managed-settings-lockdown.svg)
 
 References:
 
@@ -41,19 +48,21 @@ The bundle contains three agents and their supporting skills:
 | **Task Executor** | Implement approved requirements with focused tests and evidence.          | A reviewer gets the diff and the exact checks that ran.                                        |
 | **QA Reviewer**   | Compare the change and test evidence with the approved intent.            | Findings go to the implementer or human reviewer; the reviewer does not silently fix the diff. |
 
-Each agent declares an explicit, non-wildcard `tools:` list. Omitting `tools:`
-enables all available tools, while `tools: []` disables tools entirely. A
-list restricts which tools an agent can use; it doesn't approve them. The QA
-agent has `read`, `search`, and `execute` for evidence, and no `edit` tool.
-Its only sanctioned write is `qa-boundary/write_verdict`, a tool from an
-agent-scoped MCP server that validates the verdict (`approve` or `reject`,
-matching Lab 23's `qa-review` stage gate) and writes
-`<FEATURE_DIR>/qa-review.md` inside the repository root (resolving
-`<FEATURE_DIR>` from `featureDir`, `SPECIFY_FEATURE_DIRECTORY`,
-`.specify/feature.json`, or the repository root when `featureDir` is omitted).
-Because `execute` can still write files, the boundary is
-checked by behavior: the bundle's live eval runs the agent against a fixture
-repository and fails if anything except `qa-review.md` changes (see
+Each agent declares an explicit, non-wildcard `tools:` list. Omit `tools:` and the
+agent gets every available tool; `tools: []` disables tools entirely. A list
+restricts which tools an agent can use. It doesn't approve them.
+
+The QA agent has `read`, `search`, and `execute` for gathering evidence, and no
+`edit` tool. Its only sanctioned write is `qa-boundary/write_verdict`, a tool from
+an agent-scoped MCP server. The tool validates the verdict (`approve` or `reject`,
+matching Lab 23's `qa-review` stage gate) and writes `<FEATURE_DIR>/qa-review.md`
+inside the repository root. It resolves `<FEATURE_DIR>` from `featureDir`,
+`SPECIFY_FEATURE_DIRECTORY`, `.specify/feature.json`, or the repository root when
+`featureDir` is omitted.
+
+Because `execute` can still write files, the boundary is checked by behavior. The
+bundle's live eval runs the agent against a fixture repository and fails if
+anything except `qa-review.md` changes (see
 [`evals/qa-review.md`](../enterprise-harness-bundle/evals/qa-review.md)). That
 eval is a release check, not runtime prevention. Managed `permissions.deny`
 rules can add runtime prevention, but they apply to every agent in a session.
@@ -64,22 +73,18 @@ required sequence. A small change can stay in its issue and PR; work can begin
 at an existing specification, test, or bug report. Use the roles where they add
 value, and keep human decisions visible at handoffs.
 
-The additional governance requirements in this lab are tracked by
-[EPIC-001 issue #47](https://github.com/ms-mfg-community/day-in-the-life-copilot-lab/issues/47):
-least-privilege tools, behavioral evaluation, load-mode ownership, team pilots,
+[EPIC-001 issue #47](https://github.com/ms-mfg-community/day-in-the-life-copilot-lab/issues/47)
+tracks the additional governance requirements this lab covers: least-privilege
+tools, behavioral evaluation, load-mode ownership, team pilots,
 surface-specific settings, supply-chain scanning, and versioned rollback.
 
-Agent analysis does not replace deterministic checks. Tests, linters, release
-workflows, and maintainers' merge decisions remain separate evidence and
-approval surfaces. Installing the bundle does not vendor Spec Kit; the
-specification and QA bindings require the centrally initialized stage commands
-introduced in later labs.
+An agent's analysis doesn't replace deterministic checks. Tests, linters,
+release workflows, and maintainers' merge decisions stay separate sources of
+evidence and approval. Installing the bundle doesn't vendor Spec Kit: the
+specification and QA bindings need the centrally initialized stage commands that
+later labs introduce.
 
-For this enterprise lab arc, the intended organizational route is
-`constitution → epic → feature spec → plan → story tasks → implement → QA
-review`, with rework allowed back to an earlier stage. That is an organization-
-defined process, not a universal Spec Kit requirement; these role agents do
-not enforce stage order on their own.
+This lab arc assumes the route `constitution → epic → feature spec → plan → story tasks → implement → QA review`, with rework allowed back to an earlier stage. Your organization defines that route. It isn't a universal Spec Kit requirement, and the role agents don't enforce the stage order on their own.
 
 ### Load lifecycle
 
@@ -96,11 +101,11 @@ check so those references cannot drift silently.
 
 ## 21.2 Check the Bundle Before Publishing
 
-The bundle carries two complementary manifests. `manifest.yaml` is the lab's
-validation contract for entrypoints and version floors. `plugin.json` is the
-Copilot CLI plugin manifest used by direct installs and marketplace entries.
-A real marketplace repository also needs `marketplace.json` that points its
-plugin entry at this directory; see the
+The bundle carries two manifests. `manifest.yaml` is the lab's validation
+contract for entrypoints and version floors. `plugin.json` is the Copilot CLI
+plugin manifest used by direct installs and marketplace entries. A real
+marketplace repository also needs a `marketplace.json` that points its plugin
+entry at this directory; see the
 [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference).
 
 The `minimum_cli_version` must match
@@ -123,15 +128,16 @@ node enterprise-harness-bundle/scripts/install.mjs
 node enterprise-harness-bundle/scripts/install.mjs
 ```
 
-The command must report `ok=true`. It checks that every agent and skill
-declared in `manifest.yaml` exists. It does not publish, sign, or install the
-plugin into a user's environment. The bundle's tag-triggered release workflow
-shows the Lab 11 convention for validating the tag, attaching an SBOM, and
-attesting release provenance. It scans every non-binary bundle file for
-bidirectional controls, invisible tag characters, soft hyphens, and variation
-selectors before release. The QA agent's MCP server is local bundle code,
-scoped to that agent, and resolved through `${PLUGIN_ROOT}` rather than a
-mutable external package.
+The command must report `ok=true`. It checks that every agent and skill declared
+in `manifest.yaml` exists. It doesn't publish, sign, or install the plugin into a
+user's environment.
+
+The bundle's tag-triggered release workflow shows the Lab 11 convention: it
+validates the tag, attaches an SBOM, and attests release provenance. Before release
+it also scans every non-binary bundle file for bidirectional controls, invisible
+tag characters, soft hyphens, and variation selectors. The QA agent's MCP server is
+local bundle code, scoped to that agent, and resolved through `${PLUGIN_ROOT}`
+rather than a mutable external package.
 
 Installing a primitive is executing it: the client discovers and activates the
 files that arrive with the plugin. Review the full release contents, not only
@@ -139,19 +145,18 @@ the manifest.
 
 ## 21.3 Deny Unapproved Marketplace Sources
 
-The portable `org-policy.example.yaml` is a local policy example; it is not
+The portable `org-policy.example.yaml` is only a local policy example. It isn't
 the centrally enforced marketplace setting. For an enterprise deployment,
-configure the JSON at
-`copilot/managed-settings.json` in the selected source organization's
-`.github-private` repository, as described in Lab 16.
+configure the JSON at `copilot/managed-settings.json` in the selected source
+organization's `.github-private` repository, as Lab 16 describes.
 
 This combined example registers the internal bundle marketplace, requires its
 plugin, and explicitly allows both GitHub-maintained first-party marketplaces:
 [`github/copilot-plugins`](https://github.com/github/copilot-plugins) and
-[`github/awesome-copilot`](https://github.com/github/awesome-copilot). Replace the example endpoint with the organization's collector
-before deployment. Keep credentials out of the committed file; populate
-collector authentication headers only through the approved secret-management
-process.
+[`github/awesome-copilot`](https://github.com/github/awesome-copilot).
+Replace the example endpoint with the organization's collector before
+deployment. Keep credentials out of the committed file; populate collector
+authentication headers only through the approved secret-management process.
 
 ```json
 {
@@ -196,7 +201,7 @@ process.
 }
 ```
 
-The marketplace key shapes are significant:
+The three marketplace keys have different shapes:
 
 - `extraKnownMarketplaces` is a **named-object map**; each name points to a
   `source` object.
@@ -209,35 +214,34 @@ The marketplace key shapes are significant:
 There is no documented first-party-marketplace exemption. The two built-in
 first-party marketplaces maintained by GitHub are
 [`github/copilot-plugins`](https://github.com/github/copilot-plugins) and
-[`github/awesome-copilot`](https://github.com/github/awesome-copilot).
-If the organization wants either or both, list their repositories explicitly
-in `strictKnownMarketplaces` as this example does.
-For a total marketplace lockout instead,
-set `"strictKnownMarketplaces": []` and do not expect users to install from
-any marketplace.
+[`github/awesome-copilot`](https://github.com/github/awesome-copilot). If you
+want either or both, list their repositories explicitly in
+`strictKnownMarketplaces`, as this example does. For a total lockout, set
+`"strictKnownMarketplaces": []` and don't expect users to install from any
+marketplace.
 
 `telemetry.captureContent` is off here, and `lockCaptureContent` enforces that
 choice. Capturing prompts or responses is a governance decision: a named
 privacy/security approver should authorize it before an administrator enables
 content capture. Telemetry is sent to the collector URL configured in
 `telemetry.endpoint`. The endpoint is illustrative, and this Lab 21 example
-does not provision a collector. This
-managed telemetry setting is supported for Copilot CLI and VS Code; Lab 25
-covers the pipeline and offline/Azure reporting paths.
+doesn't provision a collector. This managed telemetry setting is supported for
+Copilot CLI and VS Code; Lab 25 covers the pipeline and offline/Azure reporting
+paths.
 
 ### Spec Kit `--yolo` compatibility result
 
 Do **not** add `permissions.disableBypassPermissionsMode` to this baseline yet.
 Spec Kit's Copilot integration (version pinned in
-[`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml)) appends `--yolo`
-by default unless `SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0`. The current upstream Copilot CLI issue
+[`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml)) appends `--yolo` by
+default unless `SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0`. The current upstream Copilot CLI issue
 [`github/copilot-cli#4528`](https://github.com/github/copilot-cli/issues/4528)
-reports that non-interactive `-p --yolo` bypasses this managed key and remains
-open. A conclusive test requires administrator access to the machine-level
-managed-settings location. This interaction is tracked as Q8 in
-[EPIC #47](https://github.com/ms-mfg-community/day-in-the-life-copilot-lab/issues/47);
-a controlled enterprise test with admin access should resolve it before the
-baseline adds `disableBypassPermissionsMode`.
+reports that non-interactive `-p --yolo` bypasses this managed key. The issue
+remains open. A conclusive test requires administrator access to the
+machine-level managed-settings location. Q8 in
+[EPIC #47](https://github.com/ms-mfg-community/day-in-the-life-copilot-lab/issues/47)
+tracks this interaction, and a controlled enterprise test with admin access
+should resolve it before the baseline adds `disableBypassPermissionsMode`.
 
 🐚 **In your OS Terminal:** until a controlled enterprise test proves the interaction, run Spec Kit with:
 
@@ -255,13 +259,13 @@ $env:SPECKIT_COPILOT_ALLOW_ALL_TOOLS = "0"
 specify workflow run <workflow>
 ```
 
-A `tools:` list restricts which tools an agent can see; it does not approve
+A `tools:` list restricts which tools an agent can see; it doesn't approve
 them. Grant the required operations with managed `permissions.allow` rules
 (such as narrowly scoped `Shell(...)` and `Edit(...)` patterns), or pass
 `--allow-tool` through `SPECKIT_INTEGRATION_COPILOT_EXTRA_ARGS`. The latter is
 not yet verified under `permissions.disableBypassPermissionsMode` and remains
 part of Q8. The documented `"disable"` value suppresses `--yolo` and every
-`--allow-all*` startup option, which is why this lab does not mandate it before
+`--allow-all*` startup option, which is why this lab doesn't mandate it before
 the controlled test. This is a deliberate safe default, not a claim that the
 product interaction is resolved.
 
@@ -275,9 +279,8 @@ put their values under `copilot/teams/*.json`.
 
 An overridable key falls back to the enterprise value whenever a mapped team
 leaves it unset, and that enterprise value also applies to every unmapped user.
-Therefore the enterprise default must preserve the sources found by the
-inventory in section 21.6. The example below includes a temporary legacy source
-that the pilot will remove:
+So the enterprise default has to keep the sources the inventory in §21.6 finds.
+The example below includes a temporary legacy source that the pilot will remove:
 
 ```json
 {
@@ -339,7 +342,7 @@ Then put the target allowlist in `copilot/teams/pilot.json`:
 `enabledPlugins` is additive per team. If a user belongs to several mapped
 teams, GitHub combines the least restrictive value for each key. `telemetry`
 cannot vary per team, so the combined Lab 21/Lab 25 telemetry policy remains an
-enterprise-wide decision. MDM-managed and file-based deployments do not use
+enterprise-wide decision. MDM-managed and file-based deployments don't use
 these team files.
 
 ## 21.5 Know the Governed Surfaces
@@ -362,13 +365,13 @@ The QA reviewer's verdict writer comes from its agent-scoped `mcp-servers`
 block. VS Code and other IDE custom agents don't use that block, so run the QA
 reviewer from Copilot CLI.
 
-Plugins can carry reusable instructions/rules, but they should not pretend to
-contain repository-specific architecture or domain context. Keep repo-owned
+Plugins can carry reusable instructions and rules, but they shouldn't try to hold
+repository-specific architecture or domain context. Keep repo-owned
 instructions and `AGENTS.md` in the repository; see [Lab 2](lab02.md) and
 [Lab 10](lab10.md). Before lockdown, inventory installed plugins, agents,
 skills, instructions, hooks, MCP servers, and same-ID collisions. Repository
-or user definitions can shadow centrally supplied agents or skills, so plugin
-installation alone is not content enforcement.
+or user definitions can shadow centrally supplied agents or skills, so
+installing a plugin doesn't by itself enforce its content.
 
 New primitive requests arrive as pull requests to the marketplace repository
 and pass `CODEOWNERS` review. Keep the bundle small enough for reviewers to
@@ -383,6 +386,7 @@ commit. `enabledPlugins` needs no change: it maps each plugin to `true` or
 `false` and carries no version. With `autoUpdate: false`, as in the example
 above, clients don't refresh that marketplace on their own, so tell users to
 update the plugin. Retain the bad release for audit rather than deleting it.
+
 Use the bundle version stamped in `qa-review.md` to attribute results to a
 release in Lab 25's telemetry and Lab 26's canvases. `gen_ai.agent.version`
 can represent the agent definition version when known or the runtime version
@@ -404,7 +408,7 @@ bundle release.
 5. Pilot through enterprise team mappings and verify each supported client.
 6. Confirm the configuration is active in AI Controls before expanding it.
 
-Changing `org-policy.example.yaml` alone does not enforce an enterprise
+Changing `org-policy.example.yaml` alone doesn't enforce an enterprise
 marketplace policy. Use `strictKnownMarketplaces` for client-enforced source
 restriction; use the local evaluator only for the portable allowlist analogy
 or a repository's own CI gate.
@@ -414,9 +418,9 @@ or a repository's own CI gate.
 ✅ The bundle dry-run reports `ok=true`, and the manifest version floor
 matches the registry.
 
-✅ The three bundled roles separate specification, implementation, and
-review, while allowing stages to be skipped or revisited when the work already
-has adequate evidence.
+✅ The three bundled roles keep specification, implementation, and review
+separate, and you can skip or revisit a stage when the work already has
+adequate evidence.
 
 ✅ Every agent has explicit tools. The QA agent gathers evidence with
 `execute`, has no `edit` tool, and writes only `qa-review.md` through
@@ -426,16 +430,16 @@ change (see `evals/qa-review.md`).
 ✅ `extraKnownMarketplaces`, `enabledPlugins`, and
 `strictKnownMarketplaces` use their documented map/map/array shapes.
 
-✅ Both GitHub-maintained marketplaces, `github/copilot-plugins` and
-`github/awesome-copilot`, are listed explicitly when they are allowed;
-`strictKnownMarketplaces: []` is identified as total lockdown.
+✅ You list both GitHub-maintained marketplaces, `github/copilot-plugins` and
+`github/awesome-copilot`, explicitly when you allow them, and you read
+`strictKnownMarketplaces: []` as total lockdown.
 
 ✅ Telemetry content capture is disabled and locked in the example, and any
 decision to enable it has a named approver.
 
-✅ Team overrides are limited to server-managed deployments, least-restrictive
-multi-team merging and additive plugins are understood, and telemetry remains
-enterprise-wide.
+✅ Team overrides work only for server-managed deployments, multiple mapped
+teams merge to the least restrictive value for each key, plugins are additive,
+and telemetry stays enterprise-wide.
 
 ✅ Spec Kit runs with `SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0`, and its steps get
 the operations they need from an explicit grant: managed `permissions.allow`

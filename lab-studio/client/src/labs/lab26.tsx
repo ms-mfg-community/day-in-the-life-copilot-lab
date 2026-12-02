@@ -1,4 +1,4 @@
-import { FileCard, Note, Quiz, Snippet } from "./content";
+import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
 import type { Lab } from "./types";
 
 const BOARD_FILTER_MJS = `export function escapeHtml(value) {
@@ -35,6 +35,16 @@ export const lab26: Lab = {
       verifyId: "lab26/canvas",
       body: (
         <>
+          <Note>
+            <strong>Privilege and admin boundary.</strong> The filter you write
+            here, and the check on it, run locally with no admin rights against
+            frozen fixtures, with no <code>gh</code> calls. Loading the
+            extension in a real Copilot CLI or App session needs an enterprise
+            or organization admin to allow project-scoped extensions. Live mode
+            (<code>dryRun: false</code> on dispatch, or <code>publish</code>)
+            needs repository write permission and an authenticated{" "}
+            <code>gh</code>.
+          </Note>
           <p>
             Lab 26 brings the enterprise harness onto an operator surface via
             the project-scoped extension at{" "}
@@ -91,6 +101,18 @@ export const lab26: Lab = {
             path=".github/extensions/sdlc-filter/filter.mjs"
             content={BOARD_FILTER_MJS}
             label=".github/extensions/sdlc-filter/filter.mjs"
+          />
+          <p>
+            The bench cannot render a canvas, but it can confirm the host
+            registered them. The first line starts a live Copilot session (or
+            restarts the one you have open), so it needs your Copilot sign-in.{" "}
+            <code>/extensions</code> is simulated and lists the workbench with
+            its three canvases, and <code>/exit</code> closes the session.
+          </p>
+          <Cmd
+            label="Inspect the workbench extension and canvas registration"
+            lines={["copilot", "/extensions", "/exit"]}
+            restart
           />
         </>
       ),

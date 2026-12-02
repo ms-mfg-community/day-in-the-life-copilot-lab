@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import yaml from 'js-yaml';
+import { skipOnGhAwPinMismatch } from '../helpers/gh-aw';
 
 const ROOT = process.cwd();
 const WORKFLOW_MD = join(ROOT, '.github', 'workflows', 'weekly-content-audit.md');
@@ -17,10 +18,14 @@ const WORKFLOW_MD = join(ROOT, '.github', 'workflows', 'weekly-content-audit.md'
  * a create_pull_request safe-output with the agreed labels + title prefix, and
  * the workflow body references the registry, the audit report, and the
  * automation/weekly-audit-* branch convention.
+ *
+ * The plan is only meaningful from the compiler the registry pins, so the
+ * compile step skips, loudly, on any other gh-aw (see tests/helpers/gh-aw.ts).
  */
 describe('workflows: weekly-content-audit dry-run plan shape', () => {
-  it('compiled lock.yml has cron, workflow_dispatch, and create_pull_request safe-output', () => {
+  it('compiled lock.yml has cron, workflow_dispatch, and create_pull_request safe-output', (ctx) => {
     expect(existsSync(WORKFLOW_MD), 'workflow .md must exist').toBe(true);
+    skipOnGhAwPinMismatch(ctx);
 
     const work = mkdtempSync(join(tmpdir(), 'gh-aw-plan-'));
     try {

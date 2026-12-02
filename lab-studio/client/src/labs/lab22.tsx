@@ -1,4 +1,4 @@
-import { FileCard, Note, Quiz, Snippet } from "./content";
+import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
 import type { Lab } from "./types";
 
 const PRESET_YML = `preset:
@@ -47,6 +47,18 @@ export const lab22: Lab = {
       verifyId: "lab22/preset",
       body: (
         <>
+          <Note>
+            <strong>Privilege and admin boundary.</strong> Authoring a preset,
+            resolving it, and validating a bundle offline need no admin rights.
+            Here they run in the bench, and the command output is simulated and
+            tagged SIM. The catalog is the part that needs an admin in
+            production: a GitHub organization admin or platform owner publishes
+            the central <code>contoso/spec-kit-catalog</code> repository, hosts
+            the signed release archives behind{" "}
+            <code>specify preset add --from &lt;url&gt;</code>, and sets the
+            org-wide <code>SPECKIT_PRESET_CATALOG_URL</code> policy on managed
+            runners and developer workstations.
+          </Note>
           <p>
             Forking Spec Kit to customize templates turns every upstream release
             into a merge conflict. Instead, Spec Kit resolves each template{" "}
@@ -74,6 +86,26 @@ export const lab22: Lab = {
             path=".specify/presets/contoso-sdd/templates/plan-template.md"
             content={PLAN_WRAP_TEMPLATE}
             label=".specify/presets/contoso-sdd/templates/plan-template.md"
+          />
+          <p>
+            With both files in place, ask the questions this lab keeps coming
+            back to. <code>preset list</code> shows the preset,{" "}
+            <code>preset resolve plan-template</code> shows the wrap chain with
+            core underneath and your wrapper on top,{" "}
+            <code>preset catalog list</code> shows what developers can install
+            versus only discover, and <code>bundle validate</code> checks the
+            bundle offline. Then delete <code>{"{CORE_TEMPLATE}"}</code> from
+            the plan template and resolve again. Spec Kit warns that the wrap
+            cannot produce output. Insert the card again to restore it.
+          </p>
+          <Cmd
+            label="Resolve the template stack and inspect catalog governance"
+            lines={[
+              "specify preset list",
+              "specify preset resolve plan-template",
+              "specify preset catalog list",
+              "specify bundle validate --path ../labs/fixtures/lab22/contoso-sdd-bundle --offline",
+            ]}
           />
         </>
       ),

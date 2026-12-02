@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, cpSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { skipOnGhAwPinMismatch } from '../helpers/gh-aw';
 
 // Phase C.4 / Finding 2.4 — the weekly-content-audit workflow is an
 // authored gh-aw markdown spec. The authoritative validation step is
@@ -22,6 +23,10 @@ import { spawnSync } from 'node:child_process';
 // gh-aw does not expose a prompt-replay harness, and mocking the agent
 // runtime here would prove nothing beyond 'gh aw compile' already proves.
 // Noted here so future readers don't spend time re-deriving that conclusion.
+//
+// The compile assertion also skips, loudly, when the installed gh-aw is
+// not the release pinned in docs/_meta/registry.yaml: only the pin is an
+// oracle for the committed .lock.yml (see tests/helpers/gh-aw.ts).
 
 const ROOT = process.cwd();
 const WORKFLOW_MD = join(
@@ -52,7 +57,7 @@ describe('workflows: weekly-content-audit.md compiles cleanly', () => {
     expect(existsSync(WORKFLOW_MD), `expected ${WORKFLOW_MD}`).toBe(true);
   });
 
-  it('gh aw compile succeeds on the shipped workflow', () => {
+  it('gh aw compile succeeds on the shipped workflow', (ctx) => {
     const avail = ghAwAvailable();
     if (!avail.ok) {
       // Loud skip — see brief. DO NOT fake-pass.
@@ -62,6 +67,7 @@ describe('workflows: weekly-content-audit.md compiles cleanly', () => {
       );
       return;
     }
+    skipOnGhAwPinMismatch(ctx);
 
     // Compile in an isolated copy so a successful run does NOT mutate the
     // repo's committed .lock.yml as a side-effect of `npm test`.

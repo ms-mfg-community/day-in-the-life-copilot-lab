@@ -387,12 +387,13 @@ describe("extensions: enterprise-sdlc-workbench", () => {
             );
         });
 
-        it("renderBoard never leaks a raw <script> tag from an adversarial issue title", () => {
+        it("renderBoard never leaks a raw <script> tag from an adversarial issue title and displays the capability token visibly", () => {
             const data = JSON.parse(readFileSync(ADVERSARIAL_PATH, "utf8"));
             const readiness = computeReadiness(data);
             const html = renderBoard({ board: { ...data, mode: "fixture" }, readiness, token: "tok" });
             expect(html).not.toContain("<script>alert");
             expect(html).toContain("&lt;script&gt;");
+            expect(html).toContain('<code id="capability-token">tok</code>');
         });
 
         it("renders and escapes epic, PR, check, and workflow details", () => {

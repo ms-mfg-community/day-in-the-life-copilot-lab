@@ -1,4 +1,4 @@
-import { FileCard, Note, Quiz, Snippet } from "./content";
+import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
 import type { Lab } from "./types";
 
 const QA_REVIEWER_AGENT = `---
@@ -37,6 +37,18 @@ export const lab21: Lab = {
       verifyId: "lab21/bundle",
       body: (
         <>
+          <Note>
+            <strong>Privilege and admin boundary.</strong> Everything on this
+            step runs in the bench with no special rights: you author the agent
+            file and run a dry-run against it (the command output is simulated
+            and tagged SIM). In production, the lockdown on the next step needs
+            a GitHub Enterprise or organization admin, because managed settings
+            live in the source org&apos;s <code>.github-private</code>{" "}
+            repository. Testing{" "}
+            <code>permissions.disableBypassPermissionsMode</code> against{" "}
+            <code>--yolo</code> needs OS admin or MDM, because it writes the
+            machine-level managed-settings file.
+          </Note>
           <p>
             Track 5 scales Copilot from single-repo customization to an{" "}
             <strong>enterprise agentic SDLC harness</strong>. Lab 21 starts with
@@ -101,6 +113,20 @@ export const lab21: Lab = {
             path="enterprise/qa-reviewer.agent.md"
             content={QA_REVIEWER_AGENT}
             label="enterprise/qa-reviewer.agent.md"
+          />
+          <p>
+            Now run the dry-run. The real <code>install.mjs</code> only checks
+            that every entrypoint in the bundle manifest exists. The bench
+            version does that and also reads your{" "}
+            <code>enterprise/qa-reviewer.agent.md</code>, so it fails if{" "}
+            <code>qa-boundary/write_verdict</code> goes missing or{" "}
+            <code>edit</code> comes back into the tool list. Add{" "}
+            <code>edit</code> to the file, run it again, and watch it fail.
+            Insert the card again to put the file back.
+          </p>
+          <Cmd
+            label="Run the bundle installer dry-run in the bench terminal"
+            lines={["node enterprise-harness-bundle/scripts/install.mjs"]}
           />
           <Note>
             Because <code>execute</code> can still run shell commands at

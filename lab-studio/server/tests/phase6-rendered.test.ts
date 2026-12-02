@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -18,6 +19,7 @@ import {
   writeWorkspaceFile,
 } from "../src/sandbox.js";
 import { runVerify } from "../src/verify.js";
+import { runTerminalLine, type TermBlock } from "../src/sim-terminal.js";
 import { formatLabRange } from "../../client/src/labs/tracks.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -64,6 +66,9 @@ interface ContentProps {
   correct?: number;
   options?: string[];
   stepKey?: string;
+  lines?: string[];
+  label?: string;
+  restart?: boolean;
 }
 
 let curriculum: LabModule;
@@ -441,5 +446,351 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
       const res = runVerify(c.verifyId);
       expect(res.pass, `${c.verifyId}: ${res.message}`).toBe(true);
     }
+  });
+});
+
+/**
+ * The Track 5 labs whose first step is interactive. Each keeps its original step
+ * key, verifier and card, and adds a privilege-boundary note plus one <Cmd> that
+ * runs in the bench terminal against the files the card writes.
+ */
+const TRACK5_INTERACTIVE: ReadonlyArray<{
+  lab: string;
+  bundleKey: string;
+  verifyId: string;
+  quizKey: string;
+  files: readonly string[];
+  boundary: readonly string[];
+  cmdLabel: string;
+  cmdLines: readonly string[];
+  /** A Cmd that opens with `copilot` restarts a session already open, rather than prompting it. */
+  restart?: boolean;
+  /** Whether the commands read a file the card writes (Lab 26's /extensions does not). */
+  readsCards: boolean;
+  /** Output that must appear once the cards are written. */
+  output: readonly string[];
+  /** Blocks that are not badged SIM because they come from a live session line. */
+  unbadged: readonly string[];
+}> = [
+  {
+    lab: "lab21",
+    bundleKey: "lab21/bundle",
+    verifyId: "lab21/bundle",
+    quizKey: "lab21/lockdown",
+    files: ["enterprise/qa-reviewer.agent.md"],
+    boundary: [
+      "GitHub Enterprise or organization admin",
+      ".github-private",
+      "OS admin or MDM",
+    ],
+    cmdLabel: "Run the bundle installer dry-run in the bench terminal",
+    cmdLines: ["node enterprise-harness-bundle/scripts/install.mjs"],
+    readsCards: true,
+    output: [
+      "enterprise-harness-bundle dry-run: enterprise-harness@0.1.0 ok=true",
+      '"resolved":{"agents":["agents/spec-author.md","agents/task-executor.md","agents/qa-reviewer.md"]',
+    ],
+    unbadged: [],
+  },
+  {
+    lab: "lab22",
+    bundleKey: "lab22/preset",
+    verifyId: "lab22/preset",
+    quizKey: "lab22/catalog",
+    files: [
+      ".specify/presets/contoso-sdd/preset.yml",
+      ".specify/presets/contoso-sdd/templates/plan-template.md",
+    ],
+    boundary: [
+      "organization admin or platform owner",
+      "contoso/spec-kit-catalog",
+      "SPECKIT_PRESET_CATALOG_URL",
+    ],
+    cmdLabel: "Resolve the template stack and inspect catalog governance",
+    cmdLines: [
+      "specify preset list",
+      "specify preset resolve plan-template",
+      "specify preset catalog list",
+      "specify bundle validate --path ../labs/fixtures/lab22/contoso-sdd-bundle --offline",
+    ],
+    readsCards: true,
+    output: [
+      "Contoso SDD Standards (contoso-sdd) v1.0.0 — enabled — priority 10 (replace, wrap, append)",
+      "1. [base] core → .specify/templates/plan-template.md",
+      "2. [wrap] contoso-sdd v1.0.0 → .specify/presets/contoso-sdd/templates/plan-template.md",
+      "contoso-approved (priority 1) — install allowed",
+      "community (priority 2) — discovery only",
+      "✓ contoso-sdd is well-formed and valid.",
+    ],
+    unbadged: [],
+  },
+  {
+    lab: "lab23",
+    bundleKey: "lab23/overlay",
+    verifyId: "lab23/overlay",
+    quizKey: "lab23/caveats",
+    files: [".specify/workflows/overlays/speckit/contoso-stages.yml"],
+    boundary: [
+      "authenticated Copilot CLI coding agent",
+      "branch protection",
+      "CODEOWNERS",
+    ],
+    cmdLabel:
+      "Resolve the 10-step overlaid workflow, pause at review-qa, and resume",
+    cmdLines: [
+      "specify workflow resolve speckit",
+      'specify workflow run speckit --input spec="Cap course enrollment at the course capacity"',
+      "specify workflow status 7996baf9 --json",
+      "specify workflow resume 7996baf9",
+    ],
+    readsCards: true,
+    output: [
+      "• epic: project:contoso-stages",
+      "• qa-review: project:contoso-stages",
+      "Status: paused | Run ID: 7996baf9 (stopped at gate review-qa",
+      '"status": "paused"',
+      "✓ Resumed run 7996baf9 at gate review-qa → approved. Workflow completed.",
+    ],
+    unbadged: [],
+  },
+  {
+    lab: "lab24",
+    bundleKey: "lab24/task-prompt",
+    verifyId: "lab24/task-prompt",
+    quizKey: "lab24/funnel",
+    files: ["specs/001-enrollment-cap/tasks.md"],
+    boundary: [
+      "organization Projects admin",
+      "speckit.taskstoissues",
+      "GitHub MCP server",
+    ],
+    cmdLabel:
+      "Validate the task prompt, compute the route, and audit PR approvals",
+    cmdLines: [
+      "node labs/fixtures/lab24/contoso-sdlc/scripts/validate-tasks.mjs specs/001-enrollment-cap/tasks.md --dispatch T014",
+      "node labs/fixtures/lab24/scripts/route.mjs --events labs/fixtures/lab24/stage-events",
+      "node labs/fixtures/lab24/scripts/approvals.mjs --count labs/fixtures/lab24/approvals/pr-comments.json",
+    ],
+    readsCards: true,
+    output: [
+      '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}',
+      '"correlation_key": "001-enrollment-cap/rework/T016/3f9a2c1e"',
+      '"notify": "dana-dev"',
+      'counts:   {"approve": 4, "reject": 1, "escalated": 0}',
+      "rework_rounds: 1 of 2",
+    ],
+    unbadged: [],
+  },
+  {
+    lab: "lab26",
+    bundleKey: "lab26/canvas",
+    verifyId: "lab26/canvas",
+    quizKey: "lab26/trust",
+    files: [".github/extensions/sdlc-filter/filter.mjs"],
+    boundary: [
+      "project-scoped extensions",
+      "repository write permission",
+      "dryRun: false",
+    ],
+    cmdLabel: "Inspect the workbench extension and canvas registration",
+    cmdLines: ["copilot", "/extensions", "/exit"],
+    restart: true,
+    readsCards: false,
+    output: [
+      "project:enterprise-sdlc-workbench [running] — canvases: sdlc-board, code-map, release-composer",
+    ],
+    // `copilot` and `/exit` are the live session's own lines; the server answers them.
+    unbadged: [
+      "Starting GitHub Copilot session (live, via @github/copilot-sdk)…",
+      "Session closed. Back at the workspace shell.",
+    ],
+  },
+];
+
+/** Run a <Cmd>'s lines the way the studio does: one at a time, in the mode the last line left. */
+function runCmdLines(lines: readonly string[]): TermBlock[] {
+  const blocks: TermBlock[] = [];
+  let mode: "shell" | "copilot" = "shell";
+  for (const line of lines) {
+    const result = runTerminalLine(line, mode);
+    blocks.push(...result.blocks);
+    if ("action" in result) {
+      if (result.action === "enter-copilot") mode = "copilot";
+      if (result.action === "exit-copilot") mode = "shell";
+    }
+  }
+  return blocks;
+}
+
+describe("Phase 6 Track 5 labs that run in the bench terminal", () => {
+  it("qa.track5Cards.preserveThePreRemediationFileContents", () => {
+    // SHA-256 of the cooked template literals at b8ac8e2 (before these adaptations),
+    // with LF endings. A card can still verify after its original content changes.
+    const original = [
+      [
+        "lab21/bundle",
+        "enterprise/qa-reviewer.agent.md",
+        "09b14fd3e4c2e74ce2a0e4a28f4db2d1594f6f136450e6984f732e06a048746d",
+      ],
+      [
+        "lab22/preset",
+        ".specify/presets/contoso-sdd/preset.yml",
+        "1c6f030cbbfae7eea46e2c6b000d6cdac84c35d7b1bc56e738e446d6ab76a7f8",
+      ],
+      [
+        "lab22/preset",
+        ".specify/presets/contoso-sdd/templates/plan-template.md",
+        "43f97ea8fec56fe293f7d4176d07be36c4ed7d6dc262b4249abc2504352d5229",
+      ],
+      [
+        "lab23/overlay",
+        ".specify/workflows/overlays/speckit/contoso-stages.yml",
+        "072c831c36d89814c65fdb320328d2f88c5ff64941b28d25b78898ae72e3dc47",
+      ],
+      [
+        "lab24/task-prompt",
+        "specs/001-enrollment-cap/tasks.md",
+        "01b6766e512a4b866ce37d06d85aaf54940f7fdf35f75afa8a214ae3392e1918",
+      ],
+      [
+        "lab26/canvas",
+        ".github/extensions/sdlc-filter/filter.mjs",
+        "774dc6011d8901ed52ddf84b470cc21fd713a792edf7aa0566e0422d71ee2d4c",
+      ],
+    ] as const;
+    for (const [key, path, digest] of original) {
+      expect(
+        createHash("sha256")
+          .update(card(key, path).replace(/\r\n/g, "\n"))
+          .digest("hex"),
+        `${key}: ${path}`,
+      ).toBe(digest);
+    }
+  });
+
+  it("track5Labs.stepOne.keepsItsBindingsAndAddsTheBoundaryNoteAndOneRunnableCmd", () => {
+    for (const c of TRACK5_INTERACTIVE) {
+      const lab = curriculum.labs[curriculum.labIndexById(c.lab)];
+      // Two steps each, so Track 5 stays at 15 steps and the studio at 89.
+      expect(
+        lab?.steps.map((s) => s.key),
+        c.lab,
+      ).toEqual([c.bundleKey, c.quizKey]);
+      const bundle = step(c.bundleKey);
+      expect(bundle.verifyId, c.bundleKey).toBe(c.verifyId);
+      expect(bundle.quiz, c.bundleKey).toBeFalsy();
+      expect(step(c.quizKey).quiz, c.quizKey).toBe(true);
+      expect(step(c.quizKey).verifyId, c.quizKey).toBeUndefined();
+
+      const html = htmlOf(bundle.body);
+      expect(
+        html.startsWith(
+          '<div class="note"><strong>Privilege and admin boundary.</strong>',
+        ),
+        `${c.bundleKey}: the privilege note comes first`,
+      ).toBe(true);
+      const text = plain(html);
+      for (const phrase of c.boundary) {
+        expect(text, `${c.bundleKey}: ${phrase}`).toContain(phrase);
+      }
+
+      const all = elements(bundle.body);
+      const cmds = all.filter((element) => Array.isArray(element.props.lines));
+      expect(cmds, `${c.bundleKey} has exactly one <Cmd>`).toHaveLength(1);
+      expect(cmds[0]?.props.label, c.bundleKey).toBe(c.cmdLabel);
+      expect(cmds[0]?.props.lines, c.bundleKey).toEqual(c.cmdLines);
+      expect(Boolean(cmds[0]?.props.restart), `${c.bundleKey}: restart`).toBe(
+        Boolean(c.restart),
+      );
+      // The commands read the cards' files, so the Cmd comes after every card.
+      const cmdAt = all.findIndex((element) => element === cmds[0]);
+      for (const path of c.files) {
+        const cardAt = all.findIndex((element) => element.props.path === path);
+        expect(cardAt, `${c.bundleKey}: card ${path}`).toBeGreaterThanOrEqual(
+          0,
+        );
+        expect(
+          cardAt,
+          `${c.bundleKey}: card ${path} before the Cmd`,
+        ).toBeLessThan(cmdAt);
+      }
+    }
+  });
+
+  it("track5Labs.cmdLines.needTheirCardsThenRunCleanlyAndLeaveTheVerifierGreen", () => {
+    for (const c of TRACK5_INTERACTIVE) {
+      resetSandbox();
+      if (c.readsCards) {
+        const early = runCmdLines(c.cmdLines);
+        expect(
+          early.some((b) => b.tone === "error"),
+          `${c.lab}: the commands cannot succeed before the cards are written`,
+        ).toBe(true);
+      }
+
+      resetSandbox();
+      for (const path of c.files) {
+        writeWorkspaceFile(path, card(c.bundleKey, path));
+      }
+      const blocks = runCmdLines(c.cmdLines);
+      const output = blocks.map((b) => b.text).join("\n");
+
+      expect(
+        blocks.filter((b) => b.tone === "error").map((b) => b.text),
+        `${c.lab}: no error output once the cards are written`,
+      ).toEqual([]);
+      for (const expected of c.output) {
+        expect(output, `${c.lab}: ${expected}`).toContain(expected);
+      }
+      expect(
+        blocks.filter((b) => !b.sim).map((b) => b.text),
+        `${c.lab}: only live session lines go unbadged`,
+      ).toEqual(c.unbadged);
+      const verified = runVerify(c.verifyId);
+      expect(verified.pass, `${c.verifyId}: ${verified.message}`).toBe(true);
+    }
+  });
+
+  it("track5Labs.stepOne.labsThatInviteBreakingTheCardFileSayHowToPutItBack", () => {
+    // Labs 21-23 ask the learner to break the file a card wrote (add `edit`, delete {CORE_TEMPLATE},
+    // set `on_reject: rework`) and run the Cmd again. Without a way back, the step's own verifier
+    // is left failing on the file the learner broke.
+    for (const key of ["lab21/bundle", "lab22/preset", "lab23/overlay"]) {
+      expect(plain(htmlOf(step(key).body)), key).toContain(
+        "Insert the card again",
+      );
+    }
+  });
+
+  it("track5Labs.lab23.reworkOnTheLastGateOfTheRealCard.isRefusedByTheBenchAndTheVerifier", () => {
+    resetSandbox();
+    const path = ".specify/workflows/overlays/speckit/contoso-stages.yml";
+    const cardOverlay = card("lab23/overlay", path);
+    // The run parks on review-qa, the last gate, so that is the one a learner edits. The review-epic
+    // gate still says `on_reject: retry`.
+    const retry = "on_reject: retry";
+    const lastGate = cardOverlay.lastIndexOf(retry);
+    expect(lastGate, "the card has two gates").toBeGreaterThan(
+      cardOverlay.indexOf(retry),
+    );
+    writeWorkspaceFile(
+      path,
+      `${cardOverlay.slice(0, lastGate)}on_reject: rework${cardOverlay.slice(lastGate + retry.length)}`,
+    );
+
+    const refused = runTerminalLine("specify workflow run speckit", "shell");
+    const verified = runVerify("lab23/overlay");
+
+    expect(
+      refused.blocks.some(
+        (b) => b.tone === "error" && b.text.includes("(found 'rework')"),
+      ),
+    ).toBe(true);
+    expect(verified.pass, verified.message).toBe(false);
+    expect(verified.message).toContain("(found 'rework')");
+
+    // Inserting the card again puts the file back, and the same verifier passes.
+    writeWorkspaceFile(path, cardOverlay);
+    expect(runVerify("lab23/overlay").pass).toBe(true);
   });
 });

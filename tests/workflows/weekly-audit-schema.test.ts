@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import matter from 'gray-matter';
+import { skipOnGhAwPinMismatch } from '../helpers/gh-aw';
 
 const ROOT = process.cwd();
 const WORKFLOW_PATH = join(ROOT, '.github', 'workflows', 'weekly-content-audit.md');
@@ -50,7 +51,9 @@ describe('workflows: weekly-content-audit gh-aw schema', () => {
     expect(String(pr['title-prefix'] ?? '')).toMatch(/chore\(audit\)/);
   });
 
-  it('compiles cleanly with `gh aw compile` (schema validation)', () => {
+  it('compiles cleanly with `gh aw compile` (schema validation)', (ctx) => {
+    // Only the registry-pinned compiler is an oracle for this workflow; any other gh-aw skips, loudly.
+    skipOnGhAwPinMismatch(ctx);
     // Compile in an isolated copy of the repo so we never mutate the working tree.
     const work = mkdtempSync(join(tmpdir(), 'gh-aw-compile-'));
     try {
