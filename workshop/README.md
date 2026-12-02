@@ -61,6 +61,34 @@ with embedded CSS, scroll-snap linear navigation, and printable slides
 (use the browser's print dialog for PDF export; no separate toolchain
 required for Phase 2).
 
+### What the deck shows, and what the presenter keeps
+
+`slides/*.md` is also what the Teaching SPA reads, and the SPA shows all of
+it. The Reveal.js deck is projected, so the build writes each slide as the
+room should see it and hands the rest to the speaker notes (Reveal's
+`data-notes`, shown in its speaker view; not an `<aside class="notes">`,
+which the `deck-density` gate would count as visible words). The source files
+are never cut, and no text is dropped: a block that is cut is in the notes
+whole.
+
+- Headings, drawings, code and tables stay. A blockquote goes to the notes.
+- A paragraph is shown by its first sentence and the short sentences (eight
+  words or fewer) that follow it. A sentence the author set in bold, eight
+  words or more, is the point of the paragraph and is shown in its place. On
+  a slide that is only prose, a short first sentence takes the next one too.
+- A list item is shown by its first sentence. `**Label.** Detail.` shows the
+  label.
+- A slide still over 75 words (the builder's margin under the density
+  gate's 90-word ceiling) lets go of more, a level at a time: its
+  paragraphs, then each item's text after a dash, a colon or a semicolon.
+- A listing is paged by its words (75) as well as its lines (20). A slide
+  that is a reference table can be declared exempt in `REFERENCE_SLIDES` in
+  `scripts/workshop/build-slides.mjs`; the gate then reports it as exempt.
+- The cover is shown as written.
+
+To change what a slide shows, edit the order or the emphasis of its source:
+put the point first, or set it in bold.
+
 ## Slide framework decision
 
 **Chosen: static HTML + zero-devDep Node build script**
@@ -126,6 +154,11 @@ assertions only** (per `.orchestrator/plan.md` Phase 2 finding #4):
   silently).
 - Every `labNN` reference in slide source resolves to a real lab id
   in `docs/_meta/registry.yaml`.
+- Every diagram is drawn as a figure and no box of text is left, no
+  slide shows more than 90 words, except a declared reference slide, and what
+  a slide leaves out is in its speaker notes
+  (`tests/workshop/slides.test.ts`; the rules themselves are in
+  `tests/workshop/slide-fit.test.ts`).
 
 Deeper a11y (contrast ratios, keyboard-only navigation) is Phase 5.
 Per-module file-existence parity tests are explicitly **not** written,

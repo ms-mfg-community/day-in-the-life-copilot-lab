@@ -46,7 +46,9 @@ Anchor lab: [`labs/lab-copilot-cli-extensions.md`](../../labs/lab-copilot-cli-ex
                 └──────────────────────────────┘
 ```
 
-The dashed line is the deterministic ↔ probabilistic boundary. Everything above it is microseconds-fast, certain, and free; everything below it is seconds-slow, approximate, and billable. **The whole point of the synergy is that the boundary is at a place you control.**
+The dashed line is the deterministic ↔ probabilistic boundary. Above it, the hooks are microseconds-fast and certain, and the outer agent turn still uses model tokens. Deterministic hooks gate the inner `session.sendAndWait()` call at 0 extra hook AIC, so a denied tool call never reaches it; everything below the line is seconds-slow, approximate, and billable.
+
+**The whole point of the synergy is that the boundary is at a place you control.**
 
 ---
 

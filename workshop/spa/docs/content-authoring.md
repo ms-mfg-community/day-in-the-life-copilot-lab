@@ -21,7 +21,7 @@ column, and the command keeps what is already there.
 | anchor_labs | slides | The labs a module's slides anchor to, each written as a lab id: the lab's file name under `labs/` without `.md` (`lab05`, `lab-gh-extensions`). |
 | lab_number | labs | A lab's place in the lab sequence: an integer for the numbered labs (`1` for `lab01`) or a short string for a lab outside the numbering (`gh-extensions`). Both forms occur in the curriculum, so the schema accepts both. |
 | minutes | slides, speaker-scripts | Minutes a module is allotted when it is taught. The slide's value is the one a `deck.json` segment must equal (AC2); a speaker script carries its own copy. |
-| module | slides, speaker-scripts | The module a file belongs to: `M1` to `M6`, plus `M5b` and `M5c`. |
+| module | slides, speaker-scripts | The module a file belongs to: `M1` to `M6`, plus `M5b`, `M5c` and `M6b`. |
 | pace | labs | A lab's timing as a mapping: `presenter_minutes` for the quick in-lab fly-by and `self_paced_minutes` for solo completion. A `pace` missing either one is rejected. |
 | phase | slides, speaker-scripts | The content phase (`3a`, `3b` or `3c`) in which a module's slides and script were written. The curriculum does not define it further. |
 | prerequisites | labs | Lab ids that should be completed before this lab (`lab02`, `lab04`). Optional; only a lab that depends on earlier ones carries it. |
@@ -76,10 +76,22 @@ Each one is checked by `npm run spa:validate` against the schema of the same kin
   module strip, the module opener and the agenda; `tests/spa/content-outline.test.ts` checks that.
 - `workshop/spa/content/diagrams.json` describes the drawn form of a diagram a slide carries as a
   block of box-drawing text: the segment, a phrase the block contains, and the nodes, edges, bands
-  and steps to draw. The shell draws it in place of the block, clickable and step-through, and
-  keeps the block as the text version; a block no diagram matches stays as text, and a tree drawn
-  in text (`├──`) becomes an explorer without any description. Labels are short names, not prose:
-  the slide is where a diagram is explained.
+  and steps to draw. Two surfaces draw it from this one file, through one kit
+  (`workshop/spa/src/content/diagram-kit.mjs` for the markup, `diagram-kit.css` for the look,
+  `diagram-runtime.mjs` for what a click or a key does). The shell draws it in place of the block,
+  clickable and step-through, and keeps the block as the text version. The Reveal.js deck
+  (`npm run build:slides`) draws it at build time, lean (a node shows its name and one line, and
+  says the rest when it is chosen) and without a caption, and carries no box-drawing text. A block
+  no diagram matches stays as text, and a tree drawn in text (`├──`) becomes an explorer on both
+  surfaces without any description. Labels are short names, because they are read from the back of
+  a room; what a node or an edge means goes in its `detail` (a sentence or two, shown when it is
+  chosen or stepped to), its glyph in `icon`, and the bullets of the slide that the drawing already
+  says in `absorbs` (the deck moves those to the slide's speaker notes; the shell keeps them on the
+  page). A node's `id` is how a click, a step and an edge find it, so within one diagram each `id`
+  is used once and every edge's `from` and `to` name a node of that diagram; `npm run spa:validate`
+  rejects a repeated `id` and an edge to a node that is not there (a copied node block keeps its
+  `id` until you change it). `npm run test:diagrams` builds both surfaces and checks the layout,
+  the build and the behavior in a browser.
 - `workshop/spa/content/interactions.json` is the inventory of interactive components: an `id`,
   one of the nine `pattern` names, the `segment` it belongs to, its `label` and `keys`, and
   whether it has a `statusRegion`. A chart or diagram also names the `longDescriptionId` of its

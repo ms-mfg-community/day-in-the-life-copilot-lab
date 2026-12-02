@@ -38,7 +38,7 @@ param principalId string = ''
 ])
 param principalType string = 'User'
 
-@description('p95 AI Credits per task (over one day) above which the alert fires. AIU is a usage unit, not currency.')
+@description('p95 AI Credits per task (over one day) above which the alert fires. AIC is a usage unit, not currency.')
 param costAlertThresholdAiu int = 15
 
 @description('Optional action group resource ID the alert notifies. Empty leaves the alert to the portal only.')
@@ -178,7 +178,7 @@ var workbookContent = {
         type: 1
         name: 'intro'
         content: {
-          json: '## Lab 25: the improvement loop\nEach panel is a file in labs/fixtures/lab25/kql. After forward --restamp, edit every query containing let changeAt to use the timestamp printed by the CLI (Lab 25 section 25.7), then save. Check that cost-per-task shows nonzero baseline and after task counts before interpreting comparisons. AIU is a usage unit, not currency. Before/after comparisons are observational, not causal.'
+          json: '## Lab 25: the improvement loop\nEach panel is a file in labs/fixtures/lab25/kql. After forward --restamp, edit every query containing let changeAt to use the timestamp printed by the CLI (Lab 25 section 25.7), then save. Check that cost-per-task shows nonzero baseline and after task counts before interpreting comparisons. AIC is a usage unit, not currency. Before/after comparisons are observational, not causal.'
         }
       }
     ],

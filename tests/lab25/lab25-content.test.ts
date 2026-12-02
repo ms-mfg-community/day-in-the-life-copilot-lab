@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const LAB = readFileSync(join(process.cwd(), 'labs/lab25.md'), 'utf8').replace(/\r\n/g, '\n');
@@ -9,7 +10,7 @@ const MUST_SAY: Record<string, RegExp> = {
   'data goes to your collector': /data goes to your collector\. GitHub doesn't receive or store it/i,
   'no execute_hook span': /no `execute_hook` span/,
   'cost is a multiplier, not currency': /`github\.copilot\.cost`.*\*\*multiplier\*\*, not currency/,
-  'root-only AIU': /root `invoke_agent` span only/i,
+  'root-only AIC': /root `invoke_agent` span only/i,
   'capture is a governance decision with a named approver': /governance decision[\s\S]{0,200}named privacy or security approver/,
   'lockCaptureContent': /lockCaptureContent/,
   'Q1 recorded as untested': /Open question Q1 \(untested\)/,
@@ -61,5 +62,93 @@ describe('lab25 content: U5 claims the lab must make', () => {
     expect(LAB).toMatch(/^---\ntitle: "Telemetry, Log Analytics & the Improvement Loop"\nlab_number: 25\n/);
     expect(LAB).toContain('registry: docs/_meta/registry.yaml');
     expect(LAB).not.toMatch(/🚧 \*\*Stub/);
+  });
+});
+
+describe('lab25 content: the span tree and the observed trace', () => {
+  // The prose between the ASCII tree and the waterfall picture, on one line so that a wrap in the Markdown cannot break a match.
+  const prose = (): string =>
+    LAB.slice(LAB.indexOf('The tree above is'), LAB.indexOf('![OpenTelemetry GenAI span hierarchy')).replace(/\s+/g, ' ').trim();
+
+  it('says the ASCII tree is the documented logical hierarchy', () => {
+    expect(prose()).toMatch(/^The tree above is the documented logical hierarchy\./);
+  });
+
+  it('says that an observed trace nests the subagent invoke_agent span under the execute_tool task span that launched it', () => {
+    expect(prose()).toMatch(/one observed trace as a waterfall/);
+    expect(prose()).toMatch(/a subagent's `invoke_agent` span sits under the `execute_tool task` span that launched it/);
+  });
+
+  it('says hook activity is span events on the root, without repeating that hooks are not spans', () => {
+    expect(prose()).toMatch(/`github\.copilot\.hook\.start` and `\.end` span \*events\* on the root\./);
+    expect(prose()).not.toContain('never as a span of its own');
+  });
+
+  it('says Lab 06 walks the reader through recording a trace of their own', () => {
+    expect(prose()).toContain('[Lab 06](lab06.md) §6.4.1 walks you through recording a trace of your own.');
+    expect(prose()).not.toContain('records a trace of your own');
+  });
+});
+
+describe('lab25 content: readers see AI credits (AIC), never AIU', () => {
+  // Copilot CLI reports usage in AI credits: 1 AIC = 1e9 nano-AIU. `nano-AIU` is the raw unit the spans record, so it stays,
+  // and so do the code identifiers (NanoAiu, TaskAiu, RootOnlyAiu, NANO_PER_AIU, cost_p95_aiu_per_task): the word boundary
+  // lets them through.
+  const ROOT = process.cwd();
+  const stale = (text: string): string[] =>
+    text.split('\n').flatMap((line, index) => (/\bAIU\b/.test(line.replace(/nano[- ]AIU/g, '')) ? [`${index + 1}: ${line.trim()}`] : []));
+  const FILES = [
+    'labs/lab25.md',
+    'labs/fixtures/lab25/lab25.mjs',
+    'labs/fixtures/lab25/generate-fixture.mjs',
+    'labs/fixtures/lab25/lib/queries.mjs',
+    'labs/fixtures/lab25/lib/report.mjs',
+    'labs/fixtures/lab25/bicep/main.bicep',
+    ...readdirSync(join(ROOT, 'labs/fixtures/lab25/kql')).map((name) => `labs/fixtures/lab25/kql/${name}`),
+    'lab-studio/client/src/labs/lab25.tsx',
+    'docs/epics/EPIC-001-54-lab25-spec.md',
+    'docs/epics/EPIC-001-54-stories.md',
+  ];
+  const cli = (...args: string[]) =>
+    spawnSync(process.execPath, ['labs/fixtures/lab25/lab25.mjs', ...args], { cwd: ROOT, encoding: 'utf8' });
+
+  it('shows no reader the unit AIU in the lab, its fixtures, its Lab Studio page or its epic documents', () => {
+    const offenders = FILES.flatMap((file) =>
+      stale(readFileSync(join(ROOT, file), 'utf8').replace(/\r\n/g, '\n')).map((line) => `${file}:${line}`),
+    );
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('prints AIC from the offline CLI, while the column and metric names stay as the KQL mirror has them', () => {
+    const inspected = cli('inspect', 'labs/fixtures/lab25/data/copilot-otel.jsonl');
+    const report = cli('report');
+
+    expect(inspected.status, inspected.stderr).toBe(0);
+    expect(inspected.stdout).toMatch(/Root-only AIC: [\d.]+ {3}Summing every span: [\d.]+ {2}<- the double count/);
+    expect(inspected.stdout).toContain('NanoAiu');
+    expect(report.status, report.stderr).toBe(0);
+    expect(report.stdout).toContain('## Cost trap — root-only vs summing every span (AIC, not currency)');
+    expect(report.stdout).toContain('RootOnlyAiu');
+    expect(report.stdout).toContain('cost_p95_aiu_per_task');
+    for (const run of [inspected, report]) expect(stale(run.stdout)).toEqual([]);
+  });
+
+  it('labels provenance session costs AIC without changing the root-only per-stage totals', () => {
+    const run = cli('provenance', '001-enrollment-cap', '--json');
+
+    expect(run.status, run.stderr).toBe(0);
+    const sessions = JSON.parse(run.stdout).filter((row: any) => row.Kind === 'sessions');
+    expect(sessions.map((row: any) => row.Detail)).toEqual([
+      '1 session(s), 1.91 AIC', '1 session(s), 1.269 AIC',
+      '1 session(s), 4.248 AIC', '1 session(s), 4.412 AIC',
+      '1 session(s), 5.815 AIC', '1 session(s), 3.885 AIC',
+      '2 session(s), 3.595 AIC', '1 session(s), 2.789 AIC',
+    ]);
+  });
+
+  it('is live: it flags a reader-facing AIU and spares nano-AIU and the code names', () => {
+    expect(stale('Root-only AIU: 3.3')).toHaveLength(1);
+    expect(stale('AI Credits (AIC) in nano units: 1 AIC = 1e9 nano-AIU; NanoAiu, TaskAiu, NANO_PER_AIU, cost_p95_aiu_per_task')).toEqual([]);
   });
 });

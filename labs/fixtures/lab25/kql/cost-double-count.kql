@@ -4,7 +4,7 @@
 // columns: TimeGenerated, SpanName, ParentSpanId, NanoAiu
 // mirror: lib/queries.mjs costDoubleCount
 //
-// The trap, made visible: root-only AIU next to the naive sum of every span.
+// The trap, made visible: root-only AIC next to the naive sum of every span.
 // Overcount > 1 means a dashboard that sums all spans is overstating spend by that factor.
 let changeAt = datetime(2026-09-15);
 CopilotSpans_CL

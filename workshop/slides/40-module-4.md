@@ -81,14 +81,14 @@ Full spec: <https://github.github.io/gh-aw/reference/frontmatter/>.
 
 - `on:` — standard GitHub Actions triggers (`push`, `pull_request`, `issues`, `schedule`, `workflow_dispatch`, `create`). Plus gh-aw extensions: `reaction`, `stop-after`, `manual-approval`, `roles`, `skip-roles`, `skip-bots`.
 - `permissions:` — same syntax as core Actions. **Keep it read-only**; writes go through `safe-outputs`.
-- `tools:` — top-level allowlist: `github.toolsets`, `bash:` (array of permitted commands), `edit:`, `web-fetch:`, and inline MCP servers (`type: http` or stdio `command:/args:`).
+- `tools:` — top-level allowlist (`github.toolsets`, `bash:`, `edit:`, `web-fetch:`, and inline MCP servers). Permitted `bash:` commands are an explicit array, and inline MCP servers use `type: http` or stdio `command:/args:`.
 - `runtimes:` — pin `node`, `python`, `go`, `dotnet`, etc. Defaults are sensible (`dotnet: "8.0"`); override only with reason.
 - `safe-outputs:` — the **only** legitimate mutation surface. `create-pull-request`, `add-comment`, `add-labels`, `dispatch-workflow`. Every safe-output can cap with `max:` and `labels:`.
 - `description:` — human-readable, shows up in the Actions UI and the generated lock file.
 
 ---
 
-## Two CI agent patterns — pick the right one
+## Three CI agent patterns — pick the right one
 
 - **Event-triggered authoring** — `on: create` (feature branch) or `on: issues: types: [opened]`. The agent reads context, drafts an artifact (PRD, issue triage, release notes), and opens a PR. Example in repo: `.github/workflows/generate-prd.md` (see `labs/lab08.md`).
 - **PR review on every change** — `on: pull_request: types: [opened, synchronize]`. The agent reads the diff, posts structured review comments. Mutation is `safe-outputs.add-comment` + `add-labels`. Example in repo: `.github/workflows/code-review.md` (see `labs/lab09.md`).
@@ -114,11 +114,11 @@ When a gh-aw agent does something you didn't authorize, the bug is almost always
 
 Symptoms and the first place to look:
 
-- **Never triggers.** `on:` filter or `if:` expression wrong. Read the expanded `.lock.yml` in the Actions run log; the filter evaluates there.
-- **Triggers, no mutation.** `safe-outputs:` missing the action the agent wanted. Check the run log for "safe-output not permitted."
-- **Permission denied on a bash command.** Command not in the `bash:` allowlist. Add it — do **not** switch to `bash: "*"`.
-- **MCP server silent in-workflow.** Same class as local MCP: `tools:` allowlist filtering, auth scope, or cold-start timeout. Grep the Actions log for the server name.
-- **Every run opens a new PR.** `max:` missing on `safe-outputs.create-pull-request`. Default is not what you want.
+- **Never triggers** — `on:` filter or `if:` expression wrong. Read the expanded `.lock.yml` in the Actions run log; the filter evaluates there.
+- **Triggers, no mutation** — `safe-outputs:` missing the action the agent wanted. Check the run log for "safe-output not permitted."
+- **Permission denied on a bash command** — command not in the `bash:` allowlist. Add it — do **not** switch to `bash: "*"`.
+- **MCP server silent in-workflow** — `tools:` allowlist filtering, auth scope, or cold-start timeout. Same class as local MCP; grep the Actions log for the server name.
+- **Every run opens a new PR** — `max:` missing on `safe-outputs.create-pull-request`. Default is not what you want.
 
 Fast-reproduce locally: `gh aw compile` (preview the `.lock.yml`) and `gh aw run` for a dispatch-style dry run against your fork.
 

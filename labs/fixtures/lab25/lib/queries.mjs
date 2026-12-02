@@ -180,7 +180,7 @@ export function provenance(t, feature) {
   const sessions = [...groupBy(t.CopilotSpans.filter((s) => isRoot(s) && s.Feature === feature), (s) => s.CorrelationKey)]
     .map(([key, roots]) => ({
       Time: roots.map((r) => r.TimeGenerated).sort()[0], Kind: 'sessions', CorrelationKey: key,
-      Detail: `${roots.length} session(s), ${round(roots.reduce((a, r) => a + r.NanoAiu, 0) / NANO_PER_AIU)} AIU`,
+      Detail: `${roots.length} session(s), ${round(roots.reduce((a, r) => a + r.NanoAiu, 0) / NANO_PER_AIU)} AIC`,
       Who: '', Artifact: '', ArtifactSha: '', BundleVersion: [...new Set(roots.map((r) => r.BundleVersion))].join(','),
     }));
   return [...stage, ...approvals, ...sessions].sort((a, b) => a.Time.localeCompare(b.Time) || a.Kind.localeCompare(b.Kind));

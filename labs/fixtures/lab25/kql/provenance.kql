@@ -24,6 +24,6 @@ union
     (CopilotSpans_CL
     | where Feature == feature and SpanName == "invoke_agent" and isempty(ParentSpanId)
     | summarize Time = min(TimeGenerated), Sessions = count(), Aiu = round(sum(NanoAiu) / 1e9, 3), Versions = make_set(BundleVersion) by CorrelationKey
-    | project Time, Kind = "sessions", CorrelationKey, Detail = strcat(Sessions, " session(s), ", Aiu, " AIU"),
+    | project Time, Kind = "sessions", CorrelationKey, Detail = strcat(Sessions, " session(s), ", Aiu, " AIC"),
         Who = "", Artifact = "", ArtifactSha = "", BundleVersion = strcat_array(Versions, ","))
 | sort by Time asc, Kind asc

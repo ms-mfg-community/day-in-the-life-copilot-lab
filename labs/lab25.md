@@ -23,7 +23,7 @@ Everything runs offline. Azure is optional.
 
 > ⏱️ Presenter pace: 8 minutes | Self-paced: 45 minutes
 
-**Part of:** Labs 21–26, the enterprise agentic SDLC harness arc — builds on
+**Part of:** Labs 21–27, the enterprise agentic SDLC harness arc — builds on
 [Lab 24](lab24.md), and chains forward to [Lab 26](lab26.md). The
 [executive blueprint](../docs/enterprise-harness-blueprint.md) frames the arc as unit U5.
 
@@ -86,13 +86,22 @@ your telemetry, your retention, your access controls.
 Each agent turn is a span tree:
 
 ```text
-invoke_agent                  ← root (empty parent). Carries the turn's total AIU.
-├── chat <model>              ← one per model call. Tokens and AIU for that call.
+invoke_agent                  ← root (empty parent). Carries the turn's total AIC.
+├── chat <model>              ← one per model call. Tokens and AIC for that call.
 ├── execute_tool <tool>       ← one per tool call. Errors land here.
 └── invoke_agent              ← subagent (kind INTERNAL, has a parent)
 ```
 
 There is **no `execute_hook` span**. Hooks don't appear as their own spans.
+
+The tree above is the documented logical hierarchy. The picture below draws one observed trace as a
+waterfall, with sample timings: there, a subagent's `invoke_agent` span sits under the
+`execute_tool task` span that launched it, and hook activity shows as `github.copilot.hook.start`
+and `.end` span *events* on the root. Those two details were observed on a current build and are
+not documented, so they can change. [Lab 06](lab06.md) §6.4.1 walks you through recording a trace
+of your own.
+
+![OpenTelemetry GenAI span hierarchy for one Copilot CLI turn, drawn as a waterfall: a root invoke_agent span, chat model calls, and an execute_tool task span that holds a child invoke_agent explore subagent span with its own chat and execute_tool spans. Diamonds on the root span mark github.copilot.hook.start and github.copilot.hook.end span events, so hooks appear as events and never as spans of their own.](../docs/images/labs/otel-span-tree.svg)
 
 The attributes this lab uses:
 
@@ -102,7 +111,7 @@ The attributes this lab uses:
 | `gen_ai.agent.id` / `gen_ai.agent.name` | `invoke_agent` | The custom agent (`--agent`). A native stage proxy, not a stage. |
 | `gen_ai.request.model` / `gen_ai.response.model` | `chat` | The model asked for, and the one that answered. |
 | `gen_ai.usage.input_tokens` / `output_tokens` | `chat`, root | Tokens. |
-| `github.copilot.nano_aiu` | `chat`, root | AI Credits in nano units: 1 AIU = 1e9 nano AIU. |
+| `github.copilot.nano_aiu` | `chat`, root | AI Credits (AIC) in nano units: 1 AIC = 1e9 nano-AIU. |
 | `github.copilot.cost` | `chat` | A **multiplier**, not currency. Never sum it as money. |
 | `gen_ai.tool.name` | `execute_tool` | The tool. See the caveat in 25.3. |
 | `error.type` | `execute_tool`, others | Set when the span failed. |
@@ -143,10 +152,10 @@ A real run on 2026-10-12 printed this (abridged):
 | chat claude-haiku-4.5 | 2 |  | 7570861e06387e1b | 3346875000 | FEAT-001/implement/T014/run-1 | 1.2.0 |
 | invoke_agent | 0 | yes | — | 3346875000 | FEAT-001/implement/T014/run-1 | 1.2.0 |
 
-Root-only AIU: 3.346875   Summing every span: 6.69375  <- the double count
+Root-only AIC: 3.346875   Summing every span: 6.69375  <- the double count
 ```
 
-Two things to notice. The `chat` span and the root carry the **same** AIU. And
+Two things to notice. The `chat` span and the root carry the **same** AIC. And
 `permission` spans also have an empty parent, so "root" means `invoke_agent` **and** an
 empty parent, never just an empty parent.
 
@@ -157,8 +166,8 @@ empty parent, never just an empty parent.
 
 ## 25.2 The cost trap
 
-Sum AIU over every span and you'll report roughly **double** the real cost: each `chat`
-child carries AIU that its root already totals. Sum the **root `invoke_agent` span only**.
+Sum AIC over every span and you'll report roughly **double** the real cost: each `chat`
+child carries AIC that its root already totals. Sum the **root `invoke_agent` span only**.
 
 🐚 **In your OS Terminal:**
 
@@ -166,12 +175,12 @@ child carries AIU that its root already totals. Sum the **root `invoke_agent` sp
 node labs/fixtures/lab25/lab25.mjs query cost-double-count
 ```
 
-On the fixture, root-only is **113.2** AIU (baseline) and **139.8** (after); all spans is
+On the fixture, root-only is **113.2** AIC (baseline) and **139.8** (after); all spans is
 **226.4** and **279.7**. The overcount is exactly 2×. Every cost query in
 [`kql/`](fixtures/lab25/kql/cost-per-task.kql) filters
 `SpanName == "invoke_agent" and isempty(ParentSpanId)` for this reason.
 
-> ⚠️ AIU is a usage unit, not a bill. For money, use the billing API (25.8).
+> ⚠️ AIC is a usage unit, not a bill. For money, use the billing API (25.8).
 
 ## 25.3 Governance: the `telemetry` block in managed settings
 
@@ -335,8 +344,8 @@ windows either side of it:
 | Rework rate | 1.00 | 0.25 (n=4) | **insufficient-sample** |
 | Escalations per task | 0.125 | 0 | improved |
 | `review-qa` dwell p50 (min) | 199.4 | 168.3 | improved |
-| Cost p50 (AIU/task) | 4.81 | 5.90 | regressed |
-| Cost p95 (AIU/task) | 8.60 | 21.4 | regressed (one outlier: `007`/`T013`) |
+| Cost p50 (AIC/task) | 4.81 | 5.90 | regressed |
+| Cost p95 (AIC/task) | 8.60 | 21.4 | regressed (one outlier: `007`/`T013`) |
 
 Read it with care:
 
@@ -524,7 +533,7 @@ npx vitest run tests/lab25   # optional: requires `npm ci` at the repo root
 You're done when:
 
 - [ ] `inspect` shows a root `invoke_agent` span (from the shipped `copilot-otel.jsonl` fixture or your own optional live session), and you can explain why
-      its AIU equals the sum of its `chat` children's.
+      its AIC equals the sum of its `chat` children's.
 - [ ] You can say which number is the cost and which is double counted.
 - [ ] `provenance` shows the QA reject on `3f9a2c1e` and the `implementation` rework.
 - [ ] You can name the one outcome the report refuses to judge, and why.
@@ -543,7 +552,7 @@ You're done when:
 
 ## Key takeaways
 
-- **Sum AIU on the root `invoke_agent` span only.** Everything else double counts.
+- **Sum AIC on the root `invoke_agent` span only.** Everything else double counts.
 - **Outcomes come from durable records, not run state** — and only authentic approvals count.
 - **Capture is a governance decision** with a named approver, not a default.
 - **KQL first, agent second.** The agent reads findings; it never computes them.

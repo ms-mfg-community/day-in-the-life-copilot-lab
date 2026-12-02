@@ -207,11 +207,11 @@ function indexRoot(root) {
   return { hasDeck: deck !== undefined, segmentIds, hasDatasetDir, datasetFiles };
 }
 
-function noteDuplicates(result, values, pathOf, label) {
+function noteDuplicates(result, values, pathOf, label, where = '') {
   const first = new Map();
   values.forEach((value, index) => {
     if (first.has(value)) {
-      result.errors.push(issue('semantic', pathOf(index), `duplicate ${label} "${value}" (first used at ${pathOf(first.get(value))})`));
+      result.errors.push(issue('semantic', pathOf(index), `duplicate ${label} "${value}"${where} (first used at ${pathOf(first.get(value))})`));
     } else {
       first.set(value, index);
     }
@@ -220,6 +220,25 @@ function noteDuplicates(result, values, pathOf, label) {
 
 function checkDeck(result) {
   noteDuplicates(result, result.data.segments.map((s) => s.id), (i) => `/segments/${i}/id`, 'segment id');
+}
+
+/**
+ * A node is found by its id (a click, a step, an edge), so within one diagram an id names one node and an edge joins two nodes
+ * the diagram has. Ids repeat across diagrams on purpose, so nothing here looks past the diagram it is in.
+ */
+function checkDiagrams(result) {
+  result.data.diagrams.forEach((diagram, d) => {
+    const at = `/diagrams/${d}`;
+    noteDuplicates(result, diagram.nodes.map((n) => n.id), (i) => `${at}/nodes/${i}/id`, 'node id', ` in diagram "${diagram.id}"`);
+    const nodeIds = new Set(diagram.nodes.map((n) => n.id));
+    diagram.edges.forEach((edge, i) => {
+      for (const end of ['from', 'to']) {
+        if (!nodeIds.has(edge[end])) {
+          result.errors.push(issue('semantic', `${at}/edges/${i}/${end}`, `names node "${edge[end]}", which diagram "${diagram.id}" does not have`));
+        }
+      }
+    });
+  });
 }
 
 function checkInteractions(result, index) {
@@ -274,6 +293,7 @@ export function applySemanticChecks(results) {
   for (const result of results) {
     if (result.errors.length > 0 || result.data === undefined) continue;
     if (result.kind === 'deck') checkDeck(result);
+    else if (result.kind === 'diagrams') checkDiagrams(result);
     else if (result.kind === 'interactions') checkInteractions(result, indexFor(dirname(result.file)));
     else if (result.kind === 'dataset') checkDataset(result, indexFor(dirname(dirname(result.file))));
   }

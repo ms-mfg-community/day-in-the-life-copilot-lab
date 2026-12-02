@@ -4,7 +4,7 @@
 // What is real and what is synthetic (see README.md for the full field classification):
 //  - Span SHAPE (names, kinds, attribute keys, resource attributes) copies a real Copilot CLI
 //    1.0.95 file-exporter capture. `execute_tool` spans are DOCUMENTED but were not in that capture.
-//  - Every VALUE (ids, tokens, AIU, times) is synthetic, from a seeded PRNG.
+//  - Every VALUE (ids, tokens, AIC, times) is synthetic, from a seeded PRNG.
 //  - Stage events and approvals follow the Lab 24 contract; gate owners come from Lab 24 roles.json.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -64,7 +64,7 @@ function span(c, { traceId, parent = '', name, kind, start, end, attributes, sta
 }
 
 // One Copilot CLI session: root invoke_agent, chat children that each carry their share of the
-// AIU, optional execute_tool children, and a permission span in its own trace (as observed).
+// AIC, optional execute_tool children, and a permission span in its own trace (as observed).
 function session(c, f, key, start, { aiu, model, tools = [], error }) {
   const minutes = c.between(8, 35);
   const end = start + minutes * 60000;

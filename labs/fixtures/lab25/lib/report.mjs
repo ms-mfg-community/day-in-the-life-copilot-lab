@@ -101,7 +101,7 @@ export function renderFindings(f) {
     '',
     `> ${f.caveat} Rows with SampleOk=false have fewer than ${f.minSample} observations in a window.`,
     '',
-    '## Cost trap — root-only vs summing every span (AIU, not currency)',
+    '## Cost trap — root-only vs summing every span (AIC, not currency)',
     '',
     table(f.costTrap),
     '',

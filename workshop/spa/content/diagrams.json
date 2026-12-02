@@ -2,49 +2,400 @@
   "$schema": "../schema/diagrams.schema.json",
   "diagrams": [
     {
+      "id": "m1-memory-layers",
+      "segment": "m1-extensibility-architecture",
+      "match": "promote what proves durable",
+      "absorbs": ["Native", "DIY", "Custom"],
+      "title": "Memory: three layers, three ways to recall. Raw sources are promoted to Recall, and Recall to the Schema",
+      "bands": [
+        { "label": "Layer 1", "rows": [0], "tone": "calm" },
+        { "label": "Layer 2 · advisory", "rows": [1], "tone": "calm" },
+        { "label": "Layer 3 · binding", "rows": [2], "tone": "calm" }
+      ],
+      "nodes": [
+        {
+          "id": "raw",
+          "kind": "box",
+          "icon": "disk",
+          "col": 1,
+          "row": 0,
+          "label": ["Raw sources", "plan.md · SQL todos", "~/.copilot/session-state/"],
+          "detail": "What the work leaves behind: plan.md, SQL todos and ~/.copilot/session-state/. Promote what proves durable."
+        },
+        {
+          "id": "native",
+          "kind": "box",
+          "icon": "spark",
+          "col": 0,
+          "row": 1,
+          "label": ["Native", "GitHub Copilot Memory", "repo facts · user preferences"],
+          "detail": "No setup. Copilot Memory holds repository-level facts and user-level preferences, and Copilot Dreaming curates them (preview, AI credits)."
+        },
+        {
+          "id": "diy",
+          "kind": "box",
+          "icon": "folder",
+          "col": 1,
+          "row": 1,
+          "label": ["DIY", ".copilot/lessons/ wiki", "/consolidate-lessons"],
+          "detail": "Memory you can cat, diff and revert, in git: a lessons wiki, folded together with /consolidate-lessons."
+        },
+        {
+          "id": "custom",
+          "kind": "box",
+          "icon": "server",
+          "col": 2,
+          "row": 1,
+          "label": ["Custom", "your own service", "e.g. SCNS (alpha)"],
+          "detail": "For semantic retrieval, your own retention, or many agents and repos, if you will run it."
+        },
+        {
+          "id": "schema",
+          "kind": "gate",
+          "icon": "shield",
+          "col": 1,
+          "row": 2,
+          "label": ["The Schema", "AGENTS.md · .github/instructions/*.md", "agent personalities"],
+          "detail": "AGENTS.md, .github/instructions/*.md and agent personalities. Binding: a rule that must hold every time belongs here."
+        }
+      ],
+      "edges": [
+        { "from": "raw", "to": "native", "detail": "Copilot also stores memories on its own. Delete them in settings: Forget only downvotes." },
+        { "from": "raw", "to": "diy", "label": "promote what proves durable", "detail": "Write the lesson down in the wiki, where git keeps its history." },
+        { "from": "raw", "to": "custom", "detail": "Feed a service of your own when you need semantic retrieval or your own retention." },
+        { "from": "native", "to": "schema", "detail": "Every flavour of Recall is advisory, so a rule that must hold every time moves up to the Schema." },
+        { "from": "diy", "to": "schema", "label": "promote what must hold every time", "detail": "Promote it into AGENTS.md or an instructions file, where it binds." },
+        { "from": "custom", "to": "schema", "detail": "The same promotion from a service of your own: advisory recall becomes a binding rule." }
+      ]
+    },
+    {
+      "id": "m2-mcp-config-layers",
+      "segment": "m2-mcp",
+      "match": "Installed plugins with MCP servers",
+      "title": "Three layers of MCP configuration: user, workspace and plugin, each augmenting the one before, resolved into one set",
+      "nodes": [
+        {
+          "id": "user",
+          "kind": "actor",
+          "icon": "user",
+          "col": 0,
+          "row": 0,
+          "label": ["User", "~/.copilot/mcp-config.json"],
+          "detail": "Your own servers, in your home directory: the first layer, available wherever you run copilot."
+        },
+        {
+          "id": "workspace",
+          "kind": "box",
+          "icon": "folder",
+          "col": 1,
+          "row": 0,
+          "label": ["Workspace", ".mcp.json"],
+          "detail": "The servers a repository ships, shared with whoever clones it. It augments the user layer and does not replace it."
+        },
+        {
+          "id": "plugin",
+          "kind": "box",
+          "icon": "stack",
+          "col": 2,
+          "row": 0,
+          "label": ["Plugin", "Installed plugins with MCP servers"],
+          "detail": "The servers that come with an installed plugin: the last source, and it augments the ones before."
+        },
+        {
+          "id": "resolved",
+          "kind": "gate",
+          "icon": "check",
+          "col": 2,
+          "row": 1,
+          "label": ["Resolved set", "copilot mcp list"],
+          "detail": "What copilot mcp list shows: every layer together. Later sources augment earlier ones; they do not fully replace."
+        },
+        {
+          "id": "override",
+          "kind": "note",
+          "icon": "terminal",
+          "col": 0,
+          "row": 1,
+          "label": ["Per session", "--additional-mcp-config"],
+          "detail": "A repeatable flag taking a JSON string or @/path/to/file: try a server for one session, touching nothing on disk."
+        }
+      ],
+      "edges": [
+        { "from": "user", "to": "workspace", "label": "augmented by", "detail": "The workspace layer augments the user layer: a repository's servers are added to yours, not swapped in for them." },
+        { "from": "workspace", "to": "plugin", "label": "augmented by", "detail": "Installed plugins augment both layers before them, adding the servers they ship." },
+        { "from": "plugin", "to": "resolved", "label": "resolved", "detail": "All the layers are resolved together into the one set that copilot mcp list shows." },
+        { "from": "override", "to": "resolved", "label": "one session", "dashed": true, "detail": "Added for this session only, on top of the layers above." }
+      ]
+    },
+    {
+      "id": "m5b-runtime-modes",
+      "segment": "m5b-gh-extensions",
+      "match": "OpenAI-compatible fetch()",
+      "absorbs": ["The selection logic is ≤ 30 lines"],
+      "title": "Three runtime modes, one script: gh models run, then an OpenAI-compatible call, then a mock that needs no credentials",
+      "nodes": [
+        {
+          "id": "models",
+          "kind": "gate",
+          "icon": "terminal",
+          "col": 0,
+          "row": 0,
+          "label": ["1 · gh models run", "primary", "auth via gh auth"],
+          "detail": "Tried first when github/gh-models is installed: the script shells out to gh models run. GitHub Models was retired on 2026-07-30, so the call fails and the script falls back to mock."
+        },
+        {
+          "id": "fetch",
+          "kind": "box",
+          "icon": "key",
+          "col": 1,
+          "row": 0,
+          "label": ["2 · OpenAI-compatible fetch()", "OPENAI_API_KEY", "or AZURE_OPENAI_*"],
+          "detail": "Next in priority: an OpenAI-compatible call, configured by OPENAI_API_KEY or AZURE_OPENAI_* settings."
+        },
+        {
+          "id": "mock",
+          "kind": "note",
+          "icon": "doc",
+          "col": 2,
+          "row": 0,
+          "label": ["3 · Mock", "canned structured output", "exit 0"],
+          "detail": "Canned structured output, exit 0. Every section of the lab runs end to end with zero secrets."
+        },
+        {
+          "id": "flag",
+          "kind": "actor",
+          "icon": "flag",
+          "col": 2,
+          "row": 1,
+          "label": ["--mock", "or GH_CLAB_MOCK=1"],
+          "detail": "The documented no-credentials path: it asks for mock mode directly."
+        }
+      ],
+      "edges": [
+        { "from": "models", "to": "fetch", "label": "not installed", "detail": "If github/gh-models is not installed, the script checks OPENAI_API_KEY and calls fetch(), otherwise mock. If github/gh-models is installed and fails at runtime, the script falls directly to mock." },
+        { "from": "fetch", "to": "mock", "label": "both missing", "detail": "When OPENAI_API_KEY is unset or a runtime call fails, the script falls back to the deterministic local mock response." },
+        { "from": "flag", "to": "mock", "label": "forces", "dashed": true, "detail": "The flag or the variable selects mock mode whatever else is configured." }
+      ]
+    },
+    {
       "id": "m5c-synergy",
       "segment": "m5c-copilot-cli-extensions",
       "match": "userPromptSubmitted hook",
+      "absorbs": ["The dashed line is the deterministic"],
       "title": "The synergy: deterministic hooks around a probabilistic extension",
       "bands": [
-        { "label": "Deterministic · certain · free", "rows": [0, 1, 2], "tone": "calm" },
-        { "label": "Probabilistic · approximate · billable", "rows": [3], "tone": "hot" }
+        { "label": "Outer turn & deterministic hook guardrails — hooks cost 0 AIC", "rows": [0, 1], "tone": "calm" },
+        { "label": "Probabilistic · approximate · billable", "rows": [2], "tone": "hot" }
       ],
       "nodes": [
-        { "id": "user", "kind": "actor", "col": 0, "row": 0, "label": ["User types", "\"summarize:\""] },
-        { "id": "prompt-hook", "kind": "gate", "col": 1, "row": 0, "label": ["userPromptSubmitted hook", "deterministic detector", "emits audit / telemetry"], "warn": "Output not honored: it cannot call a tool itself" },
-        { "id": "agent", "kind": "box", "col": 2, "row": 0, "label": ["Copilot agent", "reasons over the prompt"] },
-        { "id": "call", "kind": "box", "col": 2, "row": 1, "label": ["Agent calls", "clab_summarize(text)"] },
-        { "id": "tool-hook", "kind": "gate", "col": 1, "row": 2, "label": ["preToolUse hook", "deterministic gate", "emits permissionDecision", "\"deny\" if size > 10 KB"], "warn": "Deny only, by design: allow and ask exist, this hook never emits them" },
-        { "id": "handler", "kind": "model", "col": 1, "row": 3, "label": ["extension.mjs handler", "session.sendAndWait({ prompt })", "returns the model's summary"] }
+        {
+          "id": "user",
+          "kind": "actor",
+          "icon": "user",
+          "col": 0,
+          "row": 0,
+          "label": ["User types", "\"summarize:\""],
+          "detail": "The prompt that starts the loop."
+        },
+        {
+          "id": "prompt-hook",
+          "kind": "gate",
+          "icon": "shield",
+          "col": 1,
+          "row": 0,
+          "label": ["userPromptSubmitted hook", "deterministic detector", "emits audit / telemetry"],
+          "warn": "Output not honored: it cannot call a tool itself",
+          "detail": "A deterministic detector that emits audit and telemetry. A command or HTTP hook on userPromptSubmitted has its output dropped, including modifiedPrompt; only an SDK programmatic hook can change the prompt."
+        },
+        {
+          "id": "agent",
+          "kind": "box",
+          "icon": "chat",
+          "col": 2,
+          "row": 0,
+          "label": ["Copilot agent", "outer turn · uses model tokens", "reasons over the prompt"],
+          "detail": "The agent reasons over the prompt and decides to call the extension's tool from its catalog; this outer turn itself uses model tokens. The preToolUse and userPromptSubmitted hook scripts around it are deterministic and cost 0 extra AIC, and denying a bad tool call saves the inner session.sendAndWait() model call inside the extension."
+        },
+        {
+          "id": "call",
+          "kind": "box",
+          "icon": "terminal",
+          "col": 2,
+          "row": 1,
+          "label": ["Agent calls", "clab_summarize(text)"],
+          "detail": "The tool call the agent issues. The runtime offers it to every preToolUse hook before it runs."
+        },
+        {
+          "id": "tool-hook",
+          "kind": "gate",
+          "icon": "shield",
+          "col": 1,
+          "row": 1,
+          "label": ["preToolUse hook", "deterministic gate", "emits permissionDecision", "\"deny\" if size > 10 KB"],
+          "warn": "Deny only, by design: allow and ask exist, this hook never emits them",
+          "detail": "A deterministic gate that emits permissionDecision \"deny\" when the text is over 10 KB. Absence of deny is not an allow: the call goes on to the normal permission flow."
+        },
+        {
+          "id": "handler",
+          "kind": "model",
+          "icon": "spark",
+          "col": 1,
+          "row": 2,
+          "label": ["extension.mjs handler", "session.sendAndWait({ prompt })", "returns the model's summary"],
+          "detail": "The probabilistic half: the tool body calls the model through session.sendAndWait and returns its summary; this inner call is the cost a deny saves."
+        }
       ],
       "edges": [
-        { "from": "user", "to": "prompt-hook" },
-        { "from": "prompt-hook", "to": "agent" },
-        { "from": "agent", "to": "call", "label": "tool catalog" },
-        { "from": "call", "to": "tool-hook", "label": "offered to every preToolUse hook" },
-        { "from": "tool-hook", "to": "handler", "label": "no deny: proceeds" },
-        { "from": "handler", "to": "call", "label": "summary", "dashed": true }
+        { "from": "user", "to": "prompt-hook", "detail": "The hook fires on the prompt and looks for the trigger." },
+        { "from": "prompt-hook", "to": "agent", "detail": "The prompt goes on to the agent unchanged." },
+        { "from": "agent", "to": "call", "label": "tool catalog", "detail": "The extension's tool is in the agent's catalog, so the agent can choose it." },
+        { "from": "call", "to": "tool-hook", "label": "offered to hooks", "detail": "The runtime offers the tool call to every preToolUse hook." },
+        { "from": "tool-hook", "to": "handler", "label": "no deny", "detail": "No deny: the call proceeds into the handler." },
+        { "from": "handler", "to": "call", "label": "summary", "dashed": true, "detail": "The model's summary is returned as the tool's result." }
       ]
     },
     {
       "id": "m6-meta-loop",
       "segment": "m6-a2a-tmux",
       "match": "ORCHESTRATOR pane",
+      "absorbs": [
+        "Three rules — break any one and the loop collapses",
+        "The orchestrator pane is never cleared.",
+        "The worker pane is cleared between every phase.",
+        "Hand-off state lives on disk"
+      ],
       "title": "The tmux meta-loop: one orchestrator pane, transient worker and QA panes, hand-off state on disk",
       "steps": ["plan", "implement", "handoff", "clear", "qa", "clear", "next"],
       "nodes": [
-        { "id": "orchestrator", "kind": "actor", "col": 0, "row": 0, "label": ["ORCHESTRATOR pane", "never /clear-ed", "owns .copilot/session-state/*", "writes hand-off docs"] },
-        { "id": "worker", "kind": "box", "col": 1, "row": 0, "label": ["WORKER pane", "/clear-ed between phases"] },
-        { "id": "qa", "kind": "box", "col": 2, "row": 0, "label": ["QA pane", "/clear-ed between phases"] },
-        { "id": "disk", "kind": "note", "col": 1, "row": 1, "label": ["Hand-off docs on disk", "the contract between panes"] }
+        {
+          "id": "orchestrator",
+          "kind": "actor",
+          "icon": "terminal",
+          "col": 0,
+          "row": 0,
+          "label": ["ORCHESTRATOR pane", "never /clear-ed", "owns .copilot/session-state/*", "writes hand-off docs"],
+          "detail": "The only pane that is never cleared. It owns .copilot/session-state/* and holds the end-to-end plan."
+        },
+        {
+          "id": "worker",
+          "kind": "box",
+          "icon": "gear",
+          "col": 1,
+          "row": 0,
+          "label": ["WORKER pane", "/clear-ed between phases"],
+          "detail": "Cleared between every phase: a fresh context window stops the previous phase's scratch work from poisoning the next."
+        },
+        {
+          "id": "qa",
+          "kind": "box",
+          "icon": "check",
+          "col": 2,
+          "row": 0,
+          "label": ["QA pane", "/clear-ed between phases"],
+          "detail": "Cleared between phases like the worker: it reads the output doc, not the worker's chat."
+        },
+        {
+          "id": "disk",
+          "kind": "note",
+          "icon": "disk",
+          "col": 1,
+          "row": 1,
+          "label": ["Hand-off docs on disk", "the contract between panes"],
+          "detail": "Hand-off state lives on disk, not in chat: the orchestrator writes a doc and the next pane reads it. Panes are transient; the files are the contract."
+        }
       ],
       "edges": [
-        { "from": "orchestrator", "to": "worker", "label": "hand-off doc" },
-        { "from": "worker", "to": "qa", "label": "output doc" },
-        { "from": "qa", "to": "orchestrator", "label": "verdict", "dashed": true },
-        { "from": "orchestrator", "to": "disk", "label": "writes" },
-        { "from": "disk", "to": "worker", "label": "reads", "dashed": true }
+        { "from": "orchestrator", "to": "worker", "label": "hand-off doc", "detail": "The orchestrator writes a hand-off doc for the phase, and the worker starts from that doc after its context is cleared." },
+        { "from": "worker", "to": "qa", "label": "output doc", "detail": "The worker's output doc goes to QA, which reads the doc and not the worker's chat." },
+        { "from": "qa", "to": "orchestrator", "label": "verdict", "dashed": true, "detail": "QA's verdict, such as PASS, goes back to the orchestrator, the one pane that holds the plan." },
+        { "from": "orchestrator", "to": "disk", "label": "writes", "detail": "The orchestrator writes each hand-off doc to disk, not into chat." },
+        { "from": "disk", "to": "worker", "label": "reads", "dashed": true, "detail": "The next pane reads the doc from disk, so the files and not the panes are the contract." }
+      ]
+    },
+    {
+      "id": "m6b-eval-pipeline",
+      "segment": "m6b-agent-evals-vally",
+      "match": "Stimulus -> Executor -> Trajectory",
+      "title": "Vally & OTel evaluation pipeline across the free Tier 0–1 band and the live, billable Tier 2 band",
+      "bands": [
+        { "label": "Tiers 0–1: Free & Offline (0 AIC)", "rows": [0, 1], "tone": "calm" },
+        { "label": "Tier 2: Live Hermetic & Guard Trials (Billable AIC)", "rows": [2], "tone": "hot" }
+      ],
+      "steps": ["Stimulus", "Executor", "Trajectory", "Graders", "Score"],
+      "nodes": [
+        {
+          "id": "stimulus",
+          "kind": "actor",
+          "icon": "doc",
+          "col": 0,
+          "row": 0,
+          "label": ["Stimulus", "eval.yaml + EVAL.yaml (spec)", "positive & negative cases"],
+          "detail": "A trial starts from eval.yaml; EVAL.yaml is the portable AgentEvals form of the same checks (reference spec only — nothing in this lab runs it). Positive cases must dispatch; negative cases must not."
+        },
+        {
+          "id": "grade-issued",
+          "kind": "gate",
+          "icon": "check",
+          "col": 1,
+          "row": 0,
+          "label": ["Issued-call program grader", "tool-calls-issued.cjs", "checks tool_call + skill"],
+          "warn": "Grades tool_call at issuance before timeout",
+          "detail": "It checks the tool_call and skill events the moment they are issued, so a dispatch counts even if the trial times out."
+        },
+        {
+          "id": "score-veto",
+          "kind": "box",
+          "icon": "flag",
+          "col": 2,
+          "row": 0,
+          "label": ["Score & veto threshold", "scoring.threshold: 1.0", "pass@k vs pass^k"],
+          "detail": "A threshold of 1.0 means any failed check fails the trial. Read pass^k, not just pass@k."
+        },
+        {
+          "id": "trajectory",
+          "kind": "box",
+          "icon": "disk",
+          "col": 1,
+          "row": 1,
+          "label": ["Recorded trajectory JSONL", "results.jsonl + spans", "free re-grade: vally grade"],
+          "detail": "What the trial recorded: events, the workspace and spans. Re-grading it with vally grade needs no new model call."
+        },
+        {
+          "id": "otel-emit",
+          "kind": "note",
+          "icon": "signal",
+          "col": 2,
+          "row": 1,
+          "label": ["OTel bridge (external)", "gen_ai.evaluation.result", "root invoke_agent AIC"],
+          "detail": "A design bridge, not a runnable step: an OpenTelemetry-native evaluator could attach gen_ai.evaluation.result to the Lab 25 span, and nothing in this repository emits it. Count AIC on the root invoke_agent span only; adding its chat children counts every AIC twice."
+        },
+        {
+          "id": "execute",
+          "kind": "model",
+          "icon": "gear",
+          "col": 0,
+          "row": 2,
+          "label": ["Copilot SDK executor", "vally eval --suite", "isolated trial workspace"],
+          "detail": "Starts a live trial in an isolated workspace. This is the step that calls a model and spends AI credits."
+        },
+        {
+          "id": "guard-events",
+          "kind": "gate",
+          "icon": "shield",
+          "col": 1,
+          "row": 2,
+          "label": ["Trial preToolUse guard hook", "pre-tool-guard.cjs", "blocks git push & secrets"],
+          "warn": "No execute_hook OTel span; grade audit log",
+          "detail": "The guard staged into the trial workspace; whether the live executor loads it is unverified (Lab 27 §27.5). A Copilot trace has no execute_hook span, so prove the guard by grading its audit log, not the README."
+        }
+      ],
+      "edges": [
+        { "from": "stimulus", "to": "execute", "label": "live trial", "detail": "In Tier 2 the eval.yaml stimulus starts a live trial through the Copilot SDK executor." },
+        { "from": "execute", "to": "guard-events", "label": "preToolUse", "detail": "Each tool call goes to the preToolUse guard hook staged in the trial workspace, if the executor loads it." },
+        { "from": "guard-events", "to": "trajectory", "label": "audit JSONL", "detail": "The guard writes its decisions to an audit JSONL file in the trial workspace, which the recorded trajectory keeps." },
+        { "from": "trajectory", "to": "grade-issued", "label": "vally grade", "dashed": true, "detail": "vally grade re-reads the recorded trajectory and runs the program graders offline, with no new model call." },
+        { "from": "grade-issued", "to": "score-veto", "label": "score 0..1", "detail": "Each grader's result comes back as a score from 0 to 1, which the scoring threshold then judges." },
+        { "from": "score-veto", "to": "otel-emit", "label": "OTel bridge", "dashed": true, "detail": "A dashed bridge, not a step this lab runs: an OpenTelemetry evaluator could attach the score to the Lab 25 span." }
       ]
     }
   ]
