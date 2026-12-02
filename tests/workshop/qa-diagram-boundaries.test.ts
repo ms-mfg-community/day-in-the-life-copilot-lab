@@ -5,27 +5,33 @@ import schema from '../../workshop/spa/schema/diagrams.schema.json';
 import { renderFlow, type FlowSpec } from '../../workshop/spa/src/content/diagram-kit.mjs';
 import { diagramAppBrowser } from './helpers/diagram-app-browser';
 
+// Like the sibling browser specs (app-diagram-behavior.test.ts, diagram-runtime-focus.test.ts),
+// skip cleanly when no local Playwright installation is available (such as the root Linux CI job).
+const launcher = new URL('../../scripts/spa/lib/playwright.mjs', import.meta.url).href;
+const { playwrightCandidates } = (await import(/* @vite-ignore */ launcher)) as { playwrightCandidates: () => string[] };
+const browserFound = playwrightCandidates().length > 0;
+
 let harness: Awaited<ReturnType<typeof diagramAppBrowser>>;
 let page: any;
 const ROOT = '#qa-root';
 
-beforeAll(async () => {
-  harness = await diagramAppBrowser();
-}, 60_000);
-beforeEach(async () => {
-  page = await harness.browser.newPage();
-  page.setDefaultTimeout(10_000);
-  await page.goto(harness.base);
-  await page.waitForFunction(() => Boolean((window as any).qa));
-});
-afterEach(async () => {
-  await page?.close();
-});
-afterAll(async () => {
-  await harness?.close();
-});
+describe.skipIf(!browserFound)(`diagram boundary regressions${browserFound ? '' : ' (no Playwright found: set SPA_QA_PLAYWRIGHT_MODULE)'}`, () => {
+  beforeAll(async () => {
+    harness = await diagramAppBrowser();
+  }, 60_000);
+  beforeEach(async () => {
+    page = await harness.browser.newPage();
+    page.setDefaultTimeout(10_000);
+    await page.goto(harness.base);
+    await page.waitForFunction(() => Boolean((window as any).qa));
+  });
+  afterEach(async () => {
+    await page?.close();
+  });
+  afterAll(async () => {
+    await harness?.close();
+  });
 
-describe('diagram boundary regressions', () => {
   it('disposes tree click and keyboard listeners and permits exactly one fresh binding', async () => {
     // Arrange: the actual M1 tree, inserted through the SPA renderer rather than a DOM double.
     await page.evaluate(() => {
