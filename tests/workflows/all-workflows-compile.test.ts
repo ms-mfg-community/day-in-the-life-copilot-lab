@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { skipOnGhAwPinMismatch } from '../helpers/gh-aw';
 
 // Phase D.4 — after the `add-pr-comment` → `add-comment` safe-outputs
 // key rename landed in `.github/workflows/code-review.md`, bare
@@ -10,7 +11,10 @@ import { tmpdir } from 'node:os';
 // workflow in the repo. This test is the oracle for that invariant,
 // and mirrors the skip-with-warn pattern in
 // tests/workflows/weekly-audit-compiles.test.ts: if the gh CLI or
-// gh-aw extension is missing, skip loudly rather than fail.
+// gh-aw extension is missing, skip loudly rather than fail. It skips
+// the same way when the installed gh-aw is not the release pinned in
+// docs/_meta/registry.yaml, since only the pin is an oracle for the
+// committed .lock.yml files (see tests/helpers/gh-aw.ts).
 //
 // Compile runs in an isolated temp copy of .github so a successful run
 // does not mutate the repo's committed .lock.yml files as a side
@@ -40,7 +44,7 @@ function ghAwAvailable(): { ok: true } | { ok: false; reason: string } {
 }
 
 describe('workflows: every gh-aw workflow compiles cleanly', () => {
-  it('bare `gh aw compile` exits 0 from repo root', () => {
+  it('bare `gh aw compile` exits 0 from repo root', (ctx) => {
     const avail = ghAwAvailable();
     if (!avail.ok) {
       console.warn(
@@ -49,6 +53,7 @@ describe('workflows: every gh-aw workflow compiles cleanly', () => {
       );
       return;
     }
+    skipOnGhAwPinMismatch(ctx);
     const work = mkdtempSync(join(tmpdir(), 'gh-aw-compile-all-'));
     try {
       cpSync(join(ROOT, '.github'), join(work, '.github'), { recursive: true });
