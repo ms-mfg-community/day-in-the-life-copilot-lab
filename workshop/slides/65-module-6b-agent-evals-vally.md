@@ -16,6 +16,14 @@ Anchor labs: [`labs/lab27.md`](../../labs/lab27.md) · [`labs/lab19.md`](../../l
 
 ---
 
+## Vally vs AgentEvals vs OTel trace evaluation
+
+- **Vally** runs your `eval.yaml` trials and grades each one with a program you can read.
+- **AgentEvals** is a portable `EVAL.yaml` spec, and nothing in this lab runs it.
+- **OpenTelemetry** `gen_ai.evaluation.result` events can attach a score to a Lab 25 root `invoke_agent` span, which also carries the cost (`1 AIC = 1e9 nano-AIU`).
+
+---
+
 ## The evaluation pipeline & tier boundary
 
 ```
@@ -32,14 +40,6 @@ Anchor labs: [`labs/lab27.md`](../../labs/lab27.md) · [`labs/lab19.md`](../../l
 
 ---
 
-## Vally vs AgentEvals vs OTel trace evaluation
-
-- **Vally** runs your `eval.yaml` trials and grades each one with a program you can read.
-- **AgentEvals** is a portable `EVAL.yaml` spec. Nothing in this lab runs it.
-- **OpenTelemetry** `gen_ai.evaluation.result` events can attach a score to a Lab 25 span.
-
----
-
 ## Four rules to remember
 
 1. **Grade at issuance.** A dispatch counts even if the trial times out.
@@ -51,4 +51,4 @@ Anchor labs: [`labs/lab27.md`](../../labs/lab27.md) · [`labs/lab19.md`](../../l
 
 ## Takeaway
 
-`labs/lab19.md` catches drift in files and `labs/lab25.md` in production traces. `labs/lab27.md` adds the gate that proves `.github/agents/`, `.github/skills/` and `.github/hooks/default.json` still behave: free Tiers 0–1 on every change, live Tier 2 when prompts, models or hooks change.
+`labs/lab19.md` catches drift in files and `labs/lab25.md` in production traces. **`labs/lab27.md` adds the gate that proves `.github/agents/`, `.github/skills/` and `.github/hooks/default.json` still behave: free Tiers 0–1 on every change, live Tier 2 when prompts, models or hooks change.**

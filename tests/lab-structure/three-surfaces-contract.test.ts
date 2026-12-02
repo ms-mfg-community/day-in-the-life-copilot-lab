@@ -6,7 +6,9 @@
  * interactive `copilot>` session, and VS Code. The facelift makes every step say
  * which one, adds a legend that teaches the three, keeps file-creation steps
  * editor-first (with the shell heredoc folded away), and adds seven annotated SVG
- * captures. Each describe block below maps to one numbered acceptance criterion.
+ * captures. An eighth SVG, Lab 27's evaluation-pipeline diagram, lives in the same
+ * folder and is held to the same SVG contract. Each describe block below maps to one
+ * numbered acceptance criterion.
  *
  * Nothing here pins pacing, a CLI version, or the exact prose of a step.
  */
@@ -406,7 +408,7 @@ function unresolvedImages(refs: ImageRef[]): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// The seven SVGs and where each one must be embedded
+// The eight SVGs and where each one must be embedded
 // ---------------------------------------------------------------------------
 const SVG_NAMES = [
   'three-surfaces-guide',
@@ -416,6 +418,7 @@ const SVG_NAMES = [
   'cli-env-context-diagnose',
   'hooks-lifecycle-15-events',
   'otel-span-tree',
+  'vally-eval-pipeline',
 ].map((n) => `${n}.svg`);
 const svgPath = (name: string): string => join(IMAGE_DIR, name);
 
@@ -426,7 +429,8 @@ const EMBEDDED_IN: Record<string, string[]> = {
   'vscode-chat-debug-view.svg': ['labs/lab02.md', 'docs/debugging-and-observability.md'],
   'cli-env-context-diagnose.svg': ['labs/lab01.md', 'labs/lab04.md', 'labs/lab06.md'],
   'hooks-lifecycle-15-events.svg': ['labs/lab06.md', 'docs/copilot-config-reference.md'],
-  'otel-span-tree.svg': ['labs/lab06.md', 'docs/debugging-and-observability.md'],
+  'otel-span-tree.svg': ['labs/lab06.md', 'labs/lab25.md', 'docs/debugging-and-observability.md'],
+  'vally-eval-pipeline.svg': ['labs/lab27.md'],
 };
 
 /** Text each diagram must carry, so a caption in a lab cannot promise what the picture lacks. */
@@ -499,6 +503,35 @@ const REQUIRED_LABELS: Record<string, string[]> = {
     'invoke_agent explore',
     'github.copilot.hook.start',
     'github.copilot.hook.end',
+  ],
+  // The pipeline's artifacts wrap onto short lines inside narrow cards, so each line is its own label. Every word is Lab 27's own:
+  // Vally's spec file is eval.yaml, its free executor is `mock`, its graders are `program`, `prompt` and `panel`.
+  'vally-eval-pipeline.svg': [
+    'Stimulus',
+    'Executor',
+    'Trajectory',
+    'Graders',
+    'Score',
+    'eval.yaml',
+    '+ prompts',
+    'copilot / mock',
+    'events.jsonl',
+    '+ workspace',
+    '+ spans',
+    'program /',
+    'prompt / panel',
+    'PASS / FAIL',
+    '+ AIC budget',
+    'Tier 0: self-check, eval-cost',
+    'Tier 1: lint, grade, mock eval',
+    'Tier 2: live eval',
+    'mock',
+    'recorded',
+    'copilot CLI',
+    'captured live',
+    '0 AIC · offline · every edit/PR',
+    'Billable AIC · token_usage nano-aiu ÷ 1e9 · when prompts, models or hooks change',
+    'github.copilot.nano_aiu',
   ],
 };
 
@@ -982,8 +1015,8 @@ describe('three-surfaces AC6 — Labs 01–07 are editor-first, with VS Code cou
 });
 
 // ===========================================================================
-describe('three-surfaces AC7 — the seven SVG captures are valid, accessible and self-contained', () => {
-  it('docs/images/labs holds exactly the seven SVGs', () => {
+describe('three-surfaces AC7 — the eight SVG captures are valid, accessible and self-contained', () => {
+  it('docs/images/labs holds exactly the eight SVGs', () => {
     expect(existsSync(IMAGE_DIR), `${rel(IMAGE_DIR)} does not exist`).toBe(true);
     expect(readdirSync(IMAGE_DIR).sort()).toEqual([...SVG_NAMES].sort());
   });
@@ -1179,7 +1212,7 @@ describe('three-surfaces AC8 — every image link resolves, has alt text, and ea
     expect(orphans, `not embedded anywhere: ${orphans.join(', ')}`).toEqual([]);
   });
 
-  it('the embedding map covers exactly the seven SVGs', () => {
+  it('the embedding map covers exactly the eight SVGs', () => {
     expect(Object.keys(EMBEDDED_IN).sort()).toEqual([...SVG_NAMES].sort());
     expect(Object.keys(REQUIRED_LABELS).sort()).toEqual([...SVG_NAMES].sort());
   });

@@ -12,7 +12,7 @@ phase: 3c
 
 You already run sub-agents. You have hit the ceiling: shared context poisons every hand-off, `/clear` between phases throws away the plan you wanted to keep, and when one worker loops for 20 minutes you have no clean way to **freeze it, review its output, hand its work to a fresh reviewer, and continue**. That is the problem two tools solve together:
 
-- **A2A / ACP** — `--acp` turns the CLI into an **Agent Client Protocol server** so a second agent (local or remote) can drive it as a peer. Each peer has its own context, tool allowlist, and trust boundary.
+- **A2A / ACP** — `--acp` turns the CLI into an **Agent Client Protocol server** that an ACP client or orchestrator drives over stdio JSON-RPC. Each process has its own context, tool allowlist, and trust boundary.
 - **tmux-orchestrator meta-loop** — one never-cleared orchestrator pane coordinating short-lived `worker` and `qa` panes that get `/clear`-ed between phases, with hand-off state living on disk.
 
 Together: a repeatable `plan → implement → handoff → clear → qa → clear → next` cycle that scales past one session without burning context.
@@ -26,7 +26,7 @@ Anchor labs: `labs/lab13.md` (A2A / ACP concepts), `labs/lab14.md` (tmux orchest
 Both ship in the CLI; they are **not interchangeable**.
 
 - **Sub-agent via `task` tool** — dispatched *inside* the parent's context. Cheaper. The parent owns the transcript. Anything the sub-agent can do, you implicitly authorised.
-- **A2A peer via `--acp`** — an agent reachable over the Agent Communication Protocol. It runs with **its own** tool allowlist and **its own** system prompt. It can refuse, push back, or disconnect. Trust boundary is explicit.
+- **ACP server via `--acp`** — an agent process reachable over the Agent Client Protocol (client-to-agent stdio JSON-RPC, not peer-to-peer). It runs with **its own** tool allowlist and **its own** system prompt. It can refuse, push back, or disconnect. Trust boundary is explicit.
 
 Reach for the lighter shape unless you actually need the heavier one. Most "I need multi-agent!" intuitions are better served by a single agent calling `task` with a tightly scoped prompt.
 
@@ -148,7 +148,7 @@ If you ship one pattern out of this workshop, this is the one.
 
 ## Takeaway
 
-A2A is the trust-boundary story: `--acp` turns Copilot CLI into a peer a different agent can drive. tmux-orchestrator is the *context-discipline* story: a never-cleared orchestrator coordinating cleared worker + qa panes with hand-off docs on disk. Read the matrix before you promise it on Windows. Read `labs/lab13.md` and `labs/lab14.md` for the full walk-through.
+ACP is the trust-boundary story: `--acp` turns Copilot CLI into an Agent Client Protocol server an external client or orchestrator can drive. tmux-orchestrator is the *context-discipline* story: a never-cleared orchestrator coordinating cleared worker + qa panes with hand-off docs on disk. Read the matrix before you promise it on Windows. Read `labs/lab13.md` and `labs/lab14.md` for the full walk-through.
 
 ---
 

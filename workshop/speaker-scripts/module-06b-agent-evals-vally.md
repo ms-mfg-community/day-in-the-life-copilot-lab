@@ -12,13 +12,17 @@ Target audience: senior engineers and platform leads who have already built cust
 
 ## 1. Open with the advanced problem
 
-Open on slide 65 (`## The advanced problem`) and adjust the `#m6b-eval-cost-chart` sliders once to show how live multi-trial stimuli scale token and AI credit (AIC) consumption compared with the free Tier 0–1 checks, which cost nothing however often you run them.
+Open M6b on `## The advanced problem` (`workshop/slides/65-module-6b-agent-evals-vally.md`, Reveal slide 78; in the Teaching SPA `M6b` segment, adjust the `#m6b-eval-cost-chart` sliders once) to show how live multi-trial stimuli scale token and AI credit (AIC) consumption compared with the free Tier 0–1 checks, which cost nothing however often you run them.
 
 **Verbatim hook (~90 seconds):**
 
-> "In Lab 19 we built `.github/workflows/self-improving-agents.md` to scan `.github/agents/` and `.github/skills/` for qualitative drift and open a human-reviewed draft PR. And in `.github/skills/eval-harness/SKILL.md` we have markdown templates for `[CAPABILITY EVAL]` and `[REGRESSION EVAL]` with `pass@k` and `pass^k` formulas — but no executable runner.
+> "In Lab 19 we built `.github/workflows/self-improving-agents.md` to scan `.github/agents/` and `.github/skills/` for qualitative drift and open a human-reviewed draft PR. And in `.github/skills/eval-harness/SKILL.md` we have markdown templates for `[CAPABILITY EVAL]` and `[REGRESSION EVAL]` with `pass@k` (at least one of `k` trials passes) and `pass^k` (all `k` trials pass) formulas — but no executable runner.
 >
 > The moment someone edits `code-reviewer`, `dotnet-testing`, or `.github/hooks/default.json`, markdown prose cannot tell you whether the agent still dispatches the right reviewer, whether a `preToolUse` guard actually blocked `git push`, or whether a new model doubled your AIC burn. In M6b, Vally closes that loop. Then we look at the bridge: the same checks as an AgentEvals `EVAL.yaml`, and the scores they could attach to your traces as OpenTelemetry `gen_ai.evaluation.result` events. We show that bridge; we do not run it."
+
+**If the room has not done Lab 25 yet (~20 seconds):**
+
+> "Copilot CLI emits an OpenTelemetry trace for each agent turn, and its root `invoke_agent` span carries the total cost in `github.copilot.nano_aiu`: divide by `1e9` and you have AIC, the unit we use today. That root already sums its child `chat` spans, so we count the root only, because adding the children would count every AIC twice."
 
 Anchor labs: `labs/lab27.md` and `labs/lab19.md`. Harness fixtures: `labs/fixtures/lab27/`.
 
@@ -26,7 +30,7 @@ Anchor labs: `labs/lab27.md` and `labs/lab19.md`. Harness fixtures: `labs/fixtur
 
 **OS terminal (Node + Vally CLI; no VS Code).** All files exist in the repo under `labs/fixtures/lab27/`.
 
-**Say the tiers exactly as Lab 27 §27.0 defines them (the tier-boundary screen, about 1.5 min).** Tier 0 is `self-check.cjs` and `eval-cost.cjs`: Node.js 18 or newer, nothing to install. Tier 1 adds `vally lint`, `vally grade` and a `mock`-executor `vally eval`: Node.js `>=22.15.0` and the Vally CLI at the registry's pinned `vally_cli_version`. Both are free, with 0 model calls and 0 AIC. Tier 2 is a live `vally eval` through `run-evals.sh` or `run-evals.ps1` (the built-in `copilot-sdk` executor, one isolated trial workspace per stimulus and trial): it needs a signed-in Copilot account and spends AIC. So "free" always means Tier 0 or 1 and "billable" always means Tier 2. Then walk the diagram top band to bottom: Tiers 0–1 run on every edit and pull request, and Tier 2 runs when prompts, models or guard hooks change.
+**Say the tiers exactly as Lab 27 §27.0 defines them (the tier-boundary screen, about 1 min).** Tier 0 is `self-check.cjs` and `eval-cost.cjs`: Node.js 18 or newer, nothing to install. Tier 1 adds `vally lint`, `vally grade` and a `mock`-executor `vally eval`: Node.js `>=22.15.0` and the Vally CLI at the registry's pinned `vally_cli_version`. Both are free, with 0 model calls and 0 AIC. Tier 2 is a live `vally eval` through `run-evals.sh` or `run-evals.ps1` (the built-in `copilot-sdk` executor, one isolated trial workspace per stimulus and trial): it needs a signed-in Copilot account and spends AIC. So "free" always means Tier 0 or 1 and "billable" always means Tier 2. Then walk the diagram top band to bottom: Tiers 0–1 run on every edit and pull request, and Tier 2 runs when prompts, models or guard hooks change.
 
 ### Demo A (Tier 0) — Zero-model-cost grader self-check (~3 min)
 
@@ -42,7 +46,7 @@ Point out two details while the output is on screen:
 
 ### Demo B (Tier 1) — Offline trajectory re-grading with `vally grade` (~4 min)
 
-Walk the evaluation pipeline & tier boundary diagram from slide 65 (`Stimulus -> Executor -> Trajectory -> Graders -> Score`). Then re-grade the frozen trajectory `labs/fixtures/lab27/evals/fixtures/recorded-results.jsonl` against `evals/hermetic/reviewer-routing/eval.yaml` from `labs/fixtures/lab27`:
+Walk the evaluation pipeline & tier boundary diagram (`Stimulus -> Executor -> Trajectory -> Graders -> Score`, Reveal slide 80 / Teaching SPA `M6b`). Then re-grade the frozen trajectory `labs/fixtures/lab27/evals/fixtures/recorded-results.jsonl` against `evals/hermetic/reviewer-routing/eval.yaml` from `labs/fixtures/lab27`:
 
 ```text
 cd labs/fixtures/lab27
@@ -72,11 +76,12 @@ The last line is `Total root-only AIC: 2.93 AIC | Budget status: PASS`; the figu
 
 <!-- total: 15 min -->
 
-- 0:00 — Hook + problem statement + interactive `#m6b-eval-cost-chart` parameter chart on slide 65. (1.5 min)
-- 1:30 — Slide: the evaluation pipeline & tier boundary diagram from slide 65. (1.5 min)
+- 0:00 — Hook + problem statement (Reveal slide 78; in the Teaching SPA `M6b` segment, show the interactive `#m6b-eval-cost-chart` parameter chart). (1.5 min)
+- 1:30 — Slide: Vally vs AgentEvals vs OTel trace evaluation (Reveal slide 79), one line each, so the names are known before the diagram uses them. (0.5 min)
+- 2:00 — Slide: the evaluation pipeline & tier boundary diagram (Reveal slide 80). (1 min)
 - 3:00 — **Demo A** — run `node labs/fixtures/lab27/evals/graders/self-check.cjs` to verify issued-call and guard graders at 0 AIC. (3 min)
 - 6:00 — **Demo B** — run `vally grade --eval-spec evals/hermetic/reviewer-routing/eval.yaml --workspace . --require-pass < evals/fixtures/recorded-results.jsonl` from `labs/fixtures/lab27`. (4 min)
-- 10:00 — **Demo C** — run `node labs/fixtures/lab27/evals/graders/eval-cost.cjs labs/fixtures/lab27/evals/fixtures/recorded-results.jsonl` and walk Vally vs AgentEvals vs OTel on slide 65. (3.5 min)
+- 10:00 — **Demo C** — run `node labs/fixtures/lab27/evals/graders/eval-cost.cjs labs/fixtures/lab27/evals/fixtures/recorded-results.jsonl` and tie it back to the Vally vs AgentEvals vs OTel slide. (3.5 min)
 - 13:30 — Slide: four rules to remember & takeaway. Put the free Tier 0–1 graders ahead of any live Tier 2 gate. (1.5 min, closes at 15:00)
 
 ## 4. Expected pitfalls
@@ -108,7 +113,7 @@ Drop these between slides as time permits. Each is ~20 seconds.
 - **Know the `${KEY}` precedence, and escape a literal with `$$`:** Vally resolves `${KEY}` placeholders with precedence `--param KEY=value`, then the eval's own `eval.params.yaml`, then `.vally.yaml` `params:`, with an inline `${KEY=fallback}` used only when none of them sets the key. Double the dollar sign (`$${HOME}`) whenever an eval prompt or command needs a literal `${...}` string.
 - **Keep `gen_ai.evaluation.explanation` off by default in production OTel:** In `agentevals-dev/agentevals`, `gen_ai.evaluation.result` events never contain prompts, responses, or tool arguments unless `AGENTEVALS_EVALUATION_EVENTS_EXPLANATION=true` is enabled — mirroring Lab 25's governance rule that content capture stays off without written privacy sign-off.
 - **Pin the Vally CLI in the registry, never on a slide:** `@microsoft/vally-cli` (which depends on `@microsoft/vally`) declares Node.js `>=22.15.0`, and Lab 27 reads the release from `vally_cli_version` in `docs/_meta/registry.yaml`. Specs are found through `labs/fixtures/lab27/.vally.yaml`, and the `tier0` scripts skip the CLI steps when the installed version differs, because the same `eval.yaml` can lint differently on another release.
-- **Say what `pass@k` and `pass^k` mean before you rely on them:** `pass@k` asks whether at least one of `k` trials passed (does the capability exist at all?); `pass^k` asks whether every one of them did (does the regression stay fixed?). Vally also reports flaky results across trials. Routing and guard gates set `scoring.threshold: 1.0`, so one failed trial fails the gate.
+- **Say why `pass@k` and `pass^k` differ once you rely on them:** `pass@k` answers "does the capability exist at all?" and `pass^k` answers "does the regression stay fixed?". Vally also reports flaky results across trials. Routing and guard gates set `scoring.threshold: 1.0`, so one failed trial fails the gate.
 
 ---
 

@@ -22,7 +22,8 @@
     "spa:test:keyboard": "npm run spa:build && vitest run tests/spa/keyboard.test.ts && node --test tests/spa/keyboard-browser-check.mjs",
     "spa:test:a11y": "npm run spa:build && node --test tests/spa/a11y-browser-check.mjs && vitest run tests/spa/a11y-tool-config.test.ts tests/spa/a11y-checklist.test.ts",
     "spa:frontmatter-keys": "node scripts/spa/frontmatter-keys.mjs",
-    "spa:test:single": "npm run spa:build:single && vitest run tests/spa/single-file.test.ts tests/spa/single-file-csp.test.ts && node --test tests/spa/single-file-browser-check.mjs"
+    "spa:test:single": "npm run spa:build:single && vitest run tests/spa/single-file.test.ts tests/spa/single-file-csp.test.ts && node --test tests/spa/single-file-browser-check.mjs",
+    "test:diagrams": "npm run build:slides && npm run spa:build && vitest run tests/workshop/diagram-kit.test.ts tests/workshop/diagram-slides.test.ts && node --test tests/workshop/diagrams-browser-check.mjs"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",

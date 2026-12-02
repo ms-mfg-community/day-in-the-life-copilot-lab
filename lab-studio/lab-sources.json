@@ -145,7 +145,7 @@
   },
   "lab25": {
     "source": "labs/lab25.md",
-    "sourceHash": "1337397e1ef31af9",
+    "sourceHash": "9a1aca6bb8196b57",
     "studio": "client/src/labs/lab25.tsx",
     "studioExists": true
   },
@@ -157,7 +157,7 @@
   },
   "lab27": {
     "source": "labs/lab27.md",
-    "sourceHash": "44b619c1188f4b01",
+    "sourceHash": "5ffa32f98d2310b3",
     "studio": "client/src/labs/lab27.tsx",
     "studioExists": true
   }

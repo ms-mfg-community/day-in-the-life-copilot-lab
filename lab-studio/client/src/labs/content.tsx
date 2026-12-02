@@ -277,3 +277,6 @@ export function GitHubTabButton({ children }: { children?: ReactNode }): JSX.Ele
     </button>
   );
 }
+
+/** Interactive diagrams: click or arrow-key through the nodes of a span tree or a pipeline. */
+export { PipelineDiagram, SpanTreeDiagram } from "./interactive-diagram";

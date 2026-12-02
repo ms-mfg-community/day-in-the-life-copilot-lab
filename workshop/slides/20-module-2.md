@@ -27,7 +27,7 @@ Plugin     Installed plugins with MCP servers
 `copilot mcp list` shows the resolved set. Later sources **augment** earlier ones — they do not fully replace. Per-session override without touching disk:
 
 ```bash
-copilot --additional-mcp-config ./fabric-mcp.json -p "list my lakehouses"
+copilot --additional-mcp-config @./fabric-mcp.json -p "list my lakehouses"
 ```
 
 That flag is repeatable and accepts either a JSON string or `@/path/to/file`. It's the right tool for "try this server for one session only."
@@ -116,11 +116,11 @@ Use `/env` inside the session to see the *resolved* tool list — that's ground 
 
 Symptom: the server is listed in `/mcp`, no errors, but every query returns `[]`.
 
-- **Confirm it started.** `copilot mcp list` shows the handshake state. A server that failed to connect is missing, not "returning empty."
-- **Check the tool namespace.** `/env` prints every tool the model can see. If `fabric(list_lakehouses)` is absent but the server is up, the `tools` allowlist is filtering it out.
-- **Auth scope.** Fabric, Azure, GitHub MCPs fail open — they return empty, not 401. Re-mint the token.
-- **Log dive.** `--log-level debug --log-dir ./mcp-debug` then `grep -i fabric ./mcp-debug/*.log` — every tool call + response is there.
-- **Isolate.** Re-run with `--disable-builtin-mcps --additional-mcp-config @just-this-one.json`. If it works alone, a collision or startup-ordering issue is hiding in the full config.
+- **Confirm it started** — `copilot mcp list` shows the handshake state. A server that failed to connect is missing, not "returning empty."
+- **Check the tool namespace** — `/env` prints every tool the model can see. If `fabric(list_lakehouses)` is absent but the server is up, the `tools` allowlist is filtering it out.
+- **Auth scope** — Fabric, Azure, GitHub MCPs fail open — they return empty, not 401. Re-mint the token.
+- **Log dive** — `--log-level debug --log-dir ./mcp-debug` then `grep -i fabric ./mcp-debug/*.log` — every tool call + response is there.
+- **Isolate** — re-run with `--disable-builtin-mcps --additional-mcp-config @just-this-one.json`. If it works alone, a collision or startup-ordering issue is hiding in the full config.
 
 Clean fix for a stuck session: `/clear` ends the session; next start re-negotiates every handshake.
 
@@ -139,7 +139,7 @@ copilot
 copilot --disable-mcp-server context7 -p "same question" --log-level debug
 
 # Per-session override without touching ~/.copilot/.
-copilot --additional-mcp-config ./workshop-servers.json
+copilot --additional-mcp-config @./workshop-servers.json
 > /env
 ```
 

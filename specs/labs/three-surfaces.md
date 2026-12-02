@@ -2,15 +2,16 @@
 
 > This is a **cross-lab** spec: Phase 5 touches every lab file at once, so it has no single
 > `labs/<lab>.md` to own it. Each lab's own spec still governs that lab's facts; this one
-> governs the **surface vocabulary** they share and the seven images that illustrate it.
+> governs the **surface vocabulary** they share and the eight images that illustrate it: seven for the
+> surfaces, plus Lab 27's pipeline diagram, which is held to the same SVG contract.
 > The per-lab specs for Setup and Labs 01–07 carry a short Phase 5 amendment that points here.
 
 | | |
 |---|---|
-| **Lab** | all of `labs/*.md` (`setup`, `lab01`–`lab20`, `lab-hardening`, `lab-copilot-cli-extensions`, `lab-gh-extensions`) and the track appendices under `labs/appendices/`; the seven SVGs in `docs/images/labs/`; the two guides that embed them (`docs/debugging-and-observability.md`, `docs/copilot-config-reference.md`) |
+| **Lab** | all of `labs/*.md` (`setup`, `lab01`–`lab20`, `lab-hardening`, `lab-copilot-cli-extensions`, `lab-gh-extensions`) and the track appendices under `labs/appendices/`; the eight SVGs in `docs/images/labs/`; the two guides that embed several of them (`docs/debugging-and-observability.md`, `docs/copilot-config-reference.md`) |
 | **Spec state** | `ready` |
 | **Author** | John / Copilot (2026-11-13) |
-| **Last updated** | 2026-11-13 |
+| **Last updated** | 2026-12-01 |
 
 ---
 
@@ -28,7 +29,8 @@ save) and fold the Bash / PowerShell heredoc into a collapsed *Shell alternative
 a short 💠 counterpart: pick a custom agent from the **Agent** dropdown, run a skill with `/skill-name`,
 inspect what loaded with **Chat: Open Customizations**, open the Agent Debug Logs and the Chat Debug View.
 Seven annotated SVGs make the surfaces, the VS Code panels, the CLI session commands, the hook lifecycle
-and the OpenTelemetry span tree visible.
+and the OpenTelemetry span tree visible. An eighth, `vally-eval-pipeline`, draws Lab 27's five-stage
+evaluation pipeline and its cost tiers.
 
 This is a **presentation** pass. No lab changes what it teaches, what it asks the learner to run, or how
 long it takes.
@@ -55,7 +57,7 @@ long it takes.
 | AC4 | **Every lab names its surface.** Each of the 24 lab files has at least one 🐚, 🤖 or 💠 marker; every `##`/`###` section that holds a `bash`/`powershell` block has one; no code fence is left unterminated; **and a Copilot prompt is never left under a 🐚 badge** — for every slash command or plain-English request in a blank or `text` fence, the last 🐚 / 🤖 / 💠 / 💬 above it is 🤖, 💠 or 💬, never 🐚 and never nothing (a 🌐 aside does not move it, and a folded *Shell alternative* labels only its own fold). Lab 10 §10.3a, §10.3b, §10.5a and §10.5b are also pinned by name: each carries a 🤖 line of its own, and §10.3a says, under 🐚, to start `copilot` | same |
 | AC5 | **A badge names its surface.** Every paragraph that uses 🐚, 🤖 or 💠 also says "OS Terminal", "Copilot CLI" (or `copilot>`) or "VS Code", respectively | same |
 | AC6 | **Editor-first.** In Labs 02, 03, 04, 06 and 07 and their appendices, every heredoc / here-string / `Set-Content` block that writes a file sits inside `<details><summary>🐚 Shell alternative (Bash / PowerShell heredoc)</summary>`, after a 💠 In VS Code step in the same section. Labs 01–07 each have a 💠 counterpart: Agent dropdown (01, 03, 07), `/skill-name` (04), **Chat: Open Customizations** (01–06), **MCP Servers** tab (05), **Hooks** tab (06), **Show Chat Debug View** (02), **Show Agent Debug Logs** (06, 07) | same |
-| AC7 | **Seven valid SVGs.** `docs/images/labs/` holds exactly the seven files; each is well-formed XML (checked by an in-test parser, with negative cases), declares `xmlns`, `viewBox` ≥ 1200 wide, `role="img"` and `aria-labelledby` naming a direct-child `<title>` and `<desc>`, draws on a dark background, has no script, handler, external reference or raster, no inline `1.0.NN` CLI version, and carries the labels its captions promise | same |
+| AC7 | **Eight valid SVGs.** `docs/images/labs/` holds exactly the eight files; each is well-formed XML (checked by an in-test parser, with negative cases), declares `xmlns`, `viewBox` ≥ 1200 wide, `role="img"` and `aria-labelledby` naming a direct-child `<title>` and `<desc>`, draws on a dark background, has no script, handler, external reference or raster, no inline `1.0.NN` CLI version, and carries the labels its captions promise. The eighth, `vally-eval-pipeline.svg`, is also read by `lab27-contract` so its tiers keep the meaning Lab 27 gives them | same |
 | AC8 | **Every image resolves.** Every Markdown or HTML image under `labs/` and `docs/` has descriptive alt text and a target that exists and is not empty; each SVG is embedded in the files named in the embedding map below, and none is an orphan | same |
 | AC9 | **The hook diagram matches the catalogue.** The 15 events drawn are exactly the 15 in `docs/copilot-config-reference.md` §4.3, in four groups of 5 / 3 / 2 / 5; no invented PascalCase alias; `preMcpToolCall` is marked as a CLI build setting; command dispatch is fail-closed and HTTP is fail-open for `preToolUse`; HTTP is the *recommended built-in* type for ephemeral cloud-agent audit logs, not the only way; shell-free `exec` works in Copilot CLI and the VS Code Copilot harness | same |
 | AC10 | Every existing contract keeps passing: pacing frontmatter untouched, no inline CLI version string in `labs/lab06.md`, the single `🔍 Debug It` callout per lab 01–07, the Phase 4 guide's retired claims stay retired | `npx vitest run tests/lab-structure/ tests/labs/ tests/content-currency/` |
@@ -64,7 +66,7 @@ Embedding map (AC8): `three-surfaces-guide` → `setup`, `lab01`; `vscode-custom
 `lab06`; `vscode-agent-debug-logs` → `lab06`, `lab07`, `docs/debugging-and-observability.md`;
 `vscode-chat-debug-view` → `lab02`, `docs/debugging-and-observability.md`; `cli-env-context-diagnose` →
 `lab01`, `lab04`, `lab06`; `hooks-lifecycle-15-events` → `lab06`, `docs/copilot-config-reference.md`;
-`otel-span-tree` → `lab06`, `docs/debugging-and-observability.md`.
+`otel-span-tree` → `lab06`, `lab25`, `docs/debugging-and-observability.md`; `vally-eval-pipeline` → `lab27`.
 
 ## 4. Outside-world claims
 

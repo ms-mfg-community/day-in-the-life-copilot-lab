@@ -23,6 +23,8 @@
  * live region follow. No CSS reorders content: visual order is DOM order.
  */
 
+@import './content/diagram-kit.css';
+
 :root {
   color-scheme: light dark;
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -146,6 +148,8 @@ code {
   border: 1px solid var(--line);
   border-radius: 0.3rem;
   padding: 0.08em 0.35em;
+  /* A path or a flag has no space to break at, and must not widen the page past a 320px viewport (SC 1.4.10). */
+  overflow-wrap: anywhere;
 }
 
 pre {
@@ -221,6 +225,28 @@ td {
 th {
   background: var(--surface-2);
   font-weight: 600;
+}
+
+/* A column is sized from the min-content of its cells, and a code span that may break anywhere has none: on a wide viewport that squeezes
+   the column and cuts a path in the middle for no reason, so a cell keeps its words whole until the viewport is narrow, where a table that
+   cannot shrink would widen the page (SC 1.4.10). */
+td code,
+th code {
+  overflow-wrap: normal;
+}
+
+@media (max-width: 40rem) {
+  th,
+  td {
+    padding: 0.4rem 0.4rem;
+  }
+
+  th,
+  td,
+  td code,
+  th code {
+    overflow-wrap: anywhere;
+  }
 }
 
 hr {
@@ -369,6 +395,12 @@ a[data-skip]:focus {
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   box-shadow: var(--shadow-sm);
+}
+
+@media (max-height: 420px), (max-width: 480px) {
+  #journey {
+    position: static;
+  }
 }
 
 .bar {
@@ -915,270 +947,36 @@ a[data-skip]:focus {
   font-size: 0.8rem;
 }
 
-/* Drawn diagrams. */
+/* Drawn diagrams and trees: their structure is diagram-kit.css (imported at the top of this file), their palette is ours. */
 .diagram,
 .tree {
-  margin: 1rem 0 1.5rem;
-  padding: 0;
+  --dg-font: var(--font-sans);
+  --dg-mono: var(--font-mono);
+  --dg-bg: var(--surface);
+  --dg-grid: var(--line);
+  --dg-surface: var(--surface);
+  --dg-surface-2: var(--surface-2);
+  --dg-text: var(--text);
+  --dg-muted: var(--text-muted);
+  --dg-wire: var(--text-muted);
+  --dg-line: var(--line);
+  --dg-line-strong: var(--line-strong);
+  --dg-accent: var(--accent);
+  --dg-accent-soft: var(--accent-soft);
+  --dg-accent-ink: var(--accent-ink);
+  --dg-warm: var(--warn);
+  --dg-warm-soft: var(--warn-soft);
+  --dg-danger: var(--danger);
+  --dg-focus: var(--focus);
+  --dg-shadow: rgba(16, 24, 40, 0.14);
+  --dg-radius: var(--radius);
 }
 
-.diagram-stage {
-  position: relative;
-  container-type: inline-size;
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  overflow: hidden;
-}
-
-.diagram-wires {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.diagram-band {
-  fill: var(--surface-2);
-}
-
-.diagram-band-hot {
-  fill: var(--warn-soft);
-}
-
-.diagram-band-label {
-  font: 700 13px var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  fill: var(--text-muted);
-}
-
-.diagram-step {
-  fill: var(--accent-soft);
-  stroke: var(--accent);
-}
-
-.diagram-step-label {
-  font: 600 15px var(--font-mono);
-  fill: var(--accent);
-}
-
-.diagram-step-arrow {
-  font: 600 16px var(--font-sans);
-  fill: var(--text-muted);
-}
-
-.diagram-edge line {
-  stroke: var(--line-strong);
-  stroke-width: 2.5;
-}
-
-.diagram-edge-dashed line {
-  stroke-dasharray: 7 6;
-}
-
-.diagram-edge.is-active line {
-  stroke: var(--accent);
-  stroke-width: 4;
-}
-
-.diagram-arrow {
-  fill: var(--line-strong);
-}
-
-.diagram-arrow-active {
-  fill: var(--accent);
-}
-
-.diagram-edge-label {
-  font: 500 14px var(--font-sans);
-  fill: var(--text-muted);
-}
-
-.diagram-edge-label-box {
-  fill: var(--surface);
-  stroke: var(--line);
-}
-
-.diagram-edge.is-active .diagram-edge-label-box {
-  stroke: var(--accent);
-}
-
-.diagram-edge.is-active .diagram-edge-label {
-  fill: var(--accent);
-  font-weight: 700;
-}
-
-.diagram-nodes {
-  position: absolute;
-  inset: 0;
-}
-
-.dnode {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0;
-  min-width: 24px;
-  min-height: 24px;
-  padding: calc(100cqw / var(--w) * 10) calc(100cqw / var(--w) * 12);
-  border: 2px solid var(--line-strong);
-  border-radius: calc(100cqw / var(--w) * 12);
-  background: var(--surface);
-  color: var(--text);
-  font-size: calc(100cqw / var(--w) * 15);
-  line-height: calc(100cqw / var(--w) * 22);
-  text-align: left;
-  overflow: hidden;
-}
-
-.dnode-name {
-  font-weight: 700;
-}
-
-.dnode-line {
-  color: var(--text-muted);
-}
-
-.dnode-warn {
-  margin-top: calc(100cqw / var(--w) * 4);
-  font-size: calc(100cqw / var(--w) * 13);
-  line-height: calc(100cqw / var(--w) * 17);
-  color: var(--danger);
-}
-
-.dnode-actor {
-  border-style: dashed;
-}
-
-.dnode-gate {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.dnode-model {
-  border-color: var(--warn);
-  background: var(--warn-soft);
-}
-
-.dnode-note {
-  border-style: dotted;
-  background: var(--surface-2);
-}
-
-.dnode:hover {
-  border-color: var(--accent);
-}
-
-.dnode.is-lit,
-.dnode[aria-pressed='true'] {
-  border-color: var(--accent);
-  border-width: 3px;
-  box-shadow: 0 0 0 4px var(--accent-soft);
-}
-
-.diagram-tools {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 0.75rem 0 0;
-}
-
-.diagram-caption {
-  flex: 1;
-  margin: 0;
-  font-size: 0.95rem;
-  color: var(--text-muted);
-}
-
-.diagram-title {
-  margin: 0.5rem 0 0;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.diagram-text {
-  margin-top: 0.5rem;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
-.diagram-text summary {
-  cursor: pointer;
-  min-height: 24px;
-}
-
-.diagram-text pre {
-  font-size: 0.8rem;
-}
-
-/* The tree explorer. */
-.tree-list {
-  margin: 0;
-  padding: 0 0 0 1.25rem;
-  list-style: none;
-  border-left: 1px solid var(--line);
-}
-
-.tree > .tree-list {
-  padding-left: 0;
-  border-left: 0;
-}
-
-.tree-list li {
-  margin: 0.15rem 0;
-}
-
-.tree-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 1rem;
-  min-height: 2rem;
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-}
-
-.tree-toggle {
-  min-height: 2rem;
-  padding: 0.2rem 0.6rem;
-  border-color: transparent;
-  background: transparent;
-  font: 650 0.95rem var(--font-mono);
-}
-
-.tree-toggle::before {
-  content: '▸';
-  margin-right: 0.3rem;
-  color: var(--text-muted);
-}
-
-.tree-toggle[aria-expanded='true']::before {
-  content: '▾';
-}
-
-.tree-name {
-  padding: 0.2rem 0.6rem;
-}
-
-.tree-icon::before {
-  content: '▫';
-  margin-right: 0.4rem;
-  color: var(--text-muted);
-}
-
-.tree-dir > .tree-row .tree-icon::before {
-  content: '▪';
-  color: var(--accent);
-}
-
-.tree-note {
-  font-family: var(--font-sans);
-  font-size: 0.9rem;
-  color: var(--text-muted);
+@media (prefers-color-scheme: dark) {
+  .diagram,
+  .tree {
+    --dg-shadow: rgba(0, 0, 0, 0.55);
+  }
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------

@@ -9,6 +9,38 @@ demo app).
 ## [Unreleased]
 
 ### Added
+- **Workshop diagrams, described once and drawn in the Teaching SPA and the Reveal.js deck.** The
+  seven diagrams the module slides carried as box-drawing text (M1 memory
+  layers and the `.github/` tree, M2 MCP configuration layers, M5b runtime
+  modes, M5c hooks around an extension, M6 tmux meta-loop, M6b evaluation
+  pipeline and tier boundary) are described in
+  `workshop/spa/content/diagrams.json` and drawn by one shared kit
+  (`workshop/spa/src/content/diagram-kit.mjs`, `diagram-kit.css`,
+  `diagram-runtime.mjs`): routed wires, icons, a detail panel, and
+  Prev/Next or arrow-key stepping.
+  - The standalone Reveal.js deck (`npm run build:slides`) used to set
+    every fenced block as code, so 75-column boxes wrapped mid-line. It now
+    draws the flows and the tree at build time, carries no box-drawing
+    text, marks every section `class="slide"` so the density gate can
+    measure it, and runs at the 1920×1080 stage the theme was designed for.
+  - The Teaching SPA draws the same six flows (it drew three) and still
+    explores trees.
+  - Lab 27 gains `docs/images/labs/vally-eval-pipeline.svg`, the eighth lab
+    diagram. In Lab Studio the Lab 25 span tree and the Lab 27 pipeline are
+    interactive: pick a span or a stage with the mouse or the arrow keys.
+  - New checks: `tests/workshop/diagram-kit.test.ts`,
+    `tests/workshop/diagram-slides.test.ts`, and a browser check,
+    `tests/workshop/diagrams-browser-check.mjs`. `npm run test:diagrams`
+    builds both surfaces and runs all three.
+  - The Reveal.js deck projects a slide's headings, drawings, code, tables
+    and point leads while routing full prose to Reveal's `data-notes`
+    speaker view so no slide exceeds the 90-word `deck-density` ceiling
+    (see `workshop/README.md` and `tests/workshop/slide-fit.test.ts`).
+  - Lab 25 embeds `docs/images/labs/otel-span-tree.svg` beside its span
+    tree, and Lab 27's spec describes its pipeline picture on all three
+    surfaces.
+  - The Teaching SPA breaks long paths and flags in inline code and, on a
+    narrow screen, in table cells, so no segment scrolls sideways at 320px.
 - **Repository dashboard canvas** (`.github/extensions/repository-dashboard/`) —
   a project-scoped Copilot CLI extension showing issues, pull requests and
   GitHub Actions runs in one view, with failure breakouts, Copilot fix

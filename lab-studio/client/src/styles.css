@@ -1272,3 +1272,536 @@ a:focus-visible {
   font-size: 14px;
   color: var(--ink-muted);
 }
+
+/* ───────── interactive diagrams (Lab 25 span tree, Lab 27 pipeline) ─────────
+   Paper cards in the manual column. Every node is a button. Color is semantic
+   (blue = live, amber = simulated, green = right, red = the trap) and is never
+   the only signal: a selected node is a filled dot and a thicker edge, and the
+   counted / same / filtered out words say the rest. */
+
+.idg {
+  --idg-line: #8794a1;
+  --idg-ok: #17692e;
+  --idg-bad: #a8301c;
+  --idg-sim: #7a5806;
+  margin: 16px 0;
+  background: var(--paper-raise);
+  border: 1px solid var(--paper-edge);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(16, 21, 27, 0.05);
+  color: var(--ink);
+}
+
+.idg-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--paper-edge);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.idg-head > span:first-child {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.idg-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.idg p,
+.idg dl,
+.idg dd {
+  margin: 0;
+}
+
+.idg p {
+  font-size: 14px;
+}
+
+/* nodes: spans, stages, bands and the unit are all buttons */
+
+.idg-node {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--idg-line);
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+
+.idg-node:hover {
+  background: #fff;
+  border-color: var(--live-deep);
+}
+
+.idg-node[aria-pressed="true"] {
+  background: var(--live-soft);
+  border-color: var(--live-deep);
+  box-shadow:
+    inset 0 0 0 1px var(--live-deep),
+    inset 5px 0 0 var(--live-deep);
+}
+
+.idg button:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.idg-radio {
+  flex: none;
+  width: 14px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--live-deep);
+}
+
+.idg-node-main {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.idg-name {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.idg-role {
+  font-size: 12px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.idg-cost {
+  margin-left: auto;
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: rgba(27, 33, 39, 0.07);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.idg-tag {
+  flex: none;
+  min-width: 6.4em;
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.idg-tag.is-counted {
+  color: var(--idg-ok);
+}
+
+.idg-tag.is-skipped {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+/* span tree */
+
+.idg-tree {
+  display: grid;
+  gap: 8px;
+}
+
+.idg-spans {
+  display: grid;
+  gap: 8px;
+}
+
+.idg-row {
+  position: relative;
+}
+
+.idg-row.depth-1 {
+  margin-left: 30px;
+}
+
+.idg-row.depth-1::before {
+  content: "";
+  position: absolute;
+  left: -17px;
+  top: -8px;
+  bottom: -8px;
+  border-left: 2px solid var(--idg-line);
+}
+
+.idg-row.depth-1:last-child::before {
+  bottom: 50%;
+}
+
+.idg-row.depth-1::after {
+  content: "";
+  position: absolute;
+  left: -17px;
+  top: 50%;
+  width: 15px;
+  border-top: 2px solid var(--idg-line);
+}
+
+.idg-unit {
+  border-style: dashed;
+}
+
+/* the sum control */
+
+.idg-sum {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+}
+
+.idg-sum-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.idg-seg {
+  display: inline-flex;
+  width: fit-content;
+}
+
+.idg-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  background: var(--paper-raise);
+  border: 1.5px solid var(--idg-line);
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+
+.idg-seg button:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.idg-seg button:last-child {
+  margin-left: -1.5px;
+  border-radius: 0 8px 8px 0;
+}
+
+.idg-seg button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.idg-seg .idg-radio {
+  color: inherit;
+}
+
+.idg-filter {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.idg-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.idg-total strong {
+  font-family: var(--mono);
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.idg-verdict {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.idg-verdict.is-ok {
+  color: var(--idg-ok);
+}
+
+.idg-verdict.is-bad {
+  color: var(--idg-bad);
+}
+
+/* pipeline: the manual column is about 430px wide, so the five stages stack */
+
+.idg-stages {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.idg-stage-item {
+  position: relative;
+  margin: 0;
+}
+
+.idg-stage-num {
+  flex: none;
+  width: 1em;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.idg-stage .idg-name {
+  font-family: var(--sans);
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.idg-artifact {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.idg-stage-tag {
+  flex: none;
+  min-width: 6.6em;
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.idg-stage.is-hit.band-free {
+  border-color: var(--idg-sim);
+  background: var(--sim-soft);
+}
+
+.idg-stage.is-hit.band-billable {
+  border-color: var(--live-deep);
+  background: var(--live-soft);
+}
+
+.idg-stage.is-hit .idg-stage-tag {
+  color: var(--ink);
+}
+
+.idg-arrow {
+  position: absolute;
+  top: 100%;
+  left: 26px;
+  width: 1em;
+  font-size: 13px;
+  line-height: 16px;
+  text-align: center;
+  color: var(--ink-soft);
+  pointer-events: none;
+}
+
+.idg-bands {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.idg-band {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.idg-band-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.idg-band-label {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.idg-band-scope {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.idg-band.is-free[aria-pressed="true"] {
+  background: var(--sim-soft);
+  border-color: var(--idg-sim);
+  box-shadow:
+    inset 0 0 0 1px var(--idg-sim),
+    inset 5px 0 0 var(--idg-sim);
+}
+
+.idg-band.is-free .idg-radio,
+.idg-band.is-free .idg-band-label {
+  color: var(--idg-sim);
+}
+
+.idg-legend {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+.idg-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.idg-step {
+  min-height: 36px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid var(--idg-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.idg-step:hover {
+  border-color: var(--live-deep);
+}
+
+.idg-step[aria-disabled="true"] {
+  color: var(--ink-soft);
+  background: var(--paper);
+  border-style: dashed;
+  cursor: default;
+}
+
+.idg-step[aria-disabled="true"]:hover {
+  border-color: var(--idg-line);
+}
+
+.idg-badge {
+  padding: 3px 10px;
+  border: 1px solid rgba(47, 127, 237, 0.35);
+  border-radius: 99px;
+  background: var(--live-soft);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--live-deep);
+}
+
+/* inspector, rule and note */
+
+.idg-inspector {
+  min-height: 72px;
+  padding: 10px 14px;
+  background: var(--paper);
+  border-left: 3px solid var(--live);
+  border-radius: 0 8px 8px 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.idg-inspector-title {
+  margin-bottom: 4px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.idg-facts {
+  display: grid;
+  gap: 6px;
+}
+
+.idg-facts dt {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.idg-facts .is-selected dt {
+  color: var(--live-deep);
+}
+
+.idg .idg-rule {
+  margin: 0;
+}
+
+.idg-note {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .idg-bands {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .idg-node {
+    flex-wrap: wrap;
+  }
+
+  .idg-cost,
+  .idg-tag,
+  .idg-stage-tag {
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .idg-node,
+  .idg-seg button {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .idg-node[aria-pressed="true"],
+  .idg-seg button[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+  }
+}

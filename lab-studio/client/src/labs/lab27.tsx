@@ -1,5 +1,101 @@
-import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
+import { Cmd, FileCard, Note, PipelineDiagram, Quiz, Snippet } from "./content";
+import type { PipelineBand, PipelineStage } from "./diagram-logic";
 import type { Lab } from "./types";
+
+/**
+ * Vally's five stages, as the picture in the lab shows them and in the lab's own words: eval.yaml,
+ * the mock executor, program / prompt / panel graders and token_usage events. Every stage runs in
+ * every tier; only the Executor and the Trajectory are a different thing in the free band and the
+ * billable one.
+ */
+export const PIPELINE_STAGES: PipelineStage[] = [
+  {
+    id: "stimulus",
+    label: "Stimulus",
+    artifact: "eval.yaml + prompts",
+    summary:
+      "The test case: a prompt plus the files staged for it, written in eval.yaml.",
+    forms: { free: null, billable: null },
+    sameInEveryTier:
+      "The same spec in every tier. vally lint checks it statically, with no execution and no model, so it touches only this stage.",
+  },
+  {
+    id: "executor",
+    label: "Executor",
+    artifact: "copilot / mock",
+    summary: "Runs the agent on the stimulus and hands back a trajectory.",
+    forms: {
+      free: {
+        name: "mock",
+        detail:
+          "the mock executor returns the .mock-executor/<stimulus>.json fixture, or echoes the prompt with no events. No model call. vally grade runs no executor at all: it re-grades a recorded events.jsonl trajectory.",
+      },
+      billable: {
+        name: "copilot CLI",
+        detail:
+          "the live copilot-sdk executor starts a real agent trial. Every model call in its tool-use loop spends AIC.",
+      },
+    },
+  },
+  {
+    id: "trajectory",
+    label: "Trajectory",
+    artifact: "events.jsonl + workspace + spans",
+    summary:
+      "The ordered events the agent produced: messages, tool calls, skill activations and token usage.",
+    forms: {
+      free: {
+        name: "recorded",
+        detail:
+          "a trajectory recorded earlier, such as an events.jsonl or the results.jsonl a previous run left behind. vally grade starts here, and re-grading it costs nothing.",
+      },
+      billable: {
+        name: "captured live",
+        detail:
+          'Vally records its token_usage events with cost.unit "nano-aiu". Dividing by 1e9 gives AIC.',
+      },
+    },
+  },
+  {
+    id: "graders",
+    label: "Graders",
+    artifact: "program / prompt / panel",
+    summary:
+      "Check the trajectory. Each grader returns pass or fail, a score and the evidence. A program grader is a script you can read; prompt and panel graders are LLM judges.",
+    forms: { free: null, billable: null },
+    sameInEveryTier:
+      "The same graders run in every tier. The program graders Lab 27 ships cost 0 AIC, so vally grade can re-run them on a recorded trajectory for free. A prompt or panel grader is an LLM judge: it invokes a model during eval or grade, so it can be billable. A rubric in EVAL.yaml is an AgentEvals spec, not a Vally grader.",
+  },
+  {
+    id: "score",
+    label: "Score",
+    artifact: "PASS / FAIL + AIC budget",
+    summary:
+      "Combines the grader results and compares them with scoring.threshold. The cost check adds the AIC budget.",
+    forms: { free: null, billable: null },
+    sameInEveryTier:
+      "The same in every tier. Tiers 0–1 price recorded results (0 AIC spent); Tier 2 prices the live run, counting each trial's root total once.",
+  },
+];
+
+export const PIPELINE_BANDS: PipelineBand[] = [
+  {
+    id: "free",
+    label: "0 AIC",
+    tiers: "Tiers 0–1",
+    scope: "offline · every edit/PR",
+    detail:
+      "Tier 0 tests the grader and accounting scripts directly: self-check.cjs and eval-cost.cjs. Tier 1 adds three commands. vally lint checks eval.yaml statically and touches only the Stimulus. vally grade starts at the Trajectory and runs program graders on a recorded one. vally eval with the mock executor runs all five stages offline at 0 AIC. None of them makes a model call, so you can run them on every edit and pull request.",
+  },
+  {
+    id: "billable",
+    label: "Billable AIC",
+    tiers: "Tier 2",
+    scope: "token_usage nano-aiu ÷ 1e9 · when prompts, models or hooks change",
+    detail:
+      'Tier 2 is a live vally eval through run-evals.sh or run-evals.ps1. It starts real agent trials and spends AIC. Vally records token_usage events with cost.unit "nano-aiu", and dividing by 1e9 gives AIC. github.copilot.nano_aiu is the Lab 25 OpenTelemetry attribute on the root invoke_agent span. Run Tier 2 when prompts, models or hooks change.',
+  },
+];
 
 const ISSUED_GRADER_MJS = `export function gradeIssuedToolCalls(trajectory, config) {
   const cfg = config || {};
@@ -255,6 +351,12 @@ export const lab27: Lab = {
             Score</code>, and the cheapest grader that can decide is a program
             you can read.
           </p>
+          <PipelineDiagram
+            id="lab27-pipeline"
+            title="Vally's five stages and the cost boundary"
+            stages={PIPELINE_STAGES}
+            bands={PIPELINE_BANDS}
+          />
           <p>
             Grade what the agent <em>issued</em>, not what completed. A
             stimulus with <code>constraints.max_agent_duration</code> is stopped

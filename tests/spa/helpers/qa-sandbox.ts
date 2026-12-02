@@ -11,6 +11,7 @@ const SOURCE = resolve(ROOT, process.env.SPA_QA_SOURCE_ROOT ?? '.');
 export const CONTENT = 'workshop/spa/content';
 export const DECK = `${CONTENT}/deck.json`;
 export const INTERACTIONS = `${CONTENT}/interactions.json`;
+export const DIAGRAMS = `${CONTENT}/diagrams.json`;
 export const DATASET = `${CONTENT}/datasets/token-cost-model.json`;
 export const DOC = 'workshop/spa/docs/content-authoring.md';
 

@@ -254,7 +254,8 @@ test('Parameter-only updates preserve mounted content, focus and scroll and surv
     await page.evaluate((id) => { location.hash = `#/${id}`; }, SECOND);
     await page.waitForFunction((id) => window.teachingSpa.store.get().currentId === id, SECOND);
     const content = await page.locator('#main > div').elementHandle();
-    const link = page.locator('#main a').first();
+    // The first visible control, not the first anchor: the only link of this segment sits in a collapsed tab panel, which cannot take focus.
+    const link = page.locator('#main :is(a, button):visible').first();
     await link.focus();
     await page.evaluate(() => window.scrollTo(0, 900));
     await page.evaluate((id) => {

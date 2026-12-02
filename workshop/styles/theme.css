@@ -117,7 +117,13 @@
   --ds-fg-muted: #59636e;
   --ds-border: #d1d9e0;
 
-  /* Code surfaces. */
+  /* The drawn diagrams (section 16) need a border you can see (3:1 against the stage), and the billable / probabilistic side
+   * of a picture its own tone and its own caveat red. Contrast: --ds-warm 4.9:1 on white; --ds-danger 7.9:1 on white and
+   * 6.4:1 on --ds-accent-soft. */
+  --ds-border-strong: #8c959f;
+  --ds-warm: #9a6700;
+  --ds-warm-soft: #fff8c5;
+  --ds-danger: #a40e26;
   --ds-code-bg: #f6f8fa;
   --ds-code-fg: #1f2328;
   --ds-code-border: #d1d9e0;
@@ -166,6 +172,10 @@
   --ds-fg: #e6edf3;
   --ds-fg-muted: #9198a1;
   --ds-border: #30363d;
+  --ds-border-strong: #6e7681;
+  --ds-warm: #d29922;
+  --ds-warm-soft: #2d2410;
+  --ds-danger: #ff7b72;
 
   --ds-code-bg: #161b22;
   --ds-code-fg: #e6edf3;
@@ -192,6 +202,10 @@
     --ds-fg: #e6edf3;
     --ds-fg-muted: #9198a1;
     --ds-border: #30363d;
+    --ds-border-strong: #6e7681;
+    --ds-warm: #d29922;
+    --ds-warm-soft: #2d2410;
+    --ds-danger: #ff7b72;
 
     --ds-code-bg: #161b22;
     --ds-code-fg: #e6edf3;
@@ -255,6 +269,22 @@ body {
   box-sizing: border-box;
 }
 
+.reveal .slides > section.present:not(.cover):not(.divider) {
+  display: flex !important;
+  flex-direction: column;
+}
+
+.reveal .slides > section.present:not(.cover):not(.divider)::before {
+  content: "";
+  flex: 1 1 0;
+  max-height: 250px;
+}
+
+.reveal .slides > section.present:not(.cover):not(.divider)::after {
+  content: "";
+  flex: 1.5 1 0;
+}
+
 
 /* -----------------------------------------------------------------------------
  * 5. Headings — semantic order respected
@@ -297,6 +327,15 @@ body {
 
 .reveal li + li { margin-top: 0.35em; }
 
+/* A line of prose stays under about 75 characters: past that the eye loses its place on the way back to the next line. Only the
+   slide's own prose is held to it: a drawing, a code block or the panel under a drawing has its own width. */
+.reveal .slides > section > p,
+.reveal .slides > section > ul > li,
+.reveal .slides > section > ol > li,
+.reveal .slides > section > blockquote {
+  max-width: 70ch;
+}
+
 .reveal a {
   color: var(--ds-accent);
   text-decoration: underline;
@@ -306,6 +345,12 @@ body {
 
 .reveal a:hover {
   text-decoration-thickness: 2px;
+}
+
+/* The accent is 3.8:1 on its own soft tint, short of the 4.5:1 a body-size line needs: a link inside a quotation (a callout, on
+   that tint) takes the text color, and its underline says it is a link. */
+.reveal blockquote a {
+  color: var(--ds-fg);
 }
 
 .reveal strong { font-weight: 700; color: var(--ds-fg); }
@@ -357,7 +402,7 @@ body {
   border-radius: 0;
 }
 
-/* Inline code (single backticks). */
+/* Inline code (single backticks). A path or a flag that does not fit its line breaks where it must, and does not run off the stage. */
 .reveal :not(pre) > code {
   font-family: var(--ds-font-mono);
   font-size: 0.92em;
@@ -366,6 +411,7 @@ body {
   color: var(--ds-fg);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
+  overflow-wrap: anywhere;
 }
 
 /* Language tag — upper-right corner. The build pipeline emits
@@ -445,6 +491,9 @@ body {
 
 .reveal section.cover {
   background: var(--ds-cover-gradient);
+  /* A solid color under the gradient: it is what a reader of the page without gradients sees, and what a contrast check
+   * measures, since it reads background-color and not background-image. #0d1117 is the gradient's darkest stop. */
+  background-color: #0d1117;
   color: #ffffff;
   padding: 72px 96px;
   display: flex;
@@ -583,16 +632,22 @@ body {
 .reveal .slide-number {
   position: fixed;
   bottom: 0;
-  right: 0;
+  left: 0;
+  right: auto;                /* bottom-left: Reveal's own arrows sit bottom-right, and the counter must not share their corner */
   height: var(--ds-footer-height);
   display: flex;
   align-items: center;
   padding: 0 24px;
   background: transparent;
   font-family: var(--ds-font-mono);
-  font-size: 13px;
+  font-size: 16px;
   color: var(--ds-fg-muted);
   z-index: 30;
+}
+
+.reveal .slide-number a {
+  color: inherit;
+  text-decoration: none;
 }
 
 /* Hide chrome on cover + divider — the title slide and dividers should be
@@ -603,11 +658,12 @@ body {
 .reveal section.divider .slide-number { display: none; }
 /* Body-level escape hatch — Reveal sets data attributes on <body> reflecting
  * the active slide; the build pipeline can mirror cover/divider into a class
- * on <body> for cleaner targeting. */
+ * on <body> for cleaner targeting (build-slides.mjs does). Reveal writes the counter's `display` into its style attribute,
+ * which a rule without !important does not beat. */
 body.slide-cover .workshop-header,
 body.slide-cover .reveal .slide-number,
 body.slide-divider .workshop-header,
-body.slide-divider .reveal .slide-number { display: none; }
+body.slide-divider .reveal .slide-number { display: none !important; }
 
 
 /* -----------------------------------------------------------------------------
@@ -681,4 +737,109 @@ body.slide-divider .reveal .slide-number { display: none; }
   .reveal section.cover { color: #ffffff; background: #1f2328; }
   .workshop-header,
   .reveal .slide-number { position: static; border: none; }
+}
+
+
+/* -----------------------------------------------------------------------------
+ * 16. Drawn diagrams and trees
+ *
+ * A code block that draws a flow in boxes and arrows, or a directory tree, is not shown as code: build-slides.mjs writes the
+ * drawing the Teaching SPA shows, and writes its stylesheet (workshop/spa/src/content/diagram-kit.css) ahead of this one.
+ * What that file leaves to its host is here: the palette, mapped onto its --dg-* tokens, and the size of the type, which is
+ * the size of a line on a 1920x1080 stage.
+ *
+ * A drawing is as tall as its slide lets it be (--dg-max-h): a slide has a height, and a picture that does not fit it is
+ * cut off, which a page, that scrolls, can afford and a slide cannot.
+ * ----------------------------------------------------------------------------- */
+
+.reveal .diagram,
+.reveal .tree {
+  --dg-font: var(--ds-font-sans);
+  --dg-mono: var(--ds-font-mono);
+  --dg-bg: var(--ds-bg);
+  --dg-grid: var(--ds-border);
+  --dg-surface: var(--ds-bg);
+  --dg-surface-2: var(--ds-bg-subtle);
+  --dg-text: var(--ds-fg);
+  --dg-muted: var(--ds-fg-muted);
+  --dg-wire: var(--ds-fg-muted);
+  --dg-line: var(--ds-border);
+  --dg-line-strong: var(--ds-border-strong);
+  --dg-accent: var(--ds-accent);
+  --dg-accent-soft: var(--ds-accent-soft);
+  --dg-accent-ink: var(--ds-accent-fg);
+  --dg-warm: var(--ds-warm);
+  --dg-warm-soft: var(--ds-warm-soft);
+  --dg-danger: var(--ds-danger);
+  --dg-focus: var(--ds-accent);
+  --dg-shadow: rgba(31, 35, 40, 0.16);
+  --dg-radius: var(--ds-radius);
+}
+
+[data-theme="dark"] .reveal .diagram,
+[data-theme="dark"] .reveal .tree { --dg-shadow: rgba(0, 0, 0, 0.55); }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .reveal .diagram,
+  :root:not([data-theme="light"]) .reveal .tree { --dg-shadow: rgba(0, 0, 0, 0.55); }
+}
+
+.reveal .diagram {
+  --dg-max-h: 700px;
+  margin: 0.3em 0 0;
+  font-size: 24px;
+}
+
+/* Under a slide's own prose a drawing is given less of the slide. Its labels still have to stay at 16px or more: slide-review
+ * measures them, and a drawing with nothing under it keeps the taller stage above. */
+.reveal .slides > section:has(> p, > ul, > ol, > blockquote) > .diagram {
+  --dg-max-h: 650px;
+}
+
+/* The controls and what they are showing share one row under the drawing. A slide has a height, and the room under a picture is
+ * better given to the line that follows it than to a second row of chrome. The detail keeps room for two lines, so that
+ * choosing a node never moves what is below it. */
+.reveal .diagram {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'stage stage' 'tools detail';
+  column-gap: 28px;
+  align-items: center;
+}
+
+.reveal .diagram > .diagram__stage { grid-area: stage; }
+.reveal .diagram > .diagram__tools { grid-area: tools; }
+
+.reveal .diagram > .diagram__detail {
+  grid-area: detail;
+  min-height: 4.3em;
+  margin: 0.9em 0 0;
+}
+
+.reveal .tree {
+  margin: 0.3em 0 0.5em;
+  font-size: 28px;
+}
+
+/* The theme's own rule for a focused control (section 12) sets a radius and a ring of its own; a drawing's controls have the
+ * shape and the ring the drawing gives them, so the theme's is taken back off them. */
+.reveal .diagram .diagram__node:focus-visible {
+  border-radius: calc(var(--u) * 14);
+  box-shadow: none;
+}
+
+.reveal .diagram .diagram__step-btn:focus-visible {
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.reveal .tree .tree__toggle:focus-visible,
+.reveal .tree .tree__leaf:focus-visible {
+  border-radius: 0.55em;
+  box-shadow: none;
+}
+
+.reveal .tree .diagram__detail,
+.reveal .diagram .diagram__detail {
+  font-size: 0.85em;
 }

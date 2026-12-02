@@ -83,9 +83,9 @@ Each surface covers one job. When two surfaces overlap, the cheaper one wins: co
 
 ## Cost, latency, reuse — the three-axis check
 
-- **Cost.** AGENTS.md and every hook pay on *every* turn. Skills pay only when activated. Command skills pay only when invoked. Agents pay only when selected.
-- **Latency.** Hooks block the turn (they have `timeoutSec` budgets — see `.github/hooks/default.json`). Skills load once. MCP servers start on session open.
-- **Reuse.** Command skills are the highest-reuse surface across teams. Hooks are the hardest to reuse safely — they run everywhere.
+- **Cost** — AGENTS.md and every hook pay on *every* turn. Skills pay only when activated. Command skills pay only when invoked. Agents pay only when selected.
+- **Latency** — Hooks block the turn (they have `timeoutSec` budgets — see `.github/hooks/default.json`). Skills load once. MCP servers start on session open.
+- **Reuse** — Command skills are the highest-reuse surface across teams. Hooks are the hardest to reuse safely — they run everywhere.
 
 When you cannot pick, ask: *"If this fires on every turn forever, am I happy with the cost?"* If no, move it out of AGENTS.md / hooks into a skill or a command skill.
 

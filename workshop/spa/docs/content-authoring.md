@@ -76,10 +76,22 @@ Each one is checked by `npm run spa:validate` against the schema of the same kin
   module strip, the module opener and the agenda; `tests/spa/content-outline.test.ts` checks that.
 - `workshop/spa/content/diagrams.json` describes the drawn form of a diagram a slide carries as a
   block of box-drawing text: the segment, a phrase the block contains, and the nodes, edges, bands
-  and steps to draw. The shell draws it in place of the block, clickable and step-through, and
-  keeps the block as the text version; a block no diagram matches stays as text, and a tree drawn
-  in text (`├──`) becomes an explorer without any description. Labels are short names, not prose:
-  the slide is where a diagram is explained.
+  and steps to draw. Two surfaces draw it from this one file, through one kit
+  (`workshop/spa/src/content/diagram-kit.mjs` for the markup, `diagram-kit.css` for the look,
+  `diagram-runtime.mjs` for what a click or a key does). The shell draws it in place of the block,
+  clickable and step-through, and keeps the block as the text version. The Reveal.js deck
+  (`npm run build:slides`) draws it at build time, lean (a node shows its name and one line, and
+  says the rest when it is chosen) and without a caption, and carries no box-drawing text. A block
+  no diagram matches stays as text, and a tree drawn in text (`├──`) becomes an explorer on both
+  surfaces without any description. Labels are short names, because they are read from the back of
+  a room; what a node or an edge means goes in its `detail` (a sentence or two, shown when it is
+  chosen or stepped to), its glyph in `icon`, and the bullets of the slide that the drawing already
+  says in `absorbs` (the deck moves those to the slide's speaker notes; the shell keeps them on the
+  page). A node's `id` is how a click, a step and an edge find it, so within one diagram each `id`
+  is used once and every edge's `from` and `to` name a node of that diagram; `npm run spa:validate`
+  rejects a repeated `id` and an edge to a node that is not there (a copied node block keeps its
+  `id` until you change it). `npm run test:diagrams` builds both surfaces and checks the layout,
+  the build and the behavior in a browser.
 - `workshop/spa/content/interactions.json` is the inventory of interactive components: an `id`,
   one of the nine `pattern` names, the `segment` it belongs to, its `label` and `keys`, and
   whether it has a `statusRegion`. A chart or diagram also names the `longDescriptionId` of its

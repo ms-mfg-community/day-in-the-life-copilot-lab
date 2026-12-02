@@ -68,7 +68,7 @@ requirements and AIC spend, not beginner-to-advanced difficulty:
 
 > 🧭 **Choose your route by time and tier:**
 > - **8-minute presenter fly-by (0 AIC):** Show the tier table above → run **Demo A** (`self-check.cjs`) and **Demo C** (`eval-cost.cjs`) in §27.6 → show the Hook Governance Gap grep in §27.5 → run `tier0.sh` / `tier0.ps1` in §27.10.
-> - **40-minute Tier 0 core route (Node 18+ only, no Vally CLI install, 0 AIC):** Read §§27.1–27.4 (skipping the optional `<details>` reference blocks) → run the hook grep and `pre-tool-guard.cjs` in §27.5 → run **Demo A** and **Demo C** in §27.6 → skim the §27.7 table and §27.8 span diagram → run `tier0.sh` / `tier0.ps1` in §27.10.
+> - **40-minute Tier 0 core route (Node 18+ only, no Vally CLI install, 0 AIC):** Read §§27.1–27.4 (skipping the optional `<details>` reference blocks) → run the hook grep and `pre-tool-guard.cjs` in §27.5 → run **Demo A** and **Demo C** in §27.6 → skim the §27.7 and §27.8 comparison tables → run `tier0.sh` / `tier0.ps1` in §27.10.
 > - **65–80-minute Tier 1 extended offline route (Node >=22.15 + pinned Vally CLI, 0 AIC):** Complete the Tier 0 core route plus the optional `<details>` reference blocks, the §27.4 `vally lint`, **Demo B** (`vally grade`), **Demo D** (`vally eval --executor mock`), and the `eval.broken.yaml` exercise in §27.6.
 
 Tier 0 needs Node.js 18 or newer, and the repository's scripts do not check that for you. The
@@ -146,11 +146,16 @@ Stimulus  →  Executor  →  Trajectory  →  Graders  →  Score
  files)                       produced)
 ```
 
+The picture below adds the artifact under each stage and the two cost bands that the tiers in §27.0
+fall into.
+
+![Vally's evaluation pipeline as five stage cards joined by arrows: Stimulus, Executor, Trajectory, Graders and Score, each with the artifact beneath it (eval.yaml plus prompts, copilot or mock, events.jsonl plus workspace plus spans, program, prompt or panel graders, and a PASS or FAIL verdict with an AIC budget). Two bands below mark the cost boundary: Tier 0 (self-check, eval-cost) and Tier 1 (lint, grade, mock eval) cost 0 AIC with program graders and run offline (prompt and panel LLM-judge graders call a model during eval or grade), with a mock executor and a recorded trajectory, while Tier 2 (live eval) is billable, runs the live copilot CLI and captures the trajectory live, with usage read from token_usage events in nano-aiu and divided by 1e9 to give AIC. Stimulus, Graders and Score are the same in every tier.](../docs/images/labs/vally-eval-pipeline.svg)
+
 A **stimulus** is a prompt plus the files staged for it. An **executor** runs the agent on
 it: `copilot-sdk` drives a real Copilot session; `mock` is a zero-dependency stand-in that
 replays whatever a `.mock-executor/<stimulus>.json` file holds, or nothing, and spends
 nothing. The result is a **trajectory**: the ordered events the agent produced (messages,
-tool calls, skill activations, token usage). **Graders** judge it, and the eval passes when
+tool calls, skill activations, token usage). **Graders** judge it — `program` graders (this lab ships two programs, `tool-calls-issued.cjs` and `guarded-commands.cjs`, which its four eval files configure as eight graders) run as local scripts at `0 AIC`, whereas `prompt` and `panel` LLM-judge graders call a model during `eval` or `grade` — and the eval passes when
 the weighted **score** meets `scoring.threshold`. A stimulus can run several times, with
 `defaults.runs` or `--runs K`: one run answers "did it work once?", and several give you
 the trials that `pass@k` and `pass^k` are about. Start with 1 run in the inner loop, 3 in a
@@ -534,8 +539,7 @@ self-check: 5/5 checks passed (0 model calls, 0 AIC)
 ```
 
 **Demo B (Tier 1): re-grade the recorded trajectories with Vally itself.** `vally grade` reads
-trajectories on stdin and grades them with the graders defined in an eval spec, with no agent and
-no model. `--workspace .` points *file-based* graders (the kind that read files from the agent's
+trajectories on stdin and grades them with this lab's shipped `program` graders, with no agent execution and `0 AIC` (a `prompt` or `panel` LLM-judge grader would still call a model during `vally grade`). `--workspace .` points *file-based* graders (the kind that read files from the agent's
 workspace) at a real folder, overriding the workspace path recorded in every trajectory. This
 fixture records a placeholder path, and Vally applies the one folder to all three trajectories,
 which is what the warning below says. Our program graders read only the trajectory, so they pass
@@ -755,20 +759,20 @@ it judged:
 |---|-------|------------------------|----------------------------------|
 | **Defines the check** | `eval.yaml` `stimuli[].graders[]` | `assert:` and `tests:` | nothing: it carries a result |
 | **What was judged** | a trajectory in `results.jsonl` | a recorded run or trace | the `invoke_agent` or `chat` span from Lab 25 |
-| **The score** | `score` 0 to 1, `passed`, `evidence` | weighted evaluator scores, then a verdict | `gen_ai.evaluation.score.value` 0.0 to 1.0 |
-| **The label** | `PASSED` or `FAILED` against the threshold | pass, borderline or fail | `gen_ai.evaluation.score.label`: `pass`, `fail`, `not_evaluated` or `informational` |
+| **The score** | `score` 0 to 1, `passed`, `evidence` | weighted evaluator scores, then a verdict | `gen_ai.evaluation.score.value`, a number on the evaluator's own scale (OpenTelemetry's example is `4.0`) |
+| **The label** | `PASSED` or `FAILED` against the threshold | pass, borderline or fail | `gen_ai.evaluation.score.label`, a short label the evaluator defines (OpenTelemetry's examples include `pass` and `fail`; `agentevals-dev/agentevals` adds `not_evaluated` and `informational`) |
 | **The name** | the grader's `name` | the evaluator's `name` | `gen_ai.evaluation.name` |
 | **Cost** | `token_usage` events in nano-AIU | `execution_metrics` | `github.copilot.nano_aiu` on the Lab 25 spans |
 
 The event also carries `error.type` when evaluation itself failed and `gen_ai.response.id`, copied
-from the span that was scored. A free-text `gen_ai.evaluation.explanation` is **off by default**
-(`AGENTEVALS_EVALUATION_EVENTS_EXPLANATION=true` turns it on) so that prompts, responses and tool
-arguments do not leak into telemetry. Lab 25 turns content capture off and locks it, and a
-verbose explanation would put model text back; leave it off.
+from the span that was scored. `agentevals-dev/agentevals` keeps a free-text
+`gen_ai.evaluation.explanation` **off by default** (`AGENTEVALS_EVALUATION_EVENTS_EXPLANATION=true`
+turns it on) so that prompts, responses and tool arguments do not leak into telemetry. Lab 25 turns
+content capture off and locks it, and a verbose explanation would put model text back; leave it off.
 
 A root `invoke_agent` span from Lab 25's tree can show that a turn cost, say,
 1.27 AIC (the figure for the first trial in this lab's illustrative fixture), and an evaluation
-event on that same span would add that it scored 1.0 for routing, so cost and quality
+event on that same span would add that it scored 1.0 for routing on a 0 to 1 scale, so cost and quality
 land on one record. **Nothing in this repository emits those events or runs
 `agentevals-dev/agentevals`**, and whether that tool ingests Lab 25's file-exporter output as-is
 is untested here. This section is the design bridge, not a runnable step.

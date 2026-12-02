@@ -66,8 +66,18 @@ hookFirings/subagentRuns`, `bridge.getMeta()`), or simulated GitHub state
   `<Cmd lines restart?>` (restart swaps a leading `copilot` for `/new` when a
   session runs), `<PromptCard prompt agent?>`, `<FileCard path content
 mode?>`, `<Snippet>`, `<Quiz>`, `<Note tone?>`, `<OpenFileButton>`,
-  `<GitHubTabButton>`. File contents live in template literals — escape
-  backticks, never use `${`.
+  `<GitHubTabButton>`, and the interactive diagrams `<SpanTreeDiagram id title
+  spans unit rule>` (Lab 25's span tree and its 2× AIC double-count trap) and
+  `<PipelineDiagram id title stages bands note?>` (Lab 27's five stages and cost
+  bands), re-exported from `client/src/labs/interactive-diagram.tsx`. File
+  contents live in template literals — escape backticks, never use `${`.
+- Diagrams: where the lab markdown draws a picture (an ASCII tree, or an SVG
+  under `docs/images/labs/`), the studio may teach the same picture with an
+  interactive diagram. The spec arrays (`SpanSpec[]`, `PipelineStage[]`,
+  `PipelineBand[]`, typed in `client/src/labs/diagram-logic.ts`) must carry the
+  markdown picture's names, order and numbers, and show AIC, never raw
+  nano-AIU, to the learner. The pure logic is tested in
+  `server/tests/interactive-diagram.test.ts`.
 
 ## Sync procedure
 
