@@ -217,7 +217,7 @@ describe("run keeps the full check, so rework is refused there and only there", 
 describe("a quoted or spaced on_reject is the same gate policy as a bare one", () => {
   // YAML reads rework, "rework" and 'rework' as one value, so the bench must too. The lab asks the learner to try
   // `on_reject: rework` on the gate the run parks on, review-qa, and ordinary quotes are as likely as none. The first
-  // gate still says retry, which used to be all the check needed, because it could not see the quoted value at all.
+  // gate still says retry, which is all the old check needed: it could not see the quoted value, so it never judged it.
   const reviewQaOnly = (line: string): string => {
     const retry = "on_reject: retry";
     const last = OVERLAY_YML.lastIndexOf(retry);
@@ -273,7 +273,7 @@ describe("a quoted or spaced on_reject is the same gate policy as a bare one", (
     expect(verified.pass).toBe(true);
   });
 
-  it("accepted.abortInQuotesOnEveryGate.stillAsksForRetryAndDoesNotCallAbortInvalid", () => {
+  it("run.abortInQuotesOnEveryGate.stillAsksForRetryAndDoesNotCallAbortInvalid", () => {
     writeOverlay(everyGate('on_reject: "abort"'));
 
     const ran = run("specify workflow run speckit");
@@ -284,7 +284,7 @@ describe("a quoted or spaced on_reject is the same gate policy as a bare one", (
     expect(fileExists(RUN_STATE_PATH)).toBe(false);
   });
 
-  it("accepted.aCommentedOutQuotedRework.isNotAValue", () => {
+  it("run.aCommentedOutQuotedRework.isNotAValue", () => {
     writeOverlay(`${OVERLAY_YML}# on_reject: "rework" is refused\n`);
 
     expect(hasError(run("specify workflow run speckit"))).toBe(false);
