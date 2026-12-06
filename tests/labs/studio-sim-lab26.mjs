@@ -630,6 +630,65 @@ test('lab26.a1.theStepStaysWithinTheWordBudgetAtTheStartAndWithTheInspectorOpen'
   }
 });
 
+// ── A4: the completion note and the quiz ─────────────────────────────────────
+
+/** The trust step's body as a reader sees it, without the step's own Back and Next buttons. */
+const trustBodyText = (page) =>
+  page.locator('.manual-inner').evaluate((root) => {
+    const clone = root.cloneNode(true);
+    for (const navigation of clone.querySelectorAll('.step-nav')) navigation.remove();
+    return clone.textContent ?? '';
+  });
+
+const TRUST = 'lab26/trust';
+
+test('lab26.a4.beforeACorrectAnswerNoCompletionTextIsVisible_afterOneTheHandOffToLab27Is', async () => {
+  const page = await openStep(context, studio.base, { lab: 26, stepIdx: 1 });
+  watchDialogs(page);
+  const bench = watchBench(page);
+  const radios = page.locator('.quiz input[type=radio]');
+  const check = page.getByRole('button', { name: 'Check answer ▸', exact: true });
+  const HAND_OFF = /Lab 26 [Cc]omplete|Continue to|Lab 27|Evaluating Agents/;
+
+  // Nothing to hand on to yet: not on arrival, not after a wrong answer.
+  assert.equal(HAND_OFF.test(await trustBodyText(page)), false, 'no completion text on arrival');
+  assert.equal(await page.locator('.manual .note').count(), 0, 'the completion note is gone from the body');
+  assert.equal(await radios.count(), 3);
+  await radios.nth(1).check();
+  await check.click();
+  await page.locator('.quiz-result.no').waitFor();
+  assert.equal(HAND_OFF.test(await trustBodyText(page)), false, 'no completion text after a wrong answer');
+  assert.deepEqual(await progress(page), {});
+
+  // The right answer is the first option, and its success feedback is where the hand-off now lives.
+  await radios.nth(0).check();
+  await check.click();
+  await page.locator('.quiz-result.ok').waitFor();
+  const feedback = squash(await page.locator('.quiz-result.ok').innerText());
+  assert.match(feedback, /^✓ Right\. Separating save_draft from publish keeps local iteration safe/);
+  assert.match(feedback, /Lab 26 complete! Continue to Lab 27 — Evaluating Agents, Skills, and Models with Vally and AgentEvals/);
+  assert.match(feedback, /close the Track 5 \(Labs 21–27\) enterprise agentic SDLC harness/);
+  assert.deepEqual(await progress(page), { [TRUST]: true });
+  bench.assertNoBenchCalls();
+  await snap(page, 'lab26-a4-quiz-success-carries-the-hand-off.png');
+});
+
+test('lab26.a4.theQuizIsBalanced_noOptionIsLongerThanAFifteenthMoreThanTheLongestWrongOne_andTheAnswerIsNotTheSecond', async () => {
+  const page = await openStep(context, studio.base, { lab: 26, stepIdx: 1 });
+  watchDialogs(page);
+  const lengths = await page.locator('.quiz label span').evaluateAll((spans) => spans.map((span) => span.textContent.length));
+
+  assert.equal(lengths.length, 3);
+  const right = lengths[0];
+  const longestWrong = Math.max(...lengths.slice(1));
+  assert.ok(right * 100 <= longestWrong * 115, `the right option is ${right} characters and the longest wrong one ${longestWrong}`);
+  // Picking the second option, as every other lab's quiz used to reward, is not right.
+  await page.locator('.quiz input[type=radio]').nth(1).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  await page.locator('.quiz-result.no').waitFor();
+  assert.equal(await page.locator('.quiz-result.ok').count(), 0);
+});
+
 // ── A1 again: the kit's completion chip at phone width ───────────────────────
 
 test('lab26.a1.completingTheStepAtPhoneWidthKeepsTheCompletionChipInsideTheFrame', async () => {

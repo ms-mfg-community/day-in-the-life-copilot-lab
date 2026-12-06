@@ -5,6 +5,8 @@ import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
 import { Board } from "./sims/lab26/Board.jsx";
 import type { Lab } from "./types";
 
+// quiz-authoring: balanced
+
 const BOARD_FILTER_MJS = `export function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -181,23 +183,13 @@ export const lab26: Lab = {
             stepKey="lab26/trust"
             question="Why does the release-composer canvas expose save_draft and publish as two separate actions, and require a capability token on both?"
             options={[
-              "Because the Copilot SDK only allows one filesystem call per action",
-              "Saving a draft is a reversible local write whereas publishing is an irreversible external GitHub action, and requiring the per-instance capability token prevents an agent with stale or unapproved context from mutating or publishing a canvas it did not open",
-              "Capability tokens encrypt the release notes in transit",
+              "Saving a draft is a reversible local write, while publishing is an irreversible external GitHub action, and requiring the per-instance capability token stops an agent with stale or unapproved context from mutating or publishing a canvas it did not open",
+              "Because the Copilot SDK only allows one filesystem call per action, so a draft save and a publish can never share a handler, and the capability token is how the host orders the two calls so they never overlap on one canvas instance",
+              "Capability tokens encrypt the release notes in transit between the sandboxed iframe and the extension host, so both actions need one, while saving and publishing are the same kind of write to the same place and could safely be one action",
             ]}
-            correct={1}
-            explain="Separating save_draft from publish keeps local iteration safe (just like git commit vs git push), and the per-instance capability token binds mutating actions to the open canvas instance."
+            correct={0}
+            explain="Separating save_draft from publish keeps local iteration safe (just like git commit vs git push), and the per-instance capability token binds mutating actions to the open canvas instance. Lab 26 complete! Continue to Lab 27 — Evaluating Agents, Skills, and Models with Vally and AgentEvals — to close the Track 5 (Labs 21–27) enterprise agentic SDLC harness with deterministic Vally program graders, hook guard evaluations, AgentEvals specs, and OpenTelemetry evaluation events."
           />
-          <Note>
-            <strong>Lab 26 Complete!</strong> Continue to{" "}
-            <strong>
-              Lab 27 — Evaluating Agents, Skills, and Models with Vally and
-              AgentEvals
-            </strong>{" "}
-            to close the Track 5 (Labs 21–27) enterprise agentic SDLC harness
-            with deterministic Vally program graders, hook guard evaluations,
-            AgentEvals specs, and OpenTelemetry evaluation events.
-          </Note>
         </>
       ),
     },

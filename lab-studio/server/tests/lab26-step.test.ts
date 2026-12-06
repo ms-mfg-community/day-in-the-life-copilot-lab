@@ -525,3 +525,72 @@ describe("the kit's completion chip may wrap inside Lab 26's frame", () => {
     expect(rulesTouchingTheChip().map((rule) => rule.selector)).toEqual([".manual .brd-frame .sim-chip"]);
   });
 });
+
+describe("lab26/trust hands the learner on only once the quiz is answered", () => {
+  const TRUST = "lab26/trust";
+  const quiz = (): Props | undefined => elements(step(TRUST).body).find((element) => element.props.stepKey === TRUST)?.props;
+  const options = (): string[] => (quiz()?.options as string[] | undefined) ?? [];
+
+  it("step.stillAReadingStepCompletedByItsQuiz", () => {
+    expect(step(TRUST)).toMatchObject({ kind: "read", quiz: true });
+    expect(step(TRUST).verifyId).toBeUndefined();
+    expect(step(TRUST).simCompletes).toBeFalsy();
+  });
+
+  it("body.beforeAnyAnswer.holdsNoCompletionNoteAndNoHandOffToLab27", () => {
+    const markup = html(step(TRUST).body);
+
+    expect(markup).not.toContain("Lab 26 Complete");
+    expect(markup).not.toContain("Lab 26 complete");
+    expect(markup).not.toContain("Lab 27");
+    expect(markup).not.toContain("Continue to");
+    expect(markup).not.toContain('<div class="note">');
+  });
+
+  it("explain.theSuccessFeedback.carriesTheHandOffToLab27AndKeepsTheReasonWhy", () => {
+    const explain = String(quiz()?.explain ?? "");
+
+    expect(explain).toContain("Separating save_draft from publish keeps local iteration safe");
+    expect(explain).toContain("Lab 26 complete!");
+    expect(explain).toContain("Continue to Lab 27 — Evaluating Agents, Skills, and Models with Vally and AgentEvals");
+    expect(explain).toContain("Track 5 (Labs 21–27) enterprise agentic SDLC harness");
+    expect(explain).toContain("deterministic Vally program graders, hook guard evaluations, AgentEvals specs, and OpenTelemetry evaluation events");
+  });
+
+  it("quiz.theRightAnswerIsNotTheSecondOption_andItIsTheOneAboutAReversibleSaveAndAnExternalPublish", () => {
+    expect(quiz()?.correct).toBe(0);
+    expect(options()[0]).toMatch(/^Saving a draft is a reversible local write/);
+    expect(options()[0]).toContain("per-instance capability token");
+    expect(options()).toHaveLength(3);
+  });
+
+  it("quiz.theCorrectOption.isNoMoreThanOneAndAFifteenthTimesTheLongestWrongOne", () => {
+    const correct = Number(quiz()?.correct);
+    const right = options()[correct]?.length ?? 0;
+    const longestWrong = Math.max(...options().filter((_option, at) => at !== correct).map((option) => option.length));
+
+    expect(right).toBeGreaterThan(0);
+    expect(right * 100).toBeLessThanOrEqual(longestWrong * 115);
+  });
+
+  it("quiz.everyWrongOption.isAClaimTheLabContradicts", () => {
+    const wrong = options().filter((_option, at) => at !== Number(quiz()?.correct));
+
+    expect(wrong.map((option) => option.split(" ")[0])).toEqual(["Because", "Capability"]);
+    expect(wrong[0]).toContain("Copilot SDK only allows one filesystem call per action");
+    expect(wrong[1]).toContain("encrypt the release notes in transit");
+  });
+
+  it("lab26.tsx.isEnrolledInTheQuizLintWithTheMarkerOnALineOfItsOwn", () => {
+    const source = readFileSync(resolve(client, "labs/lab26.tsx"), "utf8");
+
+    expect(source.split(/\r?\n/)).toContain("// quiz-authoring: balanced");
+  });
+
+  it("body.keepsTheFiveInvariantsAboveTheQuiz", () => {
+    const markup = html(step(TRUST).body);
+
+    expect(markup.indexOf("five canvas security invariants")).toBeGreaterThan(-1);
+    expect(markup.indexOf("five canvas security invariants")).toBeLessThan(markup.indexOf('<div class="quiz">'));
+  });
+});

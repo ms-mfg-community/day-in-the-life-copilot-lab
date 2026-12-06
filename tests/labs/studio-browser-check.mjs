@@ -449,7 +449,7 @@ const TRACK5_LABS = [
     stepKeys: ['lab26/canvas', 'lab26/trust'],
     bundleStepIdx: 0,
     quizStepIdx: 1,
-    quizCorrect: 1,
+    quizCorrect: 0,
     files: ['.github/extensions/sdlc-filter/filter.mjs'],
     verifyBefore: /filter\.mjs/,
     verifyAfter: /Canvas filter and HTML escaper executed and verified/,
