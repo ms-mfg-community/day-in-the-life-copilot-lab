@@ -874,6 +874,11 @@ test('B2.1 Run init is green: the warning, Project ready and exit 0, with the UR
       verdict: null,
     },
   ]);
+  const exitChip = frame.getByRole('group', { name: 'Output of specify init' }).getByText('exit 0', { exact: true });
+  assert.equal(await exitChip.isVisible(), true);
+  const color = await exitChip.evaluate((chip) => getComputedStyle(chip).color);
+  const [red, green, blue] = color.match(/\d+/g)?.map(Number) ?? [];
+  assert.ok(green > red && green > blue, `the exit 0 chip should be visibly green, got ${color}`);
   assert.match(await liveOf(frame, /exited 0/), /Ran specify init with a URL as --preset\. It printed a warning, then Project ready, and exited 0\./);
   assert.deepEqual(await progress(page), {}, 'the quiz completes this step, not the drill');
   assert.deepEqual(strayRequests(requests), [], 'the sample URL is never fetched');
@@ -1103,6 +1108,7 @@ test('B1.6 under the org-only file the same install is not found, not refused: c
   await control(frame, 'Apply org-only config').click();
   await control(frame, 'Install by ID').click();
   const notFound = await catalogState(page);
+  await shot(page, 'lab22-B1-6-org-only-install-is-not-found.png');
   await control(frame, 'Re-declare community').click();
   const refused = await catalogState(page);
   await control(frame, 'Use built-ins').click();
@@ -1117,7 +1123,6 @@ test('B1.6 under the org-only file the same install is not found, not refused: c
   assert.deepEqual(builtIn.yaml, [], 'removing the file brings the built-ins back');
   assert.deepEqual([notFound.installed, refused.installed, builtIn.installed], ['contoso-sdd v1.0.0', 'contoso-sdd v1.0.0', 'contoso-sdd v1.0.0']);
   bench.assertNoBenchCalls();
-  await shot(page, 'lab22-B1-6-org-only-install-is-not-found.png');
 });
 
 test('B1.7 the config buttons are toggles and the simulation works from the keyboard', async () => {
@@ -1204,6 +1209,37 @@ test('B3.2 neither simulation completes the step on its own', async () => {
   assert.deepEqual(await progress(page), {});
   assert.equal(await page.locator('.sim-frame .sim-chip').count(), 0);
   bench.assertNoBenchCalls();
+});
+
+test('B3.3 each Reset preserves the other simulation and saved quiz progress', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const green = greenFrame(page);
+  const catalog = catalogFrame(page);
+  await page.getByRole('radio', { name: 'Not found: community is not active', exact: true }).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  assert.deepEqual(await progress(page), { [CATALOG_STEP]: true });
+
+  await control(green, 'Run init').click();
+  await control(catalog, 'Re-declare community').click();
+  await control(catalog, 'Install by ID').click();
+  const refused = await catalogState(page);
+  assert.equal(refused.outcome, 'refused');
+  await control(green, 'Reset ↺').click();
+
+  assert.deepEqual((await greenState(page)).blocks, []);
+  assert.deepEqual(await catalogState(page), refused, 'resetting init must not discard the catalog refusal');
+
+  await control(green, 'Run init').click();
+  const initialized = await greenState(page);
+  assert.equal(initialized.stage, '1');
+  await control(catalog, 'Reset ↺').click();
+
+  assert.equal((await catalogState(page)).outcome, 'idle');
+  assert.deepEqual(await greenState(page), initialized, 'resetting the catalog must not discard the init output');
+  assert.deepEqual(await progress(page), { [CATALOG_STEP]: true }, 'only quiz progress persists');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B3-3-isolated-resets-keep-quiz-progress.png');
 });
 
 // Whole step: budget, motion and width ---------------------------------------------
