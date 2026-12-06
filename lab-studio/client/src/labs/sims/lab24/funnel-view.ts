@@ -216,7 +216,9 @@ function messageOf(state: FunnelState, pushed: PushedView | undefined): string {
     return `Guard rejected the proposal: ${pushed.mismatches.join("; ")}. The job fails, nothing is written and there is no preview.`;
   }
   if (state.verdict === "passed") {
-    return state.finished
+    // Only a rejection in this push makes its pass a restoration. `finished` is the step's history and outlives the push, so
+    // reading it here would claim a restoration that never happened to anyone who goes on to try another event.
+    return state.rejected
       ? "Guard passed the restored proposal. Staged preview: nothing applied. You saw the guard reject a tampered route and accept the real one."
       : "Guard passed. Staged preview: nothing applied.";
   }

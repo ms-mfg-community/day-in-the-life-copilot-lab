@@ -378,6 +378,39 @@ test('lab24.a1.theStepCompletesOnlyAfterARejectionThenAPreviewAndResetKeepsThePr
   await shot(page, 'lab24-completes-the-step-and-reset-keeps-it.png');
 });
 
+test('lab24.a1.exploringAnotherEventAfterCompletingAnnouncesOnlyWhatThatPushDid', async () => {
+  const { page, bench } = await openFunnel();
+  const live = sim(page).locator('.sim-live');
+
+  // Finish the step: tamper, see the guard reject it, restore. Only here was anything restored.
+  await pushStage(page, 'epic');
+  await button(page, 'Change the assignee').click();
+  await button(page, 'Run the guard').click();
+  await button(page, 'Restore the computed proposal').click();
+  await liveSays(page, 'Step complete.');
+  assert.equal((await progress(page))[TASK_PROMPT], true);
+  assert.match(await live.textContent(), /^Guard passed the restored proposal\. .*accept the real one\. Step complete\.$/);
+
+  // Without a Reset, push another event and run the guard on the proposal exactly as computed: nothing was restored this time.
+  await button(page, 'story-tasks').click();
+  await button(page, 'Push signal').click();
+  await liveSays(page, 'Pushed. PR #42 → Blake / Tasks review.');
+  await button(page, 'Run the guard').click();
+  await liveSays(page, 'Guard passed');
+
+  assert.equal(await live.textContent(), 'Guard passed. Staged preview: nothing applied.');
+  assert.equal(await statusOf(page, 'preview'), 'staged, nothing applied');
+  assert.equal(await sim(page).locator('.fun-button[aria-pressed="true"]').count(), 0, 'nothing was altered in this push');
+  assert.deepEqual(await previewFields(page), {
+    Target: 'PR #42',
+    'Notify / work surface': 'Blake (blake-lead) · Pull request',
+    Reviewers: 'Dana (dana-dev)',
+    'Project status': 'Tasks review',
+  });
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-fresh-push-after-completing-announces-only-its-own-pass.png');
+});
+
 test('lab24.a1.theFunnelFitsTheManualColumnAndAPhoneWithNoHorizontalScroll', async () => {
   // At 390 px the studio leaves the manual about 190 px beside its rail, and a long inline <code> elsewhere in the step (the
   // privilege note, the closed reference drawer) can run wider there. So this is about the simulation: the page does not

@@ -286,6 +286,43 @@ describe("finishing the step: see a rejection, then a staged preview", () => {
   });
 });
 
+describe("what the guard's pass says is about this push, not about the step's history", () => {
+  const RESTORED =
+    "Guard passed the restored proposal. Staged preview: nothing applied. You saw the guard reject a tampered route and accept the real one.";
+  const PASSED = "Guard passed. Staged preview: nothing applied.";
+  const finishedOnEpic = (): State =>
+    play(...push("epic"), alter("assignee"), { type: "guard" }, { type: "restore" });
+  const then = (from: State, ...actions: Action[]): State => actions.reduce(funnel.funnelReducer, from);
+
+  it("message.aFreshPushOfAnotherStageAfterFinishing.doesNotClaimARestorationThatNeverHappened", () => {
+    const state = then(finishedOnEpic(), ...push("story-tasks"), { type: "guard" });
+
+    expect(state).toMatchObject({ verdict: "passed", rejected: false, finished: true });
+    expect(views.viewOf(state).message).toBe(PASSED);
+  });
+
+  it("message.theSameStagePushedAgainAfterFinishing.doesNotClaimARestorationEither", () => {
+    const state = then(finishedOnEpic(), { type: "push" }, { type: "guard" });
+
+    expect(state).toMatchObject({ stage: "epic", verdict: "passed", rejected: false, finished: true });
+    expect(views.viewOf(state).message).toBe(PASSED);
+  });
+
+  it("message.aRejectionAndARestoreInThisPushAfterFinishing.stillSaysTheProposalWasRestored", () => {
+    const state = then(finishedOnEpic(), ...push("story-tasks"), alter("status"), { type: "guard" }, { type: "restore" });
+
+    expect(state).toMatchObject({ verdict: "passed", rejected: true, finished: true });
+    expect(views.viewOf(state).message).toBe(RESTORED);
+  });
+
+  it("message.theFirstTimeThroughRejectThenRestore.saysItWasRestored", () => {
+    const state = finishedOnEpic();
+
+    expect(state).toMatchObject({ verdict: "passed", rejected: true });
+    expect(views.viewOf(state).message).toBe(RESTORED);
+  });
+});
+
 describe("choosing a stage", () => {
   it("choose.anotherStage.startsAFreshRunButKeepsWhatTheLearnerFinished", () => {
     const finished = play(...push("epic"), alter("assignee"), { type: "guard" }, { type: "restore" });
