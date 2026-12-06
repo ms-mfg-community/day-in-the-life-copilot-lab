@@ -86,8 +86,16 @@ export function PreflightPanel(): JSX.Element {
         ))}
       </ul>
       <Output printed={[summaryLine(result), ...errorLines(result)]} ok={result.ok} />
-      <p className="l21-proves">
-        <strong>What it proves:</strong> the dry-run found the files the manifest names. It does not install, publish or sign anything, and it does not prove how an agent behaves.
+      <p className="l21-proves" data-ok={String(result.ok)}>
+        {result.ok ? (
+          <>
+            <strong>What ok=true proves:</strong> the dry-run found the files the manifest names. It does not install, publish or sign anything, and it does not prove how an agent behaves.
+          </>
+        ) : (
+          <>
+            <strong>What ok=false proves:</strong> a manifest entrypoint is missing on disk. The dry-run only checks file presence; it does not install, publish, sign or test how an agent behaves.
+          </>
+        )}
       </p>
       <Drawer title="The JSON line the script also prints">
         <pre className="l21-json">{jsonLine(result)}</pre>

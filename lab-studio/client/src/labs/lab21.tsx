@@ -40,7 +40,7 @@ export const lab21: Lab = {
   steps: [
     {
       key: "lab21/bundle",
-      title: "Load the right role; prove the QA boundary",
+      title: "Verify the bundle manifest and QA entrypoint",
       kind: "sim",
       verifyId: "lab21/bundle",
       simCompletes: true,
@@ -193,21 +193,24 @@ export const lab21: Lab = {
       quiz: true,
       body: (
         <>
-          <SimFrame title="AI Controls: managed settings">
+          <SimFrame
+            title="AI Controls: managed settings"
+            intro="Publish, try internal vs unreviewed, remove one before and after publishing, then test []."
+          >
             <PolicyConsole />
           </SimFrame>
           <Quiz
             stepKey="lab21/lockdown"
-            question="Predict: you publish the example, click Total lockdown [], then publish again. What does Try install say for contoso-internal/enterprise-copilot-harness?"
+            question="Predict: after publishing Total lockdown [], what does Try install say for contoso-internal/enterprise-copilot-harness?"
             options={[
-              "Refused: [] admits no source, while the registration and enablement panes stay as they were",
-              "Allowed: it is registered and its plugin is enabled, so the empty array does not matter",
-              "Refused, and the registration and enablement panes empty out too, because [] clears every key",
+              "Refused: [] admits no source; both maps stay unchanged",
+              "Allowed: registered and enabled, so [] does not apply",
+              "Refused, and both maps clear because [] resets keys",
             ]}
             correct={0}
-            explain="strictKnownMarketplaces alone decides which sources may be used, and [] admits none. Registering a marketplace (extraKnownMarketplaces) and enabling its plugin (enabledPlugins) is not permission, so those two panes never changed."
+            explain="Registration and enablement are not permission: [] admits none while both maps stay unchanged."
           />
-          <Drawer title="Reference: load modes, telemetry and the Spec Kit --yolo guard">
+          <Drawer title="Reference: load modes, telemetry and --yolo guard">
             <div style={WRAP}>
               <p>
                 Three governance rules anchor the baseline policy before you

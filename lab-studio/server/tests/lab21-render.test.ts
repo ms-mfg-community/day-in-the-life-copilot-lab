@@ -95,7 +95,7 @@ describe("the bundle step leads with the figure and the preflight", () => {
   it("bundle.keepsItsKeyAndBecomesASimulationThatCompletesInTheBrowser", () => {
     expect(bundle).toMatchObject({
       key: "lab21/bundle",
-      title: "Load the right role; prove the QA boundary",
+      title: "Verify the bundle manifest and QA entrypoint",
       kind: "sim",
       verifyId: "lab21/bundle",
       simCompletes: true,
@@ -212,11 +212,15 @@ describe("the lockdown step is the console, then the quiz", () => {
     expect(lockdown.simCompletes).toBeFalsy();
   });
 
-  it("lockdown.theFrameCompletesNothingBecauseTheQuizDoes", () => {
+  it("lockdown.theFrameCompletesNothingAndDirectsTheLearnerThroughTheRefusals", () => {
     const frames = elements(lockdown.body).filter((element) => nameOf(element) === "SimFrame");
 
     expect(frames).toHaveLength(1);
     expect(frames[0]?.props.completesStep).toBeUndefined();
+    const intro = String((frames[0]?.props as { intro?: string }).intro ?? "");
+    expect(intro).toContain("unreviewed");
+    expect(intro).toContain("before and after publishing");
+    expect(intro).toContain("[]");
   });
 
   it("lockdown.theConsoleComesFirstThenTheQuiz", () => {

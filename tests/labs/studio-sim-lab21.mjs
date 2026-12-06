@@ -628,9 +628,18 @@ test('lab21.A3.itSaysWhatTheCheckProvesAndWhatTheBenchChecks', async () => {
   const bench = watchBench(page);
   const proves = await page.locator('.l21-proves').innerText();
 
+  assert.match(proves, /What ok=true proves:/);
   assert.match(proves, /found the files the manifest names/);
   assert.match(proves, /does not install, publish or sign anything/);
   assert.match(proves, /does not prove how an agent behaves/);
+  await removeQa(page).click();
+  const failedProves = await page.locator('.l21-proves').innerText();
+  assert.equal(await page.locator('.l21-proves').getAttribute('data-ok'), 'false');
+  assert.match(failedProves, /What ok=false proves:/);
+  assert.match(failedProves, /manifest entrypoint is missing on disk/);
+  assert.doesNotMatch(failedProves, /found the files/);
+  await restoreQa(page).click();
+  assert.equal(await page.locator('.l21-proves').getAttribute('data-ok'), 'true');
   await page.locator('details.bench-drawer > summary').click();
   const drawer = await page.locator('details.bench-drawer').innerText();
   assert.match(drawer, /only thing the bench reads from your sandbox/);
@@ -725,8 +734,13 @@ test('lab21.words.eachStepStaysWithinTheBudgetOutsideDrawersEvenInItsLongestStat
   await tryInstall(page, INTERNAL); // the refusal that also names the registration and enablement
   await result(page).waitFor();
   const longest = await bodyWords(page);
+  await page.locator('.quiz input[type=radio]').nth(0).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  await page.locator('.quiz-result.ok').waitFor();
+  const answered = await bodyWords(page);
   assert.ok(initial <= MAX, `the console step opens at ${initial} visible words`);
   assert.ok(longest <= MAX, `the console step, after a refusal that names the registration, shows ${longest} visible words`);
+  assert.ok(answered <= MAX, `the console step, after the [] refusal and quiz feedback, shows ${answered} visible words`);
 
   const bundle = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
   await removeQa(bundle).click();
