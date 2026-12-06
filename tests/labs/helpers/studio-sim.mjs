@@ -227,10 +227,11 @@ export function watchBench(page) {
   const calls = [];
   let opening = false;
   page.on('request', (request) => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) opening = true;
     const { pathname } = new URL(request.url());
-    if (!BENCH_PATH.test(pathname)) return;
-    const boot = opening && isTreeRead(request);
+    const isBench = BENCH_PATH.test(pathname);
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) opening = !isBench;
+    if (!isBench) return;
+    const boot = opening && !request.isNavigationRequest() && isTreeRead(request);
     if (boot) opening = false;
     calls.push({ method: request.method(), path: pathname, body: bodyOf(request), boot });
   });

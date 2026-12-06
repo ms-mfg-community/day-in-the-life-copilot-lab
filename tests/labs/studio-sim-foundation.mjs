@@ -159,6 +159,19 @@ test('watchBench.aReloadsOwnStartUpReadIsBootAndAnotherReadAfterItIsNot', async 
   assert.throws(() => bench.assertNoBenchCalls(), /GET \/api\/sandbox\/tree/);
 });
 
+test('watchBench.directNavigationToTheSandboxTreeIsABenchCallNotBoot', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
+  const bench = watchBench(page);
+
+  await page.goto(new URL('/api/sandbox/tree', studio.base).href);
+
+  assert.deepEqual(bench.calls.map(({ method, path, boot }) => ({ method, path, boot })), [
+    { method: 'GET', path: '/api/sandbox/tree', boot: false },
+  ]);
+  assert.throws(() => bench.assertNoBenchCalls(), /GET \/api\/sandbox\/tree/);
+});
+
 test('resetSandbox.aHostedStudioIsNeverResetAndNothingIsSentToIt', async () => {
   // Nothing listens on port 1, so a request here would fail the test. A no-op resolves.
   await resetSandbox({ base: 'http://127.0.0.1:1', hosted: true });
