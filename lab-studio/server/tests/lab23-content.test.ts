@@ -199,6 +199,13 @@ describe("step 2: the rehearsals, then the quiz that completes the step", () => 
     expect(markup).toContain("Run next step");
   });
 
+  it("step2.instructions.theRunnerTabCarriesItsOwnAndTheFrameHasNoIntroThatWouldDescribeOnlyOneTab", () => {
+    const markup = html(steps[1]?.body);
+
+    expect(markup).not.toContain('class="sim-intro"');
+    expect(plain(markup)).toContain("Approve three gates, reject review-qa, fix the work outside the run, then resume the same gate.");
+  });
+
   it("step2.quiz.asksWhatStaysUnchangedWhenARejectedRunResumes", () => {
     const text = plain(html(steps[1]?.body));
 

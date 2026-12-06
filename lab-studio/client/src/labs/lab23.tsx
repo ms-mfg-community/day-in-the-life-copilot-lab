@@ -59,8 +59,9 @@ export const lab23: Lab = {
         <>
           <Note>
             <strong>Privilege and admin boundary.</strong> Resolving an overlay
-            needs no admin rights. Here it runs in the bench, with simulated
-            output tagged SIM. Two parts of the real flow need more.{" "}
+            needs no admin rights. Here it runs in a browser simulation, and
+            again on the optional bench, where the output is simulated and
+            tagged SIM. Two parts of the real flow need more.{" "}
             <code>specify workflow run</code> dispatches the epic and QA-review
             commands to an authenticated Copilot CLI coding agent. And a gate is
             a local pause that records a choice, not who made it, so a durable
@@ -143,10 +144,7 @@ export const lab23: Lab = {
       quiz: true,
       body: (
         <>
-          <SimFrame
-            title="Run the workflow, then break the overlay"
-            intro="Approve three gates, reject review-qa, fix the work outside the run, then resume the same gate."
-          >
+          <SimFrame title="Run the workflow, then break the overlay">
             <Rehearsal />
           </SimFrame>
           <Quiz

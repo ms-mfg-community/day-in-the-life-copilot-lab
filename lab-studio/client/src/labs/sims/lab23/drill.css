@@ -15,6 +15,11 @@
   margin: 0 0 14px;
 }
 
+/* The runner tab's own instruction, set above the runner the way the drill's sits above the drill. */
+.manual .wfr.wfr-prompt {
+  margin: 0 0 14px;
+}
+
 .manual .wfr-tab {
   max-width: 100%;
   min-height: 36px;
