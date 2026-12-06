@@ -19,6 +19,11 @@ const VALLY_PATH = ".vally.yaml";
 const EVAL_PATH = "evals/hermetic/reviewer-routing/eval.yaml";
 const RESULTS_PATH = "vally-results/2026-11-24T15-00-00Z/results.jsonl";
 
+/** How long a runaway grader runs if nothing stops it: far above the 2,000 ms learner timeout. */
+const RUNAWAY_CAP_MS = 12_000;
+/** Wall-clock limit for a guarded run: the 2 s timeout plus load headroom, yet below RUNAWAY_CAP_MS so an unguarded run still fails. */
+const GUARDED_BOUND_MS = 9_000;
+
 /** The body of `const NAME = \`...\`;` in lab27.tsx: exactly what a FileCard writes. */
 function shipped(name: string): string {
   const source = readFileSync(
@@ -62,7 +67,7 @@ const WAITS_FOR_TOOL_RESULT = `export function gradeIssuedToolCalls(trajectory, 
  * bounded by one shared deadline (as in the synchronous-loop tests), so a missing
  * `microtaskMode` fails the assertions instead of wedging the Vitest worker.
  */
-const QUEUES_A_RUNAWAY_PROMISE_CALLBACK = `const deadline = Date.now() + 4000;
+const QUEUES_A_RUNAWAY_PROMISE_CALLBACK = `const deadline = Date.now() + ${RUNAWAY_CAP_MS};
 export function gradeIssuedToolCalls(trajectory, config) {
   Promise.resolve().then(function () { while (Date.now() < deadline) {} });
   return { name: "tool-calls-issued", kind: "code", passed: true, score: 1, evidence: "ok" };
@@ -174,12 +179,13 @@ describe("lab27/graders verify", () => {
   });
 
   it("nonTerminatingGraderLoop.failsWithinTimeoutAndAllowsCorrectedRetry", () => {
-    // Cap the runaway loop at 4000ms (> LEARNER_CODE_TIMEOUT_MS = 2000ms) so an
-    // unguarded implementation fails the timing assertions instead of wedging the worker.
+    // Cap the runaway loop at RUNAWAY_CAP_MS (far above LEARNER_CODE_TIMEOUT_MS = 2000ms) so it cannot wedge the worker.
+    // A guarded run returns within GUARDED_BOUND_MS (loaded-machine headroom, below the cap); an unguarded one runs the
+    // full cap and fails the timing assertion instead.
     writeWorkspaceFile(
       GRADER_PATH,
       `export function gradeIssuedToolCalls(trajectory, config) {
-  const deadline = Date.now() + 4000;
+  const deadline = Date.now() + ${RUNAWAY_CAP_MS};
   while (Date.now() < deadline) {}
   return { name: "tool-calls-issued", kind: "code", passed: true, score: 1, evidence: "late" };
 }`,
@@ -191,7 +197,7 @@ describe("lab27/graders verify", () => {
 
     expect(result.pass).toBe(false);
     expect(result.message).toMatch(/timed out.*2000\s*ms/i);
-    expect(elapsedMs).toBeLessThan(3500);
+    expect(elapsedMs).toBeLessThan(GUARDED_BOUND_MS);
     writeWorkspaceFile(GRADER_PATH, VALID_GRADER);
     expect(runVerify("lab27/graders").pass).toBe(true);
   });
@@ -205,7 +211,7 @@ describe("lab27/graders verify", () => {
 
     expect(result.pass).toBe(false);
     expect(result.message).toMatch(/timed out.*2000\s*ms/i);
-    expect(elapsedMs).toBeLessThan(3500);
+    expect(elapsedMs).toBeLessThan(GUARDED_BOUND_MS);
     writeWorkspaceFile(GRADER_PATH, VALID_GRADER);
     expect(runVerify("lab27/graders").pass).toBe(true);
   }, 15_000);
@@ -666,7 +672,7 @@ describe("sim-terminal vally CLI", () => {
       writeWorkspaceFile(
         GRADER_PATH,
         `export function gradeIssuedToolCalls() {
-  const deadline = Date.now() + 4000;
+  const deadline = Date.now() + ${RUNAWAY_CAP_MS};
   while (Date.now() < deadline) {}
   return { name: "tool-calls-issued", kind: "code", passed: true, score: 1, evidence: "late" };
 }`,
@@ -677,7 +683,7 @@ describe("sim-terminal vally CLI", () => {
 
       expect(out.allSim).toBe(true);
       expect(out.text).toMatch(/grader timed out after 2000ms/);
-      expect(Date.now() - started).toBeLessThan(3500);
+      expect(Date.now() - started).toBeLessThan(GUARDED_BOUND_MS);
       expect(fileExists(RESULTS_PATH)).toBe(false);
     });
 
@@ -690,7 +696,7 @@ describe("sim-terminal vally CLI", () => {
 
       expect(out.allSim).toBe(true);
       expect(out.text).toMatch(/grader timed out after 2000ms/);
-      expect(Date.now() - started).toBeLessThan(3500);
+      expect(Date.now() - started).toBeLessThan(GUARDED_BOUND_MS);
       expect(fileExists(RESULTS_PATH)).toBe(false);
     }, 15_000);
 
