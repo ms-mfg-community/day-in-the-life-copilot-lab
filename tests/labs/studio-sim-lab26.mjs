@@ -21,6 +21,15 @@ const HOSTILE_ENCODED = '&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt; &amp;
 const OPEN_ROWS = [49, 50, 53, 54, 59, 55];
 const CLOSED_ROWS = [48, 51, 52, 66];
 const ALL_ROWS = [48, 49, 50, 51, 52, 53, 54, 59, 55, 66];
+/**
+ * The common rule's target is about 250 visible words per step. This board is ten issues of real fixture data: their numbers, titles
+ * and statuses are about 135 words before the step has said anything. So the step's own writing (`chrome`, everything but the rows)
+ * is held to a budget of its own, and the whole step to one that has room for the data.
+ */
+const CHROME_BUDGET = 190;
+const TOTAL_BUDGET = 310;
+/** With an inspector open, which the learner asked for, the longest one (#55, seven dependencies) adds about 70 words. */
+const INSPECTOR_TOTAL_BUDGET = 350;
 
 let studio;
 let browser;
@@ -125,7 +134,7 @@ test('lab26.a1.theStepOpensWithAnAmberSimulationOfTheFixtureBoardAndItsProvenanc
   assert.equal(await summaryOf(page), 'All: 10 of 10 issues');
   assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'All', 'Any label']);
   assert.equal(await inspector(page).count(), 0, 'nothing is inspected yet');
-  assert.match(await sim(page).locator('[data-brd="bundled"]').innerText(), /bundled example from the workbench, not your workspace code/);
+  assert.match(await sim(page).locator('[data-brd="bundled"]').innerText(), /bundled example, not your workspace code/);
   assert.deepEqual(await progress(page), {});
   bench.assertNoBenchCalls();
   await snap(page, 'lab26-opening-the-board.png');
@@ -255,7 +264,7 @@ test('lab26.a1.theInspectorOnABenignRowShowsTheSameTextUnchangedAndMarksPullRequ
 
 test('lab26.a1.theRecentRunsAndTheFixtureNoteAreInAClosedDrawerMarkedSynthetic', async () => {
   const { page, bench } = await openBoard();
-  const drawer = sim(page).locator('details.kit-drawer', { hasText: 'Fixture details' });
+  const drawer = sim(page).locator('details.kit-drawer', { hasText: 'Fixture: epic, note, synthetic runs' });
 
   assert.equal(await drawer.getAttribute('open'), null, 'closed until the learner opens it');
   assert.match(await drawer.locator('summary').innerText(), /synthetic/);
@@ -459,7 +468,7 @@ test('lab26.a2.theFigureFollowsThePrivilegeNoteAndEnlargeEscAndTheTextDescriptio
   await figure.locator('img').first().scrollIntoViewIfNeeded();
   await page.waitForFunction(() => document.querySelector('figure.kit-figure img')?.naturalWidth > 0);
   const caption = squash(await figure.locator('figcaption').innerText());
-  assert.match(caption, /display → action request → host → updated display/);
+  assert.match(caption, /display → action request → host → updated display/i);
   assert.match(caption, /capability token/);
   assert.match(caption, /boundary/);
   assert.match(await figure.locator('img').first().getAttribute('alt'), /^Lab 26 live execution capture: Copilot App canvases/);
@@ -498,6 +507,127 @@ test('lab26.a2.theFigureIsNotTheOnlyWayToLearnTheCaptionsPoint_theBoardBelowStil
   await button(page, 'Closed').click();
   assert.deepEqual(await rowNumbers(page), CLOSED_ROWS);
   bench.assertNoBenchCalls();
+});
+
+// ── A3: the optional bench (local only: the hosted studio's bench needs a sign-in this test never makes) ────────
+
+/** True, after marking the test skipped, when the studio is a hosted one: its bench terminal is never driven. */
+function benchOnly(t) {
+  if (!studio.hosted) return false;
+  t.skip('a bench-terminal check, skipped against a hosted studio');
+  return true;
+}
+
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A file card, found by the path in its head: the label on its button changes once it is written, its head does not. */
+const fileCard = (page, file) =>
+  page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span').filter({ hasText: new RegExp(`^${escapeRegExp(file)}$`) }) });
+const FILTER_PATH = '.github/extensions/sdlc-filter/filter.mjs';
+const LISTING = 'project:enterprise-sdlc-workbench [running] — canvases: sdlc-board, code-map, release-composer';
+
+test('lab26.a3.theBenchDrawerKeepsTheCardAndTheCmd_theCmdShowsTheSimListingAndNoCopilotStartIsRequested_andVerifyStillPasses', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 26, stepIdx: 0 });
+  watchDialogs(page);
+  const bench = watchBench(page);
+  const drawer = page.locator('details.bench-drawer');
+
+  assert.equal(await drawer.count(), 1, 'one bench drawer');
+  assert.equal(await drawer.getAttribute('open'), null, 'closed until the learner opens it');
+  assert.equal(await page.locator('.manual .snippet').first().isVisible(), false, 'the cards are inside the closed drawer');
+  await drawer.locator('summary').click();
+  const card = fileCard(page, FILTER_PATH);
+  await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
+  await card.getByRole('button', { name: 'Written ✓', exact: true }).waitFor();
+
+  // The Cmd is the one card with a Run it button: the original label, one shell line, and no restart.
+  const cmd = page.locator('.manual .snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
+  assert.equal(await cmd.count(), 1, 'exactly one Cmd');
+  assert.equal(await cmd.locator('.snippet-head span').first().innerText(), 'Inspect the workbench extension and canvas registration');
+  assert.equal((await cmd.locator('.snippet-head').innerText()).includes('restarts the session'), false, 'it no longer restarts a session');
+  assert.deepEqual((await cmd.locator('pre').innerText()).split('\n'), ['$ copilot extensions']);
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await page.getByLabel('Terminal input').fill('clear');
+  await page.getByLabel('Terminal input').press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.terminal .term-line, .terminal .term-cmd').length === 0);
+  await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  await page.locator('.terminal .term-line', { hasText: LISTING }).first().waitFor();
+
+  // The simulated listing, tagged SIM like every line of it, and no Copilot session: the one line sent was `copilot extensions`.
+  assert.equal(await page.locator('.terminal .term-line').count(), 1, 'the listing is the only output line');
+  assert.equal(await page.locator('.terminal .term-line:not(:has(.sim-tag))').count(), 0, 'every line carries the SIM tag');
+  assert.equal(await page.locator('.terminal .term-line.error').count(), 0, 'the Cmd runs cleanly');
+  assert.deepEqual(bench.terminalLines(), ['copilot extensions']);
+  assert.deepEqual(
+    bench.calls.filter((call) => /\/api\/copilot/.test(call.path)).map((call) => call.path),
+    [],
+    'no live Copilot session was requested',
+  );
+  assert.match(await page.locator('.terminal .term-scroll').innerText(), /SIM/);
+
+  // The optional Verify card passes on the same file, and it completes the step as it always did.
+  const verify = page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true });
+  await verify.click();
+  await page.locator('.verify-msg.pass').waitFor();
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /Canvas filter and HTML escaper executed and verified/);
+  assert.equal((await progress(page))[CANVAS], true);
+  await snap(page, 'lab26-a3-bench-cmd-lists-the-workbench-and-verify-passes.png');
+});
+
+test('lab26.a3.verifyFailsWithGuidanceUntilTheCardIsWritten_andTheBoardNeverNeededIt', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 26, stepIdx: 0 });
+  watchDialogs(page);
+
+  await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
+  await page.locator('.verify-msg.fail').waitFor();
+
+  assert.match(await page.locator('.verify-msg.fail').innerText(), /filter\.mjs/);
+  assert.deepEqual(await progress(page), {}, 'a failed bench check completes nothing');
+  assert.match(await page.locator('.verify-card').first().innerText(), /Finish the simulation above/);
+});
+
+// ── A1 again: how much a reader has to read ──────────────────────────────────
+
+/**
+ * Words a reader sees in the step outside drawers and the privilege note. A word is a token with a letter or a digit in it, so an
+ * arrow or a tick mark is not one, and the text is read the way a reader sees it (innerText), so two elements that sit side by side
+ * are two words. A closed drawer is down to its summary, because its content is not rendered. `rows` is the part of that which is
+ * the board's own data: the issue rows, with an inspector when one is open.
+ */
+const visibleWords = (page) =>
+  page.locator('.manual-inner').evaluate((root) => {
+    const words = (text) => text.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
+    const hidden = [...root.querySelectorAll('.note, .step-nav')].reduce((sum, element) => sum + words(element.innerText), 0);
+    const live = [...root.querySelectorAll('.sim-live')].reduce((sum, element) => sum + words(element.textContent ?? ''), 0);
+    const total = words(root.innerText) - hidden - live;
+    const rows = words(root.querySelector('[data-brd="rows"]')?.innerText ?? '');
+    return { total, rows, chrome: total - rows };
+  });
+
+test('lab26.a1.theStepStaysWithinTheWordBudgetAtTheStartAndWithTheInspectorOpen', async () => {
+  const { page } = await openBoard();
+  const counts = { start: await visibleWords(page) };
+
+  await button(page, 'Open').click();
+  counts.open = await visibleWords(page);
+  await button(page, 'Inspect #55').click();
+  counts.openWithABenignInspector = await visibleWords(page);
+  await button(page, 'Adversarial board').click();
+  await button(page, 'Inspect #999').click();
+  counts.hostileInspector = await visibleWords(page);
+
+  console.log(`lab26 visible words: ${JSON.stringify(counts)}`);
+  assert.ok(counts.start.total >= 100, `the count is real: ${counts.start.total} words at the start`);
+  // What the step itself says, with the board's rows set aside, stays lean in every state; the whole step is within the budget
+  // at the start and after a filter, and with an inspector open, which the learner asked for, it has room for the inspector.
+  for (const [state, { chrome }] of Object.entries(counts)) assert.ok(chrome <= CHROME_BUDGET, `${state}: ${chrome} words outside the rows, over ${CHROME_BUDGET}`);
+  for (const state of ['start', 'open']) {
+    assert.ok(counts[state].total <= TOTAL_BUDGET, `${state}: ${counts[state].total} visible words, over ${TOTAL_BUDGET}`);
+  }
+  for (const state of ['openWithABenignInspector', 'hostileInspector']) {
+    assert.ok(counts[state].total <= INSPECTOR_TOTAL_BUDGET, `${state}: ${counts[state].total} visible words, over ${INSPECTOR_TOTAL_BUDGET}`);
+  }
 });
 
 // ── A1 again: the kit's completion chip at phone width ───────────────────────

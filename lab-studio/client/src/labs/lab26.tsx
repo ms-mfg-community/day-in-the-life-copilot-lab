@@ -1,5 +1,5 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
-import { Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
+import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
 // `.jsx`, not `.js` or nothing: board.ts and Board.tsx differ only in case, so on a case-insensitive checkout (Windows, macOS) the
 // other two would resolve to board.ts. TypeScript and Vite both map `.jsx` to the `.tsx` file only.
 import { Board } from "./sims/lab26/Board.jsx";
@@ -55,9 +55,8 @@ export const lab26: Lab = {
             figure={TRACK5_FIGURES.lab26}
             caption={
               <>
-                From the real lab: display → action request → host → updated
-                display. The host checks the capability token at that boundary
-                before it acts.
+                Display → action request → host → updated display. The host
+                checks the capability token at that boundary.
               </>
             }
           />
@@ -70,16 +69,14 @@ export const lab26: Lab = {
               completesStep="lab26/canvas"
               intro={
                 <>
-                  <strong>Filter the board, then feed it a hostile title.</strong>{" "}
-                  Apply Open and Closed, then inspect #999 on the adversarial
-                  board.
+                  <strong>Filter the board, then feed it a hostile title.</strong>
                 </>
               }
             >
               <Board />
             </SimFrame>
           </div>
-          <Drawer title="Reference: the three canvases, their modes and who must allow what">
+          <Drawer title="Reference: canvases, modes and policy">
             <p>
               Lab 26 brings the enterprise harness onto an operator surface via
               the project-scoped extension at{" "}
@@ -136,29 +133,31 @@ export const lab26: Lab = {
               extensions; an administrator resolves a denial.
             </p>
           </Drawer>
-          <p>
-            Complete the Lab 26 hands-on exercise by authoring the state filter
-            and HTML escaper module in the workspace — the Verify step imports
-            and executes both functions against open/closed issues and hostile
-            HTML strings:
-          </p>
-          <FileCard
-            path=".github/extensions/sdlc-filter/filter.mjs"
-            content={BOARD_FILTER_MJS}
-            label=".github/extensions/sdlc-filter/filter.mjs"
-          />
-          <p>
-            The bench cannot render a canvas, but it can confirm the host
-            registered them. The first line starts a live Copilot session (or
-            restarts the one you have open), so it needs your Copilot sign-in.{" "}
-            <code>/extensions</code> is simulated and lists the workbench with
-            its three canvases, and <code>/exit</code> closes the session.
-          </p>
-          <Cmd
-            label="Inspect the workbench extension and canvas registration"
-            lines={["copilot", "/extensions", "/exit"]}
-            restart
-          />
+          <BenchDrawer>
+            <p>
+              Needs GitHub sign-in and the workspace shell, not a Copilot
+              session. Complete the Lab 26 hands-on exercise by authoring the
+              state filter and HTML escaper module in the workspace; the Verify
+              card runs both functions against open and closed issues and
+              hostile HTML strings. Insert the card first:
+            </p>
+            <FileCard
+              path=".github/extensions/sdlc-filter/filter.mjs"
+              content={BOARD_FILTER_MJS}
+              label=".github/extensions/sdlc-filter/filter.mjs"
+            />
+            <p>
+              The bench cannot render a canvas. From the shell,{" "}
+              <code>copilot extensions</code> prints a simulated listing of the
+              workbench and its three canvases, and no Copilot session starts.
+              The listing does not prove an extension loaded in a real session;
+              there you would type <code>/extensions</code>.
+            </p>
+            <Cmd
+              label="Inspect the workbench extension and canvas registration"
+              lines={["copilot extensions"]}
+            />
+          </BenchDrawer>
         </>
       ),
     },

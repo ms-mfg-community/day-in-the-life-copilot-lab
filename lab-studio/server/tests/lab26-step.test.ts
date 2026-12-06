@@ -108,7 +108,7 @@ describe("lab26/canvas is a simulation that completes the step", () => {
     const at = (needle: string): number => markup.indexOf(needle);
 
     expect(at('<section class="sim-frame"')).toBeGreaterThan(at("Privilege and admin boundary."));
-    expect(at("Reference: the three canvases")).toBeGreaterThan(at('<section class="sim-frame"'));
+    expect(at("Reference: canvases, modes and policy")).toBeGreaterThan(at('<section class="sim-frame"'));
   });
 
   it("body.theSimulationOpensWithItsInvitationBeforeAnyControl", () => {
@@ -121,7 +121,7 @@ describe("lab26/canvas is a simulation that completes the step", () => {
   it("body.theReferenceDrawer.keepsTheThreeCanvasesTheirModesAndThePolicyAndIsClosed", () => {
     const markup = html(step(CANVAS).body);
     const reference =
-      /<details class="kit-drawer"><summary>Reference: the three canvases, their modes and who must allow what<\/summary>([\s\S]*?)<\/details>/.exec(
+      /<details class="kit-drawer"><summary>Reference: canvases, modes and policy<\/summary>([\s\S]*?)<\/details>/.exec(
         markup,
       )?.[1] ?? "";
 
@@ -159,13 +159,95 @@ describe("the lab's animated figure follows the privilege note", () => {
     const caption = /<span class="kit-figure-cap">([\s\S]*?)<\/span>/.exec(html(step(CANVAS).body))?.[1] ?? "";
     const flat = caption.replace(/\s+/g, " ");
 
-    expect(flat).toContain("display → action request → host → updated display");
+    expect(flat.toLowerCase()).toContain("display → action request → host → updated display");
     expect(flat).toContain("capability token");
     expect(flat).toContain("boundary");
   });
 });
 
+describe("the optional bench is one drawer holding the card and the shell command", () => {
+  const drawer = (): string => /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(html(step(CANVAS).body))?.[1] ?? "";
+
+  it("benchDrawer.isTheOnlyOneInTheStep_andIsClosedByDefault", () => {
+    const markup = html(step(CANVAS).body);
+
+    expect(markup.match(/class="kit-drawer bench-drawer"/g)).toHaveLength(1);
+    expect(markup).toContain('<details class="kit-drawer bench-drawer"><summary>Optional · practice on the signed-in bench (Insert, Run it, Verify)</summary>');
+  });
+
+  it("benchDrawer.holdsTheUnchangedFileCardThenTheCmdAndNothingElseDoes", () => {
+    const all = elements(step(CANVAS).body);
+    const cards = all.filter((element) => typeof element.props.path === "string");
+    const cmds = all.filter((element) => Array.isArray(element.props.lines));
+    const inside = drawer();
+
+    expect(cards.map((card) => card.props.path)).toEqual([".github/extensions/sdlc-filter/filter.mjs"]);
+    expect(cmds).toHaveLength(1);
+    expect(inside.indexOf("Insert for me ▸")).toBeGreaterThan(-1);
+    expect(inside.indexOf("Run it ▸")).toBeGreaterThan(inside.indexOf("Insert for me ▸"));
+    expect(html(step(CANVAS).body).indexOf("Insert for me ▸")).toBeGreaterThan(html(step(CANVAS).body).indexOf('class="kit-drawer bench-drawer"'));
+    expect(frameOf(html(step(CANVAS).body))).not.toContain("Run it ▸");
+  });
+
+  it("cmd.listsTheWorkbenchFromTheShell_withTheOriginalLabelAndNoRestart", () => {
+    const [cmd] = elements(step(CANVAS).body).filter((element) => Array.isArray(element.props.lines));
+
+    expect(cmd?.props.lines).toEqual(["copilot extensions"]);
+    expect(cmd?.props.label).toBe("Inspect the workbench extension and canvas registration");
+    expect(cmd?.props.restart).toBeUndefined();
+    expect(drawer()).not.toContain("restarts the session");
+  });
+
+  it.each([["lab26/canvas"], ["lab26/trust"]])("cmds.%s.noneStartsALiveCopilotSessionOrTypesASlashCommand", (key) => {
+    for (const cmd of elements(step(key).body).filter((element) => Array.isArray(element.props.lines))) {
+      for (const line of cmd.props.lines ?? []) {
+        expect(line.trim(), line).not.toBe("copilot");
+        expect(line.trim().startsWith("/"), line).toBe(false);
+      }
+      expect(cmd.props.restart, "no restart").toBeFalsy();
+    }
+  });
+
+  it("body.isTheNoteThenTheFigureThenTheSimulationThenTheReferenceThenTheBench", () => {
+    const markup = html(step(CANVAS).body);
+    const at = (needle: string): number => markup.indexOf(needle);
+
+    expect(at('<figure class="kit-figure">')).toBeGreaterThan(at("Privilege and admin boundary."));
+    expect(at('<section class="sim-frame"')).toBeGreaterThan(at('<figure class="kit-figure">'));
+    expect(at("Reference: canvases, modes and policy")).toBeGreaterThan(at('<section class="sim-frame"'));
+    expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Reference: canvases, modes and policy"));
+  });
+
+  it("drawer.saysWhatTheListingIsAndIsNot", () => {
+    const inside = drawer().replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+
+    expect(inside).toContain("copilot extensions prints a simulated listing");
+    expect(inside).toContain("no Copilot session starts");
+    expect(inside).toContain("does not prove an extension loaded in a real session");
+  });
+});
+
 describe("the board at the start, as the step renders it", () => {
+  /**
+   * What a reader sees: the text of the markup with every drawer closed down to its summary, less the privilege note, counted as
+   * words (a token with a letter or a digit in it), so an arrow or a tick mark is not one. Tags are replaced by spaces, so two
+   * elements that sit side by side are two words, as they are on screen.
+   */
+  const visibleWords = (markup: string): number => {
+    const text = markup
+      .replace(/<details[^>]*>\s*<summary>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 ")
+      .replace(/^<div class="note">[\s\S]*?<\/div>/, " ")
+      .replace(/<[^>]*>/g, " ");
+    return text.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
+  };
+
+  it("body.visibleWordsOutsideDrawersAndThePrivilegeNote.stayWithinTheBudgetTheTenRowsAllow", () => {
+    // The target is about 250 words a step. The Manual adds the eyebrow, the heading and two completion cards (about 40 words)
+    // around this body, and the ten issues are about 135 words of fixture data before the step has said anything, so the body is
+    // held to what it measures with a little room: the browser test holds the whole step and what it says outside the rows.
+    expect(visibleWords(html(step(CANVAS).body))).toBeLessThanOrEqual(275);
+  });
+
   const frame = (): string => frameOf(html(step(CANVAS).body));
   const buttons = (markup: string): [string, string][] =>
     [...markup.matchAll(/<button type="button" class="brd-choice" aria-pressed="(true|false)">([^<]*)<\/button>/g)].map(
@@ -240,7 +322,7 @@ describe("the board at the start, as the step renders it", () => {
   });
 
   it("fixtureDetails.isAClosedDrawerHoldingTheEpicTheNoteAndTheSyntheticRuns", () => {
-    const drawer = /<details class="kit-drawer"><summary>Fixture details[\s\S]*?<\/details>/.exec(frame())?.[0] ?? "";
+    const drawer = /<details class="kit-drawer"><summary>Fixture: epic, note, synthetic runs[\s\S]*?<\/details>/.exec(frame())?.[0] ?? "";
 
     expect(drawer).toContain("synthetic");
     expect(drawer).toContain("Epic #47");

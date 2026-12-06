@@ -29,6 +29,7 @@ export function Board(): JSX.Element {
 
   return (
     <div className="brd">
+      <Todo items={view.todo} />
       <Source view={view} />
       <Controls view={view} act={act} />
       <p className="brd-summary" data-brd="summary">
@@ -40,9 +41,8 @@ export function Board(): JSX.Element {
           {view.note}
         </p>
       ) : null}
-      <Todo items={view.todo} />
       <p className="brd-bundled" data-brd="bundled">
-        computeReadiness, filterByLabel and escapeHtml here are the bundled example from the workbench, not your workspace code.
+        computeReadiness, filterByLabel and escapeHtml are the bundled example, not your workspace code.
       </p>
       <FixtureDetails board={view.board} />
     </div>

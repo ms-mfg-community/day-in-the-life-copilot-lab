@@ -184,7 +184,7 @@ export function Todo({ items }: { items: readonly TodoItem[] }): JSX.Element {
 export function FixtureDetails({ board }: { board: BoardFixture }): JSX.Element {
   const { epic, recentRuns } = board;
   return (
-    <Drawer title="Fixture details: epic, note, recent runs (synthetic)">
+    <Drawer title="Fixture: epic, note, synthetic runs">
       {epic ? (
         <p>
           Epic #{epic.number}: <span className="brd-text">{epic.title}</span> ({epic.state}; labels{" "}
