@@ -804,11 +804,11 @@ test('lab27.a2.theStepsKeepToAboutTwoHundredFiftyVisibleWordsOutsideThePinnedDia
   assert.ok(counts.start.own >= 100, `the count is real: ${counts.start.own} words at the start`);
 
   // Step 2 and step 3 have no pipeline diagram, so their whole innerText is counted, the Back and Next buttons included.
-  for (const [stepIdx, ceiling] of [[1, 250], [2, 300]]) {
+  for (const stepIdx of [1, 2]) {
     const step = await openStep(context, studio.base, { lab: 27, stepIdx });
     const { total } = await wordCounts(step);
     t.diagnostic(`step ${stepIdx + 1} visible words: ${total}`);
-    assert.ok(total <= ceiling, `step ${stepIdx + 1}: ${total} visible words`);
+    assert.ok(total <= 250, `step ${stepIdx + 1}: ${total} visible words`);
     await step.close();
   }
 });

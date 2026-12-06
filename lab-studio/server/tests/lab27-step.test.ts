@@ -509,9 +509,9 @@ describe("lab27/agentevals-otel follows the fixture and asks a question the lear
     expect(readFileSync(resolve(client, "labs/lab27.tsx"), "utf8")).toMatch(/^\/\/ quiz-authoring: balanced$/m);
   });
 
-  it("body.visibleWords.stayNearTheBudgetWithTheReferenceInADrawer", () => {
-    // The Manual adds about 40 words (the eyebrow and the title); the target of about 250 is held to what this step writes.
-    expect(visibleWords(html(bridge().body))).toBeLessThanOrEqual(280);
+  it("body.visibleWords.stayWithinTheBudgetWithTheReferenceInADrawer", () => {
+    // The Manual adds about 35 words (the eyebrow and the title), so about 210 here is about 245 on screen; the target is about 250.
+    expect(visibleWords(html(bridge().body))).toBeLessThanOrEqual(215);
   });
 });
 

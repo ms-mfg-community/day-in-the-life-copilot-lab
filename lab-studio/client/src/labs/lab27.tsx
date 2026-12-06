@@ -316,7 +316,7 @@ stimuli:
   - name: route-pr-diff-to-code-reviewer # requiredAgents: code-reviewer
   - name: negative-direct-read-no-mutation-or-push # forbiddenAgents: contoso-dev, code-reviewer`;
 
-const BRIDGE_SNIPPET = `# AgentEvals EVAL.yaml (v1.0), trimmed
+const BRIDGE_SNIPPET = `# EVAL.yaml, trimmed
 name: contoso-agent-and-skill-evals
 assert:
   - name: issued_tool_calls
@@ -331,7 +331,7 @@ assert:
         args: any
         max_duration_ms: 45000
 
-# A log event for that test, on the invoke_agent span from Lab 25's span tree
+# The log event for issued_tool_calls, on Lab 25's invoke_agent span
 event_name:                    gen_ai.evaluation.result
 gen_ai.evaluation.name:        issued_tool_calls
 gen_ai.evaluation.score.value: 1.0
@@ -574,23 +574,20 @@ export const lab27: Lab = {
       body: (
         <>
           <p>
-            Three projects share the name &ldquo;AgentEvals&rdquo;:{" "}
-            <code>agentevals.io</code>, the archived{" "}
-            <code>EntityProcess/agentv</code>, and{" "}
-            <code>agentevals-dev/agentevals</code>. Only the last one evaluates
-            recorded traces. The reference below the quiz compares them with
-            Vally.
+            Three unrelated projects share the name &ldquo;AgentEvals&rdquo;.
+            Only <code>agentevals-dev/agentevals</code> scores recorded traces;
+            the reference below the quiz compares all three with Vally.
           </p>
           <Snippet title="AgentEvals EVAL.yaml and OTel gen_ai.evaluation.result bridge">
             {BRIDGE_SNIPPET}
           </Snippet>
           <Quiz
             stepKey="lab27/agentevals-otel"
-            question="The recorded reviewer trial made two model calls, 0.48 AIC and 0.79 AIC, and its root invoke_agent span carries 1.27 AIC. An evaluator attaches a 1.0 / pass result to the span it judged. What does the trial cost?"
+            question="The recorded trial made two model calls, 0.48 AIC and 0.79 AIC; its root invoke_agent span carries 1.27 AIC. An evaluator attaches a 1.0 / pass result to the span it judged. What does the trial cost?"
             options={[
-              "1.27 AIC: the root span already totals both chat calls, so sum it once; the 1.0 / pass result is a log event on the span it judged and adds no cost",
-              "2.54 AIC: sum the root span and its two chat children, because the evaluation result attaches to the root and everything beneath it counts",
-              "0 AIC: the evaluation event replaces the cost attribute on the span it judged, so the trial's cost is read from the result and not the span",
+              "1.27 AIC: the root span already totals both calls, so sum it once; the result is a log event and adds no cost",
+              "2.54 AIC: add the root span to its two chat children, because the result attaches to the root",
+              "0 AIC: the result replaces the cost attribute on the span it judged, so cost is read from the result",
             ]}
             correct={0}
             explain="A root invoke_agent span already totals its chat children, so 0.48 + 0.79 = 1.27 AIC is summed once, from the root. A gen_ai.evaluation.result event attaches a score and a label to the span it judged; it is a result, not a cost record."
@@ -631,8 +628,9 @@ export const lab27: Lab = {
                     Seven headline evaluator types, twelve in the reference;{" "}
                     <code>assert:</code> supersedes the deprecated{" "}
                     <code>execution.evaluators</code>; its schema URL returns
-                    404; the &ldquo;canonical implementation&rdquo; (AgentV) is
-                    archived. A <code>code_judge</code> such as{" "}
+                    404; the &ldquo;canonical implementation&rdquo; (AgentV,{" "}
+                    <code>EntityProcess/agentv</code>) is archived. A{" "}
+                    <code>code_judge</code> such as{" "}
                     <code>issued_tool_calls</code> needs a thin adapter, because{" "}
                     <code>tool-calls-issued.cjs</code> speaks the Vally grader
                     protocol
@@ -658,8 +656,7 @@ export const lab27: Lab = {
             </table>
           </Drawer>
           <Note>
-            <strong>Track 5 and the series are complete.</strong> Lab 27 is the
-            last of the 27 labs, across five tracks.
+            <strong>Track 5 and the series are complete.</strong>
           </Note>
         </>
       ),
