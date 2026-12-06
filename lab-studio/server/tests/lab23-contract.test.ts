@@ -77,21 +77,44 @@ const isReservedClass = (token: string): boolean =>
   RESERVED_CLASSES.includes(token) || token === "idg" || token.startsWith("idg-");
 
 describe("Lab 23's simulation folder is found, so the scans below are not about nothing", () => {
-  it("sims.lab23.holdsTheRunnerItsPureLogicAndItsStylesheet", () => {
+  it("sims.lab23.holdsTheRunnerTheDeclareExerciseTheDrillTheirPureLogicAndTheirStylesheets", () => {
     expect(all.map(({ file }) => file).sort()).toEqual(
       expect.arrayContaining([
+        "Action.tsx",
+        "DeclareAndPlace.tsx",
+        "DeclareCards.tsx",
+        "DeclareMap.tsx",
+        "DrillView.tsx",
+        "Rehearsal.tsx",
         "RunnerControls.tsx",
         "RunnerPanels.tsx",
         "RunnerSteps.tsx",
         "RunnerView.tsx",
         "WorkflowRunner.tsx",
+        "declare.css",
+        "declare.ts",
+        "drill.css",
+        "drill.ts",
+        "fixture-declare.ts",
+        "fixture-drill.ts",
+        "fixture-overlay.ts",
         "fixture-qa.ts",
         "fixture.ts",
+        "map-nav.ts",
+        "overlay.ts",
         "run-state.ts",
         "runner.css",
         "runner.ts",
+        "tabs.ts",
       ]),
     );
+  });
+
+  it("names.noTwoScripts.differOnlyByCaseOrExtension", () => {
+    // `Declare.tsx` beside `declare.ts` made `import "./Declare"` load the logic file on a case-insensitive file system.
+    const bases = scripts.map(({ file }) => file.replace(/\.tsx?$/, "").toLowerCase());
+
+    expect(bases.filter((base, i) => bases.indexOf(base) !== i)).toEqual([]);
   });
 });
 

@@ -1,0 +1,157 @@
+/* ───────── Lab 23's rehearsal tabs and its broken-overlay drill (client/src/labs/sims/lab23) ─────────
+   A tab strip over the runner and the drill, and the drill's own rows. The drill reuses the runner's .wfr rules and declare.css's
+   card and code blocks. Every state is words as well as colour: the pressed edit is a filled button with a dot, the selected tab
+   is filled with a dot, and each stage row says its verdict (✓ passed, ✕ refused, blocked, waits for) in text. Nothing animates.
+   Every rule is scoped under .manual and uses a wfr- class, so none of it reaches the manual's own prose, tables or code. */
+
+.manual .wfr-rehearsal {
+  min-width: 0;
+}
+
+.manual .wfr-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+/* The runner tab's own instruction, set above the runner the way the drill's sits above the drill (same type as the runner's). */
+.manual p.wfr-prompt {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.manual .wfr-tab {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 14px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+  /* A button's text does not wrap by default, so a long label would push past a very narrow column. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.manual .wfr-tab:hover {
+  border-color: var(--live-deep);
+}
+
+.manual .wfr-tab:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.manual .wfr-tab[aria-selected="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.manual .wfr-tab[aria-selected="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+/* ── the drill ─────────────────────────────────────────────────────────────── */
+
+.manual .wfr.wfr-drl .wfr-btn[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.manual .wfr.wfr-drl .wfr-btn[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.manual .wfr .wfr-drl-set .wfr-btns {
+  margin-top: 6px;
+}
+
+.manual .wfr .wfr-drl-stages {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manual .wfr .wfr-drl-stage {
+  padding: 8px 12px;
+  background: var(--paper-raise);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid var(--paper-edge);
+  border-radius: 8px;
+}
+
+.manual .wfr .wfr-drl-ok {
+  border-left-color: var(--verify);
+}
+
+.manual .wfr .wfr-drl-fail {
+  border-left-color: var(--wfr-bad);
+}
+
+/* A stage with no verdict yet has a dashed edge, a shape and not only a colour. */
+.manual .wfr .wfr-drl-todo,
+.manual .wfr .wfr-drl-waiting,
+.manual .wfr .wfr-drl-blocked {
+  border-left-style: dashed;
+}
+
+.manual .wfr p.wfr-drl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+}
+
+.manual .wfr .wfr-drl-status {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+.manual .wfr .wfr-drl-ok .wfr-drl-status {
+  color: var(--wfr-ok);
+}
+
+.manual .wfr .wfr-drl-fail .wfr-drl-status {
+  color: var(--wfr-bad);
+}
+
+.manual .wfr .wfr-drl-stage .wfr-pre {
+  margin-top: 6px;
+}
+
+.manual .wfr p.wfr-drl-rule {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--sim);
+  background: var(--sim-soft);
+  border-radius: 0 6px 6px 0;
+}
+
+@media (forced-colors: active) {
+  .manual .wfr-tab[aria-selected="true"],
+  .manual .wfr.wfr-drl .wfr-btn[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+  }
+
+  .manual .wfr .wfr-drl-stage {
+    border-left-color: CanvasText;
+  }
+}

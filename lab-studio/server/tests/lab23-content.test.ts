@@ -6,10 +6,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
- * What Lab 23's two steps are after Loop A, read from the lab file as text and from the steps as rendered markup: the step
- * keys the learner's progress hangs on, where the figure and the runner sit, that the quiz comes after the runner and
- * completes the step, the copy that says what the bench replay assumes, and the visible-word budget the common spec sets
- * (about 250 words a step outside drawers and the privilege note). The runner's own behaviour is in lab23-runner*.test.ts.
+ * What Lab 23's two steps are after Loop B, read from the lab file as text and from the steps as rendered markup: the step
+ * keys the learner's progress hangs on, that step 1 is a simulation step its frame completes (with the bench in one closed
+ * drawer and the copy that says what the replay assumes), that step 2 holds the two tabs and a quiz that completes the step,
+ * where the figure and the frames sit, and the visible-word budget the common spec sets (about 250 words a step outside
+ * drawers and the privilege note). The simulations' own behaviour is in lab23-declare, lab23-drill and lab23-runner*.test.ts.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -65,19 +66,25 @@ describe("Lab 23's steps keep their identity and say what they are now", () => {
     ]);
   });
 
-  it("step1.completion.keepsItsVerifyIdAndStaysMixed", () => {
-    expect(steps[0]?.kind).toBe("mixed");
+  it("step1.completion.isASimStepThatItsSimulationCompletesAndItKeepsItsOptionalVerifyId", () => {
+    expect(steps[0]?.kind).toBe("sim");
     expect(steps[0]?.verifyId).toBe("lab23/overlay");
     expect(steps[0]?.quiz).toBeFalsy();
-    expect(steps[0]?.simCompletes).toBeFalsy();
+    expect(steps[0]?.simCompletes).toBe(true);
   });
 
-  it("step2.completion.isASimStepThatTheQuizCompletesAndTheRunnerDoesNot", () => {
+  it("step2.completion.isASimStepThatTheQuizCompletesAndTheRehearsalsDoNot", () => {
     expect(steps[1]?.kind).toBe("sim");
     expect(steps[1]?.quiz).toBe(true);
     expect(steps[1]?.verifyId).toBeUndefined();
     expect(steps[1]?.simCompletes).toBeFalsy();
-    expect(source).not.toContain("completesStep");
+  });
+
+  it("source.completesStep.isBoundToStepOneAloneAndInItsOwnChunk", () => {
+    const [stepOne, stepTwo] = source.split(/\bkey:\s*"lab23\/caveats"/);
+
+    expect(stepOne?.match(/\bcompletesStep="([^"]*)"/g)).toEqual(['completesStep="lab23/overlay"']);
+    expect(stepTwo).not.toContain("completesStep");
   });
 
   it("lab23.source.enrolsInTheQuizLintAndLeavesTheQuizOffIndexOne", () => {
@@ -86,18 +93,19 @@ describe("Lab 23's steps keep their identity and say what they are now", () => {
   });
 });
 
-describe("step 1: the figure, then the bench, then the copy about the replay", () => {
-  it("step1.order.isThePrivilegeNoteThenTheFigureThenTheCardThenTheCmd", () => {
+describe("step 1: the figure, then the simulation, then the reference, then the optional bench", () => {
+  it("step1.order.isThePrivilegeNoteThenTheFigureThenTheSimulationThenTheDrawers", () => {
     const markup = html(steps[0]?.body);
 
     expect(markup.startsWith('<div class="note"><strong>Privilege and admin boundary.</strong>')).toBe(true);
     const figure = markup.indexOf('<figure class="kit-figure">');
-    const card = markup.indexOf("contoso-stages.yml");
-    const cmd = markup.indexOf("Run it ▸");
-    expect(markup.indexOf("</div>")).toBeLessThan(figure);
+    const frame = markup.indexOf('class="sim-frame"');
+    const reference = markup.indexOf("Reference: why declare, then place");
+    const bench = markup.indexOf("bench-drawer");
     expect(markup.slice(markup.indexOf("</div>") + "</div>".length).startsWith('<figure class="kit-figure">')).toBe(true);
-    expect(figure).toBeLessThan(card);
-    expect(card).toBeLessThan(cmd);
+    expect(figure).toBeLessThan(frame);
+    expect(frame).toBeLessThan(reference);
+    expect(reference).toBeLessThan(bench);
   });
 
   it("step1.figure.isTheLabs23CaptureWithTheThreeThingsItShowsInItsCaption", () => {
@@ -109,6 +117,15 @@ describe("step 1: the figure, then the bench, then the copy about the replay", (
     );
     expect(markup).toContain("Enlarge ⤢");
     expect(markup).toContain("Text description");
+  });
+
+  it("step1.frame.isTheDeclareExerciseBoundToTheStepAndOpeningWithTheQuestion", () => {
+    const markup = html(steps[0]?.body);
+
+    expect(markup).toContain("Declare the stages, then place them");
+    expect(plain(markup)).toContain("Where would you stop to review an epic and the implementation?");
+    expect(markup).toContain("Reset ↺");
+    expect(markup).toContain("Simulated in your browser");
   });
 
   it("step1.benchCopy.saysTheReplayAssumesEarlierApprovalsAndTheRunnerAnswersGates", () => {
@@ -129,17 +146,27 @@ describe("step 1: the figure, then the bench, then the copy about the replay", (
     expect(text).not.toContain("checks it at both");
   });
 
-  it("step1.bench.stillHasExactlyOneFileCardAndOneCmdVisibleAndUnchanged", () => {
+  it("step1.bench.isOneFileCardAndOneCmdInsideTheOneClosedBenchDrawerAndNowhereElse", () => {
     const markup = html(steps[0]?.body);
+    const drawerAt = markup.indexOf('<details class="kit-drawer bench-drawer">');
+    const drawer = markup.slice(drawerAt, markup.indexOf("</details>", drawerAt));
 
+    expect(markup.match(/bench-drawer"/g)).toHaveLength(1);
     expect(markup.match(/Insert for me ▸/g)).toHaveLength(1);
     expect(markup.match(/Run it ▸/g)).toHaveLength(1);
-    expect(markup).not.toContain("bench-drawer");
+    expect(drawer).toContain("Insert for me ▸");
+    expect(drawer).toContain("Run it ▸");
+    expect(drawer.indexOf("Insert for me ▸")).toBeLessThan(drawer.indexOf("Run it ▸"));
+    expect(markup.slice(drawerAt, drawerAt + 80)).not.toContain(" open");
+  });
+
+  it("step1.bench.pointsTheReaderAtTheBrowserDrillForTheSameThreeStages", () => {
+    expect(plain(html(steps[0]?.body))).toContain("Try a broken overlay tab runs the same three stages in the browser");
   });
 });
 
-describe("step 2: the runner, then the quiz that completes the step", () => {
-  it("step2.order.isTheRunnerInItsFrameThenTheQuiz", () => {
+describe("step 2: the rehearsals, then the quiz that completes the step", () => {
+  it("step2.order.isTheTabbedRehearsalsInTheirFrameThenTheQuiz", () => {
     const markup = html(steps[1]?.body);
 
     expect(markup.indexOf('class="sim-frame"')).toBeGreaterThan(-1);
@@ -150,9 +177,33 @@ describe("step 2: the runner, then the quiz that completes the step", () => {
   it("step2.frame.isTitledAndCarriesTheAmberSimulatedBadgeAndReset", () => {
     const markup = html(steps[1]?.body);
 
-    expect(markup).toContain("Run the overlaid workflow: reject, fix, resume");
+    expect(markup).toContain("Run the workflow, then break the overlay");
     expect(markup).toContain("simulated");
     expect(markup).toContain("Reset ↺");
+  });
+
+  it("step2.tabs.areTheRunnerSelectedFirstAndTheBrokenOverlayDrillBesideIt", () => {
+    const markup = html(steps[1]?.body);
+    const tabs = [...markup.matchAll(/<button[^>]*role="tab"[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
+
+    expect(markup).toContain('role="tablist"');
+    expect(tabs).toEqual(["Run the workflow", "Try a broken overlay"]);
+    expect(markup.match(/aria-selected="true"/g)).toHaveLength(1);
+    expect(/<button[^>]*aria-selected="true"[^>]*>Run the workflow<\/button>/.test(markup)).toBe(true);
+  });
+
+  it("step2.drill.isNotOnThePageUntilItsTabIsChosen", () => {
+    const markup = html(steps[1]?.body);
+
+    expect(markup).not.toContain("wfr-drl");
+    expect(markup).toContain("Run next step");
+  });
+
+  it("step2.instructions.theRunnerTabCarriesItsOwnAndTheFrameHasNoIntroThatWouldDescribeOnlyOneTab", () => {
+    const markup = html(steps[1]?.body);
+
+    expect(markup).not.toContain('class="sim-intro"');
+    expect(plain(markup)).toContain("Approve three gates, reject review-qa, fix the work outside the run, then resume the same gate.");
   });
 
   it("step2.quiz.asksWhatStaysUnchangedWhenARejectedRunResumes", () => {
@@ -162,14 +213,23 @@ describe("step 2: the runner, then the quiz that completes the step", () => {
     expect(text).toContain("reject review-qa, apply the sample fix, refresh QA and press Resume");
   });
 
+  it("step2.quiz.explainDistinguishesOutsideQaUpdateFromResumeStatusChange", () => {
+    const explain = /<Quiz[\s\S]*?explain="([^"]+)"/.exec(source)?.[1] ?? "";
+
+    expect(explain).not.toContain("Only qa-review.md changed");
+    expect(explain).toContain("leave state.json unchanged");
+    expect(explain).toContain("Resume changes status from paused to running");
+    expect(explain).toContain("7996baf9, review-qa and step index 9");
+  });
+
   it("step2.visibleWords.stayWithinTheSpecsBudgetOfAbout250", () => {
-    // Measured at 248. The ceiling leaves room for a word or two, not for a paragraph: copy added here is copy to cut elsewhere.
+    // Measured at 255 with the tab strip. The ceiling leaves room for a word or two, not for a paragraph: copy added here is copy to cut elsewhere.
     expect(visibleWords(html(steps[1]?.body))).toBeLessThanOrEqual(260);
   });
 
-  it("step1.visibleWords.areLowerThanTheStepWasBeforeLoopA", () => {
-    // The audit measured 414 words for the step as it shipped. The SHA-pinned card and the Cmd stay visible in Loop A,
-    // so the step cannot reach 250 until Loop B moves them into the bench drawer; it must not grow in the meantime.
-    expect(visibleWords(html(steps[0]?.body))).toBeLessThan(414);
+  it("step1.visibleWords.stayWithinTheSpecsBudgetOfAbout250NowThatTheBenchIsInItsDrawer", () => {
+    // Measured at 198 (the audit measured 414 for the step as it first shipped, and Loop A 347). The card and the Cmd are inside
+    // the closed bench drawer now, so the step leads with the simulation and the figure.
+    expect(visibleWords(html(steps[0]?.body))).toBeLessThanOrEqual(250);
   });
 });

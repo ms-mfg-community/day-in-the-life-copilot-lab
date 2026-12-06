@@ -232,9 +232,37 @@ describe("the runner parked at review-qa", () => {
     expect(text).toContain("choice: approve (review-plan) → reject (review-qa) changed");
   });
 
-  it("view.rejectAtReviewQa.offersResumeAndTheWorkOutsideTheRunAndNothingElse", () => {
-    expect(buttonsOf(parkedAtQa())).toEqual(["Resume", "Apply the sample fix", "Refresh QA"]);
+  it("view.rejectAtReviewQa.offersWorkOutsideTheRunBeforeResumeAndNothingElse", () => {
+    expect(buttonsOf(parkedAtQa())).toEqual(["Apply the sample fix", "Refresh QA", "Resume"]);
     expect(textOf(parkedAtQa())).toContain("Work outside the run");
+  });
+
+  it("view.rejectAtReviewQa.putsWorkAndStateDiffBeforeSecondaryResumeAndFoldsCompletedSteps", () => {
+    const parked = parkedAtQa();
+    const fixed = reduce(parked, { type: "fix" });
+    const refreshed = reduce(fixed, { type: "refresh-qa" });
+    const parkedHtml = markup(parked);
+    const fixedHtml = markup(fixed);
+    const refreshedHtml = markup(refreshed);
+
+    // Work outside the run and the state.json diff sit between the QA verdict and the paused Resume control.
+    expect(parkedHtml.indexOf('class="wfr-qa"')).toBeLessThan(parkedHtml.indexOf('class="wfr-work"'));
+    expect(parkedHtml.indexOf('class="wfr-work"')).toBeLessThan(parkedHtml.indexOf('class="wfr-result"'));
+    expect(parkedHtml.indexOf('class="wfr-result"')).toBeLessThan(parkedHtml.indexOf('class="wfr-act wfr-park"'));
+
+    // Primary button emphasis follows the rework sequence: Fix -> Refresh QA -> Resume (early Resume stays enabled).
+    expect(parkedHtml).toMatch(/class="wfr-btn wfr-primary"[^>]*>Apply the sample fix<\/button>/);
+    expect(parkedHtml).toMatch(/class="wfr-btn"[^>]*>Resume<\/button>/);
+    expect(fixedHtml).toMatch(/class="wfr-btn wfr-primary"[^>]*>Refresh QA<\/button>/);
+    expect(fixedHtml).toMatch(/class="wfr-btn"[^>]*>Resume<\/button>/);
+    expect(refreshedHtml).toMatch(/class="wfr-btn wfr-primary"[^>]*>Resume<\/button>/);
+
+    // Completed steps 0-8 fold into a closed history drawer while step 9 stays visible outside it.
+    expect(parkedHtml).toContain("<details class=\"kit-drawer\"><summary>9 completed steps (0–8)</summary>");
+    const outsideDrawers = plain(parkedHtml.replace(/<details[\s\S]*?<\/details>/g, " "));
+    expect(outsideDrawers).toContain("9 review-qa");
+    expect(outsideDrawers).not.toContain("0 epic");
+    expect(outsideDrawers.split(" ").length).toBeLessThanOrEqual(240);
   });
 
   it("view.rejectAtReviewQa.showsTheQaVerdictWithUnmetAndUnverifiedEvidence", () => {
@@ -294,7 +322,7 @@ describe("the runner after resume, and at the end", () => {
     const again = play(...TO_REVIEW_QA, reject, { type: "resume" }, reject);
 
     expect(JSON.parse(stateJsonOf(again))).toMatchObject({ status: "paused", current_step_id: "review-qa" });
-    expect(buttonsOf(again)[0]).toBe("Resume");
+    expect(buttonsOf(again)).toEqual(["Apply the sample fix", "Refresh QA", "Resume"]);
   });
 
   it("view.approvingAfterTheFix.completesTheRunInTheVirtualState", () => {

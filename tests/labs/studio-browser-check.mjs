@@ -618,6 +618,9 @@ test('track5Labs21To24And26.browser.insertRunCmdVerifyAndQuizCompleteInRealBrows
 test('lab23Overlay.browser.reworkOnOneGateIsRefusedByTheBenchAndTheVerifierUntilTheCardIsInsertedAgain', async () => {
   const file = '.specify/workflows/overlays/speckit/contoso-stages.yml';
   await openLab(23);
+  // The step keeps its card and Cmd in the optional bench drawer, which is closed until the learner opens it.
+  const drawer = page.locator('.manual details.bench-drawer');
+  if (await drawer.getAttribute('open') === null) await drawer.locator('summary').click();
   const card = fileCard(file);
   await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
   await card.getByRole('button', { name: 'Written ✓', exact: true }).waitFor();

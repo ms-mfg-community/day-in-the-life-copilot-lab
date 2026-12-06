@@ -77,15 +77,37 @@ function GatePanel({ step, dispatch }: { step: GateStep; dispatch: Dispatch }): 
   );
 }
 
-function PausedPanel({ state, dispatch }: { state: RunnerState; dispatch: Dispatch }): JSX.Element {
+function PausedPanel({
+  state,
+  dispatch,
+  workFirst,
+  resumePrimary,
+}: {
+  state: RunnerState;
+  dispatch: Dispatch;
+  workFirst?: boolean;
+  resumePrimary?: boolean;
+}): JSX.Element {
   return (
-    <div className="wfr-act wfr-park" tabIndex={-1} data-wfr-focus>
+    <div
+      className="wfr-act wfr-park"
+      tabIndex={workFirst ? undefined : -1}
+      data-wfr-focus={workFirst ? undefined : ""}
+    >
       <h3>
         Paused at <code>{currentStep(state).id}</code>, step index {state.index}
       </h3>
-      <p>Parked on this gate without rewinding. Resume asks this same gate again and never approves for you.</p>
+      <p>
+        {workFirst
+          ? "Parked without rewinding. Resume (early or after QA) re-asks this gate and never approves for you."
+          : "Parked on this gate without rewinding. Resume asks this same gate again and never approves for you."}
+      </p>
       <div className="wfr-btns">
-        <button type="button" className="wfr-btn wfr-primary" onClick={() => dispatch({ type: "resume" })}>
+        <button
+          type="button"
+          className={resumePrimary ? "wfr-btn wfr-primary" : "wfr-btn"}
+          onClick={() => dispatch({ type: "resume" })}
+        >
           Resume
         </button>
       </div>
@@ -114,26 +136,62 @@ function EndPanel({ state }: { state: RunnerState }): JSX.Element {
   );
 }
 
-export function Controls({ state, dispatch }: { state: RunnerState; dispatch: Dispatch }): JSX.Element {
+export function Controls({
+  state,
+  dispatch,
+  workFirst = false,
+  resumePrimary = true,
+}: {
+  state: RunnerState;
+  dispatch: Dispatch;
+  workFirst?: boolean;
+  resumePrimary?: boolean;
+}): JSX.Element {
   const step = currentStep(state);
   if (canNext(state)) return <ReadyPanel state={state} dispatch={dispatch} />;
   if (canAnswer(state) && step.kind === "gate") return <GatePanel step={step} dispatch={dispatch} />;
-  if (state.status === "paused") return <PausedPanel state={state} dispatch={dispatch} />;
+  if (state.status === "paused") {
+    return (
+      <PausedPanel
+        state={state}
+        dispatch={dispatch}
+        workFirst={workFirst}
+        resumePrimary={resumePrimary}
+      />
+    );
+  }
   return <EndPanel state={state} />;
 }
 
 /** Apply a fix and run QA again: both happen outside the run, so neither one touches the run's position. */
-export function WorkPanel({ state, dispatch }: { state: RunnerState; dispatch: Dispatch }): JSX.Element {
+export function WorkPanel({
+  state,
+  dispatch,
+  focusTarget = false,
+  qaApproved = false,
+}: {
+  state: RunnerState;
+  dispatch: Dispatch;
+  focusTarget?: boolean;
+  qaApproved?: boolean;
+}): JSX.Element {
   const titleId = useId();
+  const fixPrimary = focusTarget && !state.fixApplied;
+  const refreshPrimary = focusTarget && state.fixApplied && !qaApproved;
   return (
-    <section className="wfr-work" aria-labelledby={titleId}>
+    <section
+      className="wfr-work"
+      aria-labelledby={titleId}
+      tabIndex={focusTarget ? -1 : undefined}
+      data-wfr-focus={focusTarget ? "" : undefined}
+    >
       <h3 id={titleId}>Work outside the run</h3>
       <p>No workflow command runs: change the code, then rerun QA.</p>
       <p className="wfr-label">Sample fix · {state.fixApplied ? "✓ applied" : "not applied yet"}</p>
       <div className="wfr-btns">
         <button
           type="button"
-          className="wfr-btn"
+          className={fixPrimary ? "wfr-btn wfr-primary" : "wfr-btn"}
           aria-disabled={state.fixApplied ? true : undefined}
           onClick={() => {
             if (!state.fixApplied) dispatch({ type: "fix" });
@@ -141,7 +199,11 @@ export function WorkPanel({ state, dispatch }: { state: RunnerState; dispatch: D
         >
           Apply the sample fix
         </button>
-        <button type="button" className="wfr-btn" onClick={() => dispatch({ type: "refresh-qa" })}>
+        <button
+          type="button"
+          className={refreshPrimary ? "wfr-btn wfr-primary" : "wfr-btn"}
+          onClick={() => dispatch({ type: "refresh-qa" })}
+        >
           Refresh QA
         </button>
       </div>

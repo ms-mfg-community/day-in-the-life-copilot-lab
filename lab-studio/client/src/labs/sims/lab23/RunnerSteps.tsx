@@ -1,3 +1,4 @@
+import { Drawer } from "../../kit";
 import { RUN_ID, RUN_INPUT, STEPS, type StepDef } from "./fixture";
 import { stepState, type RunnerState, type StepStatus } from "./runner";
 
@@ -37,27 +38,42 @@ export function RunHeader(): JSX.Element {
   );
 }
 
-/** The ten resolved steps, numbered the way state.json counts them, with where the run stands. */
+function StepRow({ step, index, status }: { step: StepDef; index: number; status: StepStatus }): JSX.Element {
+  const here = status === "next" || status === "asking" || status === "paused" || status === "failed";
+  return (
+    <li className={`wfr-step wfr-${status}`} aria-current={here ? "step" : undefined}>
+      <span className="wfr-num">{index}</span>
+      <code className="wfr-id">{step.id}</code>
+      <Tags step={step} />
+      {STATUS_TEXT[status] ? <span className="wfr-st">{STATUS_TEXT[status]}</span> : null}
+    </li>
+  );
+}
+
+/** The ten resolved steps, numbered the way state.json counts them, with earlier completed rows folded into history. */
 export function StepList({ state }: { state: RunnerState }): JSX.Element {
+  const entries = STEPS.map((step, index) => ({ step, index, status: stepState(state, index) }));
+  let doneCount = 0;
+  while (doneCount < entries.length && entries[doneCount]?.status === "done") doneCount += 1;
+  const foldCount = doneCount >= 2 ? Math.min(doneCount, entries.length - 1) : 0;
+  const folded = entries.slice(0, foldCount);
+  const visible = entries.slice(foldCount);
+
   return (
     <div className="wfr-steps-wrap">
+      {folded.length > 0 ? (
+        <Drawer title={`${folded.length} completed steps (0–${folded.length - 1})`}>
+          <ol className="wfr-steps" aria-label="Completed steps">
+            {folded.map(({ step, index, status }) => (
+              <StepRow key={step.id} step={step} index={index} status={status} />
+            ))}
+          </ol>
+        </Drawer>
+      ) : null}
       <ol className="wfr-steps" aria-label="The ten resolved steps, numbered by current_step_index">
-        {STEPS.map((step, i) => {
-          const status = stepState(state, i);
-          const here = status === "next" || status === "asking" || status === "paused" || status === "failed";
-          return (
-            <li
-              key={step.id}
-              className={`wfr-step wfr-${status}`}
-              aria-current={here ? "step" : undefined}
-            >
-              <span className="wfr-num">{i}</span>
-              <code className="wfr-id">{step.id}</code>
-              <Tags step={step} />
-              {STATUS_TEXT[status] ? <span className="wfr-st">{STATUS_TEXT[status]}</span> : null}
-            </li>
-          );
-        })}
+        {visible.map(({ step, index, status }) => (
+          <StepRow key={step.id} step={step} index={index} status={status} />
+        ))}
       </ol>
       <p className="wfr-cap">
         Numbers are <code>current_step_index</code>, from 0. The base gates list no policy, so this rehearsal

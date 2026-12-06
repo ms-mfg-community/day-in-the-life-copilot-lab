@@ -18,14 +18,26 @@ export function RunnerView({
 }): JSX.Element {
   const qa = qaView(state);
   const lastCommand = lastCommandId(state);
+  const pausedAtQa = state.status === "paused" && canWork(state);
+  const qaApproved = qa !== null && qa.verdict === "approve" && !qa.stale;
   return (
     <div className="wfr">
       <RunHeader />
       <StepList state={state} />
       {qa ? <QaPanel qa={qa} /> : lastCommand ? <ArtifactPanel stepId={lastCommand} /> : null}
-      <Controls state={state} dispatch={dispatch} />
-      {canWork(state) ? <WorkPanel state={state} dispatch={dispatch} /> : null}
-      <ResultBox state={state} />
+      {pausedAtQa ? (
+        <>
+          <WorkPanel state={state} dispatch={dispatch} focusTarget qaApproved={qaApproved} />
+          <ResultBox state={state} />
+          <Controls state={state} dispatch={dispatch} workFirst resumePrimary={qaApproved} />
+        </>
+      ) : (
+        <>
+          <Controls state={state} dispatch={dispatch} />
+          <ResultBox state={state} />
+          {canWork(state) ? <WorkPanel state={state} dispatch={dispatch} qaApproved={qaApproved} /> : null}
+        </>
+      )}
       <StateBox state={state} />
       <RequiredLines />
     </div>

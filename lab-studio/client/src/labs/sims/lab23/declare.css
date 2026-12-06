@@ -1,0 +1,170 @@
+/* ───────── Lab 23's declare-then-place exercise (client/src/labs/sims/lab23) ─────────
+   Three paper cards (declare, place, map) in the same look as the runner's. The cards reuse the runner's .wfr rules (buttons,
+   labels, code blocks), so this file adds only what is new: the card, a result with its verdict word and a left edge, and the map's
+   list of steps with the detail that opens under the chosen one. Every state is words as well as colour: a verdict word and a
+   symbol on each result, "← edited" on the changed manifest line, and base, overlay and gate written on every step. Nothing
+   animates. Every rule is scoped under .manual and uses a wfr- class, so none of it reaches the manual's own prose, tables or
+   code. */
+
+.manual .wfr .wfr-card {
+  padding: 10px 14px;
+  background: var(--paper-raise);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+}
+
+/* What the last press printed: a left edge in the verdict's colour and, always, the verdict in words. */
+.manual .wfr .wfr-dcl-out {
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: #f7f9fb;
+  border-left: 4px solid var(--paper-edge);
+  border-radius: 0 8px 8px 0;
+}
+
+.manual .wfr .wfr-dcl-pass {
+  border-left-color: var(--verify);
+}
+
+.manual .wfr .wfr-dcl-refused {
+  border-left-color: var(--wfr-bad);
+}
+
+.manual .wfr p.wfr-dcl-verdict {
+  margin: 0 0 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.manual .wfr .wfr-dcl-pass .wfr-dcl-verdict {
+  color: var(--wfr-ok);
+}
+
+.manual .wfr .wfr-dcl-refused .wfr-dcl-verdict {
+  color: var(--wfr-bad);
+}
+
+.manual .wfr .wfr-dcl-out .wfr-pre {
+  margin-top: 4px;
+}
+
+/* The amber the terminal's SIM tag uses on this dark surface (about 8:1 against it). */
+.manual .wfr .wfr-dcl-edited {
+  font-weight: 700;
+  color: #e3b341;
+}
+
+/* ── the map: a vertical list of steps, each opening its detail directly under it ─────────── */
+
+.manual .wfr .wfr-map-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manual .wfr .wfr-map-item {
+  min-width: 0;
+}
+
+.manual .wfr .wfr-map-node {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.manual .wfr .wfr-map-node:hover {
+  background: #fff;
+  border-color: var(--live-deep);
+}
+
+.manual .wfr .wfr-map-node:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+/* The selected step is a filled dot and a thick left edge as well as a tint, so it is not colour alone. */
+.manual .wfr .wfr-map-node[aria-pressed="true"] {
+  background: var(--live-soft);
+  border-color: var(--live-deep);
+  box-shadow: inset 5px 0 0 var(--live-deep);
+}
+
+/* A step the overlay placed has a blue edge and says "overlay" in words; a base step keeps the plain border. */
+.manual .wfr .wfr-map-overlay .wfr-map-node {
+  border-left: 5px solid var(--live-deep);
+}
+
+.manual .wfr .wfr-map-dot {
+  flex: none;
+  width: 14px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--live-deep);
+}
+
+.manual .wfr .wfr-map-name {
+  flex: 1 1 7em;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.manual .wfr .wfr-map-tag {
+  flex: none;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+/* The detail sits under its step, set in from the left like a note on it. */
+.manual .wfr .wfr-map-detail {
+  min-width: 0;
+  margin: 4px 0 4px 14px;
+  padding: 6px 12px 8px;
+  background: var(--paper-raise);
+  border-left: 3px solid var(--live);
+  border-radius: 0 8px 8px 0;
+}
+
+.manual .wfr .wfr-dcl-fact {
+  margin: 0 0 4px;
+}
+
+.manual .wfr .wfr-dcl-fact strong {
+  color: var(--ink);
+}
+
+.manual .wfr .wfr-map-detail .wfr-pre {
+  margin-top: 6px;
+}
+
+@media (forced-colors: active) {
+  .manual .wfr .wfr-dcl-out {
+    border-left-color: CanvasText;
+  }
+
+  .manual .wfr .wfr-map-node[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+  }
+}
