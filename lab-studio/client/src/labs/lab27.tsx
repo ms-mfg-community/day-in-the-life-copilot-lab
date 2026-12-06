@@ -447,6 +447,11 @@ export const lab27: Lab = {
               </tbody>
             </table>
           </Drawer>
+          <Drawer title="Reference: the full grader listing">
+            <Snippet title="tool-calls-issued.mjs, read only">
+              {ISSUED_GRADER_MJS}
+            </Snippet>
+          </Drawer>
           <Drawer title="Reference: why grade what was issued">
             <p>
               Lab 19 scans your agents for drift once a week, and the{" "}

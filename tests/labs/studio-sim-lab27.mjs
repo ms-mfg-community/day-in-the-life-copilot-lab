@@ -779,7 +779,7 @@ test('lab27.a1.completingTheStepAtPhoneWidthKeepsTheCompletionChipInsideTheFrame
 
 // ── A2: the walls of text are in drawers, the diagram stays, and the words are counted ───────────────────────
 
-test('lab27.a2.theStepIsTheReplayThenTheDiagramThenTwoClosedReferenceDrawersThenTheBenchDrawer', async () => {
+test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersThenTheBenchDrawer', async () => {
   const { page, bench } = await openReplay();
 
   const layout = await page.evaluate(() => {
@@ -802,16 +802,17 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenTwoClosedReferenceDrawersThen
     drawersInOrder: true,
     summaries: [
       'Reference: what each rule matches',
+      'Reference: the full grader listing',
       'Reference: why grade what was issued',
       'Optional · practice on the signed-in bench (Insert, Run it, Verify)',
     ],
-    open: [false, false, false],
+    open: [false, false, false, false],
     benchLast: true,
   });
 
   // The pipeline diagram stays visible and working (the pinned tests drive it), and the card is out of sight in the bench drawer.
   assert.equal(await page.locator('figure.idg').isVisible(), true);
-  assert.equal(await page.locator('.manual .snippet:visible').count(), 0, 'no file card is on screen until the bench drawer is opened');
+  assert.equal(await page.locator('.manual .snippet:visible').count(), 0, 'no file card is on screen until a drawer is opened');
 
   // The event-rule table and the long reasoning are in their drawers, whole.
   const rulesDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: what each rule matches' });
@@ -821,6 +822,15 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenTwoClosedReferenceDrawersThen
   const whyDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: why grade what was issued' });
   await whyDrawer.locator('summary').click();
   assert.match(await whyDrawer.innerText(), /git -C "my repo" push/);
+
+  // The full grader is readable without the bench: its own reference drawer holds the listing, the bench drawer stays shut, and the
+  // listing is text to read, with no card actions on it.
+  const listingDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: the full grader listing' });
+  await listingDrawer.locator('summary').click();
+  assert.match(await listingDrawer.innerText(), /export function gradeIssuedToolCalls\(trajectory, config\)/);
+  assert.match(await listingDrawer.innerText(), /Missing required agent dispatch: /);
+  assert.equal(await listingDrawer.locator('.snippet button').count(), 0, 'a listing to read: nothing in it to press');
+  assert.equal(await page.locator('details.bench-drawer').getAttribute('open'), null, 'the bench drawer was never opened');
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-a2-the-reference-drawers-open.png');
 });

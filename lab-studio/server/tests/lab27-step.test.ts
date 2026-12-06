@@ -125,7 +125,8 @@ describe("lab27/graders is a simulation that completes the step", () => {
     expect(at('<section class="sim-frame"')).toBeGreaterThanOrEqual(0);
     expect(at('<figure class="idg">')).toBeGreaterThan(at('<section class="sim-frame"'));
     expect(at("Reference: what each rule matches")).toBeGreaterThan(at('<figure class="idg">'));
-    expect(at("Reference: why grade what was issued")).toBeGreaterThan(at("Reference: what each rule matches"));
+    expect(at("Reference: the full grader listing")).toBeGreaterThan(at("Reference: what each rule matches"));
+    expect(at("Reference: why grade what was issued")).toBeGreaterThan(at("Reference: the full grader listing"));
     expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Reference: why grade what was issued"));
   });
 
@@ -192,6 +193,37 @@ describe("lab27/graders is a simulation that completes the step", () => {
 
   it("reference.theFiveStageSentence.isStillInTheBody", () => {
     expect(textOf(html(step(GRADERS).body))).toContain("Stimulus → Executor → Trajectory → Graders → Score");
+  });
+
+  it("reference.theFullGraderListing.isInAClosedDrawerOfItsOwnThatTheBenchDoesNotHold", () => {
+    // A signed-out learner has no bench, so the listing they can read must not be only the bench card's.
+    const markup = html(step(GRADERS).body);
+    const drawer = /<details class="kit-drawer"><summary>Reference: the full grader listing<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+    const bench = /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+
+    expect(decode(drawer)).toContain("export function gradeIssuedToolCalls(trajectory, config)");
+    expect(drawer).not.toContain("Insert for me");
+    expect(drawer).not.toContain("Open in Files");
+    expect(markup.match(/<details class="kit-drawer"><summary>/g)).toHaveLength(3);
+    expect(bench).toContain("Insert for me ▸");
+  });
+
+  it("reference.theFullGraderListing.isTheBenchCardsOwnTextWordForWord", () => {
+    // It is the same file the card inserts, so it cannot drift from the grader the server checks.
+    const markup = html(step(GRADERS).body);
+    const drawer = /<details class="kit-drawer"><summary>Reference: the full grader listing<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+    const listing = decode(/<pre>([\s\S]*?)<\/pre>/.exec(drawer)?.[1] ?? "");
+    const card = elements(step(GRADERS).body).find((element) => element.props.path === ".github/evals/graders/tool-calls-issued.mjs");
+
+    expect(listing.length).toBeGreaterThan(1000);
+    expect(listing).toBe(String(card?.props.content));
+  });
+
+  it("reference.theFullGraderListing.isTitledApartFromTheCardPathSoNoTestTakesItForTheCard", () => {
+    const heads = [...html(step(GRADERS).body).matchAll(/<div class="snippet-head"><span>([^<]*)<\/span>/g)].map((match) => match[1]);
+
+    expect(heads.filter((head) => head === ".github/evals/graders/tool-calls-issued.mjs")).toHaveLength(1);
+    expect(heads).toHaveLength(2);
   });
 
   it("body.theFrameMarkup.usesNoClassOrControlLabelTheCardTestsLookFor", () => {
