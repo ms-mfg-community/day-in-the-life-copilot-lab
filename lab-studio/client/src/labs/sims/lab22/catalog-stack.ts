@@ -116,14 +116,13 @@ export interface YamlLine {
 /** Stands where a line of the file is left out of what the simulation shows. The whole file is in the step's reference drawer. */
 export const ELIDED = "    …";
 
-/** An entry's lines with `url:` and `description:` left out, each marked where it stood. The lines that matter here stay: the name, the priority and `install_allowed`. */
+/** An entry's lines with `description:` left out, marked where it stood. What the lesson turns on stays: the name, the URL, the priority and `install_allowed`. */
 const excerpt = (lines: readonly string[]): readonly string[] =>
-  lines.map((text) => (/^\s+(url|description):/.test(text) ? ELIDED : text));
+  lines.map((text) => (/^\s+description:/.test(text) ? ELIDED : text));
 
 /**
- * The project's .specify/preset-catalogs.yml as the fixture has it, without its comments and with the long `url:` and
- * `description:` lines marked as left out, or null when there is no file. The community entry is the part a learner adds by
- * re-declaring it.
+ * The project's .specify/preset-catalogs.yml as the fixture has it, without its comments and with each `description:` line marked
+ * as left out, or null when there is no file. The community entry is the part a learner adds by re-declaring it.
  */
 export function projectYaml(config: ConfigName): readonly YamlLine[] | null {
   if (config === "builtin") return null;

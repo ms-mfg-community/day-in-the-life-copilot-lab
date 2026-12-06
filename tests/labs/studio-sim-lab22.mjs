@@ -756,8 +756,21 @@ const NOT_FOUND = "Error: Preset 'community-governance' not found in catalog";
 const NO_RESULTS = 'No presets found matching your criteria.';
 const SAMPLE_NOTE = 'Illustrative sample: the real community catalog lists many. Use an ID from your own results.';
 const UNREACHABLE_NOTE = "contoso-approved's URL is illustrative and unreachable, so it lists nothing here.";
-const ORG_YAML = ['catalogs:', '  - name: "contoso-approved"', '    …', '    priority: 1', '    install_allowed: true', '    …'];
-const COMMUNITY_YAML = ['  - name: "community"', '    …', '    priority: 2', '    install_allowed: false', '    …'];
+const ORG_YAML = [
+  'catalogs:',
+  '  - name: "contoso-approved"',
+  '    url: "https://raw.githubusercontent.com/contoso/spec-kit-catalog/main/catalog.json"',
+  '    priority: 1',
+  '    install_allowed: true',
+  '    …',
+];
+const COMMUNITY_YAML = [
+  '  - name: "community"',
+  '    url: "https://raw.githubusercontent.com/github/spec-kit/main/presets/catalog.community.json"',
+  '    priority: 2',
+  '    install_allowed: false',
+  '    …',
+];
 const STRIP_BUILTIN = ['env:absent:unset', 'project:absent:absent', 'user:absent:absent', 'builtin:active:active'];
 const STRIP_PROJECT = ['env:absent:unset', 'project:active:active', 'user:skipped:skipped', 'builtin:skipped:skipped'];
 

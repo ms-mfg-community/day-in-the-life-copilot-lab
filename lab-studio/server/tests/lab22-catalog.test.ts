@@ -129,8 +129,10 @@ describe("the precedence strip", () => {
 
 describe("the project's catalog file", () => {
   const texts = (name: ConfigName): string[] => (projectYaml(name) ?? []).map((l) => l.text);
-  const ORG_EXCERPT = ["catalogs:", '  - name: "contoso-approved"', ELIDED, "    priority: 1", "    install_allowed: true", ELIDED];
-  const COMMUNITY_EXCERPT = ['  - name: "community"', ELIDED, "    priority: 2", "    install_allowed: false", ELIDED];
+  const ORG_URL = '    url: "https://raw.githubusercontent.com/contoso/spec-kit-catalog/main/catalog.json"';
+  const COMMUNITY_URL = '    url: "https://raw.githubusercontent.com/github/spec-kit/main/presets/catalog.community.json"';
+  const ORG_EXCERPT = ["catalogs:", '  - name: "contoso-approved"', ORG_URL, "    priority: 1", "    install_allowed: true", ELIDED];
+  const COMMUNITY_EXCERPT = ['  - name: "community"', COMMUNITY_URL, "    priority: 2", "    install_allowed: false", ELIDED];
 
   it("projectYaml.noProjectFile.hasNoYaml", () => {
     expect(projectYaml("builtin")).toBeNull();
@@ -162,11 +164,15 @@ describe("the project's catalog file", () => {
     expect(texts("redeclared")).toContain("    install_allowed: false");
   });
 
-  it("projectYaml.theLongUrlAndDescriptionLines.areLeftOutAndEachMarkedWhereItStood", () => {
+  it("projectYaml.theDescriptionLines.areLeftOutAndEachMarkedWhereItStood", () => {
     const shown = texts("redeclared");
 
-    expect(shown.filter((text) => /\b(url|description):/.test(text))).toEqual([]);
-    expect(shown.filter((text) => text === ELIDED)).toHaveLength(4);
+    expect(shown.filter((text) => /\bdescription:/.test(text))).toEqual([]);
+    expect(shown.filter((text) => text === ELIDED)).toHaveLength(2);
+  });
+
+  it("projectYaml.theUrlLines.stayBecauseTheyNameWhereEachCatalogComesFrom", () => {
+    expect(texts("redeclared").filter((text) => /^\s+url:/.test(text))).toEqual([ORG_URL, COMMUNITY_URL]);
   });
 
   it("projectYaml.theExcerpt.keepsTheLineCountOfTheFile", () => {

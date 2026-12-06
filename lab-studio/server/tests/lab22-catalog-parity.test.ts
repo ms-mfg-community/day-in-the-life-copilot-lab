@@ -109,10 +109,10 @@ describe("preset-catalogs.yml and the simulation's projection of it", () => {
   });
 
   it.each(["org", "redeclared"] as const)(
-    "file.theExcerptShownUnder%s.isTheFilesOwnLinesWithOnlyUrlAndDescriptionLeftOut",
+    "file.theExcerptShownUnder%s.isTheFilesOwnLinesWithOnlyDescriptionLeftOut",
     (name) => {
       const shown = (projectYaml(name) ?? []).map((row) => row.text);
-      const same = shown.map((text, i) => (text === ELIDED ? /^\s+(url|description):/.test(content[i] ?? "") : text === content[i]));
+      const same = shown.map((text, i) => (text === ELIDED ? /^\s+description:/.test(content[i] ?? "") : text === content[i]));
 
       expect(same.filter((ok) => !ok)).toEqual([]);
       expect(shown.length).toBeGreaterThan(0);

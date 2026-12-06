@@ -229,8 +229,8 @@ export const lab22: Lab = {
               the warning and <code>Project ready.</code>, and an empty{" "}
               <code>preset list</code> ends with the hint{" "}
               <code>Install a preset with: specify preset add &lt;pack-name&gt;</code>.
-              The YAML excerpt leaves out each entry&apos;s <code>url</code> and{" "}
-              <code>description</code> lines; the whole file is below.
+              The YAML excerpt leaves out each entry&apos;s{" "}
+              <code>description</code> line; the whole file is below.
             </Note>
             <Snippet title="labs/fixtures/lab22/preset-catalogs.yml">
               {CATALOGS_YML_LINES.join("\n")}
