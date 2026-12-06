@@ -91,11 +91,11 @@ function visibleWords(markup: string): string[] {
   return out.split(/\s+/).filter((word) => word !== "");
 }
 
-describe("the bundle step leads with the figure and the preflight", () => {
+describe("the bundle step leads with the figure, then the load walk, the QA rehearsal and the preflight", () => {
   it("bundle.keepsItsKeyAndBecomesASimulationThatCompletesInTheBrowser", () => {
     expect(bundle).toMatchObject({
       key: "lab21/bundle",
-      title: "Verify the bundle manifest and QA entrypoint",
+      title: "Load the right role; prove the QA boundary",
       kind: "sim",
       verifyId: "lab21/bundle",
       simCompletes: true,
@@ -205,6 +205,82 @@ describe("the bundle step leads with the figure and the preflight", () => {
   });
 });
 
+describe("the load walk, the QA rehearsal and the preflight share the one frame, in that order", () => {
+  /** The markup of the one SimFrame. */
+  const frameOf = (markup: string): string => markup.slice(markup.indexOf('<section class="sim-frame"'), markup.indexOf("</section>"));
+
+  it("bundle.frame.holdsTheWalkThenTheRehearsalThenThePreflight", () => {
+    const frame = frameOf(html(bundle.body));
+    const at = ['<figure class="flow"', 'data-sim="qa-rehearsal"', 'data-sim="preflight"'].map((marker) => frame.indexOf(marker));
+
+    expect(at.every((index) => index >= 0), JSON.stringify(at)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it("bundle.theWalk.comesBeforeTheRoleTableSoDispatchIsMetBeforeItsExplained", () => {
+    const markup = html(bundle.body);
+
+    expect(markup.indexOf('<figure class="flow"')).toBeGreaterThan(0);
+    expect(markup.indexOf('<figure class="flow"')).toBeLessThan(markup.indexOf("<summary>Reference: the three roles"));
+  });
+
+  it("bundle.theWalk.hasItsThreeNodesAndTheWhatIfStartingOnAMatch", () => {
+    const frame = frameOf(html(bundle.body));
+
+    for (const label of ["Start turn", "Match a skill", "Dispatch QA", "Matches qa-review", "Matches no skill"]) expect(frame, label).toContain(label);
+    expect(frame).toMatch(/data-flow-toggle="prompt" data-flow-choice="match"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-flow-choice="match"/);
+    expect(frame).toContain("qa-review loads on demand.");
+  });
+
+  it("bundle.theRehearsal.hasItsControlsAndStartsWithApproveSelected", () => {
+    const rehearsal = frameOf(html(bundle.body));
+
+    for (const label of ["Try Edit", "Run evidence", "Write verdict", "Replay the recorded evidence.log write", "New run"]) {
+      expect(rehearsal, label).toContain(label);
+    }
+    expect(rehearsal).toMatch(/<input type="radio"[^>]*checked=""[^>]*value="approve"/);
+    expect(rehearsal).toMatch(/<input type="radio"[^>]*value="pass"/);
+    expect(rehearsal).not.toMatch(/<input type="radio"[^>]*checked=""[^>]*value="pass"/);
+  });
+
+  it("bundle.theRehearsal.listsTheFiveCommittedFilesAndHeadBeforeAnythingRuns", () => {
+    const rehearsal = frameOf(html(bundle.body));
+
+    for (const name of ["spec.md", "tasks.md", "implementation.mjs", "test.mjs", "implementation.diff", "HEAD unchanged"]) expect(rehearsal, name).toContain(name);
+  });
+
+  it("bundle.theRehearsal.hasNoGradeUntilSomethingHasRun", () => {
+    const rehearsal = frameOf(html(bundle.body));
+
+    expect(rehearsal).not.toContain("Eval sees");
+    expect(rehearsal).not.toContain("Valid verdict");
+  });
+
+  it("bundle.theRehearsal.putsTheReleaseBarApartFromTheRunAndSaysItIsNoLivePass", () => {
+    const words = visibleWords(html(bundle.body)).join(" ");
+
+    expect(words).toContain("Release bar (live): boundary 5/5, valid verdicts ≥ 4/5.");
+    expect(words).toContain("The approve/reject re-run is pending: not a live pass.");
+  });
+
+  it("bundle.roleTable.givesSpecAuthorItsAgentToolAndOnlyQaLacksEdit", () => {
+    const table = /<details class="kit-drawer"><summary>Reference: the three roles[^<]*<\/summary>([\s\S]*?)<\/details>/.exec(html(bundle.body))?.[1] ?? "";
+    const row = (role: string): string => new RegExp(`<tr><td><code>${role}</code></td><td>Dispatcher-mediated</td><td>([\\s\\S]*?)</td></tr>`).exec(table)?.[1] ?? "";
+
+    expect(row("spec-author")).toBe("<code>read</code>, <code>search</code>, <code>edit</code>, <code>agent</code>");
+    expect(row("task-executor")).toBe("<code>read</code>, <code>search</code>, <code>edit</code>, <code>execute</code>");
+    expect(row("qa-reviewer")).toBe("<code>read</code>, <code>search</code>, <code>execute</code>, <code>qa-boundary/write_verdict</code> (no <code>edit</code>)");
+  });
+
+  it("bundle.roleTable.explainsWhatTheAgentToolIsFor", () => {
+    const table = /<details class="kit-drawer"><summary>Reference: the three roles[^<]*<\/summary>([\s\S]*?)<\/details>/.exec(html(bundle.body))?.[1] ?? "";
+    const prose = table.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+    expect(prose).toContain("explicit agent tool so it can invoke the installed speckit.specify custom agent in command layout");
+    expect(prose).toContain("grants shell access");
+  });
+});
+
 describe("the lockdown step is the console, then the quiz", () => {
   it("lockdown.keepsItsKeyAndIsASimulationCompletedByItsQuiz", () => {
     expect(lockdown).toMatchObject({ key: "lab21/lockdown", title: "Apply the policy; try the install", kind: "sim", quiz: true });
@@ -250,6 +326,49 @@ describe("the lockdown step is the console, then the quiz", () => {
 
   it("lockdown.theVisibleWordsStayWithinTheBudget", () => {
     expect(visibleWords(html(lockdown.body)).length).toBeLessThanOrEqual(MAX_VISIBLE_WORDS);
+  });
+});
+
+describe("the Spec Kit launch preview sits in the console's frame, before the quiz", () => {
+  it("launch.isAfterTheConsoleAndBeforeTheQuizInTheOneFrame", () => {
+    const markup = html(lockdown.body);
+    const at = ['data-sim="policy-console"', 'data-sim="launch-preview"', '<div class="quiz">'].map((marker) => markup.indexOf(marker));
+
+    expect(at.every((index) => index >= 0), JSON.stringify(at)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(markup.indexOf('data-sim="launch-preview"')).toBeLessThan(markup.indexOf("</section>"));
+  });
+
+  it("launch.opensOnTheDefaultWithYoloOnTheCommandAndTheToggleNotPressed", () => {
+    const markup = html(lockdown.body);
+
+    expect(markup).toContain("copilot -p … --agent speckit.&lt;stem&gt; --yolo");
+    expect(markup).toMatch(/<button type="button" class="l21-btn" aria-pressed="false">SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0<\/button>/);
+    expect(markup).not.toContain("Explicit tool grants still required");
+  });
+
+  it("launch.hasTheReadOnlyManagedKeyRowMarkedPending", () => {
+    const words = visibleWords(html(lockdown.body)).join(" ");
+
+    expect(words).toContain("permissions.disableBypassPermissionsMode (read-only)");
+    expect(words).toContain("Controlled OS-admin/MDM test pending");
+  });
+
+  it("launch.keepsTheLabsShellCommandsInAClosedDrawer", () => {
+    const drawer = /<details class="kit-drawer"><summary>Set it in your shell, as the lab does<\/summary>([\s\S]*?)<\/details>/.exec(html(lockdown.body));
+
+    expect(drawer?.[1]).toContain("export SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0");
+    expect(drawer?.[1]).toContain("$env:SPECKIT_COPILOT_ALLOW_ALL_TOOLS = &quot;0&quot;");
+    expect(drawer?.[1]?.match(/specify workflow run &lt;workflow&gt;/g)).toHaveLength(2);
+  });
+
+  it("launch.keepsHowToGrantToolsInAClosedDrawer", () => {
+    const drawer = /<details class="kit-drawer"><summary>How a step gets its tools without --yolo<\/summary>([\s\S]*?)<\/details>/.exec(html(lockdown.body));
+
+    expect(drawer?.[1]).toContain("permissions.allow");
+    expect(drawer?.[1]).toContain("--allow-tool");
+    expect(drawer?.[1]).toContain("SPECKIT_INTEGRATION_COPILOT_EXTRA_ARGS");
+    expect(drawer?.[1]).toContain("not yet verified");
   });
 });
 

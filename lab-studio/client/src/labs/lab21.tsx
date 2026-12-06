@@ -1,7 +1,11 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
 import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
+import { LaunchPreview } from "./sims/lab21/LaunchPreview";
+import { LoadLifecycle } from "./sims/lab21/LoadLifecycle";
 import { PolicyConsole } from "./sims/lab21/PolicyConsole";
 import { PreflightPanel } from "./sims/lab21/PreflightPanel";
+import { QaRehearsal } from "./sims/lab21/QaRehearsal";
+import { RoleTable } from "./sims/lab21/RoleTable";
 import type { Lab } from "./types";
 
 // quiz-authoring: balanced
@@ -40,7 +44,7 @@ export const lab21: Lab = {
   steps: [
     {
       key: "lab21/bundle",
-      title: "Verify the bundle manifest and QA entrypoint",
+      title: "Load the right role; prove the QA boundary",
       kind: "sim",
       verifyId: "lab21/bundle",
       simCompletes: true,
@@ -48,12 +52,12 @@ export const lab21: Lab = {
         <>
           <Note>
             <strong>Privilege and admin boundary.</strong> Nothing on this step
-            needs special rights: the preflight runs in your browser, and the
-            optional bench practice runs a simulated dry-run (its output is
-            tagged SIM). In production, the lockdown on the next step needs a
-            GitHub Enterprise or organization admin, because managed settings
-            live in the source org&apos;s <code>.github-private</code>{" "}
-            repository. Testing{" "}
+            needs special rights: the walk, the QA rehearsal and the preflight
+            run in your browser, and the optional bench practice runs a
+            simulated dry-run (its output is tagged SIM). In production, the
+            lockdown on the next step needs a GitHub Enterprise or organization
+            admin, because managed settings live in the source org&apos;s{" "}
+            <code>.github-private</code> repository. Testing{" "}
             <code>
               permissions.disable
               <wbr />
@@ -70,11 +74,9 @@ export const lab21: Lab = {
             figure={TRACK5_FIGURES.lab21}
             caption="Recorded from the real lab: source org and policy files → marketplace and telemetry gate → local dry-run and QA boundary."
           />
-          <SimFrame
-            title="Bundle preflight"
-            completesStep="lab21/bundle"
-            intro="Run the installer's dry-run over the bundle manifest. Delete the QA agent file, watch it fail, then restore it."
-          >
+          <SimFrame title="Role bundle" completesStep="lab21/bundle">
+            <LoadLifecycle />
+            <QaRehearsal />
             <PreflightPanel />
           </SimFrame>
           <Drawer title="Reference: the three roles, their tools and the QA boundary">
@@ -87,50 +89,14 @@ export const lab21: Lab = {
                 roles so the implementer never grades its own work:
               </p>
               <div style={{ overflowX: "auto", overflowWrap: "normal" }}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Role agent</th>
-                      <th>Load mode</th>
-                      <th>Allowed tools</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>
-                        <code>spec-author</code>
-                      </td>
-                      <td>Dispatcher-mediated</td>
-                      <td>
-                        <code>read</code>, <code>search</code>,{" "}
-                        <code>edit</code>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <code>task-executor</code>
-                      </td>
-                      <td>Dispatcher-mediated</td>
-                      <td>
-                        <code>read</code>, <code>search</code>,{" "}
-                        <code>edit</code>, <code>execute</code>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <code>qa-reviewer</code>
-                      </td>
-                      <td>Dispatcher-mediated</td>
-                      <td>
-                        <code>read</code>, <code>search</code>,{" "}
-                        <code>execute</code>,{" "}
-                        <code>qa-boundary/write_verdict</code> (no{" "}
-                        <code>edit</code>)
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                <RoleTable />
               </div>
+              <p>
+                <code>spec-author</code> has an explicit <code>agent</code> tool
+                so it can invoke the installed <code>speckit.specify</code>{" "}
+                custom agent in command layout; neither that nor the skill
+                layout grants shell access.
+              </p>
               <p>
                 Notice how <code>qa-reviewer</code> holds its write boundary: it
                 has{" "}
@@ -198,6 +164,7 @@ export const lab21: Lab = {
             intro="Publish, try internal vs unreviewed, remove one before and after publishing, then test []."
           >
             <PolicyConsole />
+            <LaunchPreview />
           </SimFrame>
           <Quiz
             stepKey="lab21/lockdown"

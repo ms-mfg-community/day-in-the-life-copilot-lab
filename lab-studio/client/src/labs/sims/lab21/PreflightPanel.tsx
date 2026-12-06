@@ -37,7 +37,13 @@ function KindRowView({ row }: { row: KindRow }): JSX.Element {
             <li key={entry.path} data-found={String(entry.found)}>
               <code>{entry.path}</code>
               <span className="l21-state" data-found={String(entry.found)}>
-                {entry.found ? "✓ found" : "✗ missing"}
+                {entry.found ? (
+                  <span role="img" aria-label="found">
+                    ✓
+                  </span>
+                ) : (
+                  "✗ missing"
+                )}
               </span>
             </li>
           ))}
@@ -75,6 +81,7 @@ export function PreflightPanel(): JSX.Element {
 
   return (
     <div className="l21-sim" data-sim="preflight">
+      <h3>Dry-run the bundle, restore to finish</h3>
       <div className="l21-actions">
         <button type="button" className="l21-btn is-primary" onClick={toggle}>
           {state.qaRemoved ? "Restore the QA agent file" : "Delete the QA agent file"}
