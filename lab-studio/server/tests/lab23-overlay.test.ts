@@ -234,13 +234,13 @@ describe("workflow run checks the step config, where on_reject is finally refuse
 
 describe("each stage catches its own mistake and lets the other two through", () => {
   const stages = ["add", "resolve", "run"] as const;
-  const mistakes: readonly (readonly [string, Overlay, (typeof stages)[number]])[] = [
-    ["a dot in the id", dottedId, "add"],
-    ["an anchor on epic", anchorOnEpic, "resolve"],
-    ["on_reject: rework", reworkOnQa, "run"],
+  const mistakes: readonly { name: string; overlay: Overlay; catchesAt: (typeof stages)[number] }[] = [
+    { name: "a dot in the id", overlay: dottedId, catchesAt: "add" },
+    { name: "an anchor on epic", overlay: anchorOnEpic, catchesAt: "resolve" },
+    { name: "on_reject: rework", overlay: reworkOnQa, catchesAt: "run" },
   ];
 
-  it.each(mistakes)("matrix.%s.isCaughtOnlyAt%s", (_name, overlay, catchesAt) => {
+  it.each(mistakes)("matrix.$name.isCaughtOnlyAt$catchesAt", ({ overlay, catchesAt }) => {
     const verdicts = Object.fromEntries(stages.map((stage) => [stage, checkStage(stage, overlay).ok]));
 
     expect(verdicts).toEqual(Object.fromEntries(stages.map((stage) => [stage, stage !== catchesAt])));
