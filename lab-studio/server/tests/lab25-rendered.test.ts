@@ -271,7 +271,8 @@ describe("step 2 is the console, then the quiz", () => {
 describe("the reference drawer fits a narrow column", () => {
   const drawer = (): string => {
     const html = htmlOf(kql.body);
-    return html.slice(html.lastIndexOf('<details class="kit-drawer">', html.indexOf("Reference: record sources and guards")));
+    const start = html.lastIndexOf('<details class="kit-drawer">', html.indexOf("Reference: record sources and guards"));
+    return html.slice(start, html.indexOf("</details>", start) + "</details>".length);
   };
   const table = (): string => /<table\b[\s\S]*?<\/table>/.exec(drawer())?.[0] ?? "";
   const stylesheet = (): string => readFileSync(join(SIMS, "record-sources.css"), "utf8").replace(/\r\n/g, "\n");
