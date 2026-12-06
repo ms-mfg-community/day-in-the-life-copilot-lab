@@ -31,7 +31,7 @@ function OrgChoice({ org, onOrg }: { org: string; onOrg: (org: string) => void }
   const group = useId();
   return (
     <fieldset className="l21-org">
-      <legend>1 · Source organization</legend>
+      <legend>1 · Source organization (example)</legend>
       <div className="l21-choices">
         {SOURCE_ORGS.map((name) => (
           <label key={name} className="l21-choice">
@@ -86,7 +86,7 @@ export function PolicyConsole(): JSX.Element {
 
   const doPublish = (): void => {
     const next = publish(state);
-    move(next, `Published to ${next.published?.path ?? ""}. Active (simulated): ${appliedSummary(next)}.`);
+    move(next, `Published (simulated) to ${next.published?.path ?? ""}. Active (simulated): ${appliedSummary(next)}.`);
   };
 
   const doTry = (): void => {
@@ -99,7 +99,7 @@ export function PolicyConsole(): JSX.Element {
     <div className="l21-sim" data-sim="policy-console">
       <OrgChoice org={state.org} onOrg={(org) => move(selectOrg(state, org), `Source organization ${org}. Publish writes to ${publishPath(org)}.`)} />
       <div className="l21-stack">
-        <h3>2 · Draft policy</h3>
+        <h3>2 · Example draft policy</h3>
         <DraftPanes state={state} onToggleEntry={toggleEntry} onLockdown={lockdown} />
       </div>
       <div className="l21-stack">
@@ -109,6 +109,7 @@ export function PolicyConsole(): JSX.Element {
             To <code>{publishPath(state.org)}</code>:
           </p>
           <pre className="l21-json">{previewJson(state)}</pre>
+          <p>The telemetry endpoint is illustrative: the lab's example provisions no collector.</p>
         </Drawer>
         <div className="l21-actions">
           <button type="button" className="l21-btn is-primary" onClick={doPublish}>

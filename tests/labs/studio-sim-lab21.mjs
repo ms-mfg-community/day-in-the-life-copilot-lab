@@ -102,7 +102,7 @@ test('lab21.A1.1.theExampleAppliedAllowsTheInternalMarketplaceAndRefusesTheUnrev
 
   await publishButton(page).click();
   assert.match(await status(page).innerText(), /Active \(simulated\) in contoso-internal\/\.github-private\/copilot\/managed-settings\.json/);
-  await announced(page, /Published to contoso-internal\/\.github-private\/copilot\/managed-settings\.json\. Active \(simulated\)/);
+  await announced(page, /Published \(simulated\) to contoso-internal\/\.github-private\/copilot\/managed-settings\.json\. Active \(simulated\)/);
   assert.equal(await result(page).count(), 0, 'publishing clears the earlier attempt');
   assert.deepEqual(await installs(page), [], 'a new policy starts the install log over');
 
