@@ -1,4 +1,6 @@
-// Lab 24 acceptance tests, Loop A: the funnel simulation (A1), the lab's animated figure (A2) and the optional bench (A3).
+// Lab 24 acceptance tests. Loop A: the funnel simulation (A1), the lab's animated figure (A2) and the optional bench (A3).
+// Loop B: the break-and-repair task editor, the first step's second frame (B2), and the approvals timeline with the rework decision,
+// the second step (B1).
 // Build first: cd lab-studio && npm run build
 // Run: LAB_STUDIO_QA_SCRATCH=<scratch dir> node --test --test-concurrency=1 tests/labs/studio-sim-lab24.mjs
 // With STUDIO_URL set the same file runs against that studio, signed out, and skips every check that needs its bench terminal.
@@ -9,8 +11,10 @@ import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { launchBrowser, openStep, progress, resetSandbox, shot, startStudio, watchBench } from './helpers/studio-sim.mjs';
 
 const TASK_PROMPT = 'lab24/task-prompt';
+const FUNNEL_STEP = 'lab24/funnel';
 /** A tall window, so the manual (which scrolls inside the page) is on screen whole in a screenshot. */
 const TALL = { width: 1250, height: 2700 };
+const PHONE = { width: 390, height: 844 };
 
 let studio;
 let browser;
@@ -49,7 +53,8 @@ const fileCard = (page, file) =>
   page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span').filter({ hasText: new RegExp(`^${escapeRegExp(file)}$`) }) });
 const TASKS_PATH = 'specs/001-enrollment-cap/tasks.md';
 const withoutMark = (value) => squash(value).replace(/^[○●!✕✓]\s*/, '');
-const sim = (page) => page.locator('section.sim-frame');
+/** The funnel is the first frame on the first step, and the only frame on the second. The task editor is the first step's second. */
+const sim = (page) => page.locator('section.sim-frame').first();
 const button = (page, name) => sim(page).getByRole('button', { name, exact: true });
 const nodeOf = (page, id) => page.locator(`[data-fun-node="${id}"]`);
 const statusOf = async (page, id) => withoutMark(await nodeOf(page, id).locator('[data-fun="status"]').innerText());
@@ -78,8 +83,10 @@ async function openFunnel(options = {}) {
 }
 
 /** Wait for the frame's polite live region to say `text`: it is cleared, then set a moment later, so it is read again. */
-const liveSays = (page, text) =>
-  page.waitForFunction((expected) => document.querySelector('.sim-live')?.textContent.includes(expected), text);
+const liveSays = (page, text) => liveSaysIn(page, 0, text);
+/** The same, for the `index`th frame on the page: each SimFrame owns one live region. */
+const liveSaysIn = (page, index, text) =>
+  page.waitForFunction(([at, expected]) => document.querySelectorAll('.sim-live')[at]?.textContent.includes(expected), [index, text]);
 
 /** Press Tab (or `key`) from where focus is until it lands on `target`: the keyboard path, with no click and no focus() call. */
 async function tabTo(page, target, { key = 'Tab', limit = 40 } = {}) {
@@ -90,15 +97,47 @@ async function tabTo(page, target, { key = 'Tab', limit = 40 } = {}) {
   assert.fail(`${key} did not reach the control within ${limit} presses`);
 }
 
-/** Words a reader sees in the step outside drawers and the privilege note: drawers are down to their summaries. */
+/**
+ * Words a reader sees in the step outside drawers and the privilege note: drawers are down to their summaries. This is the count Loop A
+ * made, and it counts the funnel's part of the first step: the task editor's frame is left out, because it has a budget of its own below.
+ */
 const visibleWords = (page) =>
   page.locator('.manual-inner').evaluate((root) => {
     const clone = root.cloneNode(true);
+    for (const frame of clone.querySelectorAll('section.sim-frame')) if (frame.querySelector('.ted')) frame.remove();
     for (const hidden of clone.querySelectorAll('details > :not(summary), .note, .step-nav, .sim-live, .fun-status > [aria-hidden="true"]')) {
       hidden.remove();
     }
     return (clone.textContent ?? '').split(/\s+/).filter(Boolean).length;
   });
+
+/**
+ * Words a reader sees, by the stricter count the other Track 5 labs use: the text as a reader sees it (innerText, so two elements that
+ * sit side by side are two words), a word being a token with a letter or a digit in it, and a closed drawer down to its summary because
+ * its content is not rendered. The step's eyebrow, title and the simulation's own chrome count; the privilege note, the step's
+ * navigation and the live region do not. With `frame` it is that one simulation frame's words.
+ */
+const strictWords = (page, frame) =>
+  page.locator('.manual-inner').evaluate((root, frameAt) => {
+    const words = (text) => text.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
+    if (frameAt !== undefined) {
+      const found = root.querySelectorAll('section.sim-frame')[frameAt];
+      return words(found.innerText) - words(found.querySelector('.sim-live')?.textContent ?? '');
+    }
+    const hidden = [...root.querySelectorAll('.note, .step-nav')].reduce((sum, element) => sum + words(element.innerText), 0);
+    const live = [...root.querySelectorAll('.sim-live')].reduce((sum, element) => sum + words(element.textContent ?? ''), 0);
+    return words(root.innerText) - hidden - live;
+  }, frame);
+
+/** Every dialog the page raises: text that was turned into markup would raise one. */
+function watchDialogs(page) {
+  const seen = [];
+  page.on('dialog', (dialog) => {
+    seen.push(dialog.message());
+    dialog.dismiss().catch(() => {});
+  });
+  return seen;
+}
 
 // ── A1: the funnel ───────────────────────────────────────────────────────────
 
@@ -106,9 +145,9 @@ test('lab24.a1.theStepOpensWithTheProblemAndTheFunnelIsAnAmberSimulationThatComp
   const { page, bench } = await openFunnel();
 
   assert.match(await page.locator('.manual .eyebrow').innerText(), /simulated/i, 'the step is badged as a simulation');
-  assert.equal(await page.locator('.manual h1').innerText(), 'Push a signal, guard the hand-off');
+  assert.equal(await page.locator('.manual h1').innerText(), 'Push a signal, guard the hand-off, repair T014');
   assert.match(await page.locator('.manual .note').first().innerText(), /^Privilege and admin boundary\./);
-  assert.equal(await sim(page).count(), 1);
+  assert.equal(await page.locator('section.sim-frame').count(), 2, 'the funnel, then the task editor');
   assert.match(await sim(page).locator('.badge.sim').innerText(), /simulated/i);
   assert.match(await sim(page).innerText(), /The tasks are ready\. Who knows to review them\?/);
   assert.match(await sim(page).locator('.sim-foot').innerText(), /Simulated in your browser/);
@@ -516,7 +555,8 @@ test('lab24.a1.completingTheStepAtPhoneWidthKeepsTheCompletionChipInsideTheFrame
   }
 });
 
-test('lab24.a1.theStepStaysWithinAboutTwoHundredFiftyVisibleWordsInEveryState', async () => {
+test('lab24.a1.theFunnelsPartOfTheStepStaysWithinAboutTwoHundredFiftyVisibleWordsInEveryState', async () => {
+  // The task editor below the funnel is a second simulation with its own budget (lab24.b2.10); `visibleWords` leaves its frame out.
   const { page } = await openFunnel();
   const counts = { start: await visibleWords(page) };
 
@@ -672,4 +712,385 @@ test('lab24.a3.dispatchingT016AfterSavingItUsesTheNewTaskFields', async (t) => {
     'SIM{"agent":"qa-reviewer","tier":"premium","model":"claude-opus-5","fallback_model":"claude-haiku-4.5","execution":"agent"}',
   );
   await shot(page, 'lab24-a3-dispatch-saved-t016.png');
+});
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// Loop B
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+/**
+ * How far the `index`th simulation frame, and anything inside it, sticks out past the frame's own edge or the manual's column, and
+ * whether the page scrolls sideways. Fitting means all zeros and an empty list.
+ */
+const fitOf = (page, index) =>
+  page.evaluate((at) => {
+    const frame = document.querySelectorAll('section.sim-frame')[at];
+    const edge = frame.getBoundingClientRect().right;
+    const inner = document.querySelector('.manual-inner');
+    const column = inner.getBoundingClientRect().right - parseFloat(getComputedStyle(inner).paddingRight);
+    return {
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      sideways: frame.scrollWidth - frame.clientWidth,
+      frameBeyondTheColumn: Math.max(0, Math.round(edge - column)),
+      beyondTheFrame: [...frame.querySelectorAll('*')]
+        .filter((element) => element.getBoundingClientRect().right > edge + 1)
+        .map((element) => `${element.tagName}.${element.className}`),
+    };
+  }, index);
+const FITS = { page: 0, sideways: 0, frameBeyondTheColumn: 0, beyondTheFrame: [] };
+
+// ── B2: break and repair T014, the first step's second frame ─────────────────
+
+/** What the bench's `--dispatch T014` prints for the healthy task: the editor must give back exactly this. */
+const HEALTHY_DISPATCH = '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}';
+const FILE = {
+  route: 'src/routes/students.ts',
+  repo: 'src/repos/student-repo.ts',
+  tests: 'tests/student-repo.test.ts',
+  entity: 'src/entities/course.ts',
+};
+const SIZING = 'sizing: more than 3 owned files, split the task';
+const OVERLAP = `${FILE.entity} is both owned and do-not-modify`;
+const MODEL_AS_TIER = 'tier claude-sonnet-5 is not a registry tier (cheap, standard, premium)';
+const MISSING_TIER = 'missing fields: tier';
+const SAME_TIER = 'fallback_tier must differ from tier';
+
+const editorFrame = (page) => page.locator('section.sim-frame').nth(1);
+const editorButton = (page, name) => editorFrame(page).getByRole('button', { name, exact: true });
+const ownedField = (page) => editorFrame(page).locator('[data-ted="owned_files"]');
+const tierField = (page) => editorFrame(page).locator('[data-ted="tier"]');
+const tierInput = (page) => tierField(page).getByLabel('tier', { exact: true });
+const repairIn = (field) => field.getByRole('button', { name: 'Repair', exact: true });
+const errorsIn = async (field) => (await field.locator('[data-ted="error"]').allInnerTexts()).map(withoutMark);
+const takeOn = (page, file) => editorButton(page, file).click();
+const ownedCount = async (page) => squash(await ownedField(page).locator('[data-ted="count"]').innerText());
+const dispatchShown = (page) => editorFrame(page).locator('[data-ted="dispatch"]').innerText();
+const blockedCount = (page) => editorFrame(page).locator('[data-ted="blocked"]').count();
+const editorPreviewCount = (page) => editorFrame(page).locator('[data-ted="preview"]').count();
+const drawerOf = (page, title) => editorFrame(page).locator('details', { hasText: title });
+const editorSays = (page, text) => liveSaysIn(page, 1, text);
+
+/** Every file toggle's `aria-pressed`, in the order the editor lists them. */
+const pressedFiles = async (page) => {
+  const pressed = {};
+  for (const file of Object.values(FILE)) pressed[file] = await editorButton(page, file).getAttribute('aria-pressed');
+  return pressed;
+};
+const NONE_PRESSED = { [FILE.route]: 'false', [FILE.repo]: 'false', [FILE.tests]: 'false', [FILE.entity]: 'false' };
+
+test('lab24.b2.theEditorIsAnAmberSimulatedSubsetBelowTheFunnelAndStartsWithTheBenchsExactHealthyDispatch', async () => {
+  const { page, bench } = await openFunnel();
+  const frame = editorFrame(page);
+
+  assert.equal(await page.locator('section.sim-frame').count(), 2);
+  assert.match(await frame.locator('.badge.sim').innerText(), /simulated/i);
+  assert.match(await frame.innerText(), /Break and repair T014's task prompt/);
+  assert.match(await frame.innerText(), /Simulated subset of validate-tasks\.mjs\./);
+  assert.match(await frame.locator('.sim-foot').innerText(), /Simulated in your browser/);
+  const funnelFirst = await page.evaluate(() => {
+    const [first, second] = document.querySelectorAll('section.sim-frame');
+    return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) && Boolean(first.querySelector('[data-fun-node]'));
+  });
+  assert.equal(funnelFirst, true, 'the funnel comes first and the editor follows it');
+
+  assert.equal(await blockedCount(page), 0);
+  assert.equal(squash(await frame.locator('.ted-caption').innerText()), '✓ Registry-resolved dispatch preview. Nothing ran.');
+  assert.equal(squash(await frame.locator('[data-ted="resolution"]').innerText()), 'tier standard → claude-sonnet-5, fallback_tier premium → claude-opus-5');
+  assert.equal(await dispatchShown(page), HEALTHY_DISPATCH);
+  assert.equal(await ownedCount(page), '1 of 3 allowed');
+  assert.match(await ownedField(page).locator('[data-ted="locked"]').innerText(), /src\/services\/enrollment-cap\.ts/);
+  assert.equal(await tierInput(page).inputValue(), 'standard');
+  assert.deepEqual(await pressedFiles(page), NONE_PRESSED);
+  assert.deepEqual(await progress(page), {}, 'only the funnel completes the step');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b2-editor-healthy-dispatch-preview.png');
+});
+
+test('lab24.b2.1.aFourthOwnedFileIsRejectedOnThatFieldAloneAndBlocksThePreview', async () => {
+  const { page, bench } = await openFunnel();
+  const frame = editorFrame(page);
+
+  // Three owned files is the limit, and is allowed: the one on the task line and two more.
+  await takeOn(page, FILE.route);
+  await takeOn(page, FILE.repo);
+  assert.equal(await ownedCount(page), '3 of 3 allowed');
+  assert.equal(await blockedCount(page), 0, 'three owned files is within the limit');
+  assert.equal(await editorButton(page, FILE.route).getAttribute('aria-pressed'), 'true');
+
+  await takeOn(page, FILE.tests);
+
+  assert.equal(await ownedCount(page), '4 of 3 allowed');
+  assert.deepEqual(await errorsIn(ownedField(page)), [SIZING]);
+  assert.deepEqual(await errorsIn(tierField(page)), [], 'the tier field is not the one at fault');
+  assert.equal(await blockedCount(page), 1);
+  assert.equal(await editorPreviewCount(page), 0);
+  assert.equal(await frame.locator('[data-ted="dispatch"]').count(), 0, 'no dispatch while the task is rejected');
+  assert.equal(await drawerOf(page, 'Plain-language prompt').count(), 0, 'a rejected task gets no plain-language prompt');
+  assert.match(squash(await frame.locator('[data-ted="blocked"]').innerText()), /^✕ Preview blocked\. The validator rejects this task, so it gets no prompt and no dispatch\./);
+  const pointsAt = await ownedField(page).getAttribute('aria-describedby');
+  assert.ok(pointsAt, 'the field points at its own error');
+  assert.equal(withoutMark(await page.evaluate((id) => document.getElementById(id)?.textContent ?? '', pointsAt)), SIZING);
+  await editorSays(page, `Took on ${FILE.tests}: 4 of 3 files. Preview blocked. ${SIZING}.`);
+  assert.deepEqual(await progress(page), {});
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b2-1-fourth-owned-file-sizing-error-blocks-the-preview.png');
+});
+
+test('lab24.b2.2.aProtectedPathInOwnedFilesIsRejectedAsBothOwnedAndDoNotModify', async () => {
+  const { page, bench } = await openFunnel();
+
+  await takeOn(page, FILE.entity);
+
+  assert.equal(await ownedCount(page), '2 of 3 allowed', 'this is not a sizing problem');
+  assert.deepEqual(await errorsIn(ownedField(page)), [OVERLAP]);
+  assert.deepEqual(await errorsIn(tierField(page)), []);
+  assert.equal(await blockedCount(page), 1);
+  assert.equal(await editorPreviewCount(page), 0);
+  assert.match(await ownedField(page).innerText(), /do_not_modify: src\/entities\/course\.ts/, 'the protected path is shown beside the field');
+  await editorSays(page, `Took on ${FILE.entity}: 2 of 3 files. Preview blocked. ${OVERLAP}.`);
+
+  // Dropping the file again is enough: no Repair needed, and the preview is the exact healthy one.
+  await takeOn(page, FILE.entity);
+  assert.equal(await blockedCount(page), 0);
+  assert.equal(await dispatchShown(page), HEALTHY_DISPATCH);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b2-2-protected-path-in-owned-files.png');
+});
+
+test('lab24.b2.3.aModelNameInTierIsRejectedAsNotARegistryTierAndTheOtherFieldStaysClean', async () => {
+  const { page, bench } = await openFunnel();
+
+  await tierInput(page).fill('claude-sonnet-5');
+
+  assert.deepEqual(await errorsIn(tierField(page)), [MODEL_AS_TIER]);
+  assert.equal(await tierInput(page).getAttribute('aria-invalid'), 'true');
+  assert.deepEqual(await errorsIn(ownedField(page)), [], 'the owned files are not the problem');
+  assert.equal(await blockedCount(page), 1);
+  assert.equal(await editorPreviewCount(page), 0);
+  assert.equal(await editorFrame(page).locator('[data-ted="dispatch"]').count(), 0);
+  await editorSays(page, `Preview blocked. ${MODEL_AS_TIER}.`);
+  await shot(page, 'lab24-b2-3-model-name-in-tier.png');
+
+  // An empty tier is a different failure: the field is missing, and nothing else is checked.
+  await tierInput(page).fill('');
+  assert.deepEqual(await errorsIn(tierField(page)), [MISSING_TIER]);
+  assert.equal(await tierInput(page).getAttribute('aria-invalid'), 'true');
+  // The fallback tier is premium, so premium cannot also be the tier.
+  await tierInput(page).fill('premium');
+  assert.deepEqual(await errorsIn(tierField(page)), [SAME_TIER]);
+  // A registry tier that is not the fallback is sound: a different dispatch, from the registry, for the task as edited.
+  await tierInput(page).fill('cheap');
+  assert.equal(await blockedCount(page), 0);
+  assert.equal(await tierInput(page).getAttribute('aria-invalid'), null);
+  assert.deepEqual(JSON.parse(await dispatchShown(page)), {
+    agent: 'task-executor',
+    tier: 'cheap',
+    model: 'claude-haiku-4.5',
+    fallback_model: 'claude-opus-5',
+    execution: 'agent',
+  });
+  bench.assertNoBenchCalls();
+});
+
+test('lab24.b2.4.repairingEachFieldClearsOnlyThatFieldAndTheLastRepairRestoresTheExactHealthyDispatch', async () => {
+  const { page, bench } = await openFunnel();
+  for (const file of [FILE.route, FILE.repo, FILE.tests]) await takeOn(page, file);
+  await tierInput(page).fill('claude-sonnet-5');
+  assert.deepEqual(await errorsIn(ownedField(page)), [SIZING]);
+  assert.deepEqual(await errorsIn(tierField(page)), [MODEL_AS_TIER]);
+  assert.equal(await editorFrame(page).getByRole('button', { name: 'Repair', exact: true }).count(), 2, 'one Repair for each field at fault');
+  await shot(page, 'lab24-b2-4-both-fields-broken-before-repair.png');
+
+  await repairIn(ownedField(page)).click();
+
+  assert.deepEqual(await errorsIn(ownedField(page)), []);
+  assert.deepEqual(await errorsIn(tierField(page)), [MODEL_AS_TIER], 'repairing the files left the tier alone');
+  assert.equal(await blockedCount(page), 1, 'still blocked while the tier is wrong');
+  assert.equal(await ownedCount(page), '1 of 3 allowed');
+  assert.deepEqual(await pressedFiles(page), NONE_PRESSED);
+  assert.equal(await tierInput(page).inputValue(), 'claude-sonnet-5');
+  await editorSays(page, 'Repaired.');
+
+  await repairIn(tierField(page)).click();
+
+  assert.equal(await blockedCount(page), 0);
+  assert.equal(await dispatchShown(page), HEALTHY_DISPATCH, 'the exact dispatch the bench prints for T014');
+  assert.equal(await tierInput(page).inputValue(), 'standard');
+  assert.equal(await editorFrame(page).locator('[data-ted="error"]').count(), 0);
+  await editorSays(page, 'Repaired. No problems. Dispatch preview: tier standard resolves to claude-sonnet-5, fallback_tier premium to claude-opus-5.');
+  assert.deepEqual(await progress(page), {}, 'the editor is not what completes the step');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b2-4-repaired-exact-healthy-dispatch.png');
+});
+
+test('lab24.b2.5.resetRestoresTheExactHealthyDispatchAfterEveryBreakAtOnceAndLeavesTheFunnelAlone', async () => {
+  const { page, bench } = await openFunnel();
+  await button(page, 'Push signal').click();
+  assert.equal(await summaryOf(page), 'Issue #101 → Avery / Epic review');
+  for (const file of [FILE.entity, FILE.route, FILE.repo, FILE.tests]) await takeOn(page, file);
+  await tierInput(page).fill('claude-sonnet-5');
+  assert.deepEqual(await errorsIn(ownedField(page)), [SIZING, OVERLAP]);
+  assert.deepEqual(await errorsIn(tierField(page)), [MODEL_AS_TIER]);
+
+  await editorButton(page, 'Reset ↺').click();
+
+  assert.equal(await blockedCount(page), 0);
+  assert.equal(await dispatchShown(page), HEALTHY_DISPATCH);
+  assert.equal(await ownedCount(page), '1 of 3 allowed');
+  assert.equal(await tierInput(page).inputValue(), 'standard');
+  assert.deepEqual(await pressedFiles(page), NONE_PRESSED);
+  assert.equal(await editorFrame(page).locator('[data-ted="error"]').count(), 0);
+  assert.equal(await summaryOf(page), 'Issue #101 → Avery / Epic review', "the editor's Reset does not reset the funnel");
+  bench.assertNoBenchCalls();
+});
+
+test('lab24.b2.6.theYamlAndThePlainLanguagePromptAreClosedDrawersThatFollowTheEdits', async () => {
+  const { page, bench } = await openFunnel();
+  const yaml = drawerOf(page, 'Generated YAML');
+  const prompt = drawerOf(page, 'Plain-language prompt');
+
+  assert.equal(await yaml.getAttribute('open'), null, 'the YAML starts closed');
+  assert.equal(await prompt.getAttribute('open'), null, 'the prompt starts closed');
+  await yaml.locator('summary').click();
+  const shown = await yaml.locator('[data-ted="yaml"]').innerText();
+  assert.match(shown, /^objective: /m);
+  assert.match(shown, /^owned_files:\n {2}- src\/services\/enrollment-cap\.ts$/m);
+  assert.match(shown, /^tier: standard$/m);
+  assert.match(shown, /^fallback_tier: premium$/m);
+
+  await takeOn(page, FILE.route);
+  await tierInput(page).fill('cheap');
+  const edited = await yaml.locator('[data-ted="yaml"]').innerText();
+  assert.match(edited, /^owned_files:\n {2}- src\/services\/enrollment-cap\.ts\n {2}- src\/routes\/students\.ts$/m);
+  assert.match(edited, /^tier: cheap$/m);
+
+  // The plain-language prompt is the task in sentences: it exists for a task the validator accepts, and says what the preview did not do.
+  await prompt.locator('summary').click();
+  const sentences = await prompt.locator('[data-ted="prompt"]').innerText();
+  assert.match(sentences, /^Deliverable: /m);
+  assert.match(sentences, /^You own only:\n- src\/services\/enrollment-cap\.ts\n- src\/routes\/students\.ts$/m);
+  assert.match(sentences, /^Done when `/m);
+  assert.match(await prompt.innerText(), /The preview did not run /);
+
+  // A task the validator rejects gets no prompt, and the YAML shows what was rejected.
+  await takeOn(page, FILE.repo);
+  await takeOn(page, FILE.tests);
+  assert.equal(await drawerOf(page, 'Plain-language prompt').count(), 0);
+  assert.match(await yaml.locator('[data-ted="yaml"]').innerText(), /^ {2}- tests\/student-repo\.test\.ts$/m);
+  assert.equal(await editorFrame(page).locator('[data-ted="dispatch"]').count(), 0, 'no dispatch for a rejected task');
+  assert.deepEqual(await progress(page), {});
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b2-6-yaml-and-prompt-drawers.png');
+});
+
+test('lab24.b2.7.hostileAndOverlongTextInTierIsKeptOutAndNeverBecomesMarkup', async () => {
+  const { page, bench } = await openFunnel();
+  const dialogs = watchDialogs(page);
+
+  await tierInput(page).fill('<img src=x onerror=alert(1)>');
+  assert.equal(await tierInput(page).inputValue(), 'imgsrcxonerroralert1', 'only letters, digits, dots, dashes and underscores get in');
+  assert.deepEqual(await errorsIn(tierField(page)), ['tier imgsrcxonerroralert1 is not a registry tier (cheap, standard, premium)']);
+  assert.equal(await page.locator('img[src="x"]').count(), 0, 'nothing was turned into markup');
+  assert.equal(await editorFrame(page).locator('[data-ted="error"] > :not([aria-hidden="true"])').count(), 0, 'the error is text, with nothing but its mark inside it');
+
+  await tierInput(page).fill('a'.repeat(100));
+  assert.equal((await tierInput(page).inputValue()).length, 40, 'a model-name-sized field, not a text box');
+  await tierInput(page).fill('"; drop table tasks; --');
+  assert.equal(await tierInput(page).inputValue(), 'droptabletasks--');
+  await page.waitForTimeout(150);
+  assert.deepEqual(dialogs, [], 'no script ran');
+  bench.assertNoBenchCalls();
+});
+
+test('lab24.b2.8.theEditorWorksByKeyboardAloneWithReducedMotionAndRepairKeepsTheKeyboardInTheFieldItRepaired', async () => {
+  await context.close();
+  context = await browser.newContext({ viewport: TALL, reducedMotion: 'reduce' });
+  const { page, bench } = await openFunnel();
+  assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
+  await editorButton(page, 'Reset ↺').focus();
+
+  // Space takes on three more files, one Tab apart: the fourth owned file is the one too many.
+  for (const file of [FILE.route, FILE.repo, FILE.tests]) {
+    await tabTo(page, editorButton(page, file));
+    await page.keyboard.press('Space');
+  }
+  assert.equal(await ownedCount(page), '4 of 3 allowed');
+  assert.deepEqual(await errorsIn(ownedField(page)), [SIZING]);
+
+  // Repair is a real button the keyboard reaches; once it has repaired the field it is gone, and focus must not go with it.
+  await tabTo(page, repairIn(ownedField(page)));
+  await page.keyboard.press('Enter');
+  assert.equal(await ownedCount(page), '1 of 3 allowed');
+  assert.deepEqual(
+    await page.evaluate(() => ({ tag: document.activeElement?.tagName, inOwnedFiles: Boolean(document.activeElement?.closest('[data-ted="owned_files"]')) })),
+    { tag: 'BUTTON', inOwnedFiles: true },
+    'focus stayed in the owned files after the Repair button went away',
+  );
+
+  // The tier is typed with the keyboard; one Repair puts it back and focus lands in the field.
+  await tabTo(page, tierInput(page));
+  await page.keyboard.type('claude-sonnet-5');
+  assert.deepEqual(await errorsIn(tierField(page)), [MODEL_AS_TIER]);
+  await tabTo(page, repairIn(tierField(page)));
+  await page.keyboard.press('Enter');
+  assert.equal(await dispatchShown(page), HEALTHY_DISPATCH);
+  assert.equal(await tierInput(page).evaluate((element) => element === document.activeElement), true, 'focus is in the tier field');
+
+  assert.equal(await page.evaluate(() => document.getAnimations().length), 0, 'nothing animates under reduced motion');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b2-8-keyboard-with-reduced-motion.png');
+});
+
+test('lab24.b2.9.theEditorFitsTheManualColumnAndAPhoneWithNoHorizontalScroll', async () => {
+  for (const viewport of [TALL, PHONE]) {
+    const wide = await browser.newContext({ viewport });
+    try {
+      const page = await openStep(wide, studio.base, { lab: 24, stepIdx: 0 });
+      for (const file of [FILE.route, FILE.repo, FILE.tests, FILE.entity]) await takeOn(page, file);
+      await tierInput(page).fill('claude-sonnet-5');
+      await drawerOf(page, 'Generated YAML').locator('summary').click();
+      assert.deepEqual(await fitOf(page, 1), FITS, `${viewport.width}px wide, broken, with the YAML open`);
+      await editorButton(page, 'Reset ↺').click();
+      await drawerOf(page, 'Plain-language prompt').locator('summary').click();
+      assert.deepEqual(await fitOf(page, 1), FITS, `${viewport.width}px wide, healthy, with the prompt open`);
+      await shot(page, `lab24-b2-no-horizontal-overflow-${viewport.width}.png`);
+    } finally {
+      await wide.close();
+    }
+  }
+});
+
+/** The common rule's target for a step's own writing, outside drawers and the privilege note. */
+const WORD_TARGET = 250;
+/** What the editor frame alone may hold in any state its two fields can reach (85 at most, with two errors showing), drawers closed. */
+const EDITOR_FRAME_BUDGET = 90;
+/** The funnel's own states are Loop A's, and with the editor's opening frame beneath them the first step peaks here. */
+const FIRST_STEP_FUNNEL_PEAK_BUDGET = 365;
+
+test('lab24.b2.10.theFirstStepStillOpensWithinTheWordTargetAndTheEditorFrameHasABudgetOfItsOwn', async (t) => {
+  const { page } = await openFunnel();
+  const counts = { start: await strictWords(page), editorHealthy: await strictWords(page, 1) };
+
+  for (const file of [FILE.route, FILE.repo, FILE.tests]) await takeOn(page, file);
+  counts.editorFourthFile = await strictWords(page, 1);
+  await takeOn(page, FILE.entity);
+  counts.editorFourthAndProtected = await strictWords(page, 1);
+  await repairIn(ownedField(page)).click();
+  await tierInput(page).fill('claude-sonnet-5');
+  counts.editorModelInTier = await strictWords(page, 1);
+  await editorButton(page, 'Reset ↺').click();
+  counts.editorHealthyAgain = await strictWords(page, 1);
+  // The funnel at its fullest, with the editor at rest beneath it.
+  await pushStage(page, 'rework', { together: true });
+  await button(page, 'Change the assignee').click();
+  await button(page, 'Run the guard').click();
+  counts.funnelRejected = await strictWords(page);
+
+  t.diagnostic(`lab24 first step, visible words by the strict count: ${JSON.stringify(counts)}`);
+  assert.ok(counts.start >= 100, `the count is real: ${counts.start} words at the start`);
+  assert.ok(counts.start <= WORD_TARGET, `the first step opens at ${counts.start} visible words, over about ${WORD_TARGET}`);
+  for (const state of ['editorHealthy', 'editorFourthFile', 'editorFourthAndProtected', 'editorModelInTier', 'editorHealthyAgain']) {
+    assert.ok(counts[state] <= EDITOR_FRAME_BUDGET, `${state}: the editor frame holds ${counts[state]} words, over ${EDITOR_FRAME_BUDGET}`);
+  }
+  assert.ok(counts.funnelRejected <= FIRST_STEP_FUNNEL_PEAK_BUDGET, `the first step, funnel rejected, shows ${counts.funnelRejected} words, over ${FIRST_STEP_FUNNEL_PEAK_BUDGET}`);
 });
