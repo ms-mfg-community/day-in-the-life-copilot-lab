@@ -1,0 +1,389 @@
+/* ───────── Lab 27 replay player (client/src/labs/sims/lab27) ─────────
+   Sits inside a kit SimFrame, in the manual column (about 454 px wide, about 190 px on a 390 px phone). This file holds the
+   base, the events, the controls and the trial chooser; player-board.css holds the chain, the rules and the verdict. The stack is
+   tight on purpose: the events, the controls, the verdict and the match chain have to share a laptop's first screen (1366x768 gives
+   the frame about 550 px under the page's own heading), so rows are one line where they can be and the pieces are 8 px apart.
+   Colours: green for a rule that is met, red for one that fails or is tripped, amber for one that waits, blue for the event the
+   learner is on. Colour is never the only signal: every state is a word (match, ignored, waiting, tripped, cut, PASS, FAIL), and
+   each tone has its own line style (solid, dashed, double, dotted) as well. Nothing animates and nothing transitions, so there is
+   nothing for prefers-reduced-motion to turn off. Variables come from styles.css. Every rule is scoped under .tp, so none of
+   it reaches the manual's own prose. */
+
+.manual .tp {
+  --tp-ok: #17692e;
+  --tp-bad: #a8301c;
+  --tp-warn: #7a5806;
+  /* Dim text on the dark events panel. The studio's --phos-dim (#77879a) is only 3.9:1 on the blue wash behind the current event, so the
+     tags, counters and heading use this lighter one (6.5:1 there, 8:1 on the plain panel), and the events still to come use --tp-later
+     (6.8:1) instead of fading by opacity, which would take their counters under 4.5:1. */
+  --tp-dim: #9fb0c1;
+  --tp-later: #8fa0b2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.manual .tp p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.manual .tp code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.tp button:focus-visible,
+.tp .tp-stage:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+/* ── which trial ──────────────────────────────────────────────────────────── */
+
+.tp .tp-cases {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tp .tp-case-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tp .tp-case {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.tp .tp-case input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.tp .tp-case span {
+  display: inline-block;
+  min-height: 28px;
+  padding: 3px 9px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+/* A Studio case is dashed and amber-edged: a shape as well as a colour, so it never reads as part of the recorded fixture. */
+.tp .tp-case.is-studio span {
+  border-style: dashed;
+  border-color: var(--tp-warn);
+}
+
+.tp .tp-case input:checked + span {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.tp .tp-case input:checked + span::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.tp .tp-case input:focus-visible + span {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.tp .tp-note {
+  color: var(--ink-soft);
+}
+
+/* ── the events ───────────────────────────────────────────────────────────── */
+
+.tp .tp-stage {
+  min-width: 0;
+  background: var(--bench);
+  color: var(--phos);
+  border-radius: 8px;
+}
+
+.tp .tp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 4px 8px;
+  background: var(--bench-raise);
+  border-bottom: 1px solid var(--bench-line);
+  border-radius: 8px 8px 0 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--tp-dim);
+}
+
+.tp .tp-stepper {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.tp .tp-pos {
+  font-weight: 600;
+  color: var(--phos);
+}
+
+/* The step buttons live in the dark head, so they are light-on-dark: an outline, a mono label and the same dashed look when a step
+   cannot be taken. They stay at least 24 px tall, the smallest target WCAG 2.2 allows. */
+.tp .tp-button.tp-step {
+  min-height: 24px;
+  padding: 1px 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--phos);
+  background: transparent;
+  border: 1px solid var(--tp-dim);
+  border-radius: 6px;
+}
+
+.tp .tp-button.tp-step:hover {
+  border-color: var(--phos);
+}
+
+.tp .tp-button.tp-step[aria-disabled="true"] {
+  color: var(--tp-dim);
+  background: transparent;
+  border-style: dashed;
+}
+
+.tp .tp-button.tp-step:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.tp .tp-events {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 2px 0 3px;
+  list-style: none;
+  counter-reset: tp-event;
+}
+
+.tp .tp-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 8px 1px 6px;
+  border-left: 4px dotted transparent;
+  counter-increment: tp-event;
+  color: var(--phos);
+}
+
+.tp .tp-event::before {
+  content: counter(tp-event);
+  flex: none;
+  min-width: 1.5em;
+  font-family: var(--mono);
+  font-size: 11px;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--tp-dim);
+}
+
+/* A JSON line has no spaces to wrap at, so let it fill the row and break anywhere: the longest (the dispatch) takes two lines, not three. */
+.tp .tp-line {
+  flex: 1 1 9em;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  word-break: break-all;
+}
+
+.tp .tp-tag {
+  flex: none;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tp-dim);
+}
+
+.tp .tp-mark {
+  padding: 0 2px;
+  color: #101820;
+  background: #e3b341;
+  border-radius: 3px;
+}
+
+.tp .tp-event.is-current {
+  background: rgba(47, 127, 237, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(106, 165, 245, 0.6);
+}
+
+.tp .tp-event.is-current::before {
+  content: "▸" counter(tp-event);
+  content: "▸" counter(tp-event) / "";
+  color: #fff;
+}
+
+.tp .tp-event.is-later,
+.tp .tp-event.is-later::before {
+  color: var(--tp-later);
+}
+
+.tp .tp-event.is-match {
+  border-left: 4px solid #5fd07f;
+}
+
+.tp .tp-event.is-match .tp-tag {
+  color: #5fd07f;
+}
+
+.tp .tp-event.is-trip {
+  border-left: 4px dashed #ff8a75;
+}
+
+.tp .tp-event.is-trip .tp-tag {
+  color: #ff8a75;
+}
+
+.tp .tp-event.is-waiting,
+.tp .tp-event.is-completes {
+  border-left: 4px double #e3b341;
+}
+
+.tp .tp-event.is-waiting .tp-tag,
+.tp .tp-event.is-completes .tp-tag {
+  color: #e3b341;
+}
+
+.tp .tp-event.is-ignored {
+  border-left: 4px dotted #77879a;
+}
+
+.tp .tp-event.is-cut {
+  border-left: 4px dashed #77879a;
+}
+
+.tp .tp-event.is-cut .tp-line {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* ── controls ─────────────────────────────────────────────────────────────── */
+
+.tp .tp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.tp .tp-button {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: break-word;
+}
+
+.tp .tp-button:hover {
+  border-color: var(--live-deep);
+}
+
+.tp .tp-button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.tp .tp-button[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+/* A step that cannot be taken is dashed and dim, which is a shape and not only a colour, and stays focusable. */
+.tp .tp-button[aria-disabled="true"] {
+  color: var(--ink-soft);
+  background: var(--paper);
+  border-style: dashed;
+  cursor: default;
+}
+
+.tp .tp-button.tp-reset {
+  margin-left: auto;
+}
+
+/* ── the kit's completion chip ────────────────────────────────────────────────
+   ghcp-was-here: kit bug. SimFrame's ".sim-chip" is white-space: nowrap, so "✓ Step complete" is about 132 px wide whatever room
+   the frame's head has. At 390 px the studio leaves the manual about 190 px and the head about 108 px, so the chip sticks out of
+   the frame and the frame scrolls sideways once the step is complete. Inside this lab's frame (lab27.tsx wraps it in .tp-frame) the
+   chip may wrap instead. It is one line wherever it fits. Drop this rule and the wrapper when the kit's chip wraps by itself. */
+
+.manual .tp-frame .sim-chip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+/* On a phone the studio leaves the manual about 190 px beside its rail, so the events give up their padding. */
+@media (max-width: 640px) {
+  .tp .tp-event {
+    padding-right: 6px;
+  }
+
+  .tp .tp-button.tp-reset {
+    margin-left: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .tp .tp-button[aria-pressed="true"],
+  .tp .tp-case input:checked + span {
+    outline: 3px solid Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp,
+  .tp * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
