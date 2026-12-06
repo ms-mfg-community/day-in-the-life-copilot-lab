@@ -415,6 +415,34 @@ test('lab24.a1.exploringAnotherEventAfterCompletingAnnouncesOnlyWhatThatPushDid'
   await shot(page, 'lab24-fresh-push-after-completing-announces-only-its-own-pass.png');
 });
 
+test('lab24.a1.restoringARejectedReplayAfterCompletionAnnouncesRestorationWithoutRecompleting', async () => {
+  const { page, bench } = await openFunnel();
+  await button(page, 'Push signal').click();
+  await button(page, 'Change the assignee').click();
+  await button(page, 'Run the guard').click();
+  await button(page, 'Restore the computed proposal').click();
+  await liveSays(page, 'Step complete.');
+
+  await pushStage(page, 'story-tasks', { together: true });
+  await liveSays(page, 'Only the newest event was routed');
+  await button(page, 'Change the status').click();
+  await liveSays(page, 'The proposal no longer matches the route.');
+  await button(page, 'Run the guard').click();
+  await liveSays(page, 'Guard rejected the proposal');
+  assert.equal(await previewCount(page), 0);
+  await button(page, 'Restore the computed proposal').click();
+  await liveSays(page, 'Guard passed');
+
+  assert.equal(
+    await sim(page).getByRole('status').textContent(),
+    'Guard passed the restored proposal. Staged preview: nothing applied. You saw the guard reject a tampered route and accept the real one.',
+  );
+  assert.equal(await statusOf(page, 'preview'), 'staged, nothing applied');
+  assert.equal((await previewFields(page)).Target, 'PR #42');
+  assert.deepEqual(await progress(page), { [TASK_PROMPT]: true });
+  bench.assertNoBenchCalls();
+});
+
 test('lab24.a1.theFunnelFitsTheManualColumnAndAPhoneWithNoHorizontalScroll', async () => {
   // At 390 px the studio leaves the manual about 190 px beside its rail, and a long inline <code> elsewhere in the step (the
   // privilege note, the closed reference drawer) can run wider there. So this is about the simulation: the page does not
