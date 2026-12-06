@@ -90,6 +90,10 @@
   margin: 4px 0 0;
 }
 
+.manual .apv details.apv-more {
+  margin: 6px 0 0;
+}
+
 .manual .apv .apv-verdict {
   margin: 4px 0 0;
   font-size: 13.5px;

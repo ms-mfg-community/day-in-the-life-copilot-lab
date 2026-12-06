@@ -90,6 +90,7 @@ describe("the timeline before anything is tried", () => {
     expect(rule).toContain("GitHub sets the author, state and time.");
     expect(rule).toContain("its author is the approver it names and the gate&#x27;s owner");
     expect(rule).toContain("a review&#x27;s state agrees with its verdict");
+    expect(rule).toContain("The same decision posted twice counts once.");
   });
 
   it("onFile.saysZeroRecordsOfRecordAndNothingElse", () => {
@@ -139,7 +140,7 @@ describe("after counting the complete seed", () => {
   const counted = (): string => render({ ...initial, counted: true });
 
   it("onFile.isFiveRecordsTwoInvalidFourOneZeroRoundOneOfTwo", () => {
-    const onFile = /<div class="l24-result is-ok" data-apv="on-file">[\s\S]*?<\/ol><\/div>/.exec(counted())?.[0] ?? "";
+    const onFile = /<div class="l24-result is-ok" data-apv="on-file">[\s\S]*?<\/ol><\/details><\/div>/.exec(counted())?.[0] ?? "";
 
     expect(onFile).toContain('<strong data-apv="records">5</strong>');
     expect(onFile).toContain('<span data-apv="invalid">2 invalid</span>');
@@ -147,10 +148,12 @@ describe("after counting the complete seed", () => {
     expect(onFile).toContain('<span data-apv="round">1 of 2</span>');
   });
 
-  it("onFile.listsTheFiveRecordsThemselvesNotJustATotal", () => {
-    const list = /<ol class="apv-records" data-apv="list">([\s\S]*?)<\/ol>/.exec(counted())?.[1] ?? "";
+  it("onFile.listsTheFiveRecordsThemselvesInAClosedDisclosureNotJustATotal", () => {
+    const disclosure = /<details class="l24-more apv-more">([\s\S]*?)<\/details>/.exec(counted())?.[1] ?? "";
+    const list = /<ol class="apv-records" data-apv="list">([\s\S]*?)<\/ol>/.exec(disclosure)?.[1] ?? "";
     const items = [...list.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((match) => (match[1] ?? "").replace(/<[^>]*>/g, ""));
 
+    expect(disclosure).toContain("<summary>Records on file</summary>");
     expect(items).toEqual([
       "review-epic approve, avery-pm, comment",
       "review-spec approve, blake-lead, pr-review",

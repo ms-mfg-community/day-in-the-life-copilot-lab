@@ -81,13 +81,16 @@ function OnFile({ view }: { view: ApprovalsView }): JSX.Element {
         </span>{" "}
         · round <span data-apv="round">{summary.round}</span>
       </p>
-      <ol className="apv-records" data-apv="list">
-        {view.records.map((record, at) => (
-          <li key={at}>
-            <code>{record.gate}</code> {record.verdict}, {record.approver}, {record.source}
-          </li>
-        ))}
-      </ol>
+      <details className="l24-more apv-more">
+        <summary>Records on file</summary>
+        <ol className="apv-records" data-apv="list">
+          {view.records.map((record, at) => (
+            <li key={at}>
+              <code>{record.gate}</code> {record.verdict}, {record.approver}, {record.source}
+            </li>
+          ))}
+        </ol>
+      </details>
     </div>
   );
 }
@@ -99,7 +102,7 @@ export function ApprovalsBody({ state, act }: { state: ApprovalsState; act: Act 
     <div className="l24 apv" role="group" aria-label="Approvals timeline">
       <p className="apv-rule">
         GitHub sets the author, state and time. A marker counts only if its author is the approver it names and the gate&apos;s owner, and a
-        review&apos;s state agrees with its verdict.
+        review&apos;s state agrees with its verdict. The same decision posted twice counts once.
       </p>
       <div className="l24-actions" role="group" aria-label="Try the two attempts, then count">
         <button type="button" className="l24-btn" onClick={() => act({ type: "try", id: DANA_MARKER_ID })}>

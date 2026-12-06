@@ -199,6 +199,13 @@
   }
 }
 
+/* Two simulations in one frame are told apart by a dashed rule, not by a second frame's chrome. */
+.manual .sim-body > .l24 + .l24 {
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px dashed #8794a1;
+}
+
 @media (forced-colors: active) {
   .l24 .l24-btn[aria-pressed="true"] {
     outline: 3px solid Highlight;
