@@ -345,7 +345,7 @@ describe("what each action says, in words, for the live region", () => {
     expect(placeHint(play(shorten, tryAdd))).toBe("Declare first: Add overlay opens once the extension is added.");
     expect(placeHint(play(tryAdd))).toBe("Next: Add overlay.");
     expect(placeHint(play(tryAdd, addOverlay))).toBe("Next: Resolve.");
-    expect(placeHint(play(tryAdd, addOverlay, resolve))).toBe("Resolved: the map below now lists all ten steps.");
+    expect(placeHint(play(tryAdd, addOverlay, resolve))).toBe("Resolved: the map above now lists all ten steps.");
   });
 
   it("notices.everyAction.saysWhatHappened", () => {

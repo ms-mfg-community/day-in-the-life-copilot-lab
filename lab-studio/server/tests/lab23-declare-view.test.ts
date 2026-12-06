@@ -195,7 +195,7 @@ describe("the place card", () => {
     expect(plain(html)).toContain("✓ Resolve passed");
     expect(plain(html)).toContain("$ specify workflow resolve speckit ✓ Resolved speckit: 10 steps, 4 from project:contoso-stages.");
     expect(buttonsOf(html).every((button) => button.disabled)).toBe(true);
-    expect(plain(html)).toContain("Resolved: the map below now lists all ten steps.");
+    expect(plain(html)).toContain("Resolved: the map above now lists all ten steps.");
   });
 });
 
@@ -331,6 +331,21 @@ describe("the whole exercise, server-rendered", () => {
     expect(plain(html)).toContain("Base workflow: 6 steps");
     expect(html.match(/data-map-node=/g)).toHaveLength(6);
     expect(html).not.toContain("wfr-map-detail");
+  });
+
+  it("initial.leadsWithTheSixStepMapAndNamesTheTwoMissingReviewsBeforeDeclareAndPlace", () => {
+    const html = renderToStaticMarkup(createElement(DeclareAndPlace));
+    const mapAt = html.indexOf('data-wfr-dcl="map"');
+    const declareAt = html.indexOf("1 · Declare: the extension");
+    const placeAt = html.indexOf("2 · Place: the overlay");
+
+    expect(mapAt).toBeGreaterThan(-1);
+    expect(mapAt).toBeLessThan(declareAt);
+    expect(declareAt).toBeLessThan(placeAt);
+    expect(html).toContain(
+      "Missing reviews: no epic gate before <code>specify</code>, and no QA gate after <code>implement</code>.",
+    );
+    expect(plain(mapCard(play(tryAdd, addOverlay, resolveOverlay)))).not.toContain("Missing reviews:");
   });
 
   it("initial.usesTheAmberFramesWordsAndNotItsOwnBadge", () => {

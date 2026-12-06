@@ -202,9 +202,14 @@
   border-left: 4px solid var(--sim);
 }
 
-.manual .wfr .wfr-act:focus-visible {
+.manual .wfr .wfr-act:focus-visible,
+.manual .wfr .wfr-work:focus-visible {
   outline: 3px solid var(--live-deep);
   outline-offset: 2px;
+}
+
+.manual .wfr .wfr-steps-wrap details.kit-drawer {
+  margin: 0 0 6px;
 }
 
 .manual .wfr .wfr-btns {

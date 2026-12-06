@@ -294,7 +294,7 @@ test('a1.5.theRunnerWorksByKeyboardAloneWithReducedMotionAndEveryStateIsReadable
     await announced('Stopped at gate review-qa');
     assert.equal((await active()).label, 'Gate review-qa is asking');
 
-    // Reject review-qa: Tab to Approve, Tab to Reject, Enter. Focus moves to the paused card, and Tab reaches Resume first.
+    // Reject review-qa: Tab to Approve, Tab to Reject, Enter. Focus moves to Work outside the run, right beside the QA verdict.
     await key('Tab');
     await key('Tab');
     assert.equal(await focusedText(), 'Reject');
@@ -303,8 +303,6 @@ test('a1.5.theRunnerWorksByKeyboardAloneWithReducedMotionAndEveryStateIsReadable
     const parked = await rawStateJson(page);
     assert.deepEqual([parked.status, parked.current_step_id, parked.current_step_index], ['paused', 'review-qa', 9]);
     const parkedText = await rawStateText(page);
-    await key('Tab');
-    assert.equal(await focusedText(), 'Resume');
     await key('Tab');
     assert.equal(await focusedText(), 'Apply the sample fix');
     await key('Enter');
@@ -317,9 +315,10 @@ test('a1.5.theRunnerWorksByKeyboardAloneWithReducedMotionAndEveryStateIsReadable
     assert.match(await qaText(page), /Verdict: approve/);
     assert.equal(await rawStateText(page), parkedText, 'the work outside the run left state.json byte for byte as it was');
 
-    // Shift+Tab back to Resume. The same gate asks again, and focus goes to it.
-    await key('Shift+Tab');
-    await key('Shift+Tab');
+    // Tab forward past the Sample fix diff drawer to Resume. The same gate asks again, and focus goes to it.
+    await key('Tab');
+    assert.equal(await focusedText(), 'Sample fix diff');
+    await key('Tab');
     assert.equal(await focusedText(), 'Resume');
     await key('Enter');
     await announced('Resumed run');
@@ -686,9 +685,9 @@ test('b1.3.reviewEpicCanBeSelectedByKeyboardAndSaysWhyItsAnchorIsSpecifyNotEpic'
   const activeNode = () => page.evaluate(() => document.activeElement?.getAttribute('data-map-node'));
   const announced = (text) => page.waitForFunction((expected) => document.querySelector('.sim-live')?.textContent.includes(expected), text);
 
-  // From Resolve, Tab to the map: its steps are one stop in the Tab order, and the arrow keys move between them.
-  for (let presses = 0; presses < 6 && !(await page.evaluate(() => document.activeElement?.hasAttribute('data-map-node'))); presses += 1) {
-    await page.keyboard.press('Tab');
+  // From Resolve, Shift+Tab back up to the map: its steps are one stop in the Tab order, and the arrow keys move between them.
+  for (let presses = 0; presses < 8 && !(await page.evaluate(() => document.activeElement?.hasAttribute('data-map-node'))); presses += 1) {
+    await page.keyboard.press('Shift+Tab');
   }
   assert.equal(await activeNode(), 'epic');
   assert.equal(await page.locator('.wfr-map-detail').count(), 0, 'nothing is open until a step is chosen');
@@ -770,6 +769,9 @@ test('b1.5.theWholeDeclareExerciseWorksByKeyboardAloneWithReducedMotionAndEveryS
     for (let presses = 0; presses < 400 && !(await page.evaluate(() => document.activeElement?.classList.contains('sim-reset'))); presses += 1) {
       await key('Tab');
     }
+    // The map sits first (one stop in the Tab order) so the learner sees the six base steps before declaring or placing.
+    await key('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-map-node')), 'specify');
     await key('Tab');
     assert.equal(await focusedText(), 'Shorten the epic name');
     await key('Space');

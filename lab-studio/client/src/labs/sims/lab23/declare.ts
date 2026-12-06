@@ -83,7 +83,7 @@ export const isResolved = (state: DeclareState): boolean => state.resolve?.ok ==
 
 /** What the place card says to do next. The order is declare, add, resolve. */
 export function placeHint(state: DeclareState): string {
-  if (isResolved(state)) return "Resolved: the map below now lists all ten steps.";
+  if (isResolved(state)) return "Resolved: the map above now lists all ten steps.";
   if (canResolve(state)) return "Next: Resolve.";
   if (canAddOverlay(state)) return "Next: Add overlay.";
   return "Declare first: Add overlay opens once the extension is added.";

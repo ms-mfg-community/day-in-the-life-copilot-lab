@@ -156,7 +156,7 @@ export const lab23: Lab = {
               "The run ID, the step index and the gate: review-qa asks again on the same run, and nothing is approved for you",
             ]}
             correct={2}
-            explain="Resume re-asks the same gate on the same run: 7996baf9, review-qa, step index 9. Only qa-review.md changed, and it changed outside the run. Nothing is approved until you answer the gate."
+            explain="Fixing and refreshing QA update qa-review.md outside the run and leave state.json unchanged. Resume changes status from paused to running, keeps run 7996baf9, review-qa and step index 9, and asks you to answer the gate again."
           />
         </>
       ),

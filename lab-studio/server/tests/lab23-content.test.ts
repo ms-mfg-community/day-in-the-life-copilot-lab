@@ -213,6 +213,15 @@ describe("step 2: the rehearsals, then the quiz that completes the step", () => 
     expect(text).toContain("reject review-qa, apply the sample fix, refresh QA and press Resume");
   });
 
+  it("step2.quiz.explainDistinguishesOutsideQaUpdateFromResumeStatusChange", () => {
+    const explain = /<Quiz[\s\S]*?explain="([^"]+)"/.exec(source)?.[1] ?? "";
+
+    expect(explain).not.toContain("Only qa-review.md changed");
+    expect(explain).toContain("leave state.json unchanged");
+    expect(explain).toContain("Resume changes status from paused to running");
+    expect(explain).toContain("7996baf9, review-qa and step index 9");
+  });
+
   it("step2.visibleWords.stayWithinTheSpecsBudgetOfAbout250", () => {
     // Measured at 255 with the tab strip. The ceiling leaves room for a word or two, not for a paragraph: copy added here is copy to cut elsewhere.
     expect(visibleWords(html(steps[1]?.body))).toBeLessThanOrEqual(260);

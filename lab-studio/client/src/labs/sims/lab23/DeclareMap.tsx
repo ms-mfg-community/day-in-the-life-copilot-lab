@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react";
-import { describeAnchor, mapNodes, mapTitle, type DeclareState, type MapNode } from "./declare";
+import { describeAnchor, isResolved, mapNodes, mapTitle, type DeclareState, type MapNode } from "./declare";
 import { stepAfterKey, tabStopId } from "./map-nav";
 
 /**
@@ -100,6 +100,11 @@ export function MapCard({
   return (
     <section className="wfr-card" aria-labelledby={titleId} data-wfr-dcl="map">
       <h3 id={titleId}>{mapTitle(state)}</h3>
+      {!isResolved(state) ? (
+        <p className="wfr-dcl-fact">
+          Missing reviews: no epic gate before <code>specify</code>, and no QA gate after <code>implement</code>.
+        </p>
+      ) : null}
       <p className="wfr-label" id={hintId}>
         Up and Down move between steps. Enter or Space shows a step&apos;s detail.
       </p>

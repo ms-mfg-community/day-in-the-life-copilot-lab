@@ -38,9 +38,9 @@ export function DeclareAndPlace(): JSX.Element {
 
   return (
     <div className="wfr wfr-dcl">
+      <MapCard state={state} selected={selected} onSelect={choose} />
       <ExtensionCard state={state} dispatch={dispatch} />
       <PlaceCard state={state} dispatch={dispatch} />
-      <MapCard state={state} selected={selected} onSelect={choose} />
     </div>
   );
 }
