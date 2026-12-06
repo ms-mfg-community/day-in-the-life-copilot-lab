@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetSandbox, writeWorkspaceFile } from "../src/sandbox.js";
+import { runTerminalLine, type TermBlock } from "../src/sim-terminal.js";
 import {
   CORE_DIR,
   CORE_TEXT,
@@ -308,5 +310,140 @@ describe("what the explorer shows is a subset of what the real files compose to"
     const [presetLayerOfScene] = layersFor(reduce(initialScene, { type: "select", template }), template);
 
     expect(presetLayerOfScene?.file).toBe(`${PRESET.installedDir}/${PRESET_TEMPLATES[template].file}`);
+  });
+});
+
+// ── the bench, held to the same fixtures and to the explorer ─────────────────
+
+const BUNDLE_YML = fixture("contoso-sdd-bundle/bundle.yml");
+const CATALOGS_YML = fixture("preset-catalogs.yml");
+const BUNDLE_PATH = "../labs/fixtures/lab22/contoso-sdd-bundle";
+
+interface Component {
+  kind: "presets" | "extensions" | "workflows";
+  id: string;
+  version: string;
+  priority: string | undefined;
+  strategy: string | undefined;
+}
+
+/** bundle.yml's id and `provides:` components, read without a YAML library. Comments are skipped. */
+function readBundle(yaml: string): { id: string; components: Component[] } {
+  const lines = linesOf(yaml);
+  const value = (line: string | undefined, key: string): string =>
+    unquote((line ?? "").replace(new RegExp(`^\\s+(?:-\\s+)?${key}:`), "").replace(/\s+#.*$/, ""));
+  const components: Component[] = [];
+  let kind: Component["kind"] | undefined;
+  for (const line of lines) {
+    const heading = /^ {2}(presets|extensions|workflows):\s*$/.exec(line)?.[1] as Component["kind"] | undefined;
+    if (heading) kind = heading;
+    else if (kind && /^ {4}- id:/.test(line)) {
+      components.push({ kind, id: value(line, "id"), version: "", priority: undefined, strategy: undefined });
+    } else if (kind && /^ {6}(version|priority|strategy):/.test(line)) {
+      const current = components[components.length - 1];
+      const key = /^ {6}(version|priority|strategy):/.exec(line)?.[1] as "version" | "priority" | "strategy";
+      if (current) components[components.length - 1] = { ...current, [key]: value(line, key) };
+    }
+  }
+  return { id: value(lines.find((line) => /^ {2}id:/.test(line)), "id"), components };
+}
+
+/** preset-catalogs.yml's catalogs, read the same way. */
+function readCatalogs(yaml: string): { name: string; priority: number; installAllowed: boolean }[] {
+  const lines = linesOf(yaml);
+  const starts = lines.flatMap((line, i) => (/^\s+-\s+name:/.test(line) ? [i] : []));
+  return starts.map((start, n) => {
+    const block = lines.slice(start, starts[n + 1] ?? lines.length);
+    const pick = (key: string): string => {
+      const found = block.find((line) => new RegExp(`^\\s+(?:-\\s+)?${key}:`).test(line)) ?? "";
+      return unquote(found.replace(new RegExp(`^\\s+(?:-\\s+)?${key}:`), "").replace(/\s+#.*$/, ""));
+    };
+    return { name: pick("name"), priority: Number(pick("priority")), installAllowed: pick("install_allowed") === "true" };
+  });
+}
+
+describe("the bench agrees with the fixtures and with the explorer", () => {
+  beforeEach(() => {
+    resetSandbox();
+  });
+
+  const bench = (line: string): TermBlock[] => runTerminalLine(line, "shell").blocks;
+  const texts = (line: string): string[] => bench(line).map((block) => block.text);
+  const writePreset = (planWrapper: string): void => {
+    writeWorkspaceFile(`${PRESET.installedDir}/preset.yml`, "preset:\n  id: contoso-sdd\n");
+    writeWorkspaceFile(`${PRESET.installedDir}/${PRESET_TEMPLATES["plan-template"].file}`, planWrapper);
+  };
+  const chainLines = (resolution: ReturnType<typeof resolveScene>): string[] =>
+    resolution.chain.map((entry) => `${entry.position}. [${entry.role}] ${entry.source} → ${entry.file}`);
+  const brokenScene = reduce(reduce(initialScene, { type: "edit-source" }), { type: "reinstall" });
+  const bundle = readBundle(BUNDLE_YML);
+  /** What the lab's scenario cannot resolve yet: every component but the preset, which §22.4 installed. */
+  const unresolved = bundle.components.filter((component) => component.kind !== "presets");
+  const singular = (component: Component): string => component.kind.slice(0, -1);
+
+  it("catalogList.everyLine.isTheCatalogPresetCatalogsYmlDeclares", () => {
+    const expected = readCatalogs(CATALOGS_YML).map(
+      (catalog) => `${catalog.name} (priority ${catalog.priority}) — ${catalog.installAllowed ? "install allowed" : "discovery only"}`,
+    );
+
+    expect(texts("specify preset catalog list")).toEqual(expected);
+  });
+
+  it("bundleYml.thePresetReference.carriesTheTwoFieldsTheLabSaysAreRequired", () => {
+    const preset = bundle.components.find((component) => component.kind === "presets");
+
+    expect({ priority: preset?.priority, strategy: preset?.strategy }).toEqual({ priority: "5", strategy: "replace" });
+  });
+
+  it("bundleYml.theComponentsTheLabCannotResolve.areTheExtensionAndTheWorkflowAtTheirPinnedVersions", () => {
+    expect(unresolved.map((c) => `${singular(c)}:${c.id}@${c.version}`)).toEqual([
+      "extension:contoso-review@1.0.0",
+      "workflow:contoso-sdlc@1.0.0",
+    ]);
+  });
+
+  it("bundleValidate.offline.noticesNameEachUnresolvedComponentThenTheValidLineNamesTheBundle", () => {
+    const expected = [
+      ...unresolved.map(
+        (c) => `! Could not verify ${singular(c)} '${c.id}' offline (not bundled or installed); re-run validate online to check catalogs.`,
+      ),
+      `✓ ${bundle.id} is well-formed and valid.`,
+    ];
+
+    expect(texts(`specify bundle validate --path ${BUNDLE_PATH} --offline`)).toEqual(expected);
+  });
+
+  it("bundleValidate.online.listsEachUnresolvedReferenceWithItsVersionAndNotThePreset", () => {
+    const expected = [
+      "Manifest is invalid:",
+      ...unresolved.map(
+        (c) => `  - Unresolved reference ${singular(c)}:${c.id}@${c.version}: ${singular(c)} '${c.id}' is not bundled, installed, or present in any active catalog.`,
+      ),
+    ];
+
+    expect(texts(`specify bundle validate --path ${BUNDLE_PATH}`)).toEqual(expected);
+  });
+
+  it("presetResolve.theHealthyChain.isTheExplorersChainLineForLine", () => {
+    writePreset(PLAN_WRAPPER);
+
+    expect(texts("specify preset resolve plan-template").slice(1)).toEqual(chainLines(resolveScene(initialScene)));
+  });
+
+  it("presetResolve.theBrokenWrap.printsTheSameChainAsTheExplorerAndTheExplorersWarnings", () => {
+    writePreset(PLAN_WRAPPER.replace(CORE_TOKEN, ""));
+    const printed = bench("specify preset resolve plan-template");
+    const resolution = resolveScene(brokenScene);
+
+    expect(printed.map((block) => block.text)).toEqual(expect.arrayContaining(chainLines(resolution)));
+    expect(printed.filter((block) => block.tone === "error").map((block) => block.text).join(" ")).toBe(resolution.warnings.join(" "));
+  });
+
+  it("presetResolve.theBrokenWrap.keepsEveryLineOfTheHealthyOutput", () => {
+    writePreset(PLAN_WRAPPER);
+    const healthy = texts("specify preset resolve plan-template");
+    writePreset(PLAN_WRAPPER.replace(CORE_TOKEN, ""));
+
+    expect(texts("specify preset resolve plan-template")).toEqual(expect.arrayContaining(healthy));
   });
 });
