@@ -209,6 +209,16 @@ describe("route: where each stage event lands", () => {
     );
   });
 
+  it("route.anEventWithBothTargets.prefersThePullRequestAndKeepsItsReviewers", () => {
+    // record-stage.mjs accepts both --issue and --pr on the same event.
+    const both = { ...eventFor("story-tasks"), issue: eventFor("epic").issue };
+
+    const routed = port.route(both, roles, codeowners);
+
+    expect(routed.target).toEqual({ kind: "pr", number: 42 });
+    expect(routed.reviewers).toEqual(["dana-dev"]);
+  });
+
   it("route.anEventWithNeitherAPrNorAnIssue.hasNoTargetAndNoAssignees", () => {
     const { pr: _pr, ...loose } = eventFor("plan");
 
