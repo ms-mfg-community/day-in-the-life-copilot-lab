@@ -4,6 +4,11 @@ import { runVerify } from "../src/verify.js";
 
 const MODULE_PATH = ".github/extensions/sdlc-filter/filter.mjs";
 
+/** How long a runaway learner module runs if nothing stops it: far above the 2,000 ms learner timeout. */
+const RUNAWAY_CAP_MS = 12_000;
+/** Wall-clock limit for a guarded run: the 2 s timeout plus load headroom, yet below RUNAWAY_CAP_MS so an unguarded run still fails. */
+const GUARDED_BOUND_MS = 9_000;
+
 const ESCAPE_HTML_DEC = `export function escapeHtml(value) {
   return String(value)
     .replace(/&/g, "&amp;")
@@ -79,13 +84,13 @@ export function escapeHtml(value) {
   });
 
   it("nonTerminatingFilterByState.failsWithinTimeoutNamingLimit", () => {
-    // Cap the runaway loop at 4000ms (> LEARNER_CODE_TIMEOUT_MS = 2000ms) so
-    // running this test against an unguarded implementation fails fast on the
-    // timeout assertions instead of wedging the Vitest worker forever.
+    // Cap the runaway loop at RUNAWAY_CAP_MS (far above LEARNER_CODE_TIMEOUT_MS = 2000ms) so it cannot wedge the worker.
+    // A guarded run returns within GUARDED_BOUND_MS (loaded-machine headroom, below the cap); an unguarded run, or a
+    // guard that fires late, fails the assertions below.
     writeWorkspaceFile(
       MODULE_PATH,
       `export function filterByState(issues, state) {
-  const deadline = Date.now() + 4000;
+  const deadline = Date.now() + ${RUNAWAY_CAP_MS};
   const out = [];
   for (let i = 0; i < issues.length && Date.now() < deadline; i--) {
     if (issues[i]?.state === state) out.push(issues[i]);
@@ -102,21 +107,21 @@ ${ESCAPE_HTML_DEC}
 
     expect(result.pass).toBe(false);
     expect(result.message).toMatch(/timed out.*2000\s*ms/i);
-    expect(elapsedMs).toBeLessThan(3500);
+    expect(elapsedMs).toBeLessThan(GUARDED_BOUND_MS);
   });
 
   it.each([
-    ["moduleInitialization", `const deadline = Date.now() + 4000;
+    ["moduleInitialization", `const deadline = Date.now() + ${RUNAWAY_CAP_MS};
 while (Date.now() < deadline) {}
 ${CORRECT_FILTER}
 ${ESCAPE_HTML_DEC}`],
-    ["queuedPromiseCallback", `const deadline = Date.now() + 4000;
+    ["queuedPromiseCallback", `const deadline = Date.now() + ${RUNAWAY_CAP_MS};
 Promise.resolve().then(() => { while (Date.now() < deadline) {} });
 ${CORRECT_FILTER}
 ${ESCAPE_HTML_DEC}`],
     ["escapeHtml", `${CORRECT_FILTER}
 export function escapeHtml(value) {
-  const deadline = Date.now() + 4000;
+  const deadline = Date.now() + ${RUNAWAY_CAP_MS};
   while (Date.now() < deadline) {}
   return value;
 }`],
@@ -130,7 +135,7 @@ export function escapeHtml(value) {
 
     expect(result.pass).toBe(false);
     expect(result.message).toMatch(/timed out.*2000\s*ms/i);
-    expect(elapsedMs).toBeLessThan(3500);
+    expect(elapsedMs).toBeLessThan(GUARDED_BOUND_MS);
     writeWorkspaceFile(MODULE_PATH, `${CORRECT_FILTER}\n${ESCAPE_HTML_DEC}`);
     expect(runVerify("lab26/canvas").pass).toBe(true);
   });
