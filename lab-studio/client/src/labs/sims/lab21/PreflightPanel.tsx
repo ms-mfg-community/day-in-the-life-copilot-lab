@@ -77,7 +77,7 @@ export function PreflightPanel(): JSX.Element {
     <div className="l21-sim" data-sim="preflight">
       <div className="l21-actions">
         <button type="button" className="l21-btn is-primary" onClick={toggle}>
-          {state.qaRemoved ? "Restore the QA entrypoint" : "Remove the QA entrypoint"}
+          {state.qaRemoved ? "Restore the QA agent file" : "Delete the QA agent file"}
         </button>
       </div>
       <ul className="l21-kinds" role="list" aria-label="Manifest result">

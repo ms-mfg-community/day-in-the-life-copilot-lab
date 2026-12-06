@@ -73,7 +73,7 @@ export const lab21: Lab = {
           <SimFrame
             title="Bundle preflight"
             completesStep="lab21/bundle"
-            intro="Run the installer's dry-run over the bundle manifest. Remove the QA entrypoint, watch it fail, then restore it."
+            intro="Run the installer's dry-run over the bundle manifest. Delete the QA agent file, watch it fail, then restore it."
           >
             <PreflightPanel />
           </SimFrame>

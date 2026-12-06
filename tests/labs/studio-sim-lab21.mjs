@@ -531,8 +531,8 @@ test('lab21.A2.underReducedMotionTheFigureStaysStillAndSwitchesLiveEvenAfterPlay
 
 // ── the preflight ────────────────────────────────────────────────────────────
 
-const removeQa = (page) => page.getByRole('button', { name: 'Remove the QA entrypoint', exact: true });
-const restoreQa = (page) => page.getByRole('button', { name: 'Restore the QA entrypoint', exact: true });
+const removeQa = (page) => page.getByRole('button', { name: 'Delete the QA agent file', exact: true });
+const restoreQa = (page) => page.getByRole('button', { name: 'Restore the QA agent file', exact: true });
 const printed = (page) => page.locator('pre.l21-out').innerText();
 const stepCard = (page) => page.locator('.verify-card').first();
 

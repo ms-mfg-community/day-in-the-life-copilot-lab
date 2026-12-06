@@ -278,6 +278,6 @@ describe("the console and the preflight say what they are", () => {
     for (const label of ["Total lockdown []", "Publish and apply", "Try install", "Not published yet."]) {
       expect(consoleMarkup, label).toContain(label);
     }
-    expect(preflightMarkup).toContain("Remove the QA entrypoint");
+    expect(preflightMarkup).toContain("Delete the QA agent file");
   });
 });
