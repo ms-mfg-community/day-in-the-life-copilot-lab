@@ -29,10 +29,17 @@
 
 /* ── where the board came from ────────────────────────────────────────────── */
 
-.manual .brd .brd-source {
+.manual .brd .brd-source,
+.brd .brd-controls,
+.brd .brd-group,
+.brd .brd-todo {
   display: grid;
   gap: 4px;
   min-width: 0;
+}
+
+.brd .brd-controls {
+  gap: 8px;
 }
 
 .manual .brd .brd-mode {
@@ -80,20 +87,7 @@
 
 /* ── controls ─────────────────────────────────────────────────────────────── */
 
-.brd .brd-controls {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-
-.brd .brd-group {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.brd .brd-label,
-.brd .brd-k {
+.brd .brd-label {
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 600;
@@ -189,10 +183,12 @@
 }
 
 .brd .brd-row.brd-ready {
+  --brd-tone: var(--brd-ok);
   border-left-color: var(--brd-ok);
 }
 
 .brd .brd-row.brd-blocked {
+  --brd-tone: var(--brd-warn);
   border-left-color: var(--brd-warn);
   border-left-style: double;
 }
@@ -233,19 +229,8 @@
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 600;
+  color: var(--brd-tone, var(--brd-quiet));
   overflow-wrap: anywhere;
-}
-
-.brd .brd-ready .brd-status {
-  color: var(--brd-ok);
-}
-
-.brd .brd-blocked .brd-status {
-  color: var(--brd-warn);
-}
-
-.brd .brd-closed .brd-status {
-  color: var(--brd-quiet);
 }
 
 /* A glyph in front of each status word, so the mark is a shape as well as a colour; the word still says it. */
@@ -334,12 +319,6 @@
 }
 
 /* ── what is left, and what the board is made of ──────────────────────────── */
-
-.brd .brd-todo {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
 
 .brd .brd-todo ul {
   display: flex;
