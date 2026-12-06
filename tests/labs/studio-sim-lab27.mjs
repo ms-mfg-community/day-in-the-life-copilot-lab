@@ -211,7 +211,8 @@ test('lab27.a1.theReplayComesBeforeThePipelineDiagram', async () => {
 test('lab27.a1.theWholeExerciseFromDispatchToVerdictFitsTheFirstViewportOfALaptopWithoutScrolling', async (t) => {
   // The learner steps to the dispatch, cuts the trial, makes the grader require completion and resets: at 1366x768 and 1440x900 the
   // events, the controls, the verdict (its PASS or FAIL headline and its score) and the match chain are all on screen in every
-  // one of those states, and the manual was never scrolled to get them there.
+  // one of those states, and the manual was never scrolled to get them there. A 1280x720 window is held to the first three: there
+  // the chain's second row of links can run a few lines under the fold in the two passing states.
   const geometry = (page) =>
     page.evaluate(() => {
       const rect = (selector) => {
@@ -227,8 +228,13 @@ test('lab27.a1.theWholeExerciseFromDispatchToVerdictFitsTheFirstViewportOfALapto
         chain: rect('[data-tp="chain"]'),
       };
     });
+  const windows = [
+    { width: 1366, height: 768, parts: ['events', 'controls', 'verdict', 'chain'] },
+    { width: 1440, height: 900, parts: ['events', 'controls', 'verdict', 'chain'] },
+    { width: 1280, height: 720, parts: ['events', 'controls', 'verdict'] },
+  ];
 
-  for (const viewport of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
+  for (const { parts, ...viewport } of windows) {
     const laptop = await browser.newContext({ viewport });
     try {
       const { page, bench } = await openReplay(laptop);
@@ -239,7 +245,7 @@ test('lab27.a1.theWholeExerciseFromDispatchToVerdictFitsTheFirstViewportOfALapto
         const found = await geometry(page);
         t.diagnostic(`${size}, ${state}: events to ${found.events.bottom}, controls to ${found.controls.bottom}, verdict to ${found.verdict.bottom}, chain to ${found.chain.bottom} of ${found.viewport}`);
         assert.equal(found.scrolled, 0, `${size}, ${state}: nothing was scrolled`);
-        for (const part of ['events', 'controls', 'verdict', 'chain']) {
+        for (const part of parts) {
           assert.ok(found[part].top >= 0 && found[part].bottom <= found.viewport, `${size}, ${state}: the ${part} are on screen whole (${found[part].top} to ${found[part].bottom} of ${found.viewport})`);
         }
       };
