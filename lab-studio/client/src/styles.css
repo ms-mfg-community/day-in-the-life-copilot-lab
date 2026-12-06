@@ -317,7 +317,7 @@ body {
 }
 
 .badge.sim {
-  color: #8a6508;
+  color: #7a5806;
   background: var(--sim-soft);
   border: 1px solid rgba(184, 134, 15, 0.4);
 }

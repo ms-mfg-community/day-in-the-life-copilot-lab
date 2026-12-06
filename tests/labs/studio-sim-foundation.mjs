@@ -13,6 +13,7 @@ import path from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkStartupTree } from './helpers/studio-sim-startup-checks.mjs';
+import { contrastOf } from './helpers/contrast.mjs';
 import { launchBrowser, openStep, progress, resetSandbox, shot, startStudio, watchBench } from './helpers/studio-sim.mjs';
 
 let studio;
@@ -479,4 +480,35 @@ test('figure.builtStudio.underReducedMotionItStaysStillAndTheToggleGivesWayToANo
   } finally {
     await reduced.close();
   }
+});
+
+// ── the amber "simulated" badge meets AA contrast, as rendered ───────────────────────────────────────────────────────────
+// Lab 22's first step is a simulated one, so its eyebrow carries the badge on the manual's own background, and its simulation
+// frame carries one on a raised card. Each is measured as the browser drew it: the computed text colour against its computed
+// background, composited over every ancestor's background up to the first opaque one (the badge's own is see-through).
+// The arithmetic is helpers/contrast.mjs, unit-tested in lab-studio/server/tests/kit-contrast.test.ts.
+
+const AA_SMALL_TEXT = 4.5;
+
+test('badgeSim.asRendered.theEyebrowBadgeAndTheSimulationFramesBadgeBothMeetAA', async () => {
+  const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
+  assert.equal(await page.locator('.manual .eyebrow .badge.sim').count(), 1, 'the eyebrow carries the simulated badge');
+  assert.ok(await page.locator('.manual .sim-frame .badge.sim').count() >= 1, 'and so does the simulation frame');
+
+  const badges = await page.locator('.badge.sim').evaluateAll((elements) => elements.map((element) => {
+    const layers = [];
+    for (let node = element; node; node = node.parentElement) {
+      const { backgroundColor } = getComputedStyle(node);
+      layers.push(backgroundColor);
+      if (/^rgb\(/.test(backgroundColor)) break; // opaque: nothing behind it shows
+    }
+    return { where: element.parentElement.className || element.parentElement.tagName, text: element.textContent.trim(), color: getComputedStyle(element).color, layers };
+  }));
+
+  assert.ok(badges.length >= 2, `measured ${badges.length} badge(s)`);
+  for (const { where, text, color, layers } of badges) {
+    const ratio = contrastOf(color, layers);
+    assert.ok(ratio >= AA_SMALL_TEXT, `the "${text}" badge in .${where} is ${ratio.toFixed(2)}:1 (${color} over ${layers.join(' over ')}); AA needs ${AA_SMALL_TEXT}`);
+  }
+  await shot(page, 'kit-hotfix-badge-sim.png');
 });
