@@ -1,6 +1,6 @@
-import { useId, useReducer } from "react";
+import { useEffect, useId, useReducer, useRef } from "react";
 import { useSim } from "../../kit";
-import { EditorBody } from "./TaskEditorParts";
+import { EditorBody, focusTargetId } from "./TaskEditorParts";
 import { editorReducer, initialEditor, type EditorAction } from "./task-editor-state";
 import { announcementFor, viewOf } from "./task-editor-view";
 import "./lab24-controls.css";
@@ -19,11 +19,20 @@ export function TaskEditor(): JSX.Element {
   const { announce } = useSim();
   const [state, dispatch] = useReducer(editorReducer, initialEditor);
   const id = useId();
+  /** Where focus goes once a repair has removed the Repair button that had it. */
+  const refocus = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (refocus.current === undefined) return;
+    document.getElementById(refocus.current)?.focus();
+    refocus.current = undefined;
+  }, [state]);
 
   /** Apply an edit and say what it did; an edit that changes nothing is neither applied nor said. */
   const act = (action: EditorAction): void => {
     const next = editorReducer(state, action);
     if (next === state) return;
+    if (action.type === "repair") refocus.current = focusTargetId(action.field, id);
     dispatch(action);
     const said = announcementFor(action, viewOf(state), viewOf(next));
     if (said) announce(said);

@@ -22,6 +22,7 @@ interface State {
 
 interface Parts {
   EditorBody: (props: { state: State; act: () => void; id: string }) => JSX.Element;
+  focusTargetId: (field: "owned_files" | "tier", id: string) => string;
 }
 
 interface Editor {
@@ -177,6 +178,34 @@ describe("a model name in tier", () => {
 
     expect(field(empty, "tier")).toContain("missing fields: tier");
     expect(field(empty, "owned_files")).not.toContain('data-ted="problems"');
+  });
+});
+
+describe("the controls a repair hands keyboard focus to", () => {
+  // Repair is the one control that disappears when it has done its job. A keyboard user who pressed it would be left on nothing, so the
+  // component moves focus to the first control of the field it repaired. These are the ids it moves it to; the browser test proves it does.
+  it("focusTargetId.namesTheFirstFileToggleAndTheTierInputAndBothExistInTheMarkup", () => {
+    const markup = render(initial);
+
+    expect(parts.focusTargetId("owned_files", "t")).toBe("t-owned-first");
+    expect(parts.focusTargetId("tier", "t")).toBe("t-tier-input");
+    expect(/<button[^>]*\sid="t-owned-first"[^>]*>([^<]*)<\/button>/.exec(markup)?.[1]).toBe("src/routes/students.ts");
+    expect(/<input id="t-tier-input"/.test(markup)).toBe(true);
+  });
+
+  it("everyId.isUniqueInEveryState", () => {
+    const states: State[] = [
+      initial,
+      { ...initial, added: ["src/routes/students.ts", "src/repos/student-repo.ts", "tests/student-repo.test.ts"] },
+      { added: ["src/entities/course.ts"], tier: "claude-sonnet-5" },
+    ];
+
+    for (const state of states) {
+      const ids = [...render(state).matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
+
+      expect(ids.length).toBeGreaterThan(1);
+      expect(new Set(ids).size, ids.join(", ")).toBe(ids.length);
+    }
   });
 });
 

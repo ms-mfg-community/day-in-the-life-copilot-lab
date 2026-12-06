@@ -12,6 +12,13 @@ import { MAX_OWNED_FILES } from "./task-rules";
 
 type Act = (action: EditorAction) => void;
 
+/**
+ * The control a repair hands keyboard focus to. Repair is the one button here that disappears once it has worked, and a keyboard user who
+ * had pressed it would be left on nothing, so the editor moves focus to the first control of the field it repaired. `id` is the editor's own.
+ */
+export const focusTargetId = (field: "owned_files" | "tier", id: string): string =>
+  field === "tier" ? `${id}-tier-input` : `${id}-owned-first`;
+
 /** A field's problems, in the validator's words, with the one button that puts that field back. */
 function Problems({ id, items, onRepair }: { id: string; items: readonly string[]; onRepair: () => void }): JSX.Element | null {
   if (items.length === 0) return null;
@@ -48,9 +55,10 @@ export function OwnedFiles({ view, act, id }: { view: EditorView; act: Act; id: 
           <code>{PRIMARY_FILE}</code>
           <span className="l24-soft">on the task line</span>
         </span>
-        {view.files.map((file) => (
+        {view.files.map((file, at) => (
           <button
             key={file.path}
+            id={at === 0 ? `${id}-first` : undefined}
             type="button"
             className="l24-btn ted-file"
             aria-pressed={file.pressed}
