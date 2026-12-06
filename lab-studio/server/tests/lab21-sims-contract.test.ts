@@ -74,6 +74,7 @@ const isReservedClass = (token: string): boolean =>
 describe("the simulation folder is found, so the scans below are not about nothing", () => {
   it("sims.lab21.holdsTheLogicTheComponentsAndTheStyles", () => {
     expect(sources().map(({ file }) => file).sort()).toEqual([
+      "FigureMotion.tsx",
       "InstallTry.tsx",
       "PolicyConsole.tsx",
       "PolicyPanes.tsx",
@@ -82,10 +83,15 @@ describe("the simulation folder is found, so the scans below are not about nothi
       "fixture-policy.ts",
       "lab21-base.css",
       "lab21-console.css",
+      "lab21-figure.css",
       "lab21-preflight.css",
       "policy.ts",
       "preflight.ts",
     ]);
+  });
+
+  it("sims.lab21.holdsOneAssetBesidesSourceAndStylesTheStillFigure", () => {
+    expect(readdirSync(SIMS).filter((name) => !/\.(tsx?|css)$/.test(name))).toEqual(["figure-still.svg"]);
   });
 });
 

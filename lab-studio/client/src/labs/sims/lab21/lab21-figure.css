@@ -1,0 +1,71 @@
+/* ───────── Lab 21's figure motion toggle (client/src/labs/sims/lab21/FigureMotion.tsx) ─────────
+   The figure opens still, and the toggle that turns its animation on sits right under it in the manual's flow. A pressed toggle is a
+   filled button with a dot in front of its label (a shape as well as a colour), like the kit's zoom buttons, and the note beside it
+   says On or Off in words. Under prefers-reduced-motion nothing can be turned on: the toggle and its note go, and a sentence says why.
+   Nothing here moves or fades. Variables come from styles.css. */
+
+.manual .l21-motion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  margin: -10px 0 18px;
+}
+
+.manual .l21-motion .l21-motion-btn {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.manual .l21-motion .l21-motion-btn:hover {
+  border-color: var(--live-deep);
+}
+
+.manual .l21-motion .l21-motion-btn[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.manual .l21-motion .l21-motion-btn[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.manual .l21-motion .l21-motion-btn:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.manual .l21-motion .l21-motion-note {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.manual .l21-motion .l21-motion-reduced {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manual .l21-motion .l21-motion-btn,
+  .manual .l21-motion .l21-motion-state {
+    display: none;
+  }
+
+  .manual .l21-motion .l21-motion-reduced {
+    display: inline;
+  }
+}

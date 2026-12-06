@@ -1,5 +1,6 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
-import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
+import { BenchDrawer, Drawer, SimFrame, TRACK5_FIGURES } from "./kit";
+import { FigureMotion } from "./sims/lab21/FigureMotion";
 import { PolicyConsole } from "./sims/lab21/PolicyConsole";
 import { PreflightPanel } from "./sims/lab21/PreflightPanel";
 import type { Lab } from "./types";
@@ -66,7 +67,7 @@ export const lab21: Lab = {
             against <code>--yolo</code> needs OS admin or MDM, because it writes
             the machine-level managed-settings file.
           </Note>
-          <Figure
+          <FigureMotion
             figure={TRACK5_FIGURES.lab21}
             caption="Recorded from the real lab: source org and policy files → marketplace and telemetry gate → local dry-run and QA boundary."
           />

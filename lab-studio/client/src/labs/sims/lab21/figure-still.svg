@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 920" width="1600" height="920" role="img" aria-labelledby="lab21-title lab21-desc">
+  <!-- Still copy of the kit's lab21-managed-settings-lockdown.svg: the same drawing with every CSS animation switched off. Lab 21 shows it until the learner asks for motion. lab21-figure-still.test.ts keeps the two in step. -->
+  <style>* { animation: none !important; transition: none !important; }</style>
+  <title id="lab21-title">Lab 21 live execution capture: Enterprise AI Controls, managed-settings.json marketplace lockdown, and role bundle dry-run</title>
+  <desc id="lab21-desc">Animated three-stage execution diagram captured from ms-mfg-community/.github-private and the local enterprise-harness-bundle dry-run. Stage 1 shows the Enterprise and Org Admin boundary in AI Controls and .github-private: copilot/managed-settings.json, copilot/team-mappings.json, and copilot/teams/pilot.json. Stage 2 shows marketplace and telemetry enforcement: extraKnownMarketplaces registers contoso-plugins, enabledPlugins activates enterprise-harness@contoso-plugins, strictKnownMarketplaces permits only the three listed GitHub repositories while rejecting unapproved sources, and telemetry locks captureContent to false. Stage 3 shows the local Tech Lead verification: node enterprise-harness-bundle/scripts/install.mjs reporting enterprise-harness@0.1.0 ok=true, the QA reviewer MCP boundary qa-boundary/write_verdict, and the Spec Kit safe default SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0 while OS Admin validation of permissions.disableBypassPermissionsMode is tracked under github/copilot-cli#4528.</desc>
+  <style>
+    .bg { fill: #0d1117; }
+    .panel { fill: #161b22; stroke: #30363d; stroke-width: 2; }
+    .win { fill: #0b0f14; stroke: #30363d; stroke-width: 2; }
+    .card-ok { fill: #12261a; stroke: #3fb950; stroke-width: 2; }
+    .card-warn { fill: #2b2111; stroke: #d29922; stroke-width: 2; }
+    .card-err { fill: #2d1418; stroke: #f85149; stroke-width: 2; }
+    .card-info { fill: #121d2f; stroke: #58a6ff; stroke-width: 2; }
+    .h1 { font: 700 30px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .h2 { font: 700 21px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .sub { font: 400 16px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #9da7b3; }
+    .t { font: 400 14.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .tb { font: 700 15px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .tm { font: 400 13.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #9da7b3; }
+    .m { font: 500 13.5px ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace; fill: #e6edf3; }
+    .ms { font: 500 12.2px ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace; fill: #e6edf3; }
+    .pg { fill: #3fb950; }
+    .pp { fill: #bc8cff; }
+    .pb { fill: #58a6ff; }
+    .py { fill: #d29922; }
+    .pr { fill: #f85149; }
+    .flow-line { stroke: #58a6ff; stroke-width: 3; stroke-dasharray: 8 6; fill: none; animation: dashFlow 2.4s linear infinite; }
+    .pulse-ok { animation: pulseGreen 3s ease-in-out infinite; }
+    .pulse-deny { animation: pulseRed 2.6s ease-in-out infinite; }
+    .scan-bar { animation: scanSweep 4s ease-in-out infinite; }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -28; }
+    }
+    @keyframes pulseGreen {
+      0%, 100% { stroke-opacity: 1; }
+      50% { stroke-opacity: 0.45; }
+    }
+    @keyframes pulseRed {
+      0%, 100% { fill-opacity: 1; stroke-width: 2; }
+      50% { fill-opacity: 0.72; stroke-width: 3.5; }
+    }
+    @keyframes scanSweep {
+      0%, 100% { opacity: 0.9; }
+      50% { opacity: 0.55; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .flow-line, .pulse-ok, .pulse-deny, .scan-bar {
+        animation: none !important;
+      }
+    }
+  </style>
+
+  <rect class="bg" width="1600" height="920"/>
+
+  <!-- Header -->
+  <text class="h1" x="40" y="54">Lab 21 — Enterprise Plugin Lockdown, Team Pilots &amp; Role Bundle Verification</text>
+  <text class="sub" x="40" y="84">Live-captured execution: Enterprise/Org Admin (.github-private) + OS Admin boundary vs. local Tech Lead dry-run</text>
+
+  <!-- Privilege Legend Strip -->
+  <rect class="panel" x="40" y="102" width="1520" height="54" rx="10"/>
+  <rect class="card-warn" x="56" y="113" width="440" height="32" rx="6"/>
+  <text class="tb" x="72" y="134">🔐 Enterprise / Org Admin: AI Controls &amp; .github-private</text>
+  <rect class="card-info" x="512" y="113" width="480" height="32" rx="6"/>
+  <text class="tb" x="528" y="134">🛡️ OS Admin / MDM: %ProgramFiles% managed-settings.json</text>
+  <rect class="card-ok" x="1008" y="113" width="535" height="32" rx="6"/>
+  <text class="tb" x="1024" y="134">🐚 Local Learner (No Admin): install.mjs dry-run &amp; Vitest suite</text>
+
+  <!-- Panel 1: Enterprise / Org Admin (.github-private) -->
+  <rect class="panel" x="40" y="176" width="485" height="690" rx="14"/>
+  <rect x="40" y="176" width="485" height="8" rx="4" fill="#d29922"/>
+  <text class="h2" x="62" y="218">1. Source Org &amp; .github-private</text>
+  <text class="sub" x="62" y="244">Requires Enterprise AI Controls + Org Admin</text>
+
+  <rect class="win" x="62" y="262" width="441" height="228" rx="8"/>
+  <text class="tb" x="80" y="290">🌐 ms-mfg-community/.github-private</text>
+  <text class="ms" x="80" y="318"><tspan class="py">copilot/managed-settings.json</tspan>   (899 B)</text>
+  <text class="ms" x="80" y="344"><tspan class="pb">copilot/team-mappings.json</tspan>      (38 B)</text>
+  <text class="ms" x="80" y="370"><tspan class="pg">copilot/teams/pilot.json</tspan>       (366 B)</text>
+  <line x1="80" y1="386" x2="485" y2="386" stroke="#30363d" stroke-width="1.5"/>
+  <text class="ms" x="80" y="412"><tspan class="pp">"extraKnownMarketplaces"</tspan>: { <tspan class="pg">"contoso-plugins"</tspan>: ... }</text>
+  <text class="ms" x="80" y="436"><tspan class="pp">"enabledPlugins"</tspan>: {</text>
+  <text class="ms" x="96" y="458"><tspan class="pg">"enterprise-harness@contoso-plugins"</tspan>: true</text>
+  <text class="ms" x="80" y="478">}</text>
+
+  <rect class="card-info" x="62" y="508" width="441" height="162" rx="8"/>
+  <text class="tb" x="80" y="536">Server-Managed Team Override (§21.4)</text>
+  <text class="ms" x="80" y="564"><tspan class="pb">team-mappings.json</tspan>: {"pilot.json": ["agentic-sdlc-pilot"]}</text>
+  <text class="t" x="80" y="594">• Enterprise default keeps legacy source during inventory</text>
+  <text class="t" x="80" y="620">• Pilot team drops legacy source in <tspan class="m">copilot/teams/pilot.json</tspan></text>
+  <text class="t" x="80" y="646">• Multi-team users receive least-restrictive merge</text>
+
+  <rect class="win" x="62" y="686" width="441" height="158" rx="8"/>
+  <text class="tb" x="80" y="714">Telemetry Content Lock (§21.3)</text>
+  <text class="ms" x="80" y="742">"telemetry": {</text>
+  <text class="ms" x="96" y="766">"endpoint": "https://otel.contoso.example",</text>
+  <text class="ms" x="96" y="790"><tspan class="pg">"captureContent": false</tspan>,</text>
+  <text class="ms" x="96" y="814"><tspan class="py">"lockCaptureContent": true</tspan></text>
+  <text class="ms" x="80" y="834">}</text>
+
+  <!-- Connector 1 -> 2 -->
+  <path class="flow-line" d="M 525 420 L 558 420"/>
+
+  <!-- Panel 2: Marketplace Allowlist & Client Enforcement -->
+  <rect class="panel" x="558" y="176" width="485" height="690" rx="14"/>
+  <rect x="558" y="176" width="485" height="8" rx="4" fill="#bc8cff"/>
+  <text class="h2" x="580" y="218">2. strictKnownMarketplaces Gate</text>
+  <text class="sub" x="580" y="244">Array of permitted sources ([] = total lockdown)</text>
+
+  <rect class="card-ok pulse-ok" x="580" y="262" width="441" height="196" rx="8"/>
+  <text class="tb" x="598" y="290">✓ Allowed Marketplaces (Explicit Array)</text>
+  <text class="ms" x="598" y="320">1. <tspan class="pg">contoso-internal/enterprise-copilot-harness</tspan></text>
+  <text class="tm" x="618" y="342">Internal role bundle (autoUpdate: false, SHA-pinned rollback)</text>
+  <text class="ms" x="598" y="370">2. <tspan class="pg">github/copilot-plugins</tspan></text>
+  <text class="tm" x="618" y="392">First-party GitHub marketplace (no implicit exemption)</text>
+  <text class="ms" x="598" y="420">3. <tspan class="pg">github/awesome-copilot</tspan></text>
+  <text class="tm" x="618" y="442">First-party curated collection (listed explicitly)</text>
+
+  <rect class="card-err pulse-deny" x="580" y="476" width="441" height="122" rx="8"/>
+  <text class="tb" x="598" y="504">✗ Unapproved External Marketplace</text>
+  <text class="ms" x="598" y="532"><tspan class="pr">random-org/unreviewed-plugins</tspan></text>
+  <text class="t" x="598" y="560">Blocked by client policy: not in <tspan class="m">strictKnownMarketplaces</tspan></text>
+  <text class="tm" x="598" y="584">Local org-policy.example.yaml is CI-only, not client lockdown</text>
+
+  <rect class="win" x="580" y="616" width="441" height="228" rx="8"/>
+  <text class="tb" x="598" y="644">Governed Surface Matrix (§21.5)</text>
+  <text class="ms" x="598" y="674">Copilot CLI      Mkt: Yes | OTel: Yes | MCP: Yes</text>
+  <text class="ms" x="598" y="700">VS Code          Mkt: Yes | OTel: Yes | Sandbox: No</text>
+  <text class="ms" x="598" y="726">Copilot app      Mkt: Yes | OTel:  No | Sandbox: Yes</text>
+  <text class="ms" x="598" y="752">Cloud agent      Mkt: Yes | OTel:  No | Model: Yes</text>
+  <text class="ms" x="598" y="778">JetBrains IDEs   Mkt: Yes | Telemetry: <tspan class="py">Ambiguous</tspan></text>
+  <text class="tm" x="598" y="814">Run QA Reviewer in Copilot CLI (agent-scoped mcp-servers)</text>
+
+  <!-- Connector 2 -> 3 -->
+  <path class="flow-line" d="M 1043 420 L 1075 420"/>
+
+  <!-- Panel 3: Local Bundle Dry-Run, QA Boundary & Spec Kit Safe Default -->
+  <rect class="panel" x="1075" y="176" width="485" height="690" rx="14"/>
+  <rect x="1075" y="176" width="485" height="8" rx="4" fill="#3fb950"/>
+  <text class="h2" x="1097" y="218">3. Local Dry-Run &amp; Tool Boundary</text>
+  <text class="sub" x="1097" y="244">🐚 In your OS Terminal (zero admin required)</text>
+
+  <rect class="win scan-bar" x="1097" y="262" width="441" height="206" rx="8"/>
+  <text class="ms" x="1115" y="290"><tspan class="pg">$ </tspan>node enterprise-harness-bundle/scripts/install.mjs</text>
+  <text class="ms" x="1115" y="318"><tspan class="pg">enterprise-harness-bundle dry-run:</tspan></text>
+  <text class="ms" x="1115" y="340"><tspan class="pg">  enterprise-harness@0.1.0 ok=true</tspan></text>
+  <text class="ms" x="1115" y="368">{"ok":true,"errors":[],"resolved":{</text>
+  <text class="ms" x="1125" y="390">"agents":["spec-author.md",</text>
+  <text class="ms" x="1135" y="412">"task-executor.md","qa-reviewer.md"],</text>
+  <text class="ms" x="1125" y="434">"skills":["spec-authoring","task-execution","qa-review"]</text>
+  <text class="ms" x="1115" y="454">}}</text>
+
+  <rect class="card-ok" x="1097" y="486" width="441" height="162" rx="8"/>
+  <text class="tb" x="1115" y="514">Least-Privilege Role Agents (§21.1)</text>
+  <text class="ms" x="1115" y="542">• <tspan class="pb">spec-author</tspan>   → binds to speckit.specify</text>
+  <text class="ms" x="1115" y="568">• <tspan class="pb">task-executor</tspan> → scoped code + test evidence</text>
+  <text class="ms" x="1115" y="594">• <tspan class="pg">qa-reviewer</tspan>   → read, search, execute (no edit tool)</text>
+  <text class="tm" x="1115" y="622">Writes &lt;FEATURE_DIR&gt;/qa-review.md via qa-boundary/write_verdict</text>
+
+  <rect class="card-warn" x="1097" y="666" width="441" height="178" rx="8"/>
+  <text class="tb" x="1115" y="694">🛡️ Spec Kit --yolo &amp; OS Admin Gate (Q8)</text>
+  <text class="t" x="1115" y="722">Keep <tspan class="m">permissions.disableBypassPermissionsMode</tspan> unset</text>
+  <text class="tm" x="1115" y="746">(upstream github/copilot-cli#4528 needs OS Admin test).</text>
+  <text class="ms" x="1115" y="778"><tspan class="pg">$ </tspan>export SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0</text>
+  <text class="ms" x="1115" y="804"><tspan class="pg">$ </tspan>specify workflow run &lt;workflow&gt;</text>
+  <text class="tm" x="1115" y="830">Grant tools explicitly via permissions.allow or --allow-tool</text>
+</svg>
