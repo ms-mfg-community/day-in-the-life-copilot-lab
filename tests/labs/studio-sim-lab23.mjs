@@ -490,3 +490,46 @@ test('a3.benchRework.resolvePassesRunRefusesAndWritesNoRunState', async (t) => {
   assert.equal((await workspaceFile(STATE_PATH)).status(), 404, 'a refused run writes no state');
   await shot(page, 'lab23-a3-bench-rework-resolve-passes-run-refuses.png');
 });
+
+// The same edit with the quotes YAML allows: "rework" and rework are one value to YAML, so the bench's run and the step's Verify
+// must refuse the quoted one exactly as they refuse the bare one, while resolve (anchors only) still passes it. The learner edits
+// the gate the run parks on, review-qa, and the first gate still says retry, which a check that cannot read quotes never noticed.
+test('a3.benchQuotedRework.resolvePassesRunAndVerifyRefuseAndNoRunStateIsWritten', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: LAB, stepIdx: OVERLAY_STEP });
+  const card = overlayCard(page);
+  await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
+  await card.getByRole('button', { name: 'Written ✓', exact: true }).waitFor();
+  const original = (await (await workspaceFile(OVERLAY_PATH)).json()).content;
+  const retry = 'on_reject: retry';
+  const lastGate = original.lastIndexOf(retry);
+  assert.ok(lastGate > original.indexOf(retry), 'the card has two gates');
+  const edited = `${original.slice(0, lastGate)}on_reject: "rework"${original.slice(lastGate + retry.length)}`;
+  const put = await context.request.put(`${studio.base}/api/sandbox/file`, {
+    headers: { Origin: studio.base },
+    data: { path: OVERLAY_PATH, content: edited },
+  });
+  assert.equal(put.status(), 200);
+
+  const cmd = await benchCmd(page);
+  await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  // All four lines are typed, then the Cmd is idle again: whatever they printed, so a refused edit and an accepted one both finish.
+  await page.waitForFunction(() => document.querySelectorAll('.terminal .term-cmd').length === 4);
+  await page.waitForFunction(() => {
+    const runIt = [...document.querySelectorAll('.manual .snippet button')].find((b) => b.textContent.trim() === 'Run it ▸');
+    return runIt !== undefined && !runIt.disabled;
+  });
+
+  const terminal = squash(await page.locator('.terminal .term-scroll').innerText());
+  assert.match(terminal, /✓ Resolved speckit: 10 steps, 4 from project:contoso-stages/, 'resolve passes: it checks anchors only');
+  assert.equal(await page.locator('.terminal .term-line.error', { hasText: "(found 'rework')" }).count(), 1, 'run refuses the quoted value as it refuses the bare one');
+  assert.equal(await page.locator('.terminal .term-line', { hasText: 'Status: paused' }).count(), 0, 'no run is parked');
+  assert.equal(await page.locator('.terminal .term-line.error', { hasText: "run '7996baf9' not found" }).count(), 2, 'status and resume find no run');
+  assert.equal((await workspaceFile(STATE_PATH)).status(), 404, 'a refused run writes no state');
+
+  await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
+  await page.locator('.verify-msg.fail').waitFor();
+  assert.match(await page.locator('.verify-msg.fail').innerText(), /found 'rework'/);
+  assert.equal((await progress(page))['lab23/overlay'], undefined, 'a refused overlay must not complete the step');
+  await shot(page, 'lab23-a3-bench-quoted-rework-refused-by-run-and-verify.png');
+});
