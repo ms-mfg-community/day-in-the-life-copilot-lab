@@ -114,9 +114,9 @@ export const lab25: Lab = {
             }
           />
           <p>
-            <strong>Schematic, not a trace.</strong> These figures are the
+            <strong>Schematic, not a single trace:</strong> the
             fixture&apos;s baseline-window totals, rounded. The next step
-            computes them from the rows.
+            computes them.
           </p>
           <p>
             Author the governed <code>telemetry</code> managed-settings block
@@ -142,7 +142,7 @@ export const lab25: Lab = {
         <>
           <SimFrame
             title="KQL preset console"
-            intro="Synthetic Lab 25 data, computed in your browser. Try cost-double-count, then provenance."
+            intro="Synthetic data, computed in your browser."
           >
             <QueryConsole />
           </SimFrame>
@@ -157,7 +157,7 @@ export const lab25: Lab = {
             correct={2}
             explain="The approval of record proves it: review-qa, reject, casey-qa, on the SHA of a recorded qa-review.md. A sessions row is usage and holds no verdict, and paused is logged for a reject and for a plain pause."
           />
-          <Drawer title="Reference: the four record sources and the three guards">
+          <Drawer title="Reference: record sources and guards">
             <p>
               Spans measure activity and cost, not SDLC outcomes. Lab 25
               ingests four custom Log Analytics tables. Spans, stage events and

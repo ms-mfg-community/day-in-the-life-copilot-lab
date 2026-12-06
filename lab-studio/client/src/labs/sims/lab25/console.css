@@ -155,6 +155,8 @@
   background: var(--paper);
   border: 1px solid var(--paper-edge);
   border-radius: 8px;
+  /* The grids and rows below answer to the width of this box, not the window's: the manual column is narrower than the window. */
+  container-type: inline-size;
 }
 
 .qc .qc-view {
@@ -221,7 +223,7 @@
 
 .qc .qc-n {
   display: inline-block;
-  min-width: 3.4em;
+  min-width: 2.6em;
   margin-right: 6px;
 }
 
@@ -238,157 +240,72 @@
   color: var(--ink-muted);
 }
 
-/* ── the provenance timeline ─────────────────────────────────────────────── */
+/* ── a narrow column ─────────────────────────────────────────────────────────
+   Below about 340 px of results a table has no room for its columns, so each row becomes a card: the window or the span on
+   top, then one line per cell with the name of its column in front of it. The names are drawn from data-label, so they are not
+   read twice, and the header row is clipped, not hidden: the table roles in the markup keep it for a screen reader. */
 
-.qc .qc-days {
-  display: grid;
-  gap: 10px;
-}
+@container (max-width: 340px) {
+  .qc .qc-grid,
+  .qc .qc-grid thead,
+  .qc .qc-grid tbody,
+  .qc .qc-grid tfoot,
+  .qc .qc-grid tr,
+  .qc .qc-grid th,
+  .qc .qc-grid td {
+    display: block;
+  }
 
-.qc .qc-day {
-  display: grid;
-  gap: 4px;
-}
+  .qc .qc-grid thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    border: 0;
+  }
 
-.qc .qc-day-label {
-  margin: 0;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 650;
-  color: var(--ink-soft);
-}
+  .qc .qc-grid tr {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--paper-edge);
+  }
 
-.qc .qc-timeline {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--paper-edge);
-}
+  .qc .qc-grid th,
+  .qc .qc-grid td {
+    padding: 1px 0;
+    border: 0;
+  }
 
-.qc .qc-row {
-  display: grid;
-  grid-template-columns: 3.4em 1fr;
-  gap: 8px;
-  padding: 7px 8px;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--ink);
-  border-bottom: 1px solid var(--paper-edge);
-  border-left: 4px solid transparent;
-}
+  .qc .qc-grid td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 8px;
+  }
 
-/* The records of the highlighted key: a thick bar and a tint, and aria-current for a screen reader. */
-.qc .qc-row[data-selected="true"] {
-  background: var(--live-soft);
-  border-left-color: var(--live-deep);
-}
+  .qc .qc-grid td::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ink-soft);
+  }
 
-.qc .qc-row[data-selected="true"] .qc-detail {
-  font-weight: 700;
-}
+  .qc .qc-grid tfoot tr {
+    border-top: 2px solid var(--paper-edge);
+    border-bottom: 0;
+  }
 
-.qc .qc-when {
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
-
-.qc .qc-body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-}
-
-.qc .qc-kind {
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 650;
-  color: var(--ink-soft);
-}
-
-/* A sessions row with no key has nothing to join on: dashed where a joined row is solid. */
-.qc .qc-row[data-joined="false"] .qc-kind {
-  padding: 0 6px;
-  color: #7a5806;
-  border: 1px dashed #b8860f;
-  border-radius: 4px;
-}
-
-.qc .qc-key {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--ink-soft);
-}
-
-.qc .qc-detail {
-  font-weight: 600;
-}
-
-.qc .qc-meta {
-  flex-basis: 100%;
-  font-size: 12px;
-  color: var(--ink-soft);
-}
-
-.qc .qc-sha {
-  font-size: 11.5px;
-}
-
-.qc .qc-tag {
-  display: inline-block;
-  margin-left: 2px;
-  padding: 0 7px;
-  font-size: 11px;
-  line-height: 1.55;
-  white-space: nowrap;
-  color: var(--ink);
-  background: var(--paper-raise);
-  border: 1px solid #8794a1;
-  border-radius: 99px;
-}
-
-/* A tick or a cross in front of a check, drawn here so the words carry the meaning and a screen reader is not read a glyph. */
-.qc .qc-tag[data-ok="true"]::before {
-  content: "✓ ";
-  content: "✓ " / "";
-}
-
-.qc .qc-tag[data-ok="false"]::before {
-  content: "✗ ";
-  content: "✗ " / "";
-}
-
-.qc .qc-evidence {
-  display: grid;
-  gap: 8px;
-  padding: 10px 12px;
-  background: var(--paper-raise);
-  border: 1px solid var(--paper-edge);
-  border-left: 4px solid var(--live-deep);
-  border-radius: 0 8px 8px 0;
-}
-
-.qc .qc-evidence p {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink);
-}
-
-.qc .qc-key-full {
-  font-family: var(--mono);
-  font-size: 12px;
+  .qc .qc-grid tr[data-focus="true"] > :first-child {
+    padding-left: 8px;
+  }
 }
 
 @media (forced-colors: active) {
   .qc .qc-choice[aria-pressed="true"] {
     border-width: 3px;
-  }
-
-  .qc .qc-row[data-selected="true"] {
-    border-left-width: 6px;
   }
 }

@@ -327,7 +327,7 @@ describe("what the live region says", () => {
 
   it("announceHide.hiding.saysTheSessionsAreUnjoinedAndTheApprovalsStay", () => {
     expect(announceHide(true, provenanceOf(play({ type: "hide-key" })))).toBe(
-      "Span key hidden. 8 sessions rows now read unjoined session telemetry. The 5 approvals and the stage records stay.",
+      "Span key hidden. 8 sessions rows read unjoined session telemetry; approvals stay.",
     );
   });
 

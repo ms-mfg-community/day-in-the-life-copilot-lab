@@ -257,11 +257,9 @@ export function announceKey(key: string | null, counts: KeyCounts | null): strin
 }
 
 export function announceHide(hidden: boolean, result: ProvenanceResult): string {
-  const kinds = result.records.map((record) => record.row.Kind);
-  const sessions = kinds.filter((kind) => kind === "sessions").length;
-  const approvals = kinds.filter((kind) => kind === "approval").length;
+  const sessions = result.records.filter((record) => record.row.Kind === "sessions").length;
   return hidden
-    ? `Span key hidden. ${plural(sessions, "sessions row")} now read unjoined session telemetry. The ${plural(approvals, "approval")} and the stage records stay.`
+    ? `Span key hidden. ${plural(sessions, "sessions row")} read unjoined session telemetry; approvals stay.`
     : "Span key restored. Sessions are joined by CorrelationKey again.";
 }
 

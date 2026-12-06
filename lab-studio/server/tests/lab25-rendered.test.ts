@@ -126,16 +126,16 @@ describe("step 1 is what it was, with one added line", () => {
     });
   });
 
-  it("step1.theSchematicLine.saysTheFiguresAreTheBaselineWindowTotalsRoundedAndNotATrace", () => {
+  it("step1.theSchematicLine.saysTheFiguresAreTheBaselineWindowTotalsRoundedAndNotASingleTrace", () => {
     const text = plain(htmlOf(telemetry.body));
 
-    expect(text).toContain("Schematic, not a trace. These figures are the fixture's baseline-window totals, rounded.");
+    expect(text).toContain("Schematic, not a single trace: the fixture's baseline-window totals, rounded. The next step computes them.");
   });
 
   it("step1.theSchematicLine.sitsRightAfterTheSpanTree", () => {
     const html = htmlOf(telemetry.body);
 
-    expect(html.indexOf("</figure>") < html.indexOf("Schematic, not a trace.") && html.indexOf("Schematic, not a trace.") < html.indexOf("Author the governed")).toBe(true);
+    expect(html.indexOf("</figure>") < html.indexOf("Schematic, not a single trace") && html.indexOf("Schematic, not a single trace") < html.indexOf("Author the governed")).toBe(true);
   });
 
   it("step1.theSchematicLine.doesNotSayTheDoubledTotalBeforeALearnerToggles", () => {
@@ -161,8 +161,8 @@ describe("step 1 is what it was, with one added line", () => {
     expect([html.includes('class="sim-frame"'), cards.length]).toEqual([false, 1]);
   });
 
-  it("step1.theStep.staysNearTheWordBudget", () => {
-    expect(wordCount(visibleText(htmlOf(telemetry.body)))).toBeLessThanOrEqual(260);
+  it("step1.theStep.staysWithinTheWordBudget", () => {
+    expect(wordCount(visibleText(htmlOf(telemetry.body)))).toBeLessThanOrEqual(250);
   });
 });
 
@@ -193,7 +193,7 @@ describe("step 2 is the console, then the quiz", () => {
   });
 
   it("step2.theOrder.isTheConsoleThenTheQuizThenTheReferenceDrawer", () => {
-    const reference = at("Reference: the four record sources");
+    const reference = at("Reference: record sources and guards");
 
     expect(at('<section class="sim-frame"') < at('<div class="quiz">') && at('<div class="quiz">') < reference).toBe(true);
   });
@@ -223,11 +223,11 @@ describe("step 2 is the console, then the quiz", () => {
   });
 
   it("step2.theReference.isAClosedDrawerWithTheFourTablesAndTheThreeGuards", () => {
-    const start = html().lastIndexOf('<details class="kit-drawer">', at("Reference: the four record sources"));
+    const start = html().lastIndexOf('<details class="kit-drawer">', at("Reference: record sources and guards"));
     const reference = html().slice(start);
 
     expect(["CopilotSpans_CL", "SdlcStageEvents_CL", "SdlcStepLog_CL", "SdlcApprovals_CL", "Three statistical &amp; operational guards"].filter((needle) => !reference.includes(needle))).toEqual([]);
-    expect(reference.startsWith('<details class="kit-drawer"><summary>Reference: the four record sources')).toBe(true);
+    expect(reference.startsWith('<details class="kit-drawer"><summary>Reference: record sources and guards')).toBe(true);
   });
 
   it("step2.theDwellRow.saysP50BecauseTheShippedQueryReturnsP50Only", () => {
@@ -317,8 +317,18 @@ describe("the cost grid and the switch", () => {
   const cost = (state: ConsoleState): string =>
     renderToStaticMarkup(createElement(views.CostView, { result: resultFor("cost-double-count", state) as CostResult, mode: state.sum, onSum: noop }));
 
+  it("grids.everyCell.carriesTheNameOfItsColumnForTheNarrowLayoutAndEveryRowCarriesItsRole", () => {
+    const html = [
+      cost(initialState),
+      renderToStaticMarkup(createElement(views.RejectView, { result: resultFor("reject-rate", initialState) as RejectResult })),
+      renderToStaticMarkup(createElement(views.PerTaskView, { result: resultFor("cost-per-task", initialState) as PerTaskResult })),
+    ].join("");
+
+    expect([(html.match(/<td(?![^>]*data-label=)/g) ?? []).length, (html.match(/<tr(?![^>]*role="row")/g) ?? []).length, (html.match(/<table(?![^>]*role="table")/g) ?? []).length]).toEqual([0, 0, 0]);
+  });
+
   it("cost.theGrid.hasBothWindowsBothColumnsAndTheOvercount", () => {
-    const rows = [...cost(initialState).matchAll(/<tr data-window="(baseline|after)"><th scope="row">[^<]*<\/th><td data-col="root">([^<]*)<\/td><td data-col="all">([^<]*)<\/td><td data-col="overcount">([^<]*)<\/td>/g)];
+    const rows = [...cost(initialState).matchAll(/<tr[^>]*data-window="(baseline|after)"[^>]*><th[^>]*>[^<]*<\/th><td[^>]*data-col="root"[^>]*>([^<]*)<\/td><td[^>]*data-col="all"[^>]*>([^<]*)<\/td><td[^>]*data-col="overcount"[^>]*>([^<]*)<\/td>/g)];
 
     expect(rows.map((m) => m.slice(1))).toEqual([
       ["baseline", "113.2", "226.4", "2×"],
@@ -340,7 +350,7 @@ describe("the cost grid and the switch", () => {
       ["Root only", "false"],
       ["All spans", "true"],
     ]);
-    expect([...html.matchAll(/<tr data-qc="summed">[\s\S]*?<\/tr>/g)][0]?.[0]).toContain("264 of 264");
+    expect([...html.matchAll(/<tr role="row" data-qc="summed">[\s\S]*?<\/tr>/g)][0]?.[0]).toContain("264 of 264");
   });
 
   it("cost.rootOnly.marksOnlyInvokeAgentAsCounted", () => {
@@ -374,7 +384,7 @@ describe("the reject-rate and cost-per-task grids", () => {
   const perTask = (): string => renderToStaticMarkup(createElement(views.PerTaskView, { result: resultFor("cost-per-task", initialState) as PerTaskResult }));
 
   it("reject.theQaRows.showFiveOfNineAndOneOfFiveAndAreMarkedAsTheFocus", () => {
-    const rows = [...reject().matchAll(/<tr data-window="(baseline|after)" data-gate="review-qa" data-focus="true">[\s\S]*?data-col="decisions">(\d+)<\/td><td data-col="rejects">(\d+)<\/td><td data-col="rate">([\d.]+)</g)];
+    const rows = [...reject().matchAll(/<tr[^>]*data-window="(baseline|after)" data-gate="review-qa" data-focus="true">[\s\S]*?data-col="decisions"[^>]*>(\d+)<\/td><td[^>]*data-col="rejects"[^>]*>(\d+)<\/td><td[^>]*data-col="rate"[^>]*>([\d.]+)</g)];
 
     expect(rows.map((m) => m.slice(1))).toEqual([
       ["baseline", "9", "5", "0.556"],
@@ -397,7 +407,7 @@ describe("the reject-rate and cost-per-task grids", () => {
   });
 
   it("perTask.theGrid.hasSixteenTasksAndTheOutlierAt21Point4", () => {
-    const cells = [...perTask().matchAll(/data-col="(tasks|p50|p95|max)">([^<]*)</g)].map((m) => `${m[1]}=${m[2]}`);
+    const cells = [...perTask().matchAll(/data-col="(tasks|p50|p95|max)"[^>]*>([^<]*)</g)].map((m) => `${m[1]}=${m[2]}`);
 
     expect(cells).toEqual(["tasks=16", "p50=4.8", "p95=8.6", "max=8.6", "tasks=16", "p50=5.9", "p95=21.4", "max=21.4"]);
   });
@@ -446,7 +456,14 @@ describe("the provenance timeline", () => {
   it("timeline.theRecordedArtifactTag.isMarkedOkAndDrawnWithATickByTheStylesheetNotTheText", () => {
     const html = view(initialState);
 
-    expect([html.includes('data-ok="true"> recorded artifact'), html.includes("✓")]).toEqual([true, false]);
+    expect([html.includes('data-ok="true">recorded artifact'), html.includes("✓")]).toEqual([true, false]);
+  });
+
+  it("timeline.everyTag.isSeparatedFromTheWordBeforeItByARealSpaceNotOnlyByMargin", () => {
+    const html = view(initialState);
+
+    expect((html.match(/<span class="qc-tag"/g) ?? []).length).toBeGreaterThan(0);
+    expect(html.match(/[^\s]<span class="qc-tag"/g)).toBeNull();
   });
 
   it("timeline.theStory.has7RowsAndTheEarlierRecordsWaitInAClosedDrawerOf17", () => {
@@ -467,7 +484,7 @@ describe("the provenance timeline", () => {
   });
 
   it("timeline.theUnionNote.saysItIsAUnionGroupedByTheKeyAndNotAFourWayJoin", () => {
-    expect(plain(view(initialState))).toContain("A union grouped by CorrelationKey, not a four-way join.");
+    expect(plain(view(initialState))).toContain("The canonical query is a union grouped by CorrelationKey, not a four-way join.");
   });
 
   it("timeline.theHeading.namesTheFeatureAndSaysTheTimesAreUtc", () => {
@@ -502,7 +519,7 @@ describe("the provenance timeline", () => {
     const text = plain(view(initialState, QA_KEY));
 
     expect(text).toContain(`Key ${QA_KEY}`);
-    expect(text).toContain("faaa7b7b3b is an earlier revision: qa-review.md changed after it.");
+    expect(text).toContain("faaa7b7b3b is an earlier revision: qa-review.md changed since.");
     expect(text).toContain("Run log 09-02, review-qa: paused 06:27, then completed 10:48.");
     expect(text).toContain("paused is logged for a reject and a plain pause: it proves no verdict.");
   });
@@ -558,7 +575,7 @@ describe("hiding the span key", () => {
   });
 
   it("hidden.aNote.saysSessionsJoinNothingWithoutTheSpanKey", () => {
-    expect(plain(view())).toContain("Sessions join nothing without the span key.");
+    expect(plain(view())).toContain("No span key: sessions join nothing.");
   });
 
   it("hidden.theQaKey.stillHighlightsItsStageRecordsAndApprovalsButNoSessionsRow", () => {

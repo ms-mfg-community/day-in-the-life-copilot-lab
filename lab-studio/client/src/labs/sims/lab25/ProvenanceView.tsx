@@ -1,7 +1,9 @@
+import { Fragment } from "react";
 import { Drawer } from "../../kit";
 import { Choice, ChoiceSet } from "./Controls.js";
 import { attemptsText, evidenceFor, type Evidence, type ProvenanceResult, type TimelineRecord } from "./console-state.js";
 import { clockOf, dayOf, shortKey } from "./provenance.js";
+import "./timeline.css";
 
 /**
  * The provenance preset's rows: one feature's union timeline in time order, a key to highlight, the what-if that hides the span key,
@@ -43,17 +45,19 @@ function Row({ record, selected }: { record: TimelineRecord; selected: boolean }
       <div className="qc-body">
         <span className="qc-kind">{kindLabel(record)}</span>{" "}
         {row.Joined ? <span className="qc-key">{shortKey(row.CorrelationKey)}</span> : null}{" "}
-        <span className="qc-detail">{row.Detail}</span>
+        <span className="qc-detail">{row.Detail}</span>{" "}
         {row.Who || row.ArtifactSha ? (
           <span className="qc-meta">
             {row.Who ? <span className="qc-who">{row.Who}</span> : null}{" "}
             {row.Artifact ? <span className="qc-file">{fileName(row.Artifact)}</span> : null}{" "}
             {row.ArtifactSha ? <code className="qc-sha">{row.ArtifactSha}</code> : null}
             {shaTags(record).map((tag) => (
-              <span key={tag.text} className="qc-tag" data-ok={tag.ok === null ? undefined : tag.ok}>
+              <Fragment key={tag.text}>
                 {" "}
-                {tag.text}
-              </span>
+                <span className="qc-tag" data-ok={tag.ok === null ? undefined : tag.ok}>
+                  {tag.text}
+                </span>
+              </Fragment>
             ))}
           </span>
         ) : null}
@@ -93,7 +97,7 @@ function EvidencePanel({ evidence }: { evidence: Evidence }): JSX.Element {
       </p>
       {evidence.earlier.map(({ sha, file }) => (
         <p key={sha} data-qc="evidence-revision">
-          <code>{sha}</code> is an earlier revision: {file} changed after it.
+          <code>{sha}</code> is an earlier revision: {file} changed since.
         </p>
       ))}
       {evidence.logs.map((log) => (
@@ -128,7 +132,7 @@ export function ProvenanceView({
     <div className="qc-view" data-qc-view="provenance" data-key-hidden={result.spanKeyHidden}>
       <h3 className="qc-h">provenance, {result.feature} (UTC)</h3>
       <p className="qc-why" data-qc="union-note">
-        A union grouped by CorrelationKey, not a four-way join.
+        The canonical query is a union grouped by CorrelationKey, not a four-way join.
       </p>
       <ChoiceSet label="Highlight a key">
         {result.keys.map((key) => (
@@ -144,7 +148,7 @@ export function ProvenanceView({
       </div>
       {result.spanKeyHidden ? (
         <p className="qc-why" data-qc="hidden-note">
-          Sessions join nothing without the span key.
+          No span key: sessions join nothing.
         </p>
       ) : null}
       {earlier.length > 0 ? (
