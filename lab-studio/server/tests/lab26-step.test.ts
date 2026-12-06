@@ -133,6 +133,38 @@ describe("lab26/canvas is a simulation that completes the step", () => {
   });
 });
 
+describe("the lab's animated figure follows the privilege note", () => {
+  it("body.isTheNoteThenTheFigureThenTheSimulation", () => {
+    const markup = html(step(CANVAS).body);
+    const at = (needle: string): number => markup.indexOf(needle);
+
+    expect(markup.match(/<figure class="kit-figure">/g)).toHaveLength(1);
+    expect(at('<figure class="kit-figure">')).toBeGreaterThan(at("Privilege and admin boundary."));
+    expect(at('<section class="sim-frame"')).toBeGreaterThan(at('<figure class="kit-figure">'));
+  });
+
+  it("figure.theLab26Capture.isOnTheStepWithTheRealSvgAltEnlargeAndATextDescription", () => {
+    const figure = /<figure class="kit-figure">[\s\S]*?<\/figure>/.exec(html(step(CANVAS).body))?.[0] ?? "";
+
+    expect(figure).toMatch(/<img [^>]*src="[^"]*lab26-copilot-app-canvases[^"]*\.svg"/);
+    expect(figure).toContain(
+      'alt="Lab 26 live execution capture: Copilot App canvases (sdlc-board, code-map, release-composer), capability-token boundary, and audit dispatch"',
+    );
+    expect(figure).toContain("Enlarge ⤢");
+    expect(figure).toContain("<summary>Text description</summary>");
+    expect(figure).toContain("per-instance window.CAPABILITY_TOKEN required for mutating actions");
+  });
+
+  it("figure.theCaption.namesDisplayActionRequestHostAndUpdatedDisplayAndTheCapabilityTokenBoundary", () => {
+    const caption = /<span class="kit-figure-cap">([\s\S]*?)<\/span>/.exec(html(step(CANVAS).body))?.[1] ?? "";
+    const flat = caption.replace(/\s+/g, " ");
+
+    expect(flat).toContain("display → action request → host → updated display");
+    expect(flat).toContain("capability token");
+    expect(flat).toContain("boundary");
+  });
+});
+
 describe("the board at the start, as the step renders it", () => {
   const frame = (): string => frameOf(html(step(CANVAS).body));
   const buttons = (markup: string): [string, string][] =>

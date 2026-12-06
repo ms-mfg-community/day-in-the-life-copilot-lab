@@ -441,6 +441,67 @@ test('lab26.a1.theBoardFitsTheManualColumnAndAPhoneWithNoHorizontalScroll', asyn
   }
 });
 
+// ── A2: the figure ───────────────────────────────────────────────────────────
+
+test('lab26.a2.theFigureFollowsThePrivilegeNoteAndEnlargeEscAndTheTextDescriptionAllWork', async () => {
+  const { page, bench } = await openBoard();
+  const figure = page.locator('figure.kit-figure');
+
+  assert.equal(await figure.count(), 1);
+  const order = await page.evaluate(() => {
+    const note = document.querySelector('.manual .note');
+    const fig = document.querySelector('figure.kit-figure');
+    const frame = document.querySelector('section.sim-frame');
+    const before = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return { noteThenFigure: before(note, fig), figureThenFrame: before(fig, frame) };
+  });
+  assert.deepEqual(order, { noteThenFigure: true, figureThenFrame: true });
+  await figure.locator('img').first().scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector('figure.kit-figure img')?.naturalWidth > 0);
+  const caption = squash(await figure.locator('figcaption').innerText());
+  assert.match(caption, /display → action request → host → updated display/);
+  assert.match(caption, /capability token/);
+  assert.match(caption, /boundary/);
+  assert.match(await figure.locator('img').first().getAttribute('alt'), /^Lab 26 live execution capture: Copilot App canvases/);
+
+  // The text description opens and holds the SVG's own description.
+  await figure.locator('details.kit-figure-desc > summary').click();
+  assert.match(await figure.locator('details.kit-figure-desc').innerText(), /per-instance window\.CAPABILITY_TOKEN required for mutating actions/);
+
+  // Enlarge opens a modal dialog with the picture and the zoom buttons; Esc closes it and focus goes back to the button.
+  const enlarge = figure.getByRole('button', { name: 'Enlarge ⤢' });
+  await enlarge.click();
+  const dialog = page.locator('dialog.kit-dialog[open]');
+  await dialog.waitFor();
+  assert.match(await dialog.locator('.kit-dialog-title').innerText(), /^Lab 26 live execution capture/);
+  assert.equal(await dialog.locator('img').count(), 1);
+  const zooms = await dialog.locator('.kit-zoom button').allInnerTexts();
+  for (const zoom of ['Fit', '100%', '150%']) assert.ok(zooms.includes(zoom), `the dialog offers ${zoom}`);
+  await snap(page, 'lab26-figure-enlarged.png');
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.kit-dialog[open]').waitFor({ state: 'detached' });
+  assert.equal(await enlarge.evaluate((element) => element === document.activeElement), true, 'focus returns to Enlarge');
+  bench.assertNoBenchCalls();
+  await snap(page, 'lab26-figure-closed.png');
+});
+
+test('lab26.a2.theFigureIsNotTheOnlyWayToLearnTheCaptionsPoint_theBoardBelowStillWorksWithTheFigureEnlarged', async () => {
+  // Enlarge is a modal dialog; closing it must leave the board exactly as it was, and the board must stay operable afterwards.
+  const { page, bench } = await openBoard();
+  await button(page, 'Open').click();
+  await page.locator('figure.kit-figure').getByRole('button', { name: 'Enlarge ⤢' }).click();
+  await page.locator('dialog.kit-dialog[open]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.kit-dialog[open]').waitFor({ state: 'detached' });
+
+  assert.deepEqual(await rowNumbers(page), OPEN_ROWS, 'the board is as the learner left it');
+  await button(page, 'Closed').click();
+  assert.deepEqual(await rowNumbers(page), CLOSED_ROWS);
+  bench.assertNoBenchCalls();
+});
+
+// ── A1 again: the kit's completion chip at phone width ───────────────────────
+
 test('lab26.a1.completingTheStepAtPhoneWidthKeepsTheCompletionChipInsideTheFrame', async () => {
   // Completing the step puts the kit's "✓ Step complete" chip in the frame's head. At 390 px the studio leaves the manual about
   // 190 px, so that head is about 108 px wide, and a chip that does not wrap sticks out of the frame and makes it scroll sideways.

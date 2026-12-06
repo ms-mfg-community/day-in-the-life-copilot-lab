@@ -1,5 +1,5 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
-import { Drawer, SimFrame } from "./kit";
+import { Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
 // `.jsx`, not `.js` or nothing: board.ts and Board.tsx differ only in case, so on a case-insensitive checkout (Windows, macOS) the
 // other two would resolve to board.ts. TypeScript and Vite both map `.jsx` to the `.tsx` file only.
 import { Board } from "./sims/lab26/Board.jsx";
@@ -51,6 +51,16 @@ export const lab26: Lab = {
             dispatch, or <code>publish</code>) needs repository write permission
             and an authenticated <code>gh</code>.
           </Note>
+          <Figure
+            figure={TRACK5_FIGURES.lab26}
+            caption={
+              <>
+                From the real lab: display → action request → host → updated
+                display. The host checks the capability token at that boundary
+                before it acts.
+              </>
+            }
+          />
           {/* ghcp-was-here: kit bug. SimFrame's completion chip is white-space: nowrap, so on a 390 px phone "✓ Step complete" is
               wider than the frame's head and the frame scrolls sideways once the step is complete. brd-frame only scopes the fix in
               sims/lab26/board.css; drop it and that rule when the kit's chip wraps by itself. */}
