@@ -170,3 +170,21 @@ export function listedNodes(nodes: readonly FlowNode[], order: readonly string[]
 export function edgesFrom(edges: readonly FlowEdge[], id: string): FlowEdge[] {
   return edges.filter((edge) => edge.from === id);
 }
+
+// ── keyboard ─────────────────────────────────────────────────────────────────
+
+/**
+ * Which node is the list's one stop in the Tab order. The arrow keys move focus inside the list, so Tab only has to get into
+ * it and out again however many nodes there are: the node that last had focus, else the selected node, else the first. An id
+ * that is no longer a node is passed over, so the list has a stop for as long as it has a node.
+ */
+export function tabStopId(
+  nodes: readonly FlowNode[],
+  focused: string | null,
+  selected: string | null,
+): string | undefined {
+  const isNode = (id: string | null): id is string => id !== null && nodes.some((node) => node.id === id);
+  if (isNode(focused)) return focused;
+  if (isNode(selected)) return selected;
+  return nodes[0]?.id;
+}

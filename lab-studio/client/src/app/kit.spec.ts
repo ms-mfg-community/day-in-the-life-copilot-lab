@@ -599,6 +599,35 @@ describe('FlowStepper', () => {
     expect(await isFocused(prev())).toBe(true);
   });
 
+  it('keeps the node list to one stop in the Tab order: arrow to a node, Tab leaves the list, Shift+Tab comes back to that node', async () => {
+    await open('flow');
+    await node('start').focus();
+    await page.keyboard.press('ArrowDown');
+    expect(await focusedNode()).toBe('match');
+
+    await page.keyboard.press('Tab');
+    expect(await focusedNode(), 'Tab does not step on to the next node').toBeUndefined();
+    expect(await isFocused(prev()), 'it goes to the control after the list').toBe(true);
+    await page.keyboard.press('Shift+Tab');
+    expect(await focusedNode(), 'and Shift+Tab returns to the node that last had focus').toBe('match');
+  });
+
+  it('starts the node list at its first node, and at the selected node once Next has chosen one', async () => {
+    await open('flow');
+    const tabStops = (): Promise<string[]> => flow().locator('[data-flow-node]')
+      .evaluateAll((nodes: HTMLElement[]) => nodes.filter((element) => element.tabIndex === 0).map((element) => element.dataset.flowNode ?? ''));
+    expect(await tabStops()).toEqual(['start']);
+
+    await next().focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    expect(await selectedIds()).toEqual(['match']);
+    expect(await tabStops(), 'the stop follows the walk while no node has had focus').toEqual(['match']);
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+    expect(await focusedNode(), 'Shift+Tab from the walk buttons enters the list at the selected node').toBe('match');
+  });
+
   it('feeds the toggles to the outcome: the text and the tints change, and every tint has its word', async () => {
     await open('flow');
     const outcome = flow().locator('.flow-outcome');

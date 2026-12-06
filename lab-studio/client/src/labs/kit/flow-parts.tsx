@@ -1,10 +1,11 @@
-import { useId, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { canStep, nextFocusIndex, stepBadge } from "../diagram-logic";
 import {
   TONE_GLYPH,
   edgesFrom,
   listedNodes,
   nodeStatus,
+  tabStopId,
   type FlowAction,
   type FlowEdge,
   type FlowNode,
@@ -114,14 +115,19 @@ function NodeButton({
   node,
   status,
   selected,
+  tabStop,
   inspectorId,
   onSelect,
+  onFocus,
 }: {
   node: FlowNode;
   status: NodeStatus;
   selected: boolean;
+  /** This node is the list's one stop in the Tab order; the others are reached with the arrow keys. */
+  tabStop: boolean;
   inspectorId: string;
   onSelect: () => void;
+  onFocus: () => void;
 }): JSX.Element {
   const classes = ["flow-node"];
   if (selected) classes.push("is-selected");
@@ -132,8 +138,10 @@ function NodeButton({
       className={classes.join(" ")}
       aria-pressed={selected}
       aria-controls={inspectorId}
+      tabIndex={tabStop ? 0 : -1}
       data-flow-node={node.id}
       onClick={onSelect}
+      onFocus={onFocus}
     >
       <span className="flow-dot" aria-hidden="true">
         {selected ? "●" : "○"}
@@ -147,6 +155,11 @@ function NodeButton({
   );
 }
 
+/**
+ * The nodes are one stop in the Tab order, the one that last had focus (see tabStopId), and the arrow keys, Home and End move
+ * within them: a flow can have many nodes, and Tab should not walk through every one to leave. The what-if choices and the walk
+ * buttons are few, so they stay in the Tab order as they are, with the arrow keys as a shortcut.
+ */
 function Nodes({
   nodes,
   all,
@@ -164,6 +177,8 @@ function Nodes({
   inspectorId: string;
   dispatch: (action: FlowAction) => void;
 }): JSX.Element {
+  const [focused, setFocused] = useState<string | null>(null);
+  const stop = tabStopId(nodes, focused, state.selected);
   return (
     <div role="group" aria-label="Steps in order" data-flow-group="vertical">
       <ol className="flow-nodes">
@@ -173,8 +188,10 @@ function Nodes({
               node={node}
               status={nodeStatus(node, outcome)}
               selected={state.selected === node.id}
+              tabStop={node.id === stop}
               inspectorId={inspectorId}
               onSelect={() => dispatch({ type: "select", id: node.id })}
+              onFocus={() => setFocused(node.id)}
             />
             <Connectors edges={edgesFrom(edges, node.id)} nodes={all} />
           </li>
