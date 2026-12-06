@@ -359,14 +359,100 @@ test('A1.13 the step stays within about 250 visible words in every state of the 
     ['tasks with prepend', ['tasks-template', 'Prepend']],
     ['override', ['plan-template', 'Project override']],
     ['extension', ['Project override', 'Illustrative extension']],
+    ['hidden break', ['Illustrative extension', 'Fixture preset', 'Edit source wrapper', 'Reinstall']],
   ]) {
     for (const move of moves) await button(page, move).click();
     counts[state] = await visibleWords(page);
   }
 
+  assert.equal(await page.locator('[data-comp="drill-hidden"]').count(), 1, 'the last state is the one that says why nothing shows');
   for (const [state, words] of Object.entries(counts)) assert.ok(words <= 250, `${state}: ${words} visible words`);
   bench.assertNoBenchCalls();
 });
+
+// ── A1.14 and A1.15: layers that hide the wrapper ─────────────────────────────
+// Like A1.7, these are about when the drill may finish. Plan-template only reads the preset's wrapper while the fixture preset
+// is one of its layers and no project override sits above it. Without that, a broken installed copy changes nothing on screen,
+// and the drill must not finish on a break the learner was never shown.
+
+const HIDING_LAYERS = [
+  { control: 'Fixture preset', top: 'core', when: 'the fixture preset is switched off', slug: 'preset-off' },
+  { control: 'Project override', top: 'project override', when: 'a project override is on', slug: 'override-on' },
+];
+const HIDDEN_BREAK =
+  'The installed wrapper is broken, but plan-template is not reading it. Switch Fixture preset on, and Project override off, for plan-template to see the break.';
+
+/** The live region's text once it says something matching `pattern`: it is cleared and set again, so a move's message can land late. */
+const announcedMatching = async (page, pattern) => {
+  await page.waitForFunction(
+    ({ source, flags }) => new RegExp(source, flags).test(document.querySelector('.sim-frame .sim-live')?.textContent ?? ''),
+    { source: pattern.source, flags: pattern.flags },
+  );
+  return page.locator('.sim-frame .sim-live').textContent();
+};
+
+for (const { control, top, when, slug } of HIDING_LAYERS) {
+  test(`A1.14 when ${when}, a broken wrapper shows nothing: the drill does not finish, and the explorer says why`, async () => {
+    const page = await open();
+    const bench = watchBench(page);
+    await button(page, control).click();
+    const before = await snapshot(page);
+
+    for (const name of ['Edit source wrapper', 'Reinstall']) await button(page, name).click();
+    const after = await snapshot(page);
+
+    assert.equal(before.top, top);
+    assert.deepEqual(await files(page), { source: 'missing', installed: 'missing' });
+    assert.deepEqual(after, before, 'resolve never reads the wrapper here, so the result is exactly as it was');
+    assert.deepEqual(after.warnings, []);
+    assert.equal(after.previewState, 'composed');
+    assert.equal(await page.locator('[data-comp="drill-hidden"]').innerText(), HIDDEN_BREAK);
+    assert.match(await announcedMatching(page, /is not reading it/), /Reinstalled: the installed copy now matches the source\..*The installed wrapper is broken, but plan-template is not reading it\./);
+    assert.deepEqual(await progress(page), {}, 'a reinstall nobody can see break finishes nothing');
+    bench.assertNoBenchCalls();
+    await shot(page, `lab22-A1-14-${slug}-broken-wrapper-shows-nothing.png`);
+
+    for (const name of ['Restore source wrapper', 'Reinstall']) await button(page, name).click();
+
+    assert.deepEqual(await files(page), { source: 'present', installed: 'present' });
+    assert.deepEqual(await progress(page), {}, 'the whole cycle, with the break never shown, does not finish the step');
+    assert.equal(await page.locator('.sim-frame .sim-chip').count(), 0, 'no completion chip');
+    assert.equal(await page.locator('[data-comp="drill-done"]').count(), 0, 'no repaired message');
+    assert.equal(await page.locator('[data-comp="drill-hidden"]').count(), 0, 'the line goes once the installed copy is good again');
+    assert.deepEqual(await stepState(page), ['next', 'todo', 'todo', 'todo']);
+    assert.deepEqual(bench.calls.filter((call) => call.path.endsWith('/api/verify')), []);
+    bench.assertNoBenchCalls();
+    await shot(page, `lab22-A1-14-${slug}-whole-cycle-does-not-finish.png`);
+  });
+}
+
+for (const { control, slug } of HIDING_LAYERS) {
+  test(`A1.15 a break shown by switching ${control} back counts, and repairing it then finishes the drill`, async () => {
+    const page = await open();
+    const bench = watchBench(page);
+    await button(page, control).click();
+    for (const name of ['Edit source wrapper', 'Reinstall']) await button(page, name).click();
+    assert.equal(await page.locator('[data-comp="drill-hidden"]').count(), 1);
+
+    await button(page, control).click();
+    const shown = await snapshot(page);
+
+    assert.deepEqual(shown.warnings, [WARNING_ERROR, WARNING_NO_OUTPUT]);
+    assert.equal(shown.previewState, 'empty');
+    assert.equal(await page.locator('[data-comp="drill-hidden"]').count(), 0, 'the line gives way to the warnings');
+    assert.deepEqual(await progress(page), {}, 'seeing the break is not the end of the drill');
+    await shot(page, `lab22-A1-15-${slug}-switched-back-break-shown.png`);
+
+    for (const name of ['Restore source wrapper', 'Reinstall']) await button(page, name).click();
+
+    assert.equal((await progress(page))[STEP], true);
+    assert.equal(await page.locator('.sim-frame .sim-chip').innerText(), '✓ Step complete');
+    assert.deepEqual(await stepState(page), ['done', 'done', 'done', 'done']);
+    assert.deepEqual(bench.calls.filter((call) => call.path.endsWith('/api/verify')), []);
+    bench.assertNoBenchCalls();
+    await shot(page, `lab22-A1-15-${slug}-repaired-step-complete.png`);
+  });
+}
 
 // ── A2: the animated figure ───────────────────────────────────────────────────
 
