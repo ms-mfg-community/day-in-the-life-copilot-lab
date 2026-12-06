@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DATASET, QA_KEY } from "../../client/src/labs/sims/lab25/fixture.js";
+import { DATASET, QA_KEY, type Dataset } from "../../client/src/labs/sims/lab25/fixture.js";
 import {
   announceHide,
   announceKey,
@@ -23,7 +23,7 @@ import {
   type ProvenanceResult,
   type RejectResult,
 } from "../../client/src/labs/sims/lab25/console-state.js";
-import { contribution } from "../../client/src/labs/sims/lab25/queries.js";
+import { contribution, isRoot } from "../../client/src/labs/sims/lab25/queries.js";
 
 /**
  * The console's state and what it says, as pure functions: how each control changes the state, the rows each preset returns for it,
@@ -166,6 +166,46 @@ describe("the rows each preset returns", () => {
 
   it("provenance.hidingTheSpanKey.keepsTheKeysToPickFrom", () => {
     expect(provenanceOf(play({ type: "hide-key" })).keys).toEqual(provenanceOf(initialState).keys);
+  });
+
+  it("resultFor.everyPresetRecomputesItsRowsFromTheSuppliedRecords", () => {
+    const taskKey = "001-enrollment-cap/implement/T013/3f9a2c1e";
+    const data: Dataset = {
+      CopilotSpans: DATASET.CopilotSpans
+        .filter((span) => isRoot(span) && span.CorrelationKey === taskKey)
+        .map((span) => ({ ...span, NanoAiu: 6_250_000_000 })),
+      SdlcApprovals: DATASET.SdlcApprovals.filter((row) => row.CorrelationKey === QA_KEY && row.Verdict === "reject"),
+      SdlcStageEvents: [],
+      SdlcStepLog: [],
+    };
+
+    expect(resultFor("cost-double-count", initialState, data)).toMatchObject({
+      rows: [
+        { Window: "baseline", RootOnlyAiu: 6.25, AllSpansAiu: 6.25, Overcount: 1 },
+        { Window: "after", RootOnlyAiu: 0, AllSpansAiu: 0, Overcount: null },
+      ],
+      contribution: {
+        Totals: [
+          { Window: "baseline", Rows: 1, OfRows: 1, Aic: 6.25 },
+          { Window: "after", Rows: 0, OfRows: 0, Aic: 0 },
+        ],
+      },
+    });
+    expect(resultFor("provenance", initialState, data)).toMatchObject({
+      records: [
+        { row: { CorrelationKey: taskKey, Kind: "sessions", Detail: "1 session(s), 6.25 AIC" } },
+        { row: { CorrelationKey: QA_KEY, Kind: "approval", Verified: "NO matching stage artifact" } },
+      ],
+    });
+    expect(resultFor("reject-rate", initialState, data)).toMatchObject({
+      rows: [{ Window: "baseline", Gate: "review-qa", Decisions: 1, Rejects: 1, RejectRate: 1 }],
+    });
+    expect(resultFor("cost-per-task", initialState, data)).toMatchObject({
+      rows: [
+        { Window: "baseline", Tasks: 1, P50Aiu: 6.25, P95Aiu: 6.25, MaxAiu: 6.25 },
+        { Window: "after", Tasks: 0, P50Aiu: null, P95Aiu: null, MaxAiu: null },
+      ],
+    });
   });
 });
 
