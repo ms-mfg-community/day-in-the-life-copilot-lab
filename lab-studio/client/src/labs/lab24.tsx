@@ -184,10 +184,10 @@ export const lab24: Lab = {
             question="Predict: casey-qa posts the same CHANGES_REQUESTED review again, marker unchanged. What does the count show?"
             options={[
               "Six records, round 2 of 2: each posted review is its own rejection",
-              "Five records, round 1 of 2: the repeat counts once and uses no round",
               "Five records, round 2 of 2: the repeat is dropped but still uses a round",
+              "Five records, round 1 of 2: the repeat counts once and uses no round",
             ]}
-            correct={1}
+            correct={2}
             explain="approvals.mjs counts the same decision once: the same key, gate, verdict, approver and blob SHA make one record, the earliest. A repeat adds nothing, so round 2 stays unused. Only a distinct valid reject, such as a review of a rewritten qa-review.md, reaches the cap."
           />
           <Drawer title="Reference: funnel sandwich, rework branches, live setup">

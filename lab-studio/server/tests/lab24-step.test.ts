@@ -414,7 +414,7 @@ describe("lab24/funnel counts the real QA decision, then supersedes T014, before
     expect(outcome({ duplicate: false, distinct: true })).toBe("Six records, round 2 of 2");
     expect(options.filter((option) => option.startsWith(outcome({ duplicate: true, distinct: false })))).toEqual([options[quiz?.correct as number]]);
     expect(options[0]).toMatch(/^Six records, round 2 of 2/);
-    expect(options[2]).toMatch(/^Five records, round 2 of 2/);
-    expect(quiz?.correct).toBe(1);
+    expect(options[1]).toMatch(/^Five records, round 2 of 2/);
+    expect(quiz?.correct).toBe(2);
   });
 });
