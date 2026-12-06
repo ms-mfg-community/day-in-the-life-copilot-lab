@@ -11,6 +11,11 @@
   --tp-ok: #17692e;
   --tp-bad: #a8301c;
   --tp-warn: #7a5806;
+  /* Dim text on the dark events panel. The studio's --phos-dim (#77879a) is only 3.9:1 on the blue wash behind the current event, so the
+     tags, counters and heading use this lighter one (6.5:1 there, 8:1 on the plain panel), and the events still to come use --tp-later
+     (6.8:1) instead of fading by opacity, which would take their counters under 4.5:1. */
+  --tp-dim: #9fb0c1;
+  --tp-later: #8fa0b2;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
@@ -142,7 +147,7 @@
   border-radius: 8px 8px 0 0;
   font-family: var(--mono);
   font-size: 11px;
-  color: var(--phos-dim);
+  color: var(--tp-dim);
 }
 
 .tp .tp-pos {
@@ -180,7 +185,7 @@
   font-size: 11px;
   text-align: right;
   white-space: nowrap;
-  color: var(--phos-dim);
+  color: var(--tp-dim);
 }
 
 .tp .tp-line {
@@ -199,7 +204,7 @@
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 600;
-  color: var(--phos-dim);
+  color: var(--tp-dim);
 }
 
 .tp .tp-mark {
@@ -220,8 +225,9 @@
   color: #fff;
 }
 
-.tp .tp-event.is-later {
-  opacity: 0.62;
+.tp .tp-event.is-later,
+.tp .tp-event.is-later::before {
+  color: var(--tp-later);
 }
 
 .tp .tp-event.is-match {
