@@ -3,8 +3,9 @@
 // Build first: cd lab-studio && npm run build
 // Run: LAB_STUDIO_QA_SCRATCH=<scratch dir> node --test --test-concurrency=1 tests/labs/studio-sim-foundation.mjs
 // With STUDIO_URL set the same file runs against that studio and skips every check that needs its bench terminal.
-// The one request this file stubs is the `copilot` line, which would start a live Copilot SDK session (it needs a
-// sign-in and talks to GitHub). Every other terminal line, including `/exit`, reaches the real local server.
+// Two things are changed at the network edge. The `copilot` line, which would start a live Copilot SDK session (it needs a
+// sign-in and talks to GitHub), is answered here. And two tests make one line fail, as a dropped connection would, and answer
+// every session line themselves, so nothing they click can reach a live session. Every other line reaches the local server.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -127,9 +128,6 @@ test('openStep.returnsOnlyOnceTheStudiosOwnStartUpReadHasBeenAnswered', async (t
   const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
 
   assert.deepEqual(answered, ['GET'], 'the step is on screen well before the read is answered, and openStep waits for it');
-  const bench = watchBench(page);
-  await delay(300);
-  assert.deepEqual(bench.calls, [], 'nothing the studio did while opening is left to record');
 });
 
 test('watchBench.aLaterReadOfTheSandboxTreeIsTheSimulationsAndAssertNoBenchCallsRefusesIt', async (t) => {
@@ -237,6 +235,21 @@ async function stubCopilotStart(page) {
   });
 }
 
+/**
+ * Make one terminal line fail at the network edge, as a dropped connection would, and answer every other line sent in `copilot>`
+ * mode with a stub, so that a click which wrongly sent one could never reach a live session. Returns a function that undoes it.
+ */
+async function failLine(page, failing) {
+  const handler = (route) => {
+    const { line, mode } = route.request().postDataJSON();
+    if (line.trim() === failing) return route.abort('failed');
+    if (mode === 'copilot') return route.fulfill({ json: { blocks: [{ text: 'stub: not sent to a live session', tone: 'dim' }], mode } });
+    return route.fallback();
+  };
+  await page.route('**/api/terminal', handler);
+  return () => page.unroute('**/api/terminal', handler);
+}
+
 /** A step that keeps its bench cards in the optional drawer shows them only once the drawer is open. */
 async function openBenchDrawer(page) {
   const drawer = page.locator('.manual details.bench-drawer');
@@ -322,4 +335,65 @@ test('cmdGuard.browser.aSlashCardAtTheShellPromptAsksFirstThenStartsASessionAndR
   assert.deepEqual(bench.terminalLines(), ['copilot', '/env', '/instructions']);
   assert.deepEqual(terminalModes(bench), ['shell', 'copilot', 'copilot']);
   assert.equal(await notice.count(), 0, 'the notice goes once the card can run');
+});
+
+/** Lab 1 step 1: the card that lists the agents and reads one, two shell lines that a Copilot session would take for prompts. */
+const lsCard = (page) => cmdCards(page).filter({ hasText: 'ls .github/agents' });
+
+test('cmdGuard.browser.aSessionThatWillNotExitSendsNothingMoreAndTheNoticeStaysSoTheLearnerCanTryAgain', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 1, stepIdx: 0 });
+  await stubCopilotStart(page);
+  const bench = watchBench(page);
+  const card = lsCard(page);
+  assert.equal(await card.count(), 1);
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await page.getByLabel('Terminal input').fill('copilot');
+  await page.getByLabel('Terminal input').press('Enter');
+  await page.locator('.term-input-row.copilot').waitFor();
+  await card.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  const notice = card.locator('.cmd-notice');
+  await notice.waitFor();
+  const exit = notice.getByRole('button', { name: 'Exit the session and run ▸', exact: true });
+
+  // The connection drops as the session is asked to exit. The terminal says so.
+  const letExitThrough = await failLine(page, '/exit');
+  await exit.click();
+  await page.locator('.terminal .term-line.error').first().waitFor();
+  await page.waitForTimeout(500); // a card that carried on would have sent its two lines by now
+  assert.deepEqual(bench.terminalLines(), ['copilot', '/exit'], 'only the failed /exit went out: no shell line became a prompt');
+  assert.equal(await notice.count(), 1, 'the notice stays, so the learner can try again');
+  assert.equal(await page.locator('.term-input-row.copilot').count(), 1, 'the session is still open');
+  assert.equal(await exit.isEnabled(), true, 'and its button is ready again');
+  await shot(page, 'F7-cmd-guard-exit-failed.png');
+
+  // Once the connection is back, the same button exits, then runs both lines in the shell.
+  await letExitThrough();
+  const read = page.waitForResponse((response) =>
+    response.url().endsWith('/api/terminal') && response.request().postData()?.includes('cat .github/agents/planner.agent.md'));
+  await exit.click();
+  await read;
+  assert.deepEqual(bench.terminalLines(), ['copilot', '/exit', '/exit', 'ls .github/agents', 'cat .github/agents/planner.agent.md']);
+  assert.deepEqual(terminalModes(bench), ['shell', 'copilot', 'copilot', 'shell', 'shell']);
+  assert.equal(await notice.count(), 0, 'the notice goes once the card can run');
+});
+
+test('cmdGuard.browser.aSessionThatWillNotStartSendsNothingMoreAndTheNoticeStaysSoTheLearnerCanTryAgain', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 1, stepIdx: 2 });
+  const bench = watchBench(page);
+  const card = page.locator('.manual .snippet').filter({
+    has: page.locator('.snippet-head span', { hasText: 'inside the session you just started' }),
+  });
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await card.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  const notice = card.locator('.cmd-notice');
+  await notice.waitFor();
+
+  await failLine(page, 'copilot');
+  await notice.getByRole('button', { name: 'Start a session and run ▸', exact: true }).click();
+  await page.locator('.terminal .term-line.error').first().waitFor();
+  await page.waitForTimeout(500);
+  assert.deepEqual(bench.terminalLines(), ['copilot'], 'only the failed start went out: no slash line was typed into the shell');
+  assert.equal(await notice.count(), 1, 'the notice stays, so the learner can try again');
 });

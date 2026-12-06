@@ -7,7 +7,7 @@ import {
 } from "../controller";
 import { useStudio } from "../store";
 import { CmdNotice, type CmdRefusal } from "./kit/CmdNotice";
-import { planCmdRun } from "./kit/cmd-plan";
+import { planCmdRun, runAfterSwitch } from "./kit/cmd-plan";
 
 /** Building blocks the lab manuals are written with. */
 
@@ -67,9 +67,13 @@ export function Cmd({
   useEffect(() => {
     if (plan.kind === "run") setRefused(null);
   }, [plan.kind]);
-  const send = (sequence: string[]): void => {
+  // The notice's button switches the terminal's mode and runs the card, unless the switch did not take: see runAfterSwitch.
+  const confirm = (kind: CmdRefusal): void => {
     setBenchTab("terminal");
-    void runSequence(sequence);
+    void runAfterSwitch(kind === "needs-shell" ? "/exit" : "copilot", lines, {
+      run: runSequence,
+      mode: () => useStudio.getState().termMode,
+    });
   };
   const run = (): void => {
     if (plan.kind !== "run") {
@@ -102,13 +106,7 @@ export function Cmd({
         </button>
       </div>
       {refused !== null && plan.kind === refused ? (
-        <CmdNotice
-          kind={refused}
-          busy={busy}
-          onConfirm={() =>
-            send(refused === "needs-shell" ? ["/exit", ...lines] : ["copilot", ...lines])
-          }
-        />
+        <CmdNotice kind={refused} busy={busy} onConfirm={() => confirm(refused)} />
       ) : null}
     </div>
   );
