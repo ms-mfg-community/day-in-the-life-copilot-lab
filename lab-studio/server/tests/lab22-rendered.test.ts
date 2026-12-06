@@ -92,12 +92,21 @@ describe("lab22/preset is a simulation step with an optional bench", () => {
     expect(preset.title).toBe("Resolve, break and repair a preset");
   });
 
-  it("step.catalogStep.isUnchangedInLoopA", () => {
-    expect({ key: catalog.key, kind: catalog.kind, quiz: catalog.quiz, title: catalog.title }).toEqual({
+  it("step.catalogStep.isASimulationStepThatStillCompletesByItsQuizAlone", () => {
+    expect({
+      key: catalog.key,
+      kind: catalog.kind,
+      quiz: catalog.quiz,
+      title: catalog.title,
+      verifyId: catalog.verifyId,
+      simCompletes: catalog.simCompletes,
+    }).toEqual({
       key: "lab22/catalog",
-      kind: "read",
+      kind: "sim",
       quiz: true,
-      title: "Surface layouts, catalog replacement, and bundle.yml",
+      title: "Catch the green exit and govern discovery",
+      verifyId: undefined,
+      simCompletes: undefined,
     });
   });
 });

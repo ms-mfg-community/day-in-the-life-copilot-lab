@@ -371,7 +371,7 @@ const TRACK5_LABS = [
     stepKeys: ['lab22/preset', 'lab22/catalog'],
     bundleStepIdx: 0,
     quizStepIdx: 1,
-    quizCorrect: 1,
+    quizCorrect: 0,
     files: ['.specify/presets/contoso-sdd/preset.yml', '.specify/presets/contoso-sdd/templates/plan-template.md'],
     verifyBefore: /\.specify\/presets\/contoso-sdd\/preset\.yml/,
     verifyAfter: /Preset manifest and wrapped plan template verified/,
