@@ -51,6 +51,9 @@ export const BENCH_DRAWER_SUMMARY =
 export function BenchDrawer({ children }: { children: ReactNode }): JSX.Element {
   return (
     <DrawerShell className="kit-drawer bench-drawer" summary={BENCH_DRAWER_SUMMARY}>
+      <p className="bench-drawer-hint">
+        Use Insert and Run it here; the optional Verify card sits below this step when offered.
+      </p>
       {children}
     </DrawerShell>
   );

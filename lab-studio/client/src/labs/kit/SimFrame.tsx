@@ -69,6 +69,8 @@ function useSimFrame(
   useEffect(() => () => announcer.dispose(), [announcer]);
   const { announce } = announcer;
 
+  const completed = finished || recorded;
+
   const complete = useCallback((): void => {
     if (finishedRef.current) return;
     finishedRef.current = true;
@@ -76,16 +78,19 @@ function useSimFrame(
     if (completesStep && !useStudio.getState().progress[completesStep]) {
       markDone(completesStep);
     }
-    announce("Step complete.");
+    announce(completesStep ? "Step complete." : "Simulation complete.");
   }, [announce, completesStep, markDone]);
 
   const reset = useCallback((): void => {
     setEpoch((n) => n + 1);
     onReset?.();
-    announce("Simulation reset.");
-  }, [announce, onReset]);
+    announce(
+      completesStep && completed
+        ? "Simulation reset. Step progress kept."
+        : "Simulation reset.",
+    );
+  }, [announce, completed, completesStep, onReset]);
 
-  const completed = finished || recorded;
   const api = useMemo<SimApi>(
     () => ({ announce, complete, completed }),
     [announce, complete, completed],
@@ -121,7 +126,11 @@ export function SimFrame({
           <h2 className="sim-title" id={titleId}>
             {title}
           </h2>
-          {api.completed ? <span className="sim-chip">✓ Step complete</span> : null}
+          {api.completed ? (
+            <span className="sim-chip">
+              {completesStep ? "✓ Step complete" : "✓ Simulation complete"}
+            </span>
+          ) : null}
           <button type="button" className="sim-reset" onClick={reset}>
             Reset ↺
           </button>
@@ -134,7 +143,9 @@ export function SimFrame({
           {message}
         </div>
         <p className="sim-foot">
-          Simulated in your browser — nothing is installed, sent to GitHub or saved.
+          {completesStep
+            ? "Simulated in your browser — nothing is installed or sent to GitHub; only step progress is saved in this browser."
+            : "Simulated in your browser — nothing is installed, sent to GitHub or saved."}
         </p>
       </section>
     </SimContext.Provider>

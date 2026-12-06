@@ -199,9 +199,12 @@ describe("SimFrame, rendered without a browser", () => {
     expect(frame()).toContain('<div class="sim-live" role="status" aria-live="polite" aria-atomic="true"></div>');
   });
 
-  it("render.theFooter.makesTheOneLinePromise", () => {
+  it("render.theFooter.makesTheOneLinePromiseForUnboundAndBoundFrames", () => {
     expect(frame()).toContain(
       '<p class="sim-foot">Simulated in your browser — nothing is installed, sent to GitHub or saved.</p>',
+    );
+    expect(frame({ completesStep: "lab99/x" })).toContain(
+      '<p class="sim-foot">Simulated in your browser — nothing is installed or sent to GitHub; only step progress is saved in this browser.</p>',
     );
   });
 
