@@ -29,7 +29,7 @@ function KindRowView({ row }: { row: KindRow }): JSX.Element {
     <li className="l21-kind" data-kind={row.kind}>
       <div className="l21-kind-head">
         <strong>{row.kind}</strong>
-        <span className="l21-count">{row.declared === 0 ? "none declared" : `${row.found} of ${row.declared} found`}</span>
+        <span className="l21-count">{row.declared === 0 ? "empty (none declared)" : `${row.found} of ${row.declared} found`}</span>
       </div>
       {row.entries.length > 0 ? (
         <ul className="l21-entries" role="list">

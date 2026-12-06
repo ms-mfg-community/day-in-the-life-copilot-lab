@@ -179,6 +179,7 @@ describe("the bundle step leads with the figure and the preflight", () => {
       .replace(/<[^>]+>/g, " ")
       .replace(/\s+/g, " ");
 
+    expect(bench).toContain("as a Studio-only extra, also reads your");
     expect(bench).toContain("only thing the bench reads from your sandbox");
     expect(bench).toContain("every other entrypoint it lists is fixed example data");
   });

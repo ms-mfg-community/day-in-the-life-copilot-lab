@@ -344,8 +344,8 @@ test('lab21.A3.theManifestResultIsNamedRowsAndTheSummaryLine', async () => {
   assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-kind'))), ['agents', 'skills', 'hooks', 'prompts']);
   assert.match(await page.locator('[data-kind="agents"]').innerText(), /3 of 3 found/);
   assert.match(await page.locator('[data-kind="skills"]').innerText(), /3 of 3 found/);
-  assert.match(await page.locator('[data-kind="hooks"]').innerText(), /none declared/);
-  assert.match(await page.locator('[data-kind="prompts"]').innerText(), /none declared/);
+  assert.match(await page.locator('[data-kind="hooks"]').innerText(), /empty \(none declared\)/);
+  assert.match(await page.locator('[data-kind="prompts"]').innerText(), /empty \(none declared\)/);
   assert.deepEqual(await page.locator('[data-kind="agents"] code').allInnerTexts(), ['agents/spec-author.md', 'agents/task-executor.md', 'agents/qa-reviewer.md']);
   assert.deepEqual(await page.locator('[data-kind="skills"] code').allInnerTexts(), ['skills/spec-authoring/SKILL.md', 'skills/task-execution/SKILL.md', 'skills/qa-review/SKILL.md']);
   assert.equal(await printed(page), 'enterprise-harness-bundle dry-run: enterprise-harness@0.1.0 ok=true');

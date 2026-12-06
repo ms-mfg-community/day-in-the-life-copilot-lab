@@ -167,9 +167,9 @@ export const lab21: Lab = {
               <p>
                 Now run the dry-run. The real <code>install.mjs</code> only
                 checks that every entrypoint in the bundle manifest exists. The
-                bench version does that and also reads your{" "}
-                <code>enterprise/qa-reviewer.agent.md</code>, so it fails if{" "}
-                <code>qa-boundary/write_verdict</code> goes missing or{" "}
+                bench version does that and, as a Studio-only extra, also reads
+                your <code>enterprise/qa-reviewer.agent.md</code>, so it fails
+                if <code>qa-boundary/write_verdict</code> goes missing or{" "}
                 <code>edit</code> comes back into the tool list. Add{" "}
                 <code>edit</code> to the file, run it again, and watch it fail.
                 Insert the card again to put the file back. That one file is
