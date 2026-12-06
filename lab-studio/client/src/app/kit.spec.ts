@@ -207,6 +207,39 @@ describe('SimFrame', () => {
 
     expect(await liveSeen(), 'one reading, both messages').toEqual(['All done. Step complete.']);
   });
+
+  it.each([
+    ['a frame that completes its step', 'sim', '✓ Step complete'],
+    ['a frame with no step to complete', 'unbound', '✓ Simulation complete'],
+  ])('has no horizontal overflow at 390x844 fresh or once complete, the chip wrapping inside the frame: %s', async (_name, fixture, label) => {
+    await open(fixture, { width: 390, height: 844 });
+    const fits = (): Promise<string[]> => overflowOf(['html', '.manual', '.sim-frame', '.sim-frame .sim-head']);
+    expect(await fits(), 'a fresh frame fits').toEqual([]);
+
+    await page.getByRole('button', { name: 'Finish twice' }).click();
+    await page.locator('.sim-chip').waitFor();
+
+    expect(await page.locator('.sim-chip').textContent(), 'wrapping loses no words').toBe(label);
+    expect(await fits(), 'a completed frame fits').toEqual([]);
+    const edges = await page.evaluate(() => {
+      const box = (selector: string) => (document.querySelector(selector) as HTMLElement).getBoundingClientRect();
+      const chip = document.querySelector('.sim-chip') as HTMLElement;
+      return { chip: box('.sim-chip'), head: box('.sim-head'), clipped: chip.scrollWidth > chip.clientWidth + 1, size: getComputedStyle(chip).fontSize };
+    });
+    expect(edges.chip.right, 'the chip ends inside the head').toBeLessThanOrEqual(edges.head.right + 0.5);
+    expect(edges.chip.left, 'and starts inside it').toBeGreaterThanOrEqual(edges.head.left - 0.5);
+    expect(edges.clipped, 'it shows all of its text').toBe(false);
+    expect(parseFloat(edges.size), 'at its full size, not a smaller one that happens to fit').toBeGreaterThanOrEqual(12);
+    await shot(`SimFrame-complete-${fixture}-390x844.png`, page.locator('.sim-frame'));
+  });
+
+  it('keeps the completion chip on one line when the frame has room for it', async () => {
+    await open('sim');
+    await page.getByRole('button', { name: 'Finish twice' }).click();
+    const height = await page.locator('.sim-chip').evaluate((chip: HTMLElement) => chip.getBoundingClientRect().height);
+
+    expect(height, 'one line of 12px text with its padding, not two').toBeLessThan(34);
+  });
 });
 
 describe('Drawer and BenchDrawer', () => {

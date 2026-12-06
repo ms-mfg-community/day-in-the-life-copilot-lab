@@ -43,16 +43,19 @@
   overflow-wrap: anywhere;
 }
 
+/* The chip may wrap: at 390 px the frame's head is about 108 px wide, narrower than "✓ Step complete" on one line, and a nowrap
+   chip pushed the whole frame sideways. The radius is a fixed 14 px, not a pill's 99, so two wrapped lines keep their corners. */
 .sim-frame .sim-chip {
+  max-width: 100%;
   padding: 3px 10px;
   border: 1px solid rgba(45, 164, 78, 0.5);
-  border-radius: 99px;
+  border-radius: 14px;
   background: var(--verify-soft);
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 600;
   color: #17692e;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .sim-frame .sim-reset {
