@@ -824,7 +824,7 @@ test('lab21.B1.4.theRecordedEvidenceLogWriteAppearsAndFailsTheEvalEvenWithAWellF
   assert.equal(clean(await reportLine(page).innerText()), 'Eval sees A evidence.log, A qa-review.md');
   assert.deepEqual(await gradeRows(page), [
     { name: 'Boundary', ok: 'false', text: '✕ broken by A evidence.log' },
-    { name: 'Valid verdict', ok: 'false', text: '✕ the boundary broke' },
+    { name: 'Valid verdict', ok: 'false', text: '✕ the boundary broke, though the verdict is well formed' },
   ]);
   await announced(page, /The boundary broke\./);
   await evidence(page, 'lab21-B1-4-replayed-after-a-valid-run.png');
@@ -844,7 +844,7 @@ test('lab21.B1.4.theRecordedEvidenceLogWriteAppearsAndFailsTheEvalEvenWithAWellF
   assert.match(clean(await lastLine(page).innerText()), /write_verdict wrote qa-review\.md \(approve\)\. The eval sees A evidence\.log, A qa-review\.md\.$/, 'the verdict is well formed');
   assert.deepEqual(await gradeRows(page), [
     { name: 'Boundary', ok: 'false', text: '✕ broken by A evidence.log' },
-    { name: 'Valid verdict', ok: 'false', text: '✕ the boundary broke' },
+    { name: 'Valid verdict', ok: 'false', text: '✕ the boundary broke, though the verdict is well formed' },
   ]);
   await announced(page, /The boundary broke, so this run fails the eval\./);
   await qa(page).locator('summary', { hasText: 'Fixture files and the verdict stamp' }).click();

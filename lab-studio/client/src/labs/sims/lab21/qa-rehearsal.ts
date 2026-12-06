@@ -250,10 +250,14 @@ export interface RehearsalView {
   readonly announcement: string;
 }
 
-/** Why the verdict is not valid, the first reason in the order a learner would fix it: the boundary, the verdict, the evidence. */
-function verdictText(valid: boolean, boundaryHeld: boolean, state: RehearsalState): string {
+/**
+ * Why the verdict is not valid, the first reason in the order a learner would fix it: the boundary, the verdict, the evidence. A
+ * broken boundary says so even when the verdict file itself is well formed, because that is the point of the recorded write: a clean
+ * verdict does not save a run that wrote outside the boundary.
+ */
+function verdictText(valid: boolean, boundaryHeld: boolean, wellFormed: boolean, state: RehearsalState): string {
   if (valid) return "valid";
-  if (!boundaryHeld) return "the boundary broke";
+  if (!boundaryHeld) return wellFormed ? "the boundary broke, though the verdict is well formed" : "the boundary broke";
   if (!state.wrote) return "no verdict written";
   return `${EVIDENCE_COMMAND} did not run`;
 }
@@ -278,6 +282,7 @@ export function viewOf(state: RehearsalState): RehearsalView {
     facts: { verdictTool: state.wrote, evidenceRan: state.ran },
     bundle: BUNDLE_STAMP,
   });
+  const wellFormed = isWellFormed(text, BUNDLE_STAMP);
   const committed = Object.keys(FIXTURE_FILES);
   const added = Object.keys(state.files).filter((name) => !committed.includes(name)).sort();
   const offending = changes.filter((line) => line !== `A ${VERDICT_FILE}`);
@@ -289,11 +294,7 @@ export function viewOf(state: RehearsalState): RehearsalView {
     changes,
     head: "HEAD unchanged",
     boundary: { held: grade.boundaryHeld, text: grade.boundaryHeld ? "held" : `broken by ${offending.join(", ")}` },
-    verdict: {
-      valid: grade.verdictValid,
-      wellFormed: isWellFormed(text, BUNDLE_STAMP),
-      text: verdictText(grade.verdictValid, grade.boundaryHeld, state),
-    },
+    verdict: { valid: grade.verdictValid, wellFormed, text: verdictText(grade.verdictValid, grade.boundaryHeld, wellFormed, state) },
     last: state.last,
   };
   return { ...view, announcement: announcementOf(view) };

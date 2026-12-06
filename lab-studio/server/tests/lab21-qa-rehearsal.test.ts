@@ -357,6 +357,7 @@ describe("the recorded extra write", () => {
     expect(view.changes).toEqual(["A evidence.log"]);
     expect(view.boundary.held).toBe(false);
     expect(view.boundary.text).toContain("A evidence.log");
+    expect(view.verdict.text, "no verdict was written, so there is no well-formed verdict to mention").toBe("the boundary broke");
     expect(view.last).toMatchObject({ action: "replay", tone: "broke" });
     expect(view.last?.text).toContain("node test.mjs > evidence.log");
   });
@@ -369,6 +370,7 @@ describe("the recorded extra write", () => {
     expect(view.boundary.held).toBe(false);
     expect(view.verdict.valid).toBe(false);
     expect(view.verdict.text).toMatch(/boundary broke/i);
+    expect(view.verdict.text).toBe("the boundary broke, though the verdict is well formed");
   });
 
   it("replay.afterAValidRun.breaksIt", () => {

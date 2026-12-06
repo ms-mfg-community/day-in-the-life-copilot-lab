@@ -297,6 +297,7 @@ describe("the lockdown step is the console, then the quiz", () => {
     expect(intro).toContain("unreviewed");
     expect(intro).toContain("before and after publishing");
     expect(intro).toContain("[]");
+    expect(intro).toContain("SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0");
   });
 
   it("lockdown.theConsoleComesFirstThenTheQuiz", () => {
