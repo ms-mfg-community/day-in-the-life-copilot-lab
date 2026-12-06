@@ -142,6 +142,43 @@ function ReleaseBar(): JSX.Element {
   );
 }
 
+interface ControlsProps {
+  status: Status;
+  act: (step: (from: RehearsalState) => RehearsalState) => void;
+  onPick: (status: Status) => void;
+  onNewRun: () => void;
+}
+
+/** The buttons: the edit the agent has no tool for, the evidence, the verdict the writer takes or refuses, the recorded write, a new run. */
+function Controls({ status, act, onPick, onNewRun }: ControlsProps): JSX.Element {
+  return (
+    <>
+      <div className="l21-actions">
+        <button type="button" className="l21-btn" onClick={() => act(tryEdit)}>
+          Try Edit
+        </button>
+        <button type="button" className="l21-btn" onClick={() => act(runEvidence)}>
+          Run evidence
+        </button>
+      </div>
+      <div className="l21-actions">
+        <StatusChoice status={status} onPick={onPick} />
+        <button type="button" className="l21-btn is-primary" onClick={() => act(writeVerdict)}>
+          Write verdict
+        </button>
+      </div>
+      <div className="l21-actions">
+        <button type="button" className="l21-btn" onClick={() => act(replayRecordedWrite)}>
+          Replay the recorded evidence.log write
+        </button>
+        <button type="button" className="l21-btn" onClick={onNewRun}>
+          New run
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function QaRehearsal(): JSX.Element {
   const { announce } = useSim();
   const [state, setState] = useState<RehearsalState>(initialRehearsal);
@@ -162,28 +199,7 @@ export function QaRehearsal(): JSX.Element {
     <div className="l21-sim l21-qa" data-sim="qa-rehearsal">
       <h3>Rehearse the QA boundary</h3>
       <ToolLine />
-      <div className="l21-actions">
-        <button type="button" className="l21-btn" onClick={() => act(tryEdit)}>
-          Try Edit
-        </button>
-        <button type="button" className="l21-btn" onClick={() => act(runEvidence)}>
-          Run evidence
-        </button>
-      </div>
-      <div className="l21-actions">
-        <StatusChoice status={state.status} onPick={(status) => setState(pickStatus(state, status))} />
-        <button type="button" className="l21-btn is-primary" onClick={() => act(writeVerdict)}>
-          Write verdict
-        </button>
-      </div>
-      <div className="l21-actions">
-        <button type="button" className="l21-btn" onClick={() => act(replayRecordedWrite)}>
-          Replay the recorded evidence.log write
-        </button>
-        <button type="button" className="l21-btn" onClick={newRun}>
-          New run
-        </button>
-      </div>
+      <Controls status={state.status} act={act} onPick={(status) => setState(pickStatus(state, status))} onNewRun={newRun} />
       <Last outcome={view.last} />
       <Fixture view={view} />
       {view.last ? <Report view={view} /> : null}
