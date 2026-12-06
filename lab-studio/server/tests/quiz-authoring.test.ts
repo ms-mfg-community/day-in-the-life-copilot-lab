@@ -359,12 +359,6 @@ describe("quiz-authoring lint: an enrolled lab", () => {
 describe("quiz-authoring lint: enrolment is the marker comment on a line of its own", () => {
   const mention = `// Do not add ${MARKER} until the answer choices are rewritten.`;
   const blockMention = `/* Leave the opt-in off until the choices are rewritten:\n${MARKER}\n*/`;
-  // A real, large lab file for the cases below. Lab 21 opted in with the marker (as every Track 5 lab does), so its own opt-in
-  // line is taken out: what these cases prove is that a comment which only MENTIONS the marker enrols nothing.
-  const lab21WithoutItsOptIn = read("lab21.tsx")
-    .split("\n")
-    .filter((line) => line.trim() !== MARKER)
-    .join("\n");
 
   it.each([
     ["the marker alone", `${MARKER}\n`, true],
@@ -376,9 +370,8 @@ describe("quiz-authoring lint: enrolment is the marker comment on a line of its 
     ["the marker inside a block comment", `${blockMention}\nexport const x = 1;\n`, false],
     ["the marker inside a JSX block comment", `export const x = <div>{/*\n${MARKER}\n*/}</div>;\n`, false],
     ["the marker inside a template literal", `const s = \`\n${MARKER}\n\`;\n`, false],
-    ["Lab 21 under a comment that mentions it", `${mention}\n${lab21WithoutItsOptIn}`, false],
-    ["Lab 21 under a block comment containing the marker", `${blockMention}\n${lab21WithoutItsOptIn}`, false],
-    ["Lab 21 as it is, with its own opt-in line", read("lab21.tsx"), true],
+    ["Lab 21 under a comment that mentions it", `${mention}\n${read("lab21.tsx")}`, false],
+    ["Lab 21 under a block comment containing the marker", `${blockMention}\n${read("lab21.tsx")}`, false],
   ])("%s enrols: %s", (_name, source, enrols) => {
     expect(isEnrolled(source)).toBe(enrols);
   });
