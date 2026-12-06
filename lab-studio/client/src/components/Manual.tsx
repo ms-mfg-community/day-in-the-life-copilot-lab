@@ -36,7 +36,12 @@ export function VerifyCardView({
               ? "Step verified ✓"
               : "Check your work"}
         </strong>
-        <button className="action verify" onClick={onCheck} disabled={checking}>
+        <button
+          className="action verify"
+          onClick={onCheck}
+          disabled={checking}
+          style={optional ? { flexShrink: 0, whiteSpace: "nowrap" } : undefined}
+        >
           {checking ? "Checking…" : verified ? "Verify again" : "Verify ▸"}
         </button>
       </div>
