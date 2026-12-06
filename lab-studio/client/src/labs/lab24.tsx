@@ -1,5 +1,9 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
+import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
+import { Funnel } from "./sims/lab24/Funnel";
 import type { Lab } from "./types";
+
+// quiz-authoring: balanced
 
 const TASKS_MD = `# Tasks: 001-enrollment-cap
 
@@ -44,9 +48,10 @@ export const lab24: Lab = {
   steps: [
     {
       key: "lab24/task-prompt",
-      title: "Executable tasks: the task-as-prompt contract",
-      kind: "mixed",
+      title: "Push a signal, guard the hand-off",
+      kind: "sim",
       verifyId: "lab24/task-prompt",
+      simCompletes: true,
       body: (
         <>
           <Note>
@@ -59,55 +64,91 @@ export const lab24: Lab = {
             <code>speckit.taskstoissues</code> needs an authenticated GitHub
             remote and the GitHub MCP server.
           </Note>
-          <p>
-            To dispatch implementation tasks to agents without mid-session
-            hand-holding, Contoso extends <code>tasks.md</code> via the{" "}
-            <code>contoso-tasks</code> preset so each <code>T</code> task
-            carries a deterministic <code>yaml task-prompt</code> block. Every
-            task is validated in CI by <code>validate-tasks.mjs</code> before it
-            is projected to GitHub Issues:
-          </p>
-          <ul>
-            <li>
-              <strong>Sizing rule:</strong> one fresh session can finish the
-              task from its <code>context</code> links alone, touching at most{" "}
-              <strong>3</strong> <code>owned_files</code>, with zero overlap
-              against <code>do_not_modify</code>.
-            </li>
-            <li>
-              <strong>Registry tiers, never model literals:</strong>{" "}
-              <code>tier</code> and <code>fallback_tier</code> name{" "}
-              <code>cheap</code>, <code>standard</code>, or{" "}
-              <code>premium</code> from <code>docs/_meta/registry.yaml</code>.
-            </li>
-            <li>
-              <strong>Correlation key:</strong>{" "}
-              <code>&lt;feature&gt;/&lt;stage&gt;/&lt;task&gt;/&lt;run&gt;</code>{" "}
-              (e.g. <code>001-enrollment-cap/implement/T014/3f9a2c1e</code>)
-              links the task prompt, stage event, approval of record, and OTel
-              spans.
-            </li>
-          </ul>
-          <FileCard
-            path="specs/001-enrollment-cap/tasks.md"
-            content={TASKS_MD}
-            label="specs/001-enrollment-cap/tasks.md"
+          <Figure
+            figure={TRACK5_FIGURES.lab24}
+            caption={
+              <>
+                Recorded from the real lab, signal to approval. It labels the
+                rework task <code>implement/T016</code>; the fixtures, and this
+                lab, use <code>rework/T016</code>.
+              </>
+            }
           />
-          <p>
-            Now run the three scripts the funnel leans on. The validator checks
-            the task prompt you just wrote and dispatches <code>T014</code> to
-            its tier. The router turns the rework stage event into one
-            notification target. The approvals counter reads the PR comments and
-            throws out the two forged markers. None of them calls a model.
-          </p>
-          <Cmd
-            label="Validate the task prompt, compute the route, and audit PR approvals"
-            lines={[
-              "node labs/fixtures/lab24/contoso-sdlc/scripts/validate-tasks.mjs specs/001-enrollment-cap/tasks.md --dispatch T014",
-              "node labs/fixtures/lab24/scripts/route.mjs --events labs/fixtures/lab24/stage-events",
-              "node labs/fixtures/lab24/scripts/approvals.mjs --count labs/fixtures/lab24/approvals/pr-comments.json",
-            ]}
-          />
+          {/* ghcp-was-here: kit bug. SimFrame's completion chip is white-space: nowrap, so on a 390 px phone "✓ Step complete" is
+              wider than the frame's head and the frame scrolls sideways once the step is complete. fun-frame only scopes the fix
+              in sims/lab24/funnel.css; drop it and that rule when the kit's chip wraps by itself. */}
+          <div className="fun-frame">
+            <SimFrame
+              title="Push a stage event, guard the hand-off"
+              completesStep="lab24/task-prompt"
+              intro={
+                <>
+                  <strong>The tasks are ready. Who knows to review them?</strong>{" "}
+                  Push a stage event, then tamper with the hand-off.
+                </>
+              }
+            >
+              <Funnel />
+            </SimFrame>
+          </div>
+          <Drawer title="Reference: the task-as-prompt contract">
+            <p>
+              To dispatch implementation tasks to agents without mid-session
+              hand-holding, Contoso extends <code>tasks.md</code> via the{" "}
+              <code>contoso-tasks</code> preset so each <code>T</code> task
+              carries a deterministic <code>yaml task-prompt</code> block. Every
+              task is validated in CI by <code>validate-tasks.mjs</code> before
+              it is projected to GitHub Issues:
+            </p>
+            <ul>
+              <li>
+                <strong>Sizing rule:</strong> one fresh session can finish the
+                task from its <code>context</code> links alone, touching at most{" "}
+                <strong>3</strong> <code>owned_files</code>, with zero overlap
+                against <code>do_not_modify</code>.
+              </li>
+              <li>
+                <strong>Registry tiers, never model literals:</strong>{" "}
+                <code>tier</code> and <code>fallback_tier</code> name{" "}
+                <code>cheap</code>, <code>standard</code>, or{" "}
+                <code>premium</code> from <code>docs/_meta/registry.yaml</code>.
+              </li>
+              <li>
+                <strong>Correlation key:</strong>{" "}
+                <code>&lt;feature&gt;/&lt;stage&gt;/&lt;task&gt;/&lt;run&gt;</code>{" "}
+                (e.g. <code>001-enrollment-cap/implement/T014/3f9a2c1e</code>)
+                links the task prompt, stage event, approval of record, and OTel
+                spans.
+              </li>
+            </ul>
+          </Drawer>
+          <BenchDrawer>
+            <p>
+              Needs GitHub sign-in and the workspace shell, not a Copilot
+              session. Insert the card first.
+            </p>
+            <FileCard
+              path="specs/001-enrollment-cap/tasks.md"
+              content={TASKS_MD}
+              label="specs/001-enrollment-cap/tasks.md"
+            />
+            <p>
+              Now run the three scripts the funnel leans on. The validator
+              checks the task prompt you just wrote and dispatches{" "}
+              <code>T014</code> to its tier. The router turns the rework stage
+              event into one notification target. The approvals counter reads
+              the PR comments and throws out the two forged markers. None of
+              them calls a model.
+            </p>
+            <Cmd
+              label="Validate the task prompt, compute the route, and audit PR approvals"
+              lines={[
+                "node labs/fixtures/lab24/contoso-sdlc/scripts/validate-tasks.mjs specs/001-enrollment-cap/tasks.md --dispatch T014",
+                "node labs/fixtures/lab24/scripts/route.mjs --events labs/fixtures/lab24/stage-events",
+                "node labs/fixtures/lab24/scripts/approvals.mjs --count labs/fixtures/lab24/approvals/pr-comments.json",
+              ]}
+            />
+          </BenchDrawer>
         </>
       ),
     },
@@ -119,44 +160,52 @@ export const lab24: Lab = {
       body: (
         <>
           <p>
-            Because Spec Kit&apos;s <code>.specify/workflows/runs/</code> and{" "}
-            <code>.specify/feature.json</code> are machine-local, stages append
-            committed JSONL events to{" "}
-            <code>stage-events/&lt;feature&gt;.jsonl</code>. Pushing a stage
-            event triggers <code>.github/workflows/sdlc-funnel.md</code>:
+            Committed JSONL events in{" "}
+            <code>stage-events/&lt;feature&gt;.jsonl</code> drive{" "}
+            <code>.github/workflows/sdlc-funnel.md</code> because Spec Kit&apos;s
+            local runs stay on disk:
           </p>
-          <Snippet title="the deterministic funnel sandwich">{`1. Pre-agent step (route.mjs) → computes route.json from roles.json + CODEOWNERS
-2. Agent job                  → drafts 2-3 prose sentences + copies route.json targets
-3. Safe-outputs guard step    → re-runs route.mjs --check; aborts if agent changed any assignee, reviewer, status, or key`}</Snippet>
+          <Snippet title="the deterministic funnel sandwich">{`1. Pre-agent (route.mjs) → computes route.json from roles.json + CODEOWNERS
+2. Agent job             → drafts prose + copies route.json targets
+3. Guard step            → runs route.mjs --check; aborts on any changed field`}</Snippet>
           <Note>
-            <strong>Approvals of record &amp; rework:</strong> Spec Kit gates do
-            not record who approved a stage. Durable approvals live in PR
-            reviews or comments carrying{" "}
-            <code>&lt;!-- contoso-approval {"{...}"} --&gt;</code> where the
-            GitHub author matches the gate owner in <code>roles.json</code>.
-            When QA rejects <code>T014</code>, it classifies the rejection as{" "}
-            <code>implementation</code> (routes to developer via a new task{" "}
-            <code>T016</code> with <code>supersedes: T014</code>) or{" "}
-            <code>spec-scope</code> (escalates to <code>review-spec</code> /{" "}
-            <code>review-plan</code> owner before QA resumes). Always re-run{" "}
-            <code>qa-review</code> in a fresh session before{" "}
-            <code>specify workflow resume</code>, cap rework at 2 rounds, and on
-            an optional live repository run install <code>contoso-sdlc</code>{" "}
-            (with its extension and presets) at the repository root using
-            root-relative <code>manifest</code> and <code>registry</code>{" "}
-            inputs.
+            <strong>Approvals of record:</strong> Spec Kit gates record no
+            approver. Durable decision records live in PR reviews or comments
+            carrying <code>&lt;!-- contoso-approval {"{...}"} --&gt;</code>,
+            where GitHub metadata beats marker claims. Two checks must pass: the
+            GitHub author matches both the named <code>approver</code> and the{" "}
+            <code>roles.json</code> gate owner (<code>casey-qa</code> for{" "}
+            <code>review-qa</code>), and a PR review&apos;s state matches{" "}
+            <code>verdict</code> (<code>APPROVED</code> for{" "}
+            <code>approve</code>, <code>CHANGES_REQUESTED</code> for{" "}
+            <code>reject</code>).
           </Note>
           <Quiz
             stepKey="lab24/funnel"
-            question="In Lab 24's approvals-of-record check, dana-dev posts a comment with a contoso-approval marker naming casey-qa as approver for review-qa, and casey-qa posts an APPROVED PR review whose marker says verdict: reject. How many valid approvals count?"
+            question="In Lab 24's approvals-of-record check, dana-dev posts a comment with a contoso-approval marker naming casey-qa as approver for review-qa, and casey-qa posts an APPROVED PR review whose marker says verdict: reject. How many valid decision records do these two attempts produce?"
             options={[
-              "Both count because the HTML comment markers are valid JSON",
-              "Zero — an approval marker is valid only when the GitHub author equals the named approver AND owns the gate in roles.json, and on a PR review the GitHub review state (APPROVED vs CHANGES_REQUESTED) must match the marker verdict",
-              "Only casey-qa's review counts because casey-qa owns review-qa",
+              "Both count: each marker is valid JSON in an HTML comment, which is all the check requires",
+              "Only casey-qa's review counts: casey-qa owns the review-qa gate and posted it personally",
+              "Zero: the author must be the named approver, and a PR review's state must match its verdict",
             ]}
-            correct={1}
+            correct={2}
             explain="approvals.mjs rejects forged authors (dana-dev != casey-qa) and state mismatches (APPROVED review carrying a reject marker). Platform metadata (author, review state, timestamp) always wins over claims inside the comment body."
           />
+          <Drawer title="Reference: rework branches and live repository setup">
+            <p>
+              When QA rejects <code>T014</code>, it classifies the rejection as{" "}
+              <code>implementation</code> (routes to developer via a new task{" "}
+              <code>T016</code> with <code>supersedes: T014</code>) or{" "}
+              <code>spec-scope</code> (escalates to <code>review-spec</code> /{" "}
+              <code>review-plan</code> owner before QA resumes). Always re-run{" "}
+              <code>qa-review</code> in a fresh session before{" "}
+              <code>specify workflow resume</code>, cap rework at 2 rounds, and
+              on an optional live repository run install{" "}
+              <code>contoso-sdlc</code> (with its extension and presets) at the
+              repository root using root-relative <code>manifest</code> and{" "}
+              <code>registry</code> inputs.
+            </p>
+          </Drawer>
         </>
       ),
     },

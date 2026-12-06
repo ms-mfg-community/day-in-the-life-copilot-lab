@@ -578,6 +578,46 @@ describe("simulated node scripts: route.mjs and approvals.mjs (lab 24)", () => {
   });
 });
 
+/**
+ * The rework task the lab seeds beside T014 (labs/fixtures/lab24/specs/001-enrollment-cap/tasks.md): its own block, a new id,
+ * `supersedes: T014`, and the rework key. Adapted to the card's Node paths.
+ */
+const T016_BLOCK = `
+- [ ] T016 [US1] Fix the boundary in \`src/services/enrollment-cap.ts\`
+
+  \`\`\`yaml task-prompt
+  objective: Refuse the enrollment that would make enrollments exceed capacity.
+  deliverable: canEnroll returns false when currentEnrollments equals capacity.
+  sizing:
+    self_sufficient: true
+  context:
+    - README.md
+    - specs/001-enrollment-cap/qa-review.md
+  fresh_session: true
+  constraints:
+    - Change the comparison only. Do not touch the tests to make them pass.
+  do_not_modify:
+    - tests/
+  owned_files:
+    - src/services/enrollment-cap.ts
+  agent: task-executor
+  tier: standard
+  fallback_tier: premium
+  acceptance:
+    command: npm test
+    expect: exit 0
+  execution: agent
+  escalation:
+    ladder: [self-heal, stage-owner]
+    retry_budget: 1
+    stop_rule: Round 2 of 2. If QA rejects again, escalate to the review-spec owner.
+  supersedes: T014
+  correlation_key: 001-enrollment-cap/rework/T016/3f9a2c1e
+  \`\`\`
+`;
+const T014_DISPATCH =
+  '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}';
+
 describe("simulated node scripts: validate-tasks.mjs (lab 24)", () => {
   it("validateTasks.noTasksFile.errorsNamingTheCard", () => {
     const result = run(VALIDATE);
@@ -618,12 +658,54 @@ describe("simulated node scripts: validate-tasks.mjs (lab 24)", () => {
     expect(allSimulated(result)).toBe(true);
   });
 
-  it("validateTasks.dispatchT016.resolvesThroughTheSupersededTask", () => {
+  it("validateTasks.dispatchT016WithOnlyT014.errorsAndDoesNotFallBackToT014", () => {
     writeTasks();
 
-    expect(textOf(run(`${VALIDATE} --dispatch T016`))).toBe(
-      textOf(run(`${VALIDATE} --dispatch T014`)),
+    const result = run(`${VALIDATE} --dispatch T016`);
+
+    expect(firstBlock(result).tone).toBe("error");
+    expect(allSimulated(result)).toBe(true);
+    expect(textOf(result)).toContain("validate-tasks.mjs: no task T016");
+    expect(textOf(result)).not.toContain('"agent"');
+    expect(textOf(result)).not.toBe(T014_DISPATCH);
+  });
+
+  it("validateTasks.dispatchT016WithItsOwnBlock.resolvesTheFixturesRealSupersedingTask", () => {
+    writeTasks(`${TASKS_MD}${T016_BLOCK}`);
+
+    expect(textOf(run(VALIDATE))).toBe(`${TASKS_PATH}: 2 task prompts valid`);
+    const result = run(`${VALIDATE} --dispatch T016`);
+
+    expect(hasErrorBlock(result)).toBe(false);
+    expect(allSimulated(result)).toBe(true);
+    expect(textOf(result)).toBe(T014_DISPATCH);
+  });
+
+  it("validateTasks.dispatchT016WithItsOwnBlock.resolvesT016sOwnAgentTierModelAndFallbackNotT014s", () => {
+    writeTasks(
+      `${TASKS_MD}${T016_BLOCK.replace("agent: task-executor", "agent: focused-implementer")
+        .replace("tier: standard", "tier: premium")
+        .replace("fallback_tier: premium", "fallback_tier: standard")}`,
     );
+
+    const result = run(`${VALIDATE} --dispatch T016`);
+
+    expect(hasErrorBlock(result)).toBe(false);
+    expect(JSON.parse(textOf(result))).toEqual({
+      agent: "focused-implementer",
+      tier: "premium",
+      model: "claude-opus-5",
+      fallback_model: "claude-sonnet-5",
+      execution: "agent",
+    });
+  });
+
+  it("validateTasks.dispatchT014WithATaskT016Present.isStillByteForByteThePinnedLine", () => {
+    writeTasks(
+      `${TASKS_MD}${T016_BLOCK.replace("tier: standard", "tier: premium").replace("fallback_tier: premium", "fallback_tier: cheap")}`,
+    );
+
+    expect(textOf(run(`${VALIDATE} --dispatch T014`))).toBe(T014_DISPATCH);
   });
 
   it("validateTasks.dispatchT016WithoutT014.errors", () => {
