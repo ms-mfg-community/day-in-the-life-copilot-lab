@@ -197,7 +197,7 @@ function PreviewBody({ state, pushed }: { state: FunnelState; pushed: PushedView
   if (state.verdict === "rejected") {
     return (
       <div className="fun-body">
-        <p data-fun="no-preview">No preview: nothing is written.</p>
+        <p data-fun="no-preview">No preview: nothing is written. Restore the proposal to get one.</p>
       </div>
     );
   }

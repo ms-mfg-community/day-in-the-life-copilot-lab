@@ -68,7 +68,7 @@ export const lab24: Lab = {
             figure={TRACK5_FIGURES.lab24}
             caption={
               <>
-                Lab 24 from signal to approval, captured live. It labels the
+                Recorded from the real lab, signal to approval. It labels the
                 rework task <code>implement/T016</code>; the fixtures, and this
                 lab, use <code>rework/T016</code>.
               </>
