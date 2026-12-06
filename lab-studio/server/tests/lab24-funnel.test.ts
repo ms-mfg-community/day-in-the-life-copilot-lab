@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
- * The Lab 24 funnel simulation's decisions (client/src/labs/sims/lab24/funnel.ts) and the words it shows for them
+ * The Lab 24 funnel simulation's decisions (client/src/labs/sims/lab24/funnel-state.ts) and the words it shows for them
  * (funnel-view.ts), driven as the learner would: pick a stage, save or push it, change the agent's proposal, run the guard,
  * restore. Both are pure; what the component draws from them is covered in the browser by tests/labs/studio-sim-lab24.mjs.
  */
@@ -75,7 +75,7 @@ let funnel: FunnelModule;
 let views: ViewModule;
 
 beforeAll(async () => {
-  funnel = await vi.importActual<FunnelModule>(resolve(sims, "funnel.ts"));
+  funnel = await vi.importActual<FunnelModule>(resolve(sims, "funnel-state.ts"));
   views = await vi.importActual<ViewModule>(resolve(sims, "funnel-view.ts"));
 });
 
@@ -215,7 +215,7 @@ describe("push: where the hand-off lands", () => {
       { kind: "assign-to-user", value: "Blake (blake-lead)", changed: false },
       { kind: "add-reviewer", value: "Dana (dana-dev)", changed: false },
       { kind: "update-project", value: "Status: Tasks review", changed: false },
-      { kind: "add-comment", value: "sample wording, below", changed: false },
+      { kind: "add-comment", value: "sample wording, not live AI", changed: false },
     ]);
     expect(pushed.comment).toContain("@blake-lead");
     expect(pushed.comment).toContain("correlation_key: 001-enrollment-cap/story-tasks/-/3f9a2c1e");

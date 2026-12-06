@@ -6,7 +6,7 @@ import {
   pushedEvents,
   routeOf,
   type FunnelState,
-} from "./funnel";
+} from "./funnel-state";
 import { tamperedAssignee } from "./proposal";
 import { codeownersFor, latestEvent, route, type AgentItem, type Route, type StageEvent, type Target } from "./route";
 
@@ -148,7 +148,7 @@ function rowsOf(items: readonly AgentItem[], state: FunnelState): WriteRow[] {
       case "update_project":
         return { kind: "update-project", value: `Status: ${item.fields?.Status ?? ""}`, changed: state.edits.status };
       case "add_comment":
-        return { kind: "add-comment", value: "sample wording, below", changed: false };
+        return { kind: "add-comment", value: "sample wording, not live AI", changed: false };
       default:
         return { kind: item.type, value: "nothing to write", changed: false };
     }

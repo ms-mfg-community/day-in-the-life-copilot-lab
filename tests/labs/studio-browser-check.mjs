@@ -424,7 +424,7 @@ const TRACK5_LABS = [
     stepKeys: ['lab24/task-prompt', 'lab24/funnel'],
     bundleStepIdx: 0,
     quizStepIdx: 1,
-    quizCorrect: 1,
+    quizCorrect: 2,
     files: ['specs/001-enrollment-cap/tasks.md'],
     verifyBefore: /specs\/001-enrollment-cap\/tasks\.md/,
     verifyAfter: /Executable task prompt verified/,
