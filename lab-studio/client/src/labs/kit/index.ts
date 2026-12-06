@@ -19,3 +19,5 @@ export type {
   FlowValues,
   OutcomeFn,
 } from "./FlowStepper";
+export { planCmdRun } from "./cmd-plan";
+export type { CmdPlan } from "./cmd-plan";

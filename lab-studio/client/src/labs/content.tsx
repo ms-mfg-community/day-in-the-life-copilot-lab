@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   insertFile,
   openWorkspaceFile,
@@ -6,6 +6,8 @@ import {
   runSequence,
 } from "../controller";
 import { useStudio } from "../store";
+import { CmdNotice, type CmdRefusal } from "./kit/CmdNotice";
+import { planCmdRun } from "./kit/cmd-plan";
 
 /** Building blocks the lab manuals are written with. */
 
@@ -43,6 +45,9 @@ export function Badge({
  * A command card: shows the command, runs it in the bench terminal.
  * With `restart`, a leading `copilot` line becomes a session restart — the
  * studio types `/new` when a session is already running, `copilot` otherwise.
+ * A card that would run in the wrong mode (shell lines inside a Copilot
+ * session, or session lines in the shell) sends nothing and says how to get
+ * there; see ./kit/cmd-plan.
  */
 export function Cmd({
   lines,
@@ -54,8 +59,23 @@ export function Cmd({
   restart?: boolean;
 }): JSX.Element {
   const busy = useStudio((s) => s.termBusy || s.copilotBusy);
+  const mode = useStudio((s) => s.termMode);
   const setBenchTab = useStudio((s) => s.setBenchTab);
+  const [refused, setRefused] = useState<CmdRefusal | null>(null);
+  const plan = planCmdRun(lines, mode, Boolean(restart));
+  // The notice belongs to the click that was refused: once the terminal is in a mode this card runs in, it goes.
+  useEffect(() => {
+    if (plan.kind === "run") setRefused(null);
+  }, [plan.kind]);
+  const send = (sequence: string[]): void => {
+    setBenchTab("terminal");
+    void runSequence(sequence);
+  };
   const run = (): void => {
+    if (plan.kind !== "run") {
+      setRefused(plan.kind);
+      return;
+    }
     setBenchTab("terminal");
     if (restart) {
       void runRestartSequence(lines.filter((l) => l !== "copilot"));
@@ -81,6 +101,15 @@ export function Cmd({
           Run it ▸
         </button>
       </div>
+      {refused !== null && plan.kind === refused ? (
+        <CmdNotice
+          kind={refused}
+          busy={busy}
+          onConfirm={() =>
+            send(refused === "needs-shell" ? ["/exit", ...lines] : ["copilot", ...lines])
+          }
+        />
+      ) : null}
     </div>
   );
 }
