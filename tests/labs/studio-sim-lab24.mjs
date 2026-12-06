@@ -382,10 +382,14 @@ test('lab24.a1.exploringAnotherEventAfterCompletingAnnouncesOnlyWhatThatPushDid'
   const { page, bench } = await openFunnel();
   const live = sim(page).locator('.sim-live');
 
-  // Finish the step: tamper, see the guard reject it, restore. Only here was anything restored.
+  // Finish the step: tamper, see the guard reject it, restore. Only here was anything restored. The live region joins messages that
+  // arrive within a moment of each other, so each one is waited for before the next click: what is read is then exactly one push's.
   await pushStage(page, 'epic');
+  await liveSays(page, 'Pushed. Issue #101 → Avery / Epic review.');
   await button(page, 'Change the assignee').click();
+  await liveSays(page, 'The proposal no longer matches the route.');
   await button(page, 'Run the guard').click();
+  await liveSays(page, 'Guard rejected the proposal');
   await button(page, 'Restore the computed proposal').click();
   await liveSays(page, 'Step complete.');
   assert.equal((await progress(page))[TASK_PROMPT], true);
