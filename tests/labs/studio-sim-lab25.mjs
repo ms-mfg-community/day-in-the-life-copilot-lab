@@ -697,7 +697,7 @@ test('A2.1 the span tree says its figures are baseline-window totals, rounded, a
   assert.doesNotMatch(await page.locator('.manual-inner > h1 + div').innerText(), /226\.4 AIC/, 'the doubled total is not given away before a learner toggles it');
   assert.deepEqual(await progress(page), before);
   bench.assertNoBenchCalls();
-  await shotAt(page, line, 'lab25-A2-1-schematic-label.png');
+  await shotAt(page, page.locator('.manual figure.idg'), 'lab25-A2-1-schematic-label.png');
 });
 
 test('A2.2 every part of the span tree still works: 113.2 to 226.4 and back, with the existing file card untouched', async () => {
