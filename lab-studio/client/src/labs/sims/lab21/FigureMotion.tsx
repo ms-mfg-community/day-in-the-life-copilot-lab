@@ -12,11 +12,11 @@ import "./lab21-figure.css";
  *
  * ghcp-was-here: works around a kit bug, "Figure autoplays its SVG". kit/Figure.tsx shows the SVG in an <img>, and the SVG's own CSS
  * loops its flow dashes, pulses and scan bar forever, so the picture moves the moment the step opens, with no learner action and no
- * way to stop it, against the common rule that nothing animates unless the learner triggers it. A browser's reduced-motion setting
- * does stop it, but a test that only emulates the setting cannot see that, and a learner who has not set it has no control. The kit is
- * not edited here, so the Figure is handed a still copy of the same drawing and the learner switches the real one on and off. Once the
- * kit's Figure opens still and carries its own play/pause control, delete this file, figure-still.svg and lab21-figure.css, and use
- * <Figure> in lab21.tsx again.
+ * way to stop it, against the common rule that nothing animates unless the learner triggers it. A reduced-motion setting of the system or
+ * browser does stop it, but Playwright's reducedMotion emulation did not reach an SVG inside an <img> in the Chromium it drives (a test
+ * that only emulates it saw the figure move), and a learner who has not set it has no control. The kit is not edited here, so the Figure
+ * is handed a still copy of the same drawing and the learner switches the real one on and off. Once the kit's Figure opens still and
+ * carries its own play/pause control, delete this file, figure-still.svg and lab21-figure.css, and use <Figure> in lab21.tsx again.
  */
 
 export function FigureMotion({ figure, caption }: { figure: FigureAsset; caption: ReactNode }): JSX.Element {
