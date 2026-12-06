@@ -741,6 +741,52 @@ test('A1.18 at 390 by 844 the stacked grids retain accessible column headers and
   bench.assertNoBenchCalls();
 });
 
+test('A1.19 the reference drawer keeps its key example, its table and its guards inside the column at the manual column and at 390 by 844', async () => {
+  for (const { width, height, label } of [{ width: 1240, height: 900, label: 'manual-column' }, { width: 390, height: 844, label: '390x844' }]) {
+    await context.close();
+    context = await browser.newContext({ viewport: { width, height } });
+    const page = await openKql();
+    const bench = watchBench(page);
+    const reference = page.locator('details.kit-drawer', { has: page.locator(':scope > summary', { hasText: 'Reference: record sources and guards' }) });
+    assert.equal(await reference.getAttribute('open'), null, `${label}: the drawer starts closed`);
+    await reference.locator('summary').click();
+
+    /** How far the manual scrolls sideways, and every element of the drawer that reaches past the drawer's own content box. */
+    const fit = await reference.evaluate((drawer) => {
+      const manual = document.querySelector('.manual');
+      const style = getComputedStyle(drawer);
+      const box = drawer.getBoundingClientRect();
+      const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+      const right = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+      const describe = (element) => `${element.tagName.toLowerCase()}${element.className ? `.${String(element.className).trim().split(/\s+/).join('.')}` : ''} "${element.textContent.trim().slice(0, 30)}"`;
+      return {
+        manual: manual.scrollWidth - manual.clientWidth,
+        page: document.documentElement.scrollWidth - window.innerWidth,
+        outside: [...drawer.querySelectorAll('*')]
+          .filter((element) => {
+            const rect = element.getBoundingClientRect();
+            return rect.width > 1 && (rect.right > right + 1 || rect.left < left - 1);
+          })
+          .map(describe),
+      };
+    });
+    assert.deepEqual(fit, { manual: 0, page: 0, outside: [] }, `${label}: nothing in the reference reaches past its column`);
+
+    const table = reference.getByRole('table', { name: 'The four record sources', exact: true });
+    assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['Table', 'Source', 'What it answers'], label);
+    assert.deepEqual(await table.getByRole('rowheader').allTextContents(), ['CopilotSpans_CL', 'SdlcStageEvents_CL', 'SdlcStepLog_CL', 'SdlcApprovals_CL'], label);
+    const stepLog = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'SdlcStepLog_CL', exact: true }) });
+    assert.deepEqual(await stepLog.getByRole('cell').allTextContents(), ['Spec Kit log.jsonl', 'Dwell time per step attempt (p50)'], `${label}: the dwell row says p50, which is what the shipped query returns`);
+    const display = await table.locator('td').first().evaluate((cell) => getComputedStyle(cell).display);
+    assert.equal(display, label === '390x844' ? 'block' : 'table-cell', `${label}: the rows stack into cards only where the column is narrow`);
+    for (const text of ['<feature>/<stage>/<task>/<run>', 'insufficient-sample', 'TimeGenerated', '--restamp']) {
+      assert.equal(await reference.locator('code', { hasText: text }).first().isVisible(), true, `${label}: ${text} is on screen`);
+    }
+    bench.assertNoBenchCalls();
+    await shotAt(page, reference, `lab25-A1-19-reference-no-overflow-${label}.png`);
+  }
+});
+
 // ── A2: the schematic is labelled honestly ────────────────────────────────────
 
 test('A2.1 the span tree says its figures are baseline-window totals, rounded, and not a single trace', async () => {
