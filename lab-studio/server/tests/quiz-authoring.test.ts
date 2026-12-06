@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 /**
  * Quiz-authoring lint (audit AUDIT-REPORT section 2.5). All 22 quizzes answer `correct={1}`, usually on the longest
  * option, so "pick B" passes without reading. The fix is at author time, never a runtime shuffle: a lab opts in by
- * carrying the marker comment below, and from then on its quizzes must obey two rules.
+ * carrying the marker below as a comment line of its own, and from then on its quizzes must obey two rules.
  *
  *   R1  each quiz's correct option is at most 1.15 x the length of its longest distractor;
  *   R2  once three or more quizzes are enrolled, their `correct` indices are not all equal.
@@ -192,11 +192,17 @@ function spreadViolation(quizzes: readonly Quiz[]): string | undefined {
 
 // ── the real labs ────────────────────────────────────────────────────────────
 
+/** The marker is a comment on a line of its own. A comment that only mentions it enrols nothing: enrolment turns both rules on. */
+const isMarkerLine = (line: string): boolean => line.trim() === MARKER;
+const isEnrolled = (source: string): boolean => source.split("\n").some(isMarkerLine);
+/** A comment that opens with the marker's name and is not the marker: a typo that would leave its lab silently unlinted. */
+const isStrayMarker = (line: string): boolean => /^\s*\/\/\s*quiz-authoring\s*:/i.test(line) && !isMarkerLine(line);
+
 const labFiles = readdirSync(LABS_DIR)
   .filter((file) => /^lab\d+\.tsx$/.test(file))
   .sort();
 const read = (file: string): string => readFileSync(join(LABS_DIR, file), "utf8").replace(/\r\n/g, "\n");
-const enrolled = labFiles.filter((file) => read(file).includes(MARKER));
+const enrolled = labFiles.filter((file) => isEnrolled(read(file)));
 
 /** Labs 01-20 predate Track 5 and no lab stream edits them, so they are a fixed corpus to prove the reader against. */
 const legacyLabFiles = labFiles.filter((file) => Number(/\d+/.exec(file)?.[0]) <= 20);
@@ -326,6 +332,32 @@ describe("quiz-authoring lint: an enrolled lab", () => {
   });
 });
 
+describe("quiz-authoring lint: enrolment is the marker comment on a line of its own", () => {
+  const mention = `// Do not add ${MARKER} until the answer choices are rewritten.`;
+
+  it.each([
+    ["the marker alone", `${MARKER}\n`, true],
+    ["the marker indented, with trailing spaces", `const a = 1;\n    ${MARKER}  \n`, true],
+    ["a comment that mentions it", mention, false],
+    ["a comment that ends by naming it", `// To opt in, add ${MARKER}`, false],
+    ["the marker followed by more words", `${MARKER} once the quizzes are rewritten`, false],
+    ["the marker after code", `const a = 1; ${MARKER}`, false],
+    ["Lab 21 under a comment that mentions it", `${mention}\n${read("lab21.tsx")}`, false],
+  ])("%s enrols: %s", (_name, source, enrols) => {
+    expect(isEnrolled(source)).toBe(enrols);
+  });
+
+  it.each([
+    [`${MARKER}.`, true],
+    ["//quiz-authoring: balanced", true],
+    [`${MARKER} for now`, true],
+    [MARKER, false],
+    [mention, false],
+  ])("treats the comment %j as a stray marker: %s", (line, stray) => {
+    expect(isStrayMarker(line)).toBe(stray);
+  });
+});
+
 describe("quiz-authoring lint: the labs", () => {
   it("finds the lab files it lints, so enrolment is not checked against nothing", () => {
     expect(labFiles).toContain("lab10.tsx");
@@ -343,15 +375,12 @@ describe("quiz-authoring lint: the labs", () => {
   });
 
   it("never enrols Lab 10: a locked portfolio test pins its quizzes to correct={1}", () => {
-    expect(read("lab10.tsx")).not.toContain(MARKER);
+    expect(isEnrolled(read("lab10.tsx"))).toBe(false);
   });
 
   it("has no marker typed slightly wrong, which would leave a lab silently unlinted", () => {
     const stray = labFiles.flatMap((file) =>
-      read(file)
-        .split("\n")
-        .filter((line) => /\/\/\s*quiz-authoring\s*:/i.test(line) && !line.includes(MARKER))
-        .map((line) => `${file}: ${line.trim()}`),
+      read(file).split("\n").filter(isStrayMarker).map((line) => `${file}: ${line.trim()}`),
     );
 
     expect(stray).toEqual([]);
