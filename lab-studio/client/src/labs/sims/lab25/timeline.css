@@ -1,0 +1,161 @@
+/* ───────── Lab 25 provenance timeline (client/src/labs/sims/lab25/ProvenanceView.tsx) ─────────
+   The union timeline, its tags and the evidence under it. Same rules as console.css: scoped under .qc, nothing uppercased, nothing
+   animated, and a highlighted record is a thick bar and a tint as well as aria-current, a tag is words, and a row with no key is
+   dashed where a joined row is solid. Variables come from styles.css. */
+
+.qc .qc-days {
+  display: grid;
+  gap: 10px;
+}
+
+.qc .qc-day {
+  display: grid;
+  gap: 4px;
+}
+
+.qc .qc-day-label {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+.qc .qc-timeline {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--paper-edge);
+}
+
+.qc .qc-row {
+  display: grid;
+  grid-template-columns: 3.4em 1fr;
+  gap: 8px;
+  padding: 7px 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  border-bottom: 1px solid var(--paper-edge);
+  border-left: 4px solid transparent;
+}
+
+/* The records of the highlighted key: a thick bar and a tint, and aria-current for a screen reader. */
+.qc .qc-row[data-selected="true"] {
+  background: var(--live-soft);
+  border-left-color: var(--live-deep);
+}
+
+.qc .qc-row[data-selected="true"] .qc-detail {
+  font-weight: 700;
+}
+
+.qc .qc-when {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.qc .qc-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.qc .qc-kind {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+/* A sessions row with no key has nothing to join on: dashed where a joined row is solid. */
+.qc .qc-row[data-joined="false"] .qc-kind {
+  padding: 0 6px;
+  color: #7a5806;
+  border: 1px dashed #b8860f;
+  border-radius: 4px;
+}
+
+.qc .qc-key {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.qc .qc-detail {
+  font-weight: 600;
+}
+
+.qc .qc-meta {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.qc .qc-sha {
+  font-size: 11.5px;
+}
+
+.qc .qc-tag {
+  display: inline-block;
+  max-width: 100%;
+  margin-left: 2px;
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1px solid #8794a1;
+  border-radius: 99px;
+}
+
+/* A tick or a cross in front of a check, drawn here so the words carry the meaning and a screen reader is not read a glyph. */
+.qc .qc-tag[data-ok="true"]::before {
+  content: "✓ ";
+  content: "✓ " / "";
+}
+
+.qc .qc-tag[data-ok="false"]::before {
+  content: "✗ ";
+  content: "✗ " / "";
+}
+
+.qc .qc-evidence {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--paper-raise);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid var(--live-deep);
+  border-radius: 0 8px 8px 0;
+}
+
+.qc .qc-evidence p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.qc .qc-key-full {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* In a narrow column the time sits above the record, not beside it. */
+@container (max-width: 340px) {
+  .qc .qc-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+@media (forced-colors: active) {
+  .qc .qc-row[data-selected="true"] {
+    border-left-width: 6px;
+  }
+}
