@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -192,9 +193,32 @@ function spreadViolation(quizzes: readonly Quiz[]): string | undefined {
 
 // ── the real labs ────────────────────────────────────────────────────────────
 
-/** The marker is a comment on a line of its own. A comment that only mentions it enrols nothing: enrolment turns both rules on. */
+/** Standalone `// ...` comment lines outside block comments, strings and JSX text. */
+function standaloneLineComments(source: string): string[] {
+  const sf = ts.createSourceFile("lab.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const seen = new Set<number>();
+  const comments: string[] = [];
+  const collect = (ranges: readonly ts.CommentRange[] | undefined): void => {
+    for (const r of ranges ?? []) {
+      if (r.kind !== ts.SyntaxKind.SingleLineCommentTrivia || seen.has(r.pos)) continue;
+      seen.add(r.pos);
+      const lineStart = source.lastIndexOf("\n", r.pos - 1) + 1;
+      if (/^[ \t]*$/.test(source.slice(lineStart, r.pos))) comments.push(source.slice(r.pos, r.end).trim());
+    }
+  };
+  const visit = (node: ts.Node): void => {
+    if (node.kind === ts.SyntaxKind.JsxText) return;
+    collect(ts.getLeadingCommentRanges(source, node.pos));
+    collect(ts.getTrailingCommentRanges(source, node.end));
+    for (const child of node.getChildren(sf)) visit(child);
+  };
+  visit(sf);
+  return comments;
+}
+
+/** The marker is an active line comment on a line of its own. Block comments, strings and mentions enrol nothing. */
 const isMarkerLine = (line: string): boolean => line.trim() === MARKER;
-const isEnrolled = (source: string): boolean => source.split("\n").some(isMarkerLine);
+const isEnrolled = (source: string): boolean => standaloneLineComments(source).some(isMarkerLine);
 /** A comment that opens with the marker's name and is not the marker: a typo that would leave its lab silently unlinted. */
 const isStrayMarker = (line: string): boolean => /^\s*\/\/\s*quiz-authoring\s*:/i.test(line) && !isMarkerLine(line);
 
@@ -334,6 +358,7 @@ describe("quiz-authoring lint: an enrolled lab", () => {
 
 describe("quiz-authoring lint: enrolment is the marker comment on a line of its own", () => {
   const mention = `// Do not add ${MARKER} until the answer choices are rewritten.`;
+  const blockMention = `/* Leave the opt-in off until the choices are rewritten:\n${MARKER}\n*/`;
 
   it.each([
     ["the marker alone", `${MARKER}\n`, true],
@@ -342,7 +367,11 @@ describe("quiz-authoring lint: enrolment is the marker comment on a line of its 
     ["a comment that ends by naming it", `// To opt in, add ${MARKER}`, false],
     ["the marker followed by more words", `${MARKER} once the quizzes are rewritten`, false],
     ["the marker after code", `const a = 1; ${MARKER}`, false],
+    ["the marker inside a block comment", `${blockMention}\nexport const x = 1;\n`, false],
+    ["the marker inside a JSX block comment", `export const x = <div>{/*\n${MARKER}\n*/}</div>;\n`, false],
+    ["the marker inside a template literal", `const s = \`\n${MARKER}\n\`;\n`, false],
     ["Lab 21 under a comment that mentions it", `${mention}\n${read("lab21.tsx")}`, false],
+    ["Lab 21 under a block comment containing the marker", `${blockMention}\n${read("lab21.tsx")}`, false],
   ])("%s enrols: %s", (_name, source, enrols) => {
     expect(isEnrolled(source)).toBe(enrols);
   });
@@ -380,7 +409,7 @@ describe("quiz-authoring lint: the labs", () => {
 
   it("has no marker typed slightly wrong, which would leave a lab silently unlinted", () => {
     const stray = labFiles.flatMap((file) =>
-      read(file).split("\n").filter(isStrayMarker).map((line) => `${file}: ${line.trim()}`),
+      standaloneLineComments(read(file)).filter(isStrayMarker).map((line) => `${file}: ${line}`),
     );
 
     expect(stray).toEqual([]);
