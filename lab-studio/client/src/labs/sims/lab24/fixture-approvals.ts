@@ -13,6 +13,9 @@ const REPO = "https://github.com/contoso-internal/contoso-university";
 const post = (prose: string, claim: Readonly<Record<string, string>>): string =>
   `${prose}\n\n<!-- contoso-approval ${JSON.stringify(claim)} -->`;
 
+/** What a gate owner posts, for a body that is not in the snapshot: prose, then the marker approvals.mjs --record would print. */
+export { post as postBody };
+
 /** The claim a marker makes about one gate of the run 3f9a2c1e. */
 const claimFor = (
   stage: string,
