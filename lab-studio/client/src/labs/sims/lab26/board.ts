@@ -143,6 +143,9 @@ export type Filter =
   | { readonly kind: "state"; readonly state: StateName }
   | { readonly kind: "label"; readonly label: string };
 
+/** No filter: every issue on the board. */
+export const ALL_ISSUES: Filter = { kind: "all" };
+
 export function applyFilter(board: BoardFixture, filter: Filter): readonly BoardIssue[] {
   switch (filter.kind) {
     case "all":

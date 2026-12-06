@@ -1,0 +1,229 @@
+import {
+  ALL_ISSUES,
+  escapeReport,
+  hiddenDependency,
+  labelsOf,
+  rowsOf,
+  tallyOf,
+  type BoardFixture,
+  type CheckRun,
+  type EscapeReport,
+  type Filter,
+  type LinkedPr,
+  type Row,
+  type Tone,
+} from "./board.js";
+import {
+  FIXTURE_CHOICES,
+  HOSTILE_ISSUE,
+  boardOf,
+  type BoardAction,
+  type BoardState,
+} from "./board-state.js";
+
+/**
+ * Everything the Lab 26 board shows, as plain data computed from its state, and everything it says aloud. The component renders
+ * this and dispatches the action each choice or row carries; it decides nothing. A choice that is already pressed carries an
+ * action that changes nothing, so pressing it again neither moves the board nor announces anything.
+ */
+
+/** One toggle button: a fixture, a state or a label. */
+export interface Choice {
+  id: string;
+  text: string;
+  pressed: boolean;
+  action: BoardAction;
+}
+
+export interface RowView {
+  number: number;
+  /** The title exactly as the fixture has it: untrusted text, rendered only ever as text. */
+  title: string;
+  status: string;
+  tone: Tone;
+  inspected: boolean;
+  action: BoardAction;
+}
+
+export interface InspectorView {
+  number: number;
+  title: EscapeReport;
+  labels: readonly EscapeReport[];
+  dependsOn: readonly number[];
+  /** Synthetic: the fixture layers these on the real issue graph. */
+  synthetic: { pullRequests: readonly LinkedPr[]; checks: readonly CheckRun[] };
+}
+
+export interface TodoItem {
+  text: string;
+  done: boolean;
+}
+
+export interface BoardView {
+  board: BoardFixture;
+  mode: string;
+  source: { sourceRepo: string; capturedAt: string; schemaVersion: string };
+  fixtures: Choice[];
+  states: Choice[];
+  labels: Choice[];
+  summary: string;
+  rows: RowView[];
+  note: string | null;
+  inspector: InspectorView | null;
+  todo: TodoItem[];
+}
+
+interface StateButton {
+  id: string;
+  text: string;
+  filter: Filter;
+}
+
+const STATES: readonly StateButton[] = [
+  { id: "all", text: "All", filter: ALL_ISSUES },
+  { id: "open", text: "Open", filter: { kind: "state", state: "open" } },
+  { id: "closed", text: "Closed", filter: { kind: "state", state: "closed" } },
+];
+
+/** "All" reads as pressed whenever no state filter is on, which includes a label being the one filter applied. */
+function stateIsPressed(button: StateButton, applied: Filter): boolean {
+  const own = button.filter;
+  return own.kind === "state" ? applied.kind === "state" && applied.state === own.state : applied.kind !== "state";
+}
+
+const plural = (count: number, one: string, many: string): string => (count === 1 ? one : many);
+const issues = (count: number): string => `${count} ${plural(count, "issue", "issues")}`;
+
+function filterName(filter: Filter): string {
+  switch (filter.kind) {
+    case "all":
+      return "All";
+    case "state":
+      return filter.state === "open" ? "Open" : "Closed";
+    case "label":
+      return `Label ${filter.label}`;
+  }
+}
+
+function summaryOf(board: BoardFixture, filter: Filter, shown: number): string {
+  const total = board.issues.length;
+  return `${filterName(filter)}: ${shown} of ${total} ${plural(total, "issue", "issues")}`;
+}
+
+/** A pressed button carries the filter already applied, so pressing it again changes nothing. */
+const choice = (id: string, text: string, pressed: boolean, filter: Filter, current: Filter): Choice => ({
+  id,
+  text,
+  pressed,
+  action: { type: "filter", filter: pressed ? current : filter },
+});
+
+function choicesOf(state: BoardState, board: BoardFixture): Pick<BoardView, "fixtures" | "states" | "labels"> {
+  const { filter } = state;
+  const labelled = filter.kind === "label";
+  return {
+    fixtures: FIXTURE_CHOICES.map((entry) => ({
+      id: `fixture:${entry.id}`,
+      text: entry.label,
+      pressed: state.fixture === entry.id,
+      action: { type: "fixture", fixture: entry.id },
+    })),
+    // The state buttons read "All" while a label is applied: no state filter is on, and the label is the one filter.
+    states: STATES.map((entry) =>
+      choice(`state:${entry.id}`, entry.text, stateIsPressed(entry, filter), entry.filter, filter),
+    ),
+    labels: [
+      choice("label:*", "Any label", !labelled, ALL_ISSUES, filter),
+      ...labelsOf(board).map((text) =>
+        choice(`label:${text}`, text, labelled && filter.label === text, { kind: "label", label: text }, filter),
+      ),
+    ],
+  };
+}
+
+function inspectorOf(board: BoardFixture, rows: readonly Row[], inspected: number | null): InspectorView | null {
+  const row = rows.find((candidate) => candidate.issue.number === inspected);
+  if (!row) return null;
+  const { issue } = row;
+  return {
+    number: issue.number,
+    title: escapeReport(issue.title ?? ""),
+    labels: (issue.labels ?? []).map(escapeReport),
+    dependsOn: [...(issue.dependsOn ?? [])],
+    synthetic: { pullRequests: [...(issue.linkedPRs ?? [])], checks: [...(issue.checks ?? [])] },
+  };
+}
+
+function todoOf(state: BoardState): TodoItem[] {
+  const { seen } = state;
+  return [
+    { text: seen.open ? "Applied Open" : "Apply Open", done: seen.open },
+    { text: seen.closed ? "Applied Closed" : "Apply Closed", done: seen.closed },
+    {
+      text: seen.hostile ? `Inspected #${HOSTILE_ISSUE}` : `Inspect #${HOSTILE_ISSUE} on the adversarial board`,
+      done: seen.hostile,
+    },
+  ];
+}
+
+function noteOf(board: BoardFixture, rows: readonly Row[]): string | null {
+  const hidden = hiddenDependency(board, rows);
+  return hidden
+    ? `#${hidden.ready} is ready although #${hidden.hidden} is hidden by this filter: readiness is computed on all ${board.issues.length} issues first.`
+    : null;
+}
+
+export function viewOf(state: BoardState): BoardView {
+  const board = boardOf(state.fixture);
+  const rows = rowsOf(board, state.filter);
+  return {
+    board,
+    mode: "Simulated · Fixture",
+    source: { sourceRepo: board.sourceRepo, capturedAt: board.capturedAt, schemaVersion: board.schemaVersion },
+    ...choicesOf(state, board),
+    summary: summaryOf(board, state.filter, rows.length),
+    rows: rows.map((row) => ({
+      number: row.issue.number,
+      title: row.issue.title ?? "",
+      status: row.status,
+      tone: row.tone,
+      inspected: state.inspected === row.issue.number,
+      action: { type: "inspect", issue: row.issue.number },
+    })),
+    note: noteOf(board, rows),
+    inspector: inspectorOf(board, rows, state.inspected),
+    todo: todoOf(state),
+  };
+}
+
+/** "4 ready, 2 blocked": the kinds of row on screen, the ones that are there. */
+function tallyText(rows: readonly Row[]): string {
+  const tally = tallyOf(rows);
+  return (["ready", "blocked", "closed"] as const)
+    .filter((tone) => tally[tone] > 0)
+    .map((tone) => `${tally[tone]} ${tone}`)
+    .join(", ");
+}
+
+/**
+ * What the polite live region says after an action that changed the state. `next` is the state the action produced, so the
+ * message is about what is on screen now.
+ */
+export function messageOf(next: BoardState, action: BoardAction): string {
+  const board = boardOf(next.fixture);
+  switch (action.type) {
+    case "fixture": {
+      const name = FIXTURE_CHOICES.find((entry) => entry.id === action.fixture)?.label ?? action.fixture;
+      return `${name} loaded: ${issues(board.issues.length)}.`;
+    }
+    case "filter": {
+      const rows = rowsOf(board, next.filter);
+      const summary = summaryOf(board, next.filter, rows.length);
+      return rows.length === 0 ? `${summary}. No issue matches.` : `${summary}. ${tallyText(rows)}.`;
+    }
+    case "inspect":
+      return next.inspected === action.issue
+        ? `Inspecting #${action.issue}. Its raw title and its escaped form are shown as text.`
+        : "Inspector closed.";
+  }
+}
