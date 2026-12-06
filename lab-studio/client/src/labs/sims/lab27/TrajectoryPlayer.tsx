@@ -5,6 +5,7 @@ import { Chain, CaseChoice, Controls, Rules, Stage, Verdict, type Act } from "./
 import { initialReplay, replayReducer, type ReplayState } from "./replay-state";
 import { viewOf } from "./replay-view";
 import "./player.css";
+import "./player-board.css";
 
 /**
  * The state and the view of the player, apart from the frame it sits in, so a test can render any state to markup.

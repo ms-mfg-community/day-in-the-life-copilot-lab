@@ -1,0 +1,206 @@
+/* ───────── Lab 27 replay player, second half: the chain, the rules and the verdict ─────────
+   player.css holds the base, the trial chooser, the events and the controls; this file holds what sits under them. The rules
+   are the same ones: every selector sits under .tp, colour is never the only signal (each state is a word as well as a line
+   style), and nothing animates. TrajectoryPlayer.tsx imports both files. */
+
+.tp .tp-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 4px 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tp .tp-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px 8px;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+}
+
+.tp .tp-link + .tp-link::before {
+  content: "→";
+  content: "→" / "";
+  color: var(--ink-soft);
+}
+
+.tp .tp-link.is-lit {
+  background: rgba(45, 164, 78, 0.12);
+  border: 2px solid var(--tp-ok);
+}
+
+.tp .tp-link.is-broken {
+  background: rgba(209, 69, 47, 0.08);
+  border: 2px dashed var(--tp-bad);
+}
+
+.tp .tp-link.is-dim {
+  color: var(--ink-soft);
+  border-style: dotted;
+}
+
+.tp .tp-link code {
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+.tp .tp-glyph {
+  flex: none;
+  font-weight: 700;
+}
+
+/* The state mark is drawn here, not written in the markup: it is decoration, and the link's state is the image's own label. */
+.tp .tp-glyph::before {
+  content: "○";
+  content: "○" / "";
+}
+
+.tp .tp-link.is-lit .tp-glyph::before {
+  content: "✓";
+  content: "✓" / "";
+}
+
+.tp .tp-link.is-broken .tp-glyph::before {
+  content: "✕";
+  content: "✕" / "";
+}
+
+.tp .tp-link.is-lit .tp-glyph {
+  color: var(--tp-ok);
+}
+
+.tp .tp-link.is-broken .tp-glyph {
+  color: var(--tp-bad);
+}
+
+.tp .tp-caption {
+  color: var(--ink-soft);
+}
+
+.tp .tp-rules {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tp .tp-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--paper-edge);
+  font-size: 13px;
+}
+
+.tp .tp-rule code {
+  padding: 0;
+  background: none;
+  font-weight: 600;
+}
+
+.tp .tp-value {
+  flex: 1 1 6em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.tp .tp-status {
+  flex: none;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.tp .tp-rule.is-ok .tp-status {
+  color: var(--tp-ok);
+}
+
+.tp .tp-rule.is-bad .tp-status {
+  color: var(--tp-bad);
+}
+
+.tp .tp-rule.is-wait .tp-status {
+  color: var(--tp-warn);
+}
+
+.tp .tp-rule .tp-status::before {
+  content: "○ ";
+  content: "○ " / "";
+}
+
+.tp .tp-rule.is-ok .tp-status::before {
+  content: "✓ ";
+  content: "✓ " / "";
+}
+
+.tp .tp-rule.is-bad .tp-status::before {
+  content: "✕ ";
+  content: "✕ " / "";
+}
+
+.tp .tp-verdict {
+  min-width: 0;
+  padding: 6px 12px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px dotted #8794a1;
+  border-radius: 0 8px 8px 0;
+}
+
+.tp .tp-verdict.is-pass {
+  background: rgba(45, 164, 78, 0.1);
+  border-left: 4px solid var(--tp-ok);
+}
+
+.tp .tp-verdict.is-fail {
+  background: rgba(209, 69, 47, 0.08);
+  border-left: 4px dashed var(--tp-bad);
+}
+
+.tp .tp-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  font-size: 15px;
+}
+
+.tp .tp-headline {
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.tp .tp-verdict.is-pass .tp-headline {
+  color: var(--tp-ok);
+}
+
+.tp .tp-verdict.is-fail .tp-headline {
+  color: var(--tp-bad);
+}
+
+.tp .tp-evidence code {
+  padding: 0;
+  background: none;
+  color: var(--ink-soft);
+}
