@@ -164,7 +164,7 @@ export const lab22: Lab = {
               "Installed: contoso-approved allows installs",
             ]}
             correct={0}
-            explain="The file replaces the built-ins: community is gone, so not found. Re-declare it and add is refused."
+            explain="The file replaces the built-ins: community is gone, so not found."
           />
           <Drawer title="Reference: traps and files">
             <p>
@@ -231,7 +231,9 @@ export const lab22: Lab = {
               </li>
               <li>
                 The refusal is Spec Kit 1.0.12&apos;s own words, which the bench
-                prints too. The figure words it a little differently.
+                prints too. The figure words it a little differently. The review
+                note under it is the lab&apos;s, from §22.6 and its figure, not
+                Spec Kit&apos;s.
               </li>
               <li>
                 Both outputs are abridged: init also prints a progress checklist

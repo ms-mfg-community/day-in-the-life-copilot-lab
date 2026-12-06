@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { Children, Fragment, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { CONFIG_NAMES, runCommand } from "../../client/src/labs/sims/lab22/catalog-stack.js";
+import { CONFIG_NAMES, REVIEW_NOTE, runCommand } from "../../client/src/labs/sims/lab22/catalog-stack.js";
 import {
   initialCatalog,
   reduceCatalog,
@@ -164,8 +164,8 @@ describe("the quiz predicts what the simulation shows", () => {
     expect(right * 100).toBeLessThanOrEqual(longest * 115);
   });
 
-  it("quiz.theExplanation.saysWhyAndWhatRedeclaringDoes", () => {
-    expect(String(quiz().props.explain)).toMatch(/replaces the built-ins.*Re-declare/);
+  it("quiz.theExplanation.saysTheFileReplacesTheBuiltInsSoCommunityIsGone", () => {
+    expect(String(quiz().props.explain)).toMatch(/replaces the built-ins.*community is gone.*not found/);
   });
 });
 
@@ -184,6 +184,10 @@ describe("the reference drawer", () => {
 
   it("drawer.theSampleId.isSaidToBeIllustrative", () => {
     expect(plain(drawer())).toContain("community-governance is the lab figure's example ID, not an entry in the real community catalog");
+  });
+
+  it("drawer.theReviewNote.isSaidToBeTheLabsAndNotSpecKits", () => {
+    expect(plain(drawer())).toContain("The review note under it is the lab's, from §22.6 and its figure, not Spec Kit's.");
   });
 
   it("drawer.theFourTrapsOfTheEarlierStep.areKept", () => {
@@ -296,6 +300,30 @@ describe("the catalog simulation's markup", () => {
     expect(text).toContain("Error: Preset 'community-governance' not found in catalog");
     expect(text).not.toContain("discovery-only");
   });
+
+  it("catalog.aRefusedInstall.printsTheReviewNoteAsTheSimulationsOwnSentence", () => {
+    const html = catalogHtml(play(config("redeclared"), run("install")));
+    const note = /<div class="cat-note" data-cat="note">([^<]*)<\/div>/.exec(html)?.[1] ?? "";
+
+    expect(plain(note)).toBe(REVIEW_NOTE);
+  });
+
+  it("catalog.theReviewNote.comesAfterTheExitCodeAndBeforeTheInstalledLine", () => {
+    const html = catalogHtml(play(config("redeclared"), run("install")));
+    const at = (marker: string): number => html.indexOf(marker);
+
+    expect(at('data-cat="exit"')).toBeLessThan(at('data-cat="note"'));
+    expect(at('data-cat="note"')).toBeLessThan(at('data-cat="installed"'));
+  });
+
+  it.each(CONFIG_NAMES.flatMap((name) => (["search", "install"] as const).map((command) => [name, command] as const)))(
+    "catalog.%s.%s.printsTheReviewNoteWhenRefusedAndOnlyThen",
+    (name, command) => {
+      const refused = runCommand(name, command).outcome === "refused";
+
+      expect(plain(catalogHtml(play(config(name), run(command)))).includes(REVIEW_NOTE)).toBe(refused);
+    },
+  );
 
   it.each(CONFIG_NAMES.flatMap((name) => (["search", "install"] as const).map((command) => [name, command] as const)))(
     "catalog.%s.%s.neverShowsAnInstallSuccess",

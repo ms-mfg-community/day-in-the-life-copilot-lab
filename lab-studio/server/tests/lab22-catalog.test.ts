@@ -3,6 +3,7 @@ import {
   CONFIG_NAMES,
   ELIDED,
   INSTALL_COMMAND,
+  REVIEW_NOTE,
   SAMPLE_NOTE,
   SEARCH_COMMAND,
   activeCatalogs,
@@ -298,6 +299,39 @@ describe("what a command prints under each config", () => {
 
   it("runCommand.theRefusalLines.areErrorToned", () => {
     expect(runCommand("redeclared", "install").rows.map((r) => r.tone)).toEqual(["error", "error"]);
+  });
+
+  it.each(["builtin", "redeclared"] as const)("runCommand.install.%s.theRefusalCarriesTheNoteThatSendsTheArchiveThroughReview", (name) => {
+    expect(runCommand(name, "install").note).toBe(REVIEW_NOTE);
+  });
+
+  it("runOn.theRefusalOfAnyDiscoveryOnlyCatalog.carriesTheReviewNoteNotJustCommunitys", () => {
+    const closed = catalog({ name: "closed", installAllowed: false, sampleIds: [SAMPLE_ID] });
+
+    expect(runOn([closed], "install").note).toBe(REVIEW_NOTE);
+  });
+
+  it.each(CONFIG_NAMES.flatMap((name) => (["search", "install"] as const).map((command) => [name, command] as const)))(
+    "runCommand.%s.%s.carriesTheReviewNoteWhenRefusedAndOnlyThen",
+    (name, command) => {
+      const output = runCommand(name, command);
+
+      expect(output.note === REVIEW_NOTE).toBe(output.outcome === "refused");
+    },
+  );
+
+  it("runOn.anIdAnInstallableCatalogLists.isNotSentToReview", () => {
+    const open = catalog({ name: "open", installAllowed: true, sampleIds: [SAMPLE_ID] });
+
+    expect(runOn([open], "install").note).not.toBe(REVIEW_NOTE);
+  });
+
+  it("REVIEW_NOTE.theSentence.isReviewTheArchiveFirstThenTheFromForm", () => {
+    expect(REVIEW_NOTE).toBe("Review the archive first, then --from <archive-url>.");
+  });
+
+  it("REVIEW_NOTE.theSentence.neverClaimsAnApprovalAFetchOrAnInstall", () => {
+    expect(REVIEW_NOTE).not.toMatch(/\b(approved|fetched|downloaded|installed|published)\b/i);
   });
 
   it("runCommand.installUnderTheOrgOnlyFile.isNotFoundAndExitsOne", () => {

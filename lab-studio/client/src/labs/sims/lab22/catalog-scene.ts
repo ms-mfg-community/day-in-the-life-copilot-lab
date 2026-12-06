@@ -55,6 +55,9 @@ export const outputOf = (scene: CatalogScene): CommandOutput | null =>
 
 // ── what a screen reader is told ───────────────────────────────────────────────
 
+/** The refusal's review note as it reads aloud: the drawn one holds the placeholder `<archive-url>`, which a screen reader would spell out. */
+const REVIEW_SPOKEN = "Review the archive first, then use --from with its URL.";
+
 const CONFIG_NOTES: Readonly<Record<ConfigName, string>> = {
   builtin: "Built-ins in use: default and community, and no project file.",
   org: "Org-only project config applied. The file replaces the built-ins, so community is no longer active.",
@@ -70,7 +73,7 @@ export function outcomeSentence(output: CommandOutput): string {
     case "none":
       return `${output.command} found no presets. Exit ${output.exit}.`;
     case "refused":
-      return `${output.command} was refused: the ${output.catalog ?? ""} catalog is discovery-only. Exit ${output.exit}. Installed presets are unchanged.`;
+      return `${output.command} was refused: the ${output.catalog ?? ""} catalog is discovery-only. Exit ${output.exit}. Installed presets are unchanged. ${REVIEW_SPOKEN}`;
     case "not-found":
       return `${output.command} failed: not found in catalog, because no active catalog lists it. Exit ${output.exit}. Installed presets are unchanged.`;
     case "allowed":

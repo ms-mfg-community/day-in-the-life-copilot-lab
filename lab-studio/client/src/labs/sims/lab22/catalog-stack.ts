@@ -25,8 +25,9 @@ import { line, type ExitCode, type OutLine } from "./out-line.js";
  *    .specify/preset-catalogs.yml, then the user's, then the built-in stack. They never merge, so a project file that lists only
  *    the org's catalog leaves community out entirely.
  *  - Search and add read every active catalog. A catalog whose URL does not answer is skipped without a word.
- *  - A preset found in a discovery-only catalog (`install_allowed: false`) is refused by ID and pointed at `--from`. An ID no
- *    active catalog lists is "not found", which is a different failure from a refusal.
+ *  - A preset found in a discovery-only catalog (`install_allowed: false`) is refused by ID and pointed at `--from`, and the
+ *    simulation adds what the lab says the refusal means: the archive goes through review first. An ID no active catalog lists
+ *    is "not found", which is a different failure from a refusal and is not sent to review.
  */
 
 /** Which catalog config the project has: none (the built-ins), the org's catalog alone, or the org's with community re-declared. */
@@ -199,6 +200,14 @@ export const INSTALL_COMMAND = `specify preset add ${SAMPLE_ID}`;
 
 export const SAMPLE_NOTE = "Illustrative sample: the real community catalog lists many. Use an ID from your own results.";
 
+/**
+ * What a refusal leaves unsaid. Spec Kit's second line offers `--install-allowed` or `--from` "directly", which reads as two ways
+ * round the control. The lab says discovery-only redirects into review and `--from` comes after it (labs/lab22.md §22.6; the
+ * figure's "Redirects to review before: specify preset add --from <url>"). The simulation's own sentence, not Spec Kit's: nothing
+ * is approved or fetched here, and the frame says so.
+ */
+export const REVIEW_NOTE = "Review the archive first, then --from <archive-url>.";
+
 /** Why a catalog that is plainly in the config adds nothing: its URL is the lab's illustrative one. */
 function unreachableNote(stack: readonly Catalog[]): string | null {
   const silent = stack.find((catalog) => !catalog.reachable);
@@ -233,7 +242,7 @@ function installOn(stack: readonly Catalog[]): CommandOutput {
         exit: 1,
         rows: refusalLines(result.id, result.catalog).map((text) => line("error", text)),
         catalog: result.catalog,
-        note: null,
+        note: REVIEW_NOTE,
       };
     case "not-found":
       return {

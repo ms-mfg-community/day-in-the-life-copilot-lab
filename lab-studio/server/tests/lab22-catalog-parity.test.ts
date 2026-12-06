@@ -7,6 +7,7 @@ import { runTerminalLine } from "../src/sim-terminal.js";
 import {
   CONFIG_NAMES,
   ELIDED,
+  REVIEW_NOTE,
   activeCatalogs,
   catalogLine,
   precedence,
@@ -142,6 +143,12 @@ describe("preset-catalogs.yml and the simulation's projection of it", () => {
   it("file.theFixtureCommunityCatalog.pointsAtTheSameUrlAsTheBuiltInOne", () => {
     expect(DECLARED_COMMUNITY.url).toBe(BUILT_IN_COMMUNITY.url);
   });
+
+  it("file.theCommunityEntrysComment.callsTheRefusalARedirectIntoReview", () => {
+    const comments = CATALOGS_YML.replace(/\n\s*#/g, "").replace(/\s+/g, " ");
+
+    expect(comments).toContain("so this is a redirect into review — not a dead end.");
+  });
 });
 
 describe("catalog.json and the simulation's projection of it", () => {
@@ -212,6 +219,18 @@ describe("the lab and its figure say what the simulation shows", () => {
     expect(refusalLines(SAMPLE_ID, "community")[1]).toContain("--from");
   });
 
+  it("lab.aDiscoveryOnlyCatalog.redirectsDevelopersIntoReview", () => {
+    expect(LAB_FLAT).toContain("Discovery-only redirects developers into review.");
+  });
+
+  it("lab.theReviewStep.comesBeforeAnArchiveIsInstalledWithFrom", () => {
+    expect(LAB_FLAT).toContain("routing unreviewed presets through a review step before anyone installs an archive with `--from <url>`");
+  });
+
+  it("lab.theReviewNote.putsReviewBeforeTheFromFormAsTheLabDoes", () => {
+    expect(REVIEW_NOTE.toLowerCase().indexOf("review")).toBeLessThan(REVIEW_NOTE.indexOf("--from"));
+  });
+
   it("lab.theCommunityIdInTheLab.isAPlaceholderSoTheSampleIsLabelledIllustrative", () => {
     expect(LAB_FLAT).toContain("specify preset add <a-community-preset-id>");
     expect(LAB_FLAT).not.toContain(SAMPLE_ID);
@@ -220,6 +239,10 @@ describe("the lab and its figure say what the simulation shows", () => {
   it("figure.theCapture.usesTheSampleIdForTheRefusedInstall", () => {
     expect(SVG).toContain(`specify preset add ${SAMPLE_ID}`);
     expect(SVG).toContain(`Preset '${SAMPLE_ID}' is from the`);
+  });
+
+  it("figure.theRefusalPanel.redirectsToReviewBeforeTheFromForm", () => {
+    expect(SVG).toContain("Redirects to review before: specify preset add --from");
   });
 
   it("figure.theCapture.listsTheFixtureCatalogsWithTheirPriorities", () => {

@@ -756,6 +756,7 @@ const NOT_FOUND = "Error: Preset 'community-governance' not found in catalog";
 const NO_RESULTS = 'No presets found matching your criteria.';
 const SAMPLE_NOTE = 'Illustrative sample: the real community catalog lists many. Use an ID from your own results.';
 const UNREACHABLE_NOTE = "contoso-approved's URL is illustrative and unreachable, so it lists nothing here.";
+const REVIEW_NOTE = 'Review the archive first, then --from <archive-url>.';
 const ORG_YAML = [
   'catalogs:',
   '  - name: "contoso-approved"',
@@ -1100,6 +1101,29 @@ test('B1.5 Install by ID is then refused as discovery-only, and the installed pr
   await shot(page, 'lab22-B1-5-install-by-id-refused.png');
 });
 
+test('B1.5a the refusal explains that the archive goes through review first, in the result and in what a screen reader hears', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const requests = watchRequests(page);
+  const frame = catalogFrame(page);
+  for (const name of ['Search governance', 'Apply org-only config', 'Re-declare community', 'Install by ID']) await control(frame, name).click();
+
+  const state = await catalogState(page);
+  const note = frame.locator('[data-cat="output"] [data-cat="note"]');
+
+  assert.equal(state.outcome, 'refused');
+  assert.equal(state.note, REVIEW_NOTE, 'the result says the archive goes through review before --from');
+  assert.equal(await note.isVisible(), true, 'the note is drawn, not only in the markup');
+  assert.equal(await note.evaluate((element) => element.previousElementSibling?.getAttribute('data-cat')), 'exit', 'it follows the exit code directly');
+  assert.deepEqual(state.rows, ['$ specify preset add community-governance', ...REFUSAL], "the note is the simulation's sentence: Spec Kit's own lines are unchanged");
+  assert.match(await liveOf(frame, /Review the archive first/), /Installed presets are unchanged\. Review the archive first, then use --from with its URL\./);
+  assert.equal(state.installedText, 'Installed in §22.4: contoso-sdd v1.0.0 (unchanged)');
+  assert.deepEqual(strayRequests(requests), [], 'no approval is requested and nothing is fetched');
+  bench.assertNoBenchCalls();
+  await frame.locator('[data-cat="installed"]').scrollIntoViewIfNeeded();
+  await shot(page, 'lab22-B1-5a-refusal-points-to-review.png');
+});
+
 test('B1.6 under the org-only file the same install is not found, not refused: community is no longer a catalog', async () => {
   const page = await openCatalog();
   const bench = watchBench(page);
@@ -1193,7 +1217,7 @@ test('B3.1 the quiz predicts what the simulation shows, and a right answer compl
   await page.locator('.quiz-result.ok').waitFor();
 
   assert.equal((await progress(page))[CATALOG_STEP], true);
-  assert.match(await page.locator('.quiz-result.ok').innerText(), /The file replaces the built-ins: community is gone, so not found\. Re-declare it and add is refused\./);
+  assert.match(await page.locator('.quiz-result.ok').innerText(), /The file replaces the built-ins: community is gone, so not found\./);
   assert.equal(await page.locator('.sim-frame .sim-chip').count(), 0, 'a quiz step completes by its quiz: no simulation frame carries a completion chip');
   assert.deepEqual(bench.calls.filter((call) => call.path.endsWith('/api/verify')), []);
   bench.assertNoBenchCalls();

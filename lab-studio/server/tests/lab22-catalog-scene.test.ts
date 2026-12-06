@@ -108,6 +108,18 @@ describe("what a screen reader is told", () => {
     expect(sentence).toContain("was refused: the community catalog is discovery-only. Exit 1. Installed presets are unchanged.");
   });
 
+  it("announcement.aRefusedInstall.sendsTheArchiveThroughReviewBeforeTheFromForm", () => {
+    const sentence = said(play(config("redeclared")), run("install"));
+
+    expect(sentence).toContain("Installed presets are unchanged. Review the archive first, then use --from with its URL.");
+  });
+
+  it("announcement.redeclaringCommunityAfterAnInstall.saysTheRefusalAndWhereItSendsTheArchive", () => {
+    const asked = play(config("org"), run("install"));
+
+    expect(said(asked, config("redeclared"))).toContain("Exit 1. Installed presets are unchanged. Review the archive first");
+  });
+
   it("announcement.anInstallOfAnIdNoCatalogLists.saysItIsNotFound", () => {
     expect(said(play(config("org")), run("install"))).toContain("failed: not found in catalog");
   });
@@ -121,5 +133,11 @@ describe("what a screen reader is told", () => {
 
     expect(outcomeSentence(output)).toContain(`${output.command} `);
     expect(outcomeSentence(output)).toContain(`Exit ${output.exit}.`);
+  });
+
+  it.each(EVERY_MOVE)("outcomeSentence.%s.%s.mentionsReviewWhenRefusedAndOnlyThen", (name, command) => {
+    const output = runCommand(name, command);
+
+    expect(/review/i.test(outcomeSentence(output))).toBe(output.outcome === "refused");
   });
 });
