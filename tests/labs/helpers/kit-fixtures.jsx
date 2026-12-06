@@ -1,0 +1,55 @@
+// The simulation kit's test page, served by tests/labs/helpers/kit-app-browser.ts as a virtual entry inside
+// lab-studio/client, so that react, zustand and the kit resolve to the app's own copies. Pick a fixture with
+// ?fixture=sim|flow|figure|bench. Nothing here is shipped: no lab uses the kit yet, so this is where its
+// components are mounted for a real browser. Fixtures hold only what a test needs to drive; the components'
+// behaviour is the kit's own.
+import { createRoot } from 'react-dom/client';
+import { useState } from 'react';
+import { SimFrame, useSim } from '/src/labs/kit/index.ts';
+import { SimDoneCard, VerifyCard } from '/src/components/Manual.tsx';
+import '/src/styles.css';
+
+/** A child with state of its own and one button for each thing useSim offers. */
+function Counter() {
+  const { announce, complete, completed } = useSim();
+  const [count, setCount] = useState(0);
+  return (
+    <div>
+      <p>
+        Count: <output data-testid="count">{count}</output>
+      </p>
+      <button type="button" onClick={() => setCount(count + 1)}>Add one</button>{' '}
+      <button type="button" onClick={() => announce('Counted.')}>Announce</button>{' '}
+      <button type="button" onClick={() => { complete(); complete(); }}>Finish twice</button>{' '}
+      <button type="button" onClick={() => { announce('All done.'); complete(); }}>Announce, then finish</button>
+      <p>
+        Completed: <output data-testid="completed">{String(completed)}</output>
+      </p>
+    </div>
+  );
+}
+
+function SimFixture() {
+  const [resets, setResets] = useState(0);
+  return (
+    <>
+      <SimFrame title="Counter fixture" completesStep="lab99/sim" intro="Add to the count, then finish." onReset={() => setResets((n) => n + 1)}>
+        <Counter />
+      </SimFrame>
+      <p>
+        Resets seen by the page: <output data-testid="resets">{resets}</output>
+      </p>
+      <SimDoneCard stepKey="lab99/sim" />
+      <VerifyCard verifyId="lab99/sim" stepKey="lab99/sim" optional />
+    </>
+  );
+}
+
+const FIXTURES = {
+  sim: SimFixture,
+};
+
+const name = new URL(location.href).searchParams.get('fixture') ?? 'sim';
+const Fixture = FIXTURES[name];
+if (!Fixture) throw new Error(`No kit fixture named ${name}`);
+createRoot(document.getElementById('qa-root')).render(<Fixture />);

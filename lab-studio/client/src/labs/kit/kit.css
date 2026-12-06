@@ -1,0 +1,103 @@
+/* ───────── simulation kit (client/src/labs/kit) ─────────
+   Paper cards in the manual column, in the studio's own colours: amber for "simulated", blue for the
+   selected node, green for done. Colour is never the only signal: every state also carries words or a
+   shape (the "simulated" badge, the ✓ chip, a filled dot, a text tag). Every rule is scoped under a kit
+   class, so none of it reaches the manual's own prose, tables or code. Variables come from styles.css. */
+
+/* ── SimFrame ───────────────────────────────────────────────────────────────── */
+
+.sim-frame {
+  position: relative;
+  min-width: 0;
+  margin: 18px 0;
+  background: var(--paper-raise);
+  border: 1px solid var(--paper-edge);
+  border-top: 3px solid var(--sim);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(16, 21, 27, 0.05);
+  color: var(--ink);
+}
+
+.sim-frame .sim-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+.sim-frame .sim-title {
+  flex: 1 1 0;
+  min-width: 5em;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.sim-frame .sim-chip {
+  padding: 3px 10px;
+  border: 1px solid rgba(45, 164, 78, 0.5);
+  border-radius: 99px;
+  background: var(--verify-soft);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: #17692e;
+  white-space: nowrap;
+}
+
+.sim-frame .sim-reset {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.sim-frame .sim-reset:hover {
+  border-color: var(--live-deep);
+}
+
+.sim-frame .sim-intro {
+  padding: 10px 14px 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.sim-frame .sim-body {
+  min-width: 0;
+  padding: 14px;
+}
+
+.sim-frame .sim-foot {
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--paper-edge);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+/* The live region is read aloud and never drawn: clipped to nothing, not display:none, which would silence it. */
+.sim-frame .sim-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
