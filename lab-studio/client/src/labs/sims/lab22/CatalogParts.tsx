@@ -164,7 +164,7 @@ export function OutputPanel({ output }: { output: CommandOutput | null }): JSX.E
 export function InstalledLine({ scene }: { scene: CatalogScene }): JSX.Element {
   return (
     <div className="cat-installed" data-cat="installed" data-ids={scene.installed.join(",")}>
-      Installed: <strong>{scene.installed.join(", ")}</strong>
+      Installed in §22.4: <strong>{scene.installed.join(", ")}</strong>
       {scene.ran === "install" ? <span className="cat-unchanged"> (unchanged)</span> : null}
     </div>
   );

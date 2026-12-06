@@ -287,7 +287,7 @@ describe("the catalog simulation's markup", () => {
     expect(text).toContain("Error: Preset 'community-governance' is from the 'community' catalog which is discovery-only (install not allowed).");
     expect(text).toContain("Add the catalog with --install-allowed or install from the preset's repository directly with --from.");
     expect(html).toContain('data-exit="1"');
-    expect(text).toContain("Installed: contoso-sdd v1.0.0 (unchanged)");
+    expect(text).toContain("Installed in §22.4: contoso-sdd v1.0.0 (unchanged)");
   });
 
   it("catalog.anInstallUnderTheOrgOnlyFile.printsNotFoundAndNotARefusal", () => {
