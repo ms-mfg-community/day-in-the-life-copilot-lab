@@ -6,6 +6,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { EPIC_001_BOARD } from "../../client/src/labs/sims/lab26/fixture.js";
+import { boardOf, boardReducer, initialBoard, type BoardState } from "../../client/src/labs/sims/lab26/board-state.js";
+import { viewOf } from "../../client/src/labs/sims/lab26/board-view.js";
+import { labelsOf, type Filter } from "../../client/src/labs/sims/lab26/board.js";
 
 /**
  * Lab 26's first step as the learner receives it: a simulation that completes the step, in a kit SimFrame, in front of an optional
@@ -130,6 +133,94 @@ describe("lab26/canvas is a simulation that completes the step", () => {
     expect(reference).toContain("<strong>Policy.</strong>");
     expect(reference).toContain("project-scoped");
     expect(reference).not.toContain("Run it ▸");
+  });
+});
+
+describe("the board component is imported the way a case-insensitive checkout can resolve", () => {
+  // Board.tsx and board.ts differ only in case, so an extensionless or `.js` import of the component resolves to board.ts on Windows
+  // and macOS, and TypeScript refuses the program. `.jsx` maps to the `.tsx` file only. This pins that, so a tidy-up does not undo it.
+  it("lab26.tsx.importsBoardWithAJsxExtensionAndNeverByAnExtensionlessOrJsName", () => {
+    const source = readFileSync(resolve(client, "labs/lab26.tsx"), "utf8");
+
+    expect(source).toMatch(/from "\.\/sims\/lab26\/Board\.jsx"/);
+    expect(source).not.toMatch(/from "\.\/sims\/lab26\/Board(\.js)?"/);
+  });
+
+  it("sims.lab26.holdBothBoardTsxAndBoardTsSoTheCaseCollisionTheImportAvoidsIsReal", () => {
+    expect(readdirSync(sims)).toEqual(expect.arrayContaining(["Board.tsx", "board.ts"]));
+  });
+
+  it("sims.lab26.noFileImportsTheComponentByAnyNameButItsJsxOne", () => {
+    for (const { file, source } of simSources()) expect(source, file).not.toMatch(/from\s+["']\.\/Board(\.js|\.tsx)?["']/);
+  });
+});
+
+describe("every state the board can be in renders its fixture text as text", () => {
+  /** The tags the board's own markup is made of. A title, a label or a pull request's title can never add to this list. */
+  const OWN_TAGS = new Set(["header", "p", "dl", "div", "dt", "dd", "span", "button", "ul", "li", "section", "h3", "pre", "details", "summary"]);
+
+  /** Every state a learner can reach: each board, each filter on it, and no inspector or the inspector on each row it shows. */
+  function reachableStates(): BoardState[] {
+    const states: BoardState[] = [];
+    for (const fixtureId of ["epic-001", "adversarial"] as const) {
+      const board = boardReducer(initialBoard, { type: "fixture", fixture: fixtureId });
+      const filters: Filter[] = [
+        { kind: "all" },
+        { kind: "state", state: "open" },
+        { kind: "state", state: "closed" },
+        ...labelsOf(boardOf(fixtureId)).map((label): Filter => ({ kind: "label", label })),
+      ];
+      for (const filter of filters) {
+        const filtered = boardReducer(board, { type: "filter", filter });
+        states.push(filtered);
+        for (const row of viewOf(filtered).rows) states.push(boardReducer(filtered, { type: "inspect", issue: row.number }));
+      }
+    }
+    return states;
+  }
+
+  it("states.everyBoardEveryFilterAndEveryInspectedRow.addNoTagAndNoEventHandlerAndRaiseNoReactWarning", async () => {
+    const parts = await vi.importActual<Record<string, (props: never) => ReactElement>>(resolve(sims, "BoardParts.tsx"));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const act = (): void => undefined;
+    const states = reachableStates();
+
+    try {
+      for (const state of states) {
+        const view = viewOf(state);
+        const markup = renderToStaticMarkup(
+          createElement(
+            Fragment,
+            null,
+            createElement(parts.Source as never, { view }),
+            createElement(parts.Controls as never, { view, act }),
+            createElement(parts.RowList as never, { view, act }),
+            createElement(parts.Todo as never, { items: view.todo }),
+            createElement(parts.FixtureDetails as never, { board: view.board }),
+          ),
+        );
+        const tags = [...markup.matchAll(/<([a-z][a-z0-9]*)\b([^>]*)>/gi)];
+
+        expect(tags.map((tag) => tag[1]).filter((name) => !OWN_TAGS.has(name ?? "")), JSON.stringify(state)).toEqual([]);
+        expect(tags.filter((tag) => /\son[a-z]+=/i.test(tag[2] ?? "")).map((tag) => tag[0]), JSON.stringify(state)).toEqual([]);
+        expect(markup, JSON.stringify(state)).not.toMatch(/<script|<img|<iframe|<b>|javascript:/i);
+      }
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+    // The count is real: two boards, their filters, and an inspector on every row each filter shows (54 today).
+    expect(states.length).toBeGreaterThanOrEqual(50);
+  });
+
+  it("states.theHostileBoardWithItsInspectorOpen.carriesTheHostileTextAsEscapedTextNotAsATag", async () => {
+    const parts = await vi.importActual<Record<string, (props: never) => ReactElement>>(resolve(sims, "BoardParts.tsx"));
+    const state = boardReducer(boardReducer(initialBoard, { type: "fixture", fixture: "adversarial" }), { type: "inspect", issue: 999 });
+    const markup = renderToStaticMarkup(createElement(parts.RowList as never, { view: viewOf(state), act: () => undefined }));
+
+    expect(markup).toContain("&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;");
+    expect(markup).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(markup).toContain("&amp;lt;img src=x onerror=alert(1)&amp;gt;");
   });
 });
 

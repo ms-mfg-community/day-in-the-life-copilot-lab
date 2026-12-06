@@ -10,8 +10,9 @@ import "./board.css";
  * then open the escaping inspector on a hostile title and see that it stays text. It sits inside a SimFrame, which owns Reset, the
  * live region and the step's completion: the step is complete once the learner has applied Open and Closed and inspected #999.
  *
- * Simulated: the rows come from the real workbench's own fixture and helpers, bundled and ported to the browser, and nothing here
- * reads a file, calls an API or writes anywhere. The pull requests, checks and workflow runs in the fixture are synthetic.
+ * Simulated: the rows come from the real workbench's own fixture and helpers, bundled and ported to the browser. Nothing here reads a
+ * file or calls an API; the only thing it saves is the step's own completion, which the SimFrame records when `complete()` is called.
+ * The pull requests, checks and workflow runs in the fixture are synthetic.
  */
 export function Board(): JSX.Element {
   const { announce, complete } = useSim();
