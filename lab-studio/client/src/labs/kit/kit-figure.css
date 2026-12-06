@@ -1,0 +1,31 @@
+/* ───────── Figure: Play animation ─────────
+   The figure opens still, and the toggle in its caption lets the learner start the animation. It is drawn like Enlarge
+   (kit.css) and, while the animation plays, like a pressed zoom button: filled, with a dot in front of its words, so the state
+   is a shape and a word and not only a colour. Under prefers-reduced-motion there is no toggle, only a note that says why.
+   Variables come from styles.css. */
+
+.kit-figure .kit-figure-motion[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+/* "● Pause animation" is wider than "Play animation". Room is kept for the longer one, never more than the caption row has,
+   so pressing the toggle does not re-wrap the caption beside it and move what is below. */
+.kit-figure .kit-figure-motion {
+  min-width: min(100%, calc(17.5ch + 27px));
+}
+
+.kit-figure .kit-figure-motion[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.kit-figure .kit-figure-motion-note {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
