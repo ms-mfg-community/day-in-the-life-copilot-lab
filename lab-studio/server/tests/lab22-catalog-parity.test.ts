@@ -6,11 +6,13 @@ import { resetSandbox } from "../src/sandbox.js";
 import { runTerminalLine } from "../src/sim-terminal.js";
 import {
   CONFIG_NAMES,
+  ELIDED,
   activeCatalogs,
   catalogLine,
   precedence,
+  projectYaml,
   runCommand,
-} from "../../client/src/labs/sims/lab22/catalog.js";
+} from "../../client/src/labs/sims/lab22/catalog-stack.js";
 import {
   BUILT_IN_COMMUNITY,
   CATALOGS_YML_LINES,
@@ -104,6 +106,21 @@ describe("preset-catalogs.yml and the simulation's projection of it", () => {
 
   it("file.theCommentFreeLines.arePreciselyTheThreeRunsTheSimulationShows", () => {
     expect([...YAML_HEAD, ...YAML_ORG, ...YAML_COMMUNITY]).toEqual(content);
+  });
+
+  it.each(["org", "redeclared"] as const)(
+    "file.theExcerptShownUnder%s.isTheFilesOwnLinesWithOnlyUrlAndDescriptionLeftOut",
+    (name) => {
+      const shown = (projectYaml(name) ?? []).map((row) => row.text);
+      const same = shown.map((text, i) => (text === ELIDED ? /^\s+(url|description):/.test(content[i] ?? "") : text === content[i]));
+
+      expect(same.filter((ok) => !ok)).toEqual([]);
+      expect(shown.length).toBeGreaterThan(0);
+    },
+  );
+
+  it("file.theOrgOnlyExcerpt.endsWhereTheOrgEntryEndsInTheFile", () => {
+    expect((projectYaml("org") ?? []).length).toBe(content.indexOf('  - name: "community"'));
   });
 
   it("file.theHeader.isTheCatalogsKeyAlone", () => {

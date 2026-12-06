@@ -1,0 +1,85 @@
+/* ───────── Lab 22 green-exit drill (client/src/labs/sims/lab22) ─────────
+   The three-step stepper and the lesson line under the drill's output. The shared pieces (the buttons, the output rows and the exit
+   chip) are in catalog.css, which CatalogParts.tsx imports. Colour is never the only signal: the step to run next says "← next", a
+   finished step has a tick and a solid border, and a step not yet reachable has a dashed one. Nothing here moves. Every rule is
+   scoped under .cat. Variables come from styles.css. */
+
+.cat .cat-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.cat .cat-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  counter-increment: step;
+}
+
+.cat .cat-steps li::before {
+  content: counter(step) ".";
+  content: counter(step) "." / "";
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+/* A step not yet reachable: a dashed border, and the stepper's own "next" marker says which to run. It keeps focus, so a click
+   is answered ("Run init first") instead of lost. */
+.cat .cat-btn[aria-disabled="true"] {
+  color: var(--ink-soft);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.cat .cat-steps li[data-state="next"] .cat-btn {
+  border-width: 2.5px;
+  border-color: var(--ink);
+  background: var(--paper);
+}
+
+.cat .cat-steps li[data-state="next"] .cat-btn::after {
+  content: " ← next";
+  content: " ← next" / "";
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.cat .cat-steps li[data-state="done"] .cat-btn {
+  border-style: solid;
+  cursor: default;
+}
+
+.cat .cat-steps li[data-state="done"] .cat-btn::after {
+  content: " ✓";
+  content: " ✓" / "";
+  color: #17692e;
+}
+
+.cat .cat-heading {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.cat .cat-verdict {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #8c2614;
+}
+
+.cat .cat-verdict::before {
+  content: "✕ ";
+  content: "✕ " / "";
+}

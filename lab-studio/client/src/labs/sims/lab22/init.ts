@@ -4,7 +4,6 @@ import {
   ENTER_COMMAND,
   INIT_COMMAND,
   LIST_COMMAND,
-  LIST_HINT,
   NO_PRESETS,
   PROJECT_DIR,
   PROJECT_READY,
@@ -48,7 +47,10 @@ export interface InitBlock {
   /** A line above the rows that says where and when the commands apply, or null. */
   readonly heading: string | null;
   readonly rows: readonly OutLine[];
-  /** The exit code the command ends with, or null for the repair, which is shown and not run. */
+  /**
+   * The exit code the block shows, or null when it shows none. Only init's is shown: it is the green the lesson turns on. The
+   * list's is the same 0 and says nothing, and the repair is shown and not run.
+   */
   readonly exit: ExitCode | null;
   /** What the block shows a learner, in the drill's own words, or null. */
   readonly verdict: string | null;
@@ -56,7 +58,7 @@ export interface InitBlock {
 
 export const GREEN_VERDICT = "Green exit, empty project.";
 export const REPAIR_HEADING = `Inside ${PROJECT_DIR}/, after init (not run):`;
-export const NOT_FETCHED = "Illustrative URL: nothing is fetched or installed.";
+export const NOT_FETCHED = "Nothing is fetched or installed.";
 export const PRESET_RULE = "init --preset never takes a URL.";
 
 const initBlock = (): InitBlock => ({
@@ -75,12 +77,8 @@ const initBlock = (): InitBlock => ({
 const listBlock = (): InitBlock => ({
   id: "list",
   heading: null,
-  rows: [
-    line("cmd", `${PROJECT_DIR}$ ${LIST_COMMAND}`),
-    line("warn", NO_PRESETS),
-    ...LIST_HINT.map((text) => line("dim", text)),
-  ],
-  exit: 0,
+  rows: [line("cmd", `${PROJECT_DIR}$ ${LIST_COMMAND}`), line("warn", NO_PRESETS), line("dim", ABRIDGED)],
+  exit: null,
   verdict: GREEN_VERDICT,
 });
 

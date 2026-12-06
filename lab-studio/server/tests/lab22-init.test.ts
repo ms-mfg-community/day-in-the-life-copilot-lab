@@ -123,22 +123,22 @@ describe("what each step shows", () => {
     expect(list?.rows.map((row) => row.text).slice(0, 2)).toEqual([`${PROJECT_DIR}$ ${LIST_COMMAND}`, NO_PRESETS]);
   });
 
-  it("initBlocks.checkInstalledPresets.exitsZeroToo", () => {
-    expect(initBlocks(at(2))[1]?.exit).toBe(0);
+  it("initBlocks.checkInstalledPresets.showsNoExitCodeBecauseOnlyInitsIsTheGreenTheLessonTurnsOn", () => {
+    expect(initBlocks(at(2))[1]?.exit).toBeNull();
   });
 
   it("initBlocks.checkInstalledPresets.endsOnTheLesson", () => {
     expect(initBlocks(at(2))[1]?.verdict).toBe(GREEN_VERDICT);
   });
 
-  it("initBlocks.theEmptyList.pointsAtPresetAddWithoutAnArchive", () => {
-    expect(texts(at(2))).toContain("  specify preset add <pack-name>");
+  it("initBlocks.theEmptyList.endsOnAnElisionMarkerBecauseTheRealOutputGoesOnWithAHint", () => {
+    expect(initBlocks(at(2))[1]?.rows.at(-1)).toEqual({ tone: "dim", text: ABRIDGED });
   });
 
   it("initBlocks.theGreenExitAndTheEmptyList.areOnScreenTogether", () => {
     const blocks = initBlocks(at(2));
 
-    expect(blocks.map((block) => block.exit)).toEqual([0, 0]);
+    expect(blocks.map((block) => block.exit)).toEqual([0, null]);
     expect(blocks.flatMap((block) => block.rows.map((row) => row.text))).toEqual(
       expect.arrayContaining([PROJECT_READY, NO_PRESETS]),
     );
@@ -192,7 +192,7 @@ describe("nothing is fetched or claimed installed", () => {
   it.each(everyStage)("claims.stage%i.noRowSaysAnythingWasInstalledExceptTheEmptyList", (stage) => {
     const claims = texts(at(stage)).filter((text) => /install/i.test(text));
 
-    expect(claims.every((text) => /No presets installed\.|Install a preset with:|specify preset add|Illustrative URL: nothing is fetched or installed\./.test(text))).toBe(true);
+    expect(claims.every((text) => /No presets installed\.|Nothing is fetched or installed\./.test(text))).toBe(true);
   });
 
   it.each(everyStage)("claims.stage%i.noRowHasASuccessTickOrTheWordInstalledAsAFact", (stage) => {
@@ -206,7 +206,7 @@ describe("nothing is fetched or claimed installed", () => {
   });
 
   it("claims.theRepair.saysNothingIsFetchedOrInstalled", () => {
-    expect(texts(at(3))).toContain("Illustrative URL: nothing is fetched or installed.");
+    expect(texts(at(3))).toContain("Nothing is fetched or installed.");
   });
 });
 

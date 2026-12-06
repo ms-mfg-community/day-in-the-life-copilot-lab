@@ -1,0 +1,171 @@
+import { useId } from "react";
+import {
+  CONFIG_NAMES,
+  ELIDED,
+  activeCatalogs,
+  catalogLine,
+  precedence,
+  projectYaml,
+  sourceLine,
+  sourceOf,
+  type CommandName,
+  type CommandOutput,
+  type ConfigName,
+} from "./catalog-stack.js";
+import { COMMAND_LABELS, CONFIG_LABELS, type CatalogScene } from "./catalog-scene.js";
+import type { ExitCode, OutLine } from "./out-line.js";
+import "./catalog.css";
+
+/**
+ * The pieces the catalog simulation and the green-exit drill are drawn from. Each one renders what it is given and decides
+ * nothing: the config's active catalogs, search results and refusals are all worked out in catalog.ts.
+ */
+
+/** A run of command output. The tone is a data attribute; the stylesheet adds a glyph for it, so it is never colour alone. */
+export function OutRows({ rows }: { rows: readonly OutLine[] }): JSX.Element {
+  return (
+    <>
+      {rows.map((row, i) => (
+        <div key={`${i}-${row.text}`} className="cat-row" data-tone={row.tone}>
+          {row.text}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** The exit code a command ended with, as a word and a number, with a tick or a cross in front of it from the stylesheet. */
+export function ExitChip({ code }: { code: ExitCode }): JSX.Element {
+  return (
+    <span className="cat-exit" data-cat="exit" data-exit={code}>
+      exit {code}
+    </span>
+  );
+}
+
+/** The four places Spec Kit looks for catalogs, in the order it looks, and which one is in force. */
+export function Strip({ config }: { config: ConfigName }): JSX.Element {
+  const labelId = useId();
+  return (
+    <div className="cat-set">
+      <span className="cat-label" id={labelId}>
+        First existing wins
+      </span>
+      <ol className="cat-strip" aria-labelledby={labelId} data-cat="strip">
+        {precedence(config).map((layer) => (
+          <li key={layer.id} data-layer={layer.id} data-state={layer.state} title={layer.name}>
+            <span className="cat-layer">{layer.label}</span>
+            <span className="cat-tag">{layer.tag}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** Which project config is in force. They are choices, not moves: each one is the state the project's file is in. */
+export function ConfigChoices({ config, onPick }: { config: ConfigName; onPick: (config: ConfigName) => void }): JSX.Element {
+  return (
+    <div className="cat-group" role="group" aria-label="Project config">
+      {CONFIG_NAMES.map((name) => (
+        <button key={name} type="button" className="cat-choice" aria-pressed={config === name} onClick={() => onPick(name)}>
+          {CONFIG_LABELS[name]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The source in force and what it says: the project's file as the fixture has it, with the community entry marked as the part a
+ * learner adds, or, with no file, the two built-in catalogs in a dashed box that is not a file.
+ */
+export function SourcePanel({ config }: { config: ConfigName }): JSX.Element {
+  const yaml = projectYaml(config);
+  return (
+    <section className="cat-source" aria-label="Active catalog source" data-cat="source" data-source={sourceOf(config)}>
+      <div className="cat-active" data-cat="source-line">
+        {sourceLine(config)}
+      </div>
+      {yaml ? (
+        <div className="cat-yaml" role="group" aria-label="preset-catalogs.yml" data-cat="yaml">
+          {yaml.map((row, i) => (
+            <code
+              key={`${i}-${row.text}`}
+              className="cat-yline"
+              data-entry={row.entry}
+              data-elided={row.text === ELIDED ? "true" : undefined}
+            >
+              {row.text}
+            </code>
+          ))}
+        </div>
+      ) : (
+        <ul className="cat-builtins" data-cat="builtins">
+          {activeCatalogs(config).map((catalog) => (
+            <li key={catalog.name}>{catalogLine(catalog)}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function CommandButtons({ onRun }: { onRun: (command: CommandName) => void }): JSX.Element {
+  return (
+    <div className="cat-group" role="group" aria-label="Commands">
+      {(Object.keys(COMMAND_LABELS) as CommandName[]).map((command) => (
+        <button key={command} type="button" className="cat-btn" onClick={() => onRun(command)}>
+          {COMMAND_LABELS[command]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** What the last command prints under the config in force. A found search is shown as sample rows, not as a made-up transcript. */
+export function OutputPanel({ output }: { output: CommandOutput | null }): JSX.Element {
+  return (
+    <section
+      className="cat-out"
+      aria-label="Output of the last command"
+      data-cat="output"
+      data-outcome={output?.outcome ?? "idle"}
+      data-exit={output?.exit}
+    >
+      {output ? (
+        <>
+          <div className="cat-row" data-tone="cmd">{`$ ${output.command}`}</div>
+          {output.hits.map((hit) => (
+            <div key={hit.id} className="cat-hit" data-cat="hit" data-id={hit.id}>
+              <strong>{hit.id}</strong>
+              <span className="cat-chip">{hit.catalog} catalog</span>
+              <span className="cat-chip">{hit.installAllowed ? "install allowed" : "discovery only"}</span>
+            </div>
+          ))}
+          <OutRows rows={output.rows} />
+          <ExitChip code={output.exit} />
+          {output.note ? (
+            <div className="cat-note" data-cat="note">
+              {output.note}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <div className="cat-row" data-tone="dim">
+          No command run yet.
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The project's installed presets. After an install attempt it says they are unchanged, which is what a refusal leaves. */
+export function InstalledLine({ scene }: { scene: CatalogScene }): JSX.Element {
+  return (
+    <div className="cat-installed" data-cat="installed" data-ids={scene.installed.join(",")}>
+      Installed: <strong>{scene.installed.join(", ")}</strong>
+      {scene.ran === "install" ? <span className="cat-unchanged"> (unchanged)</span> : null}
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CONFIG_NAMES,
+  ELIDED,
   INSTALL_COMMAND,
   SAMPLE_NOTE,
   SEARCH_COMMAND,
@@ -16,7 +17,7 @@ import {
   sourceOf,
   type CommandName,
   type ConfigName,
-} from "../../client/src/labs/sims/lab22/catalog.js";
+} from "../../client/src/labs/sims/lab22/catalog-stack.js";
 import {
   catalogAnnouncement,
   initialCatalog,
@@ -128,7 +129,11 @@ describe("the precedence strip", () => {
   it("precedence.theEnvVariable.isNamedByTheLabsVariableAndIsNeverSetHere", () => {
     const [env] = precedence("builtin");
 
-    expect([env?.name, env?.tag]).toEqual(["SPECKIT_PRESET_CATALOG_URL", "not set"]);
+    expect([env?.name, env?.tag]).toEqual(["SPECKIT_PRESET_CATALOG_URL", "unset"]);
+  });
+
+  it("precedence.theShortNames.areTheSpecsEnvProjectUserBuiltIns", () => {
+    expect(precedence("builtin").map((layer) => layer.label)).toEqual(["env", "project", "user", "built-ins"]);
   });
 
   it.each(CONFIG_NAMES)("precedence.%s.everyStateHasAWordForIt", (name) => {
@@ -138,17 +143,19 @@ describe("the precedence strip", () => {
 
 describe("the project's catalog file", () => {
   const texts = (name: ConfigName): string[] => (projectYaml(name) ?? []).map((l) => l.text);
+  const ORG_EXCERPT = ["catalogs:", '  - name: "contoso-approved"', ELIDED, "    priority: 1", "    install_allowed: true", ELIDED];
+  const COMMUNITY_EXCERPT = ['  - name: "community"', ELIDED, "    priority: 2", "    install_allowed: false", ELIDED];
 
   it("projectYaml.noProjectFile.hasNoYaml", () => {
     expect(projectYaml("builtin")).toBeNull();
   });
 
   it("projectYaml.orgOnly.isTheHeaderAndTheOrgEntryAlone", () => {
-    expect(texts("org")).toEqual([...YAML_HEAD, ...YAML_ORG]);
+    expect(texts("org")).toEqual(ORG_EXCERPT);
   });
 
   it("projectYaml.redeclared.addsTheCommunityEntryAfterTheOrgEntry", () => {
-    expect(texts("redeclared")).toEqual([...YAML_HEAD, ...YAML_ORG, ...YAML_COMMUNITY]);
+    expect(texts("redeclared")).toEqual([...ORG_EXCERPT, ...COMMUNITY_EXCERPT]);
   });
 
   it("projectYaml.theOrgOnlyFile.isAnUntouchedPrefixOfTheRedeclaredOne", () => {
@@ -158,7 +165,7 @@ describe("the project's catalog file", () => {
   it("projectYaml.theLinesTheLearnerAdds.areExactlyTheCommunityEntry", () => {
     const added = (projectYaml("redeclared") ?? []).filter((l) => l.entry === "community").map((l) => l.text);
 
-    expect(added).toEqual(YAML_COMMUNITY);
+    expect(added).toEqual(COMMUNITY_EXCERPT);
   });
 
   it("projectYaml.orgOnly.hasNoCommunityLine", () => {
@@ -166,7 +173,18 @@ describe("the project's catalog file", () => {
   });
 
   it("projectYaml.theCommunityEntry.isDiscoveryOnly", () => {
-    expect(YAML_COMMUNITY).toContain("    install_allowed: false");
+    expect(texts("redeclared")).toContain("    install_allowed: false");
+  });
+
+  it("projectYaml.theLongUrlAndDescriptionLines.areLeftOutAndEachMarkedWhereItStood", () => {
+    const shown = texts("redeclared");
+
+    expect(shown.filter((text) => /\b(url|description):/.test(text))).toEqual([]);
+    expect(shown.filter((text) => text === ELIDED)).toHaveLength(4);
+  });
+
+  it("projectYaml.theExcerpt.keepsTheLineCountOfTheFile", () => {
+    expect(texts("redeclared")).toHaveLength(YAML_HEAD.length + YAML_ORG.length + YAML_COMMUNITY.length);
   });
 });
 

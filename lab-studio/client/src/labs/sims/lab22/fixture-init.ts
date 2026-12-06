@@ -26,7 +26,7 @@ export const ABRIDGED = "…";
 
 export const LIST_COMMAND = "specify preset list";
 export const NO_PRESETS = "No presets installed.";
-export const LIST_HINT: readonly string[] = ["Install a preset with:", "  specify preset add <pack-name>"];
+/** An empty `preset list` goes on with a hint, "Install a preset with: specify preset add <pack-name>", which the drill leaves out. */
 
 /** The repair: step into the project init made, then install the archive after init, which is the form that takes a URL. */
 export const ENTER_COMMAND = `cd ${PROJECT_DIR}`;

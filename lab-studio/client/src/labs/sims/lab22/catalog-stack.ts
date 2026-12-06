@@ -79,17 +79,17 @@ export interface Layer {
 export function precedence(config: ConfigName): readonly Layer[] {
   const project = config !== "builtin";
   return [
-    { id: "env", label: "env var", name: "SPECKIT_PRESET_CATALOG_URL", state: "absent", tag: "not set" },
+    { id: "env", label: "env", name: "SPECKIT_PRESET_CATALOG_URL", state: "absent", tag: "unset" },
     {
       id: "project",
-      label: "project file",
+      label: "project",
       name: ".specify/preset-catalogs.yml",
       state: project ? "active" : "absent",
       tag: project ? "active" : "absent",
     },
     {
       id: "user",
-      label: "user file",
+      label: "user",
       name: "~/.specify/preset-catalogs.yml",
       state: project ? "skipped" : "absent",
       tag: project ? "skipped" : "absent",
@@ -113,17 +113,25 @@ export interface YamlLine {
   readonly entry: YamlEntry;
 }
 
+/** Stands where a line of the file is left out of what the simulation shows. The whole file is in the step's reference drawer. */
+export const ELIDED = "    …";
+
+/** An entry's lines with `url:` and `description:` left out, each marked where it stood. The lines that matter here stay: the name, the priority and `install_allowed`. */
+const excerpt = (lines: readonly string[]): readonly string[] =>
+  lines.map((text) => (/^\s+(url|description):/.test(text) ? ELIDED : text));
+
 /**
- * The project's .specify/preset-catalogs.yml as the fixture has it, without its comments, or null when there is no file. The
- * community entry is the part a learner adds by re-declaring it.
+ * The project's .specify/preset-catalogs.yml as the fixture has it, without its comments and with the long `url:` and
+ * `description:` lines marked as left out, or null when there is no file. The community entry is the part a learner adds by
+ * re-declaring it.
  */
 export function projectYaml(config: ConfigName): readonly YamlLine[] | null {
   if (config === "builtin") return null;
   const tagged = (lines: readonly string[], entry: YamlEntry): YamlLine[] => lines.map((text) => ({ text, entry }));
   return [
     ...tagged(YAML_HEAD, "head"),
-    ...tagged(YAML_ORG, "org"),
-    ...(config === "redeclared" ? tagged(YAML_COMMUNITY, "community") : []),
+    ...tagged(excerpt(YAML_ORG), "org"),
+    ...(config === "redeclared" ? tagged(excerpt(YAML_COMMUNITY), "community") : []),
   ];
 }
 

@@ -1,4 +1,4 @@
-import { runCommand, type CommandName, type CommandOutput, type ConfigName } from "./catalog.js";
+import { runCommand, type CommandName, type CommandOutput, type ConfigName } from "./catalog-stack.js";
 import { PRESET } from "./fixture.js";
 
 /**
@@ -28,7 +28,7 @@ export const INSTALLED_BEFORE: readonly string[] = [`${PRESET.id} v${PRESET.vers
 export const initialCatalog: CatalogScene = { config: "builtin", ran: null, installed: INSTALLED_BEFORE };
 
 export const CONFIG_LABELS: Readonly<Record<ConfigName, string>> = {
-  builtin: "Use built-ins (no file)",
+  builtin: "Use built-ins",
   org: "Apply org-only config",
   redeclared: "Re-declare community",
 };
