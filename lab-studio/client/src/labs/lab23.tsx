@@ -1,5 +1,9 @@
-import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
+import { Cmd, FileCard, Note, Quiz } from "./content";
+import { Figure, SimFrame, TRACK5_FIGURES } from "./kit";
+import { WorkflowRunner } from "./sims/lab23/WorkflowRunner";
 import type { Lab } from "./types";
+
+// quiz-authoring: balanced
 
 const OVERLAY_YML = `id: contoso-stages
 extends: speckit
@@ -46,7 +50,7 @@ export const lab23: Lab = {
   steps: [
     {
       key: "lab23/overlay",
-      title: "Declare in an extension, place with a workflow overlay",
+      title: "Declare the stages and resolve the overlay",
       kind: "mixed",
       verifyId: "lab23/overlay",
       body: (
@@ -61,35 +65,27 @@ export const lab23: Lab = {
             gate in production needs a repository admin to set branch protection
             and <code>CODEOWNERS</code> rules (Lab 24 builds those).
           </Note>
+          <Figure
+            figure={TRACK5_FIGURES.lab23}
+            caption="The 10-step overlaid workflow, the gate pause in state.json, and the reject–fix–resume loop."
+          />
           <p>
             Spec Kit&apos;s base workflow runs{" "}
             <code>
               specify → review-spec → plan → review-plan → tasks → implement
             </code>{" "}
-            and stops — there is no epic framing before <code>specify</code> and
-            no QA review gate after <code>implement</code>. To add them without
-            forking core:
+            and stops: no epic framing before <code>specify</code>, no QA gate
+            after <code>implement</code>. Add them without forking core. An{" "}
+            <strong>extension</strong> declares the commands, and each
+            command&apos;s middle segment must equal <code>extension.id</code>.
+            An <strong>overlay</strong> that <code>extends: speckit</code>{" "}
+            places them: its anchors must name <strong>base</strong> steps, and
+            edits that share an anchor apply in authoring order.
           </p>
-          <ol>
-            <li>
-              <strong>Declare the commands in an extension</strong> (
-              <code>contoso-review/extension.yml</code>). Every command&apos;s
-              middle segment must equal <code>extension.id</code> (
-              <code>speckit.contoso-review.epic</code> and{" "}
-              <code>speckit.contoso-review.qa-review</code>), enforced at
-              install time.
-            </li>
-            <li>
-              <strong>Place the stages and gates with an overlay</strong> that{" "}
-              <code>extends: speckit</code>. Overlay anchors must reference steps
-              in the <strong>base</strong> workflow, and sibling edits sharing
-              an anchor apply in authoring order.
-            </li>
-          </ol>
           <p>
-            Author the workflow overlay at the exact path where{" "}
-            <code>specify workflow overlay add</code> stores overlays for{" "}
-            <code>speckit</code>:
+            <strong>Optional signed-in practice</strong> (signed-out readers can
+            go straight to <strong>Next step</strong> for the browser runner):
+            the overlay lives under <code>speckit</code>, not its own id:
           </p>
           <FileCard
             path=".specify/workflows/overlays/speckit/contoso-stages.yml"
@@ -97,18 +93,11 @@ export const lab23: Lab = {
             label=".specify/workflows/overlays/speckit/contoso-stages.yml"
           />
           <p>
-            Resolve the overlay, run it, and take the rework path.{" "}
-            <code>resolve</code> shows which layer each of the 10 steps came
-            from. <code>run</code> parks the run on the <code>review-qa</code>{" "}
-            gate and writes its state to{" "}
-            <code>.specify/workflows/runs/7996baf9/state.json</code>.{" "}
-            <code>status</code> reads that state back, and <code>resume</code>{" "}
-            answers the gate again. Then change <code>on_reject: retry</code> to{" "}
-            <code>rework</code> in your overlay and run these again. Only{" "}
-            <code>abort</code>, <code>skip</code> and <code>retry</code> are
-            valid, so it is refused. Real Spec Kit catches that one only at{" "}
-            <code>run</code>, as the next step explains. Insert the card again
-            to put the file back.
+            Run it in the bench. <code>resolve</code> lists the 10 steps,{" "}
+            <code>run</code> parks on <code>review-qa</code> and writes{" "}
+            <code>.specify/workflows/runs/7996baf9/state.json</code>,{" "}
+            <code>status</code> reads it back, and <code>resume</code> runs the
+            gate again.
           </p>
           <Cmd
             label="Resolve the 10-step overlaid workflow, pause at review-qa, and resume"
@@ -119,49 +108,43 @@ export const lab23: Lab = {
               "specify workflow resume 7996baf9",
             ]}
           />
+          <p>
+            This replay assumes the earlier gates were approved. With no
+            interactive terminal, <code>resume</code> returns PAUSED instead of
+            prompting: the browser runner in the next step is where gates are
+            answered (using the repo fixture&apos;s full <code>review-qa</code>{" "}
+            prompt). To see staged validation, change{" "}
+            <code>on_reject: retry</code> to <code>rework</code> on a gate:{" "}
+            <code>resolve</code> still passes, because it checks anchors only,
+            and <code>run</code> refuses it. Insert the card again to put the
+            file back.
+          </p>
         </>
       ),
     },
     {
       key: "lab23/caveats",
-      title: "Gate rework semantics and the five honest caveats",
-      kind: "read",
+      title: "Reject, fix and resume the same gate",
+      kind: "sim",
       quiz: true,
       body: (
         <>
-          <p>
-            When a human answers <code>reject</code> at a gate configured with{" "}
-            <code>on_reject: retry</code>, the workflow{" "}
-            <strong>does not rewind to an earlier step</strong>. Instead, the
-            run pauses on the gate and persists its state under{" "}
-            <code>.specify/workflows/runs/&lt;run-id&gt;/</code>:
-          </p>
-          <Snippet title="rework loop with on_reject: retry">{`1. Gate receives "reject" → run status becomes PAUSED at that gate (never rewinds)
-2. Fix the upstream artifact:
-   - If spec or plan changed (spec-scope), get review-spec / review-plan sign-off first
-     because resuming review-qa skips earlier gates
-3. Re-run speckit.contoso-review.qa-review in a fresh session (resume does not re-run it)
-4. Run: specify workflow resume <run-id> and answer the gate again`}</Snippet>
-          <Note tone="warn">
-            <strong>Validation is staged:</strong>{" "}
-            <code>workflow overlay add</code> checks YAML shape only;{" "}
-            <code>workflow resolve</code> checks base-step anchors;{" "}
-            <code>workflow run</code> checks step config such as{" "}
-            <code>on_reject</code> (only <code>abort</code>, <code>skip</code>,
-            or <code>retry</code> are valid — <code>on_reject: rework</code>{" "}
-            passes both <code>add</code> and <code>resolve</code> and fails only
-            at <code>run</code>).
-          </Note>
+          <SimFrame
+            title="Run the overlaid workflow: reject, fix, resume"
+            intro="Approve three gates, reject review-qa, fix the work outside the run, then resume the same gate."
+          >
+            <WorkflowRunner />
+          </SimFrame>
           <Quiz
             stepKey="lab23/caveats"
-            question="Why do both epic and review-epic in contoso-stages.yml use insert_before: specify instead of anchoring review-epic with insert_after: epic?"
+            question="In the runner you reject review-qa, apply the sample fix, refresh QA and press Resume. What stays unchanged?"
             options={[
-              "insert_after is only supported at the end of a workflow",
-              "Overlay anchors resolve against the base workflow's step list only — an overlay cannot anchor on a step it inserted itself, and sibling edits on the same base anchor apply in authoring order",
-              "Gates cannot use insert_after in Spec Kit",
+              "The QA verdict: the refreshed qa-review.md still shows the old unmet evidence until the gate is approved",
+              "The earlier gates: resume sends the run back to review-epic, so review-spec and review-plan ask again",
+              "The run ID, the step index and the gate: review-qa asks again on the same run, and nothing is approved for you",
             ]}
-            correct={1}
-            explain="epic is not in the base speckit workflow, so insert_after: epic fails at workflow resolve. Anchoring both on insert_before: specify inserts epic first and review-epic second, right before specify."
+            correct={2}
+            explain="Resume re-asks the same gate on the same run: 7996baf9, review-qa, step index 9. Only qa-review.md changed, and it changed outside the run. Nothing is approved until you answer the gate."
           />
         </>
       ),

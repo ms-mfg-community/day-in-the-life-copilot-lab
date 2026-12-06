@@ -1,20 +1,31 @@
 import lab21 from "./lab21-managed-settings-lockdown.svg";
+import lab21Still from "./lab21-managed-settings-lockdown-still.svg";
 import lab22 from "./lab22-speckit-org-catalog.svg";
+import lab22Still from "./lab22-speckit-org-catalog-still.svg";
 import lab23 from "./lab23-sdlc-gates-rework.svg";
+import lab23Still from "./lab23-sdlc-gates-rework-still.svg";
 import lab24 from "./lab24-funnel-task-dispatch.svg";
+import lab24Still from "./lab24-funnel-task-dispatch-still.svg";
 import lab26 from "./lab26-copilot-app-canvases.svg";
+import lab26Still from "./lab26-copilot-app-canvases-still.svg";
 
 /**
  * The animated execution captures the real Track 5 labs embed, copied from docs/images/labs/ byte for byte (LF endings):
  * kit-assets.test.ts fails when a copy drifts from its original, or when the title and description below stop matching the
  * SVG's own <title> and <desc>. Each is 1600x920, honours prefers-reduced-motion and contains no script.
  *
+ * Each also has a still copy, <name>-still.svg: the same file plus one line that switches every animation off. The animation
+ * loops for ever and an <img> gives the page no way to stop it, so the Figure shows the still copy and swaps in the animated
+ * one only when the learner presses Play animation. The same test fails when a still copy is anything but its original plus that line.
+ *
  * Every value is data, imported at build time. Nothing here fetches at run time.
  */
 
 export interface FigureAsset {
-  /** Where the bundled image is served from. */
+  /** Where the bundled animated image is served from. */
   src: string;
+  /** Where the still copy of the same image is served from: what the figure shows until the learner plays it. */
+  stillSrc: string;
   /** The SVG's own <title>: the image's alt text and the Enlarge dialog's name. */
   title: string;
   /** The SVG's own <desc>: the "Text description" under the figure. */
@@ -24,6 +35,7 @@ export interface FigureAsset {
 export const TRACK5_FIGURES = {
   lab21: {
     src: lab21,
+    stillSrc: lab21Still,
     title:
       "Lab 21 live execution capture: Enterprise AI Controls, managed-settings.json marketplace lockdown, and role bundle dry-run",
     description:
@@ -31,6 +43,7 @@ export const TRACK5_FIGURES = {
   },
   lab22: {
     src: lab22,
+    stillSrc: lab22Still,
     title:
       "Lab 22 live execution capture: Spec Kit 4-layer template resolution stack, org preset catalog governance, and bundle validation",
     description:
@@ -38,6 +51,7 @@ export const TRACK5_FIGURES = {
   },
   lab23: {
     src: lab23,
+    stillSrc: lab23Still,
     title:
       "Lab 23 live execution capture: Custom SDLC extension stages, workflow overlay attribution, gate pause state.json, and resume loop",
     description:
@@ -45,6 +59,7 @@ export const TRACK5_FIGURES = {
   },
   lab24: {
     src: lab24,
+    stillSrc: lab24Still,
     title:
       "Lab 24 live execution capture: Stage event routing funnel, executable task-prompt validation and dispatch, and approvals of record",
     description:
@@ -52,6 +67,7 @@ export const TRACK5_FIGURES = {
   },
   lab26: {
     src: lab26,
+    stillSrc: lab26Still,
     title:
       "Lab 26 live execution capture: Copilot App canvases (sdlc-board, code-map, release-composer), capability-token boundary, and audit dispatch",
     description:

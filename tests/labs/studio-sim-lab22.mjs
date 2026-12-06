@@ -593,7 +593,7 @@ test('A2.1 the figure sits after the privilege note, names its panels, and Enlar
   const dialog = page.getByRole('dialog', { name: /Lab 22 live execution capture/ });
   await dialog.waitFor();
   assert.equal(await dialog.evaluate((element) => element.open && element.matches(':modal')), true);
-  assert.equal(await dialog.locator('img').first().getAttribute('src').then((src) => src.includes('lab22-speckit-org-catalog')), true);
+  assert.equal(await dialog.locator('img').first().getAttribute('src').then((src) => src.includes('lab22-speckit-org-catalog-still')), true);
   await shot(page, 'lab22-A2-enlarged.png');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });

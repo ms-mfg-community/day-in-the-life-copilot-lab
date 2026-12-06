@@ -554,9 +554,12 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
     output: [
       "• epic: project:contoso-stages",
       "• qa-review: project:contoso-stages",
+      "✓ Resolved speckit: 10 steps, 4 from project:contoso-stages.",
       "Status: paused | Run ID: 7996baf9 (stopped at gate review-qa",
       '"status": "paused"',
-      "✓ Resumed run 7996baf9 at gate review-qa → approved. Workflow completed.",
+      // Resume cannot answer a gate: with no terminal the gate returns PAUSED and the run stays paused.
+      "Gate review-qa ran again. With no interactive terminal it returned PAUSED instead of prompting.",
+      "The browser runner in this lab is where a gate is answered.",
     ],
     unbadged: [],
   },

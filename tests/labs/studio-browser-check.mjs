@@ -353,7 +353,7 @@ const TRACK5_LABS = [
     stepKeys: ['lab21/bundle', 'lab21/lockdown'],
     bundleStepIdx: 0,
     quizStepIdx: 1,
-    quizCorrect: 1,
+    quizCorrect: 0,
     files: ['enterprise/qa-reviewer.agent.md'],
     verifyBefore: /enterprise\/qa-reviewer\.agent\.md/,
     verifyAfter: /QA reviewer boundary verified/,
@@ -396,7 +396,7 @@ const TRACK5_LABS = [
     stepKeys: ['lab23/overlay', 'lab23/caveats'],
     bundleStepIdx: 0,
     quizStepIdx: 1,
-    quizCorrect: 1,
+    quizCorrect: 2,
     files: ['.specify/workflows/overlays/speckit/contoso-stages.yml'],
     verifyBefore: /contoso-stages\.yml/,
     verifyAfter: /Workflow overlay verified/,
@@ -407,14 +407,18 @@ const TRACK5_LABS = [
       'specify workflow status 7996baf9 --json',
       'specify workflow resume 7996baf9',
     ],
+    // `resume` re-asks review-qa, and the bench has no interactive terminal, so the gate returns PAUSED and nothing is approved.
+    // The last entry is the last line the Cmd prints: the test waits for it to know the card has finished.
     output: [
       'Step attribution:',
       '• epic: project:contoso-stages',
       '• qa-review: project:contoso-stages',
       '• specify: base',
+      '✓ Resolved speckit: 10 steps, 4 from project:contoso-stages.',
       'Status: paused | Run ID: 7996baf9 (stopped at gate review-qa — resume with: specify workflow resume 7996baf9)',
       '"status": "paused"',
-      '✓ Resumed run 7996baf9 at gate review-qa → approved. Workflow completed.',
+      'Gate review-qa ran again. With no interactive terminal it returned PAUSED instead of prompting.',
+      'The browser runner in this lab is where a gate is answered.',
     ],
     liveLines: [],
   },
@@ -596,8 +600,9 @@ test('track5Labs21To24And26.browser.insertRunCmdVerifyAndQuizCompleteInRealBrows
       assert.equal(finished[key], true, `${key} is recorded as done`);
     }
   }
-  // The Lab 23 run really parked on its gate and was resumed on the server.
-  assert.match(await workspaceFile('.specify/workflows/runs/7996baf9/state.json'), /"status": "completed"/);
+  // The Lab 23 run really parked on its gate on the server, and `resume` re-asked that gate: with no interactive terminal it
+  // returned PAUSED, so the run is still paused and nothing was approved for the learner.
+  assert.match(await workspaceFile('.specify/workflows/runs/7996baf9/state.json'), /"status": "paused"/);
   // Five labs each completed the two steps this test drives; Track 5's denominator is read off the rail.
   assert.equal((await page.locator('.rail-track-progress').allTextContents())[4], `10/${track5Total}`);
   // A lab's heading is done once every one of its steps is, so a lab with more steps than this test drives
@@ -607,8 +612,9 @@ test('track5Labs21To24And26.browser.insertRunCmdVerifyAndQuizCompleteInRealBrows
   await evidence('AC4-lab-studio-e2e.png');
 });
 
-// Lab 23's first step invites the learner to break the overlay (`on_reject: rework`). The bench's Cmd and the
-// step's Verify judge that one file, so they must agree, and inserting the card again must put the file back.
+// Lab 23's first step invites the learner to break the overlay (`on_reject: rework`). The bench's run and the step's Verify
+// judge that one file with the same full check, so they must agree (resolve checks anchors only, so it passes the value),
+// and inserting the card again must put the file back.
 test('lab23Overlay.browser.reworkOnOneGateIsRefusedByTheBenchAndTheVerifierUntilTheCardIsInsertedAgain', async () => {
   const file = '.specify/workflows/overlays/speckit/contoso-stages.yml';
   await openLab(23);
@@ -628,7 +634,8 @@ test('lab23Overlay.browser.reworkOnOneGateIsRefusedByTheBenchAndTheVerifierUntil
   });
   assert.equal(saved.status(), 200);
 
-  // The bench refuses it: resolve and run both name the bad value, and no run is parked for status or resume to find.
+  // Resolve passes it (it checks anchors only, as real Spec Kit does) and prints its tick. Run refuses it and names the bad value
+  // once, and no run is parked for status or resume to find: each of them reports the run as missing.
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   const cmd = page.locator('.manual .snippet').filter({
     has: page.getByRole('button', { name: 'Run it ▸', exact: true }),
@@ -636,7 +643,8 @@ test('lab23Overlay.browser.reworkOnOneGateIsRefusedByTheBenchAndTheVerifierUntil
   await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
   await page.waitForFunction(() => [...document.querySelectorAll('.terminal .term-line.error')]
     .filter((line) => line.textContent.includes("run '7996baf9' not found")).length === 2);
-  assert.equal(await page.locator('.terminal .term-line.error', { hasText: "(found 'rework')" }).count(), 2);
+  assert.equal(await page.locator('.terminal .term-line', { hasText: '✓ Resolved speckit' }).count(), 1, 'resolve passes the rework value');
+  assert.equal(await page.locator('.terminal .term-line.error', { hasText: "(found 'rework')" }).count(), 1, 'only run refuses it');
   assert.equal(await page.locator('.terminal .term-line', { hasText: 'Status: paused' }).count(), 0);
   const parked = await context.request.get(`${base}/api/sandbox/file`, {
     params: { path: '.specify/workflows/runs/7996baf9/state.json' },
