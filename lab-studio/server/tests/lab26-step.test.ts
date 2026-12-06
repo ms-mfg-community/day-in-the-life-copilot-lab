@@ -316,7 +316,7 @@ describe("the board at the start, as the step renders it", () => {
   it("bundledLine.saysTheHelpersAreTheBundledExampleNotTheLearnersWorkspaceCode", () => {
     const line = /<p class="brd-bundled"[^>]*>([^<]*)<\/p>/.exec(frame())?.[1] ?? "";
 
-    expect(line).toContain("computeReadiness, filterByLabel and escapeHtml");
+    expect(line).toContain("computeReadiness, filterByLabel, filterByState and escapeHtml");
     expect(line).toContain("bundled example");
     expect(line).toContain("not your workspace code");
   });
