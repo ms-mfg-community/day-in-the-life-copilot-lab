@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { DATASET, FEATURE, QA_KEY, type Dataset } from "../../client/src/labs/sims/lab25/fixture.js";
 import {
+  clockOf,
   countsForKey,
+  dayOf,
   gateLogsFor,
   keysOf,
   provenance,
@@ -241,6 +243,10 @@ describe("keys, counts and labels", () => {
 
   it("whenOf.anIsoTime.isTheMonthDayAndMinuteInUtc", () => {
     expect(whenOf("2026-09-02T06:27:35.750Z")).toBe("09-02 06:27");
+  });
+
+  it("dayOf.andClockOf.splitAnIsoTimeWithoutReadingAnyTimeZone", () => {
+    expect([dayOf("2026-09-02T06:27:35.750Z"), clockOf("2026-09-02T06:27:35.750Z")]).toEqual(["09-02", "06:27"]);
   });
 });
 

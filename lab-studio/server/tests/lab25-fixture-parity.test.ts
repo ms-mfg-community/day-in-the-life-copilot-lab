@@ -70,6 +70,7 @@ interface RealDataset {
 }
 type Rows = Record<string, unknown>[];
 interface Mirror {
+  RUNNERS: Record<string, unknown>;
   costDoubleCount: (t: RealDataset) => Rows;
   costPerTask: (t: RealDataset) => Rows;
   rejectRate: (t: RealDataset) => Rows;
@@ -115,6 +116,14 @@ describe("the bundled KQL texts", () => {
     const exported = Object.keys(mirror);
 
     expect(PRESETS.map((preset) => preset.mirror).filter((name) => !exported.includes(name))).toEqual([]);
+  });
+
+  it.each(PRESETS)("kql.$id.hasAnOfflineCommandTheRealCliAccepts", (preset) => {
+    const [command, argument] = preset.cli.split(" ");
+    const cli = lf(readFileSync(resolve(FIXTURES, "lab25.mjs"), "utf8"));
+
+    expect(cli).toContain(`command === '${command}'`);
+    expect(command === "query" ? Object.keys(mirror.RUNNERS) : [FEATURE]).toContain(argument);
   });
 
   it("kql.theProvenanceFile.runsFromLine12ToLine29WithTheUnionTheConsoleDescribes", () => {
