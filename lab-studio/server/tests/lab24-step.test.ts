@@ -119,7 +119,7 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
     const figure = /<figure class="kit-figure">[\s\S]*?<\/figure>/.exec(markup)?.[0] ?? "";
 
     expect(markup.match(/<figure class="kit-figure">/g)).toHaveLength(1);
-    expect(figure).toMatch(/<img [^>]*src="[^"]*lab24-funnel-task-dispatch[^"]*\.svg"/);
+    expect(figure).toMatch(/<img [^>]*src="[^"]*lab24-funnel-task-dispatch-still[^"]*\.svg"/);
     expect(figure).toContain(
       'alt="Lab 24 live execution capture: Stage event routing funnel, executable task-prompt validation and dispatch, and approvals of record"',
     );
