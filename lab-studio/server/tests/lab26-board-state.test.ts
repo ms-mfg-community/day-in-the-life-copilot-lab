@@ -237,6 +237,15 @@ describe("the adversarial board", () => {
     expect(numbers(state)).toEqual([]);
     expect(viewOf(state).summary).toBe("Closed: 0 of 1 issue");
   });
+
+  it("theHostileLabel.isAChoiceThatShowsTheOneIssueAndNamesItselfAsTextInTheSummary", () => {
+    const state = run(fixture("adversarial"), filter(label("<b>bold-label</b>")));
+
+    expect(numbers(state)).toEqual([999]);
+    expect(viewOf(state).summary).toBe("Label <b>bold-label</b>: 1 of 1 issue");
+    expect(messageOf(state, filter(label("<b>bold-label</b>")))).toBe("Label <b>bold-label</b>: 1 of 1 issue. 1 ready.");
+    expect(pressed(viewOf(state).labels)).toEqual(["<b>bold-label</b>"]);
+  });
 });
 
 describe("the inspector", () => {

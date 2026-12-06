@@ -92,8 +92,8 @@ function Inspector({ inspector }: { inspector: InspectorView }): JSX.Element {
       <p className="brd-small" data-brd="encoded-line">
         {encodedLine(inspector.title)}
       </p>
-      {changedLabels.map((label) => (
-        <p className="brd-small" key={label.raw} data-brd="label">
+      {changedLabels.map((label, at) => (
+        <p className="brd-small" key={`${at}:${label.raw}`} data-brd="label">
           Label <span className="brd-text">{label.raw}</span> → <span className="brd-text">{label.encoded}</span>
         </p>
       ))}
@@ -110,13 +110,13 @@ function Inspector({ inspector }: { inspector: InspectorView }): JSX.Element {
       ) : null}
       <p className="brd-k">Synthetic details, invented for teaching</p>
       {bare ? <p className="brd-small">No linked pull request or check in the fixture.</p> : null}
-      {synthetic.pullRequests.map((pr) => (
-        <p className="brd-small" key={pr.number}>
+      {synthetic.pullRequests.map((pr, at) => (
+        <p className="brd-small" key={`${at}:${pr.number}`}>
           Linked PR #{pr.number} {pr.state}: <span className="brd-text">{pr.title}</span>
         </p>
       ))}
-      {synthetic.checks.map((check) => (
-        <p className="brd-small" key={check.name}>
+      {synthetic.checks.map((check, at) => (
+        <p className="brd-small" key={`${at}:${check.name}`}>
           Check <span className="brd-text">{check.name}</span>: {check.conclusion}
         </p>
       ))}
@@ -155,6 +155,13 @@ function Row({ row, view, act }: { row: RowView; view: BoardView; act: Act }): J
 }
 
 export function RowList({ view, act }: { view: BoardView; act: Act }): JSX.Element {
+  if (view.rows.length === 0) {
+    return (
+      <p className="brd-empty" data-brd="empty">
+        No issue matches this filter.
+      </p>
+    );
+  }
   return (
     <ul className="brd-rows" role="list" aria-label="Issues on the board" data-brd="rows">
       {view.rows.map((row) => (

@@ -264,6 +264,13 @@
   content: "✕ " / "";
 }
 
+.manual .brd .brd-empty {
+  padding: 8px 10px;
+  color: var(--brd-quiet);
+  border: 1px dashed #8794a1;
+  border-radius: 8px;
+}
+
 .brd .brd-aside {
   padding: 6px 10px;
   background: var(--sim-soft);

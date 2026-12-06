@@ -133,6 +133,30 @@ describe("lab26/canvas is a simulation that completes the step", () => {
   });
 });
 
+describe("a board with no rows says so instead of drawing an empty list", () => {
+  it("rowList.noRows.rendersTheMessageAndNoList_andRowsRenderTheirTitlesAsEscapedText", async () => {
+    const parts = await vi.importActual<{ RowList: (props: { view: unknown; act: () => void }) => ReactElement }>(
+      resolve(sims, "BoardParts.tsx"),
+    );
+    const view = (rows: unknown[]): unknown => ({ rows, inspector: null });
+    const row = {
+      number: 999,
+      title: `<img src=x onerror=alert(1)>`,
+      status: "ready",
+      tone: "ready",
+      inspected: false,
+      action: { type: "inspect", issue: 999 },
+    };
+
+    const empty = renderToStaticMarkup(createElement(parts.RowList, { view: view([]), act: () => undefined }));
+    const one = renderToStaticMarkup(createElement(parts.RowList, { view: view([row]), act: () => undefined }));
+
+    expect(empty).toBe('<p class="brd-empty" data-brd="empty">No issue matches this filter.</p>');
+    expect(one).toContain('<p class="brd-title" data-brd="title">&lt;img src=x onerror=alert(1)&gt;</p>');
+    expect(one).not.toContain("<img");
+  });
+});
+
 describe("the lab's animated figure follows the privilege note", () => {
   it("body.isTheNoteThenTheFigureThenTheSimulation", () => {
     const markup = html(step(CANVAS).body);

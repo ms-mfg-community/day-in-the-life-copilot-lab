@@ -376,6 +376,8 @@ test('lab26.a1.theFiltersMayBeAppliedAfterSwitchingToTheAdversarialBoardAndStill
   await button(page, 'Closed').click();
   assert.deepEqual(await rowNumbers(page), [], 'Closed holds no issue of the adversarial board');
   assert.equal(await summaryOf(page), 'Closed: 0 of 1 issue');
+  assert.equal(squash(await sim(page).locator('[data-brd="empty"]').innerText()), 'No issue matches this filter.');
+  assert.equal(await sim(page).locator('[data-brd="rows"]').count(), 0, 'an empty board shows its message and no empty list');
   await liveSays(page, 'Closed: 0 of 1 issue. No issue matches.');
   assert.deepEqual(await progress(page), {}, 'no inspector yet');
   await button(page, 'All').click();
@@ -397,6 +399,23 @@ test('lab26.a1.aFilterNeverCompletesItAndInspectingAnotherRowDoesNotCountForTheH
   assert.deepEqual(await progress(page), {}, 'inspecting benign rows does not complete the step');
   assert.match(await sim(page).locator('[data-brd="todo"]').innerText(), /Inspect #999 on the adversarial board/);
   bench.assertNoBenchCalls();
+});
+
+test('lab26.a1.theHostileLabelIsATextChoiceThatFiltersLikeAnyOtherAndRunsNothing', async () => {
+  const { page, bench } = await openBoard();
+
+  await button(page, 'Adversarial board').click();
+  await button(page, '<b>bold-label</b>').click();
+
+  assert.deepEqual(await rowNumbers(page), [999]);
+  assert.equal(await summaryOf(page), 'Label <b>bold-label</b>: 1 of 1 issue', 'the label names itself as text in the summary');
+  await liveSays(page, 'Label <b>bold-label</b>: 1 of 1 issue. 1 ready.');
+  assert.deepEqual(await pressedNames(page), ['Adversarial board', 'All', '<b>bold-label</b>']);
+  assert.equal(await sim(page).locator('b').count(), 0, 'no b element: the label is text in the chip, the summary and the inspector');
+  await button(page, 'Inspect #999').click();
+  assert.equal(await sim(page).locator('b').count(), 0);
+  bench.assertNoBenchCalls();
+  await snap(page, 'lab26-4-hostile-label-filter-is-text.png');
 });
 
 test('lab26.a1.aFilterThatHidesTheInspectedRowClosesItsInspector_andSwitchingBoardsStartsFromAll', async () => {
