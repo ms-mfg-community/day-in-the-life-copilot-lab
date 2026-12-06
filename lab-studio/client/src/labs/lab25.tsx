@@ -97,6 +97,11 @@ export const lab25: Lab = {
             <code>chat &lt;model&gt;</code> and{" "}
             <code>execute_tool &lt;tool&gt;</code> spans:
           </p>
+          <p>
+            <strong>Schematic, not a single trace:</strong> one turn&apos;s
+            shape; fixture baseline-window totals, rounded, before the bundle
+            change.
+          </p>
           <SpanTreeDiagram
             id="lab25-span-tree"
             title="span tree and the 2× AIC double-count trap"
@@ -114,11 +119,6 @@ export const lab25: Lab = {
               </>
             }
           />
-          <p>
-            <strong>Schematic, not a single trace:</strong> the
-            fixture&apos;s baseline-window totals, rounded. The next step
-            computes them.
-          </p>
           <p>
             Author the governed <code>telemetry</code> managed-settings block
             with all six fine-grained <code>capture</code> classes off, legacy{" "}
@@ -143,7 +143,7 @@ export const lab25: Lab = {
         <>
           <SimFrame
             title="KQL preset console"
-            intro="Synthetic data, computed in your browser."
+            intro="Fixture: run provenance, select qa-review, compare file revision IDs, hide the span key before answering."
           >
             <QueryConsole />
           </SimFrame>

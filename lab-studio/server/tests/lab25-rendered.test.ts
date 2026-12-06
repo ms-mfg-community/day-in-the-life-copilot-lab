@@ -126,16 +126,16 @@ describe("step 1 is what it was, with one added line", () => {
     });
   });
 
-  it("step1.theSchematicLine.saysTheFiguresAreTheBaselineWindowTotalsRoundedAndNotASingleTrace", () => {
+  it("step1.theSchematicLine.saysTheShapeIsOneTurnAndTheFiguresAreRoundedBaselineTotalsBeforeTheBundleChange", () => {
     const text = plain(htmlOf(telemetry.body));
 
-    expect(text).toContain("Schematic, not a single trace: the fixture's baseline-window totals, rounded. The next step computes them.");
+    expect(text).toContain("Schematic, not a single trace: one turn's shape; fixture baseline-window totals, rounded, before the bundle change.");
   });
 
-  it("step1.theSchematicLine.sitsRightAfterTheSpanTree", () => {
+  it("step1.theSchematicLine.sitsRightBeforeTheSpanTree", () => {
     const html = htmlOf(telemetry.body);
 
-    expect(html.indexOf("</figure>") < html.indexOf("Schematic, not a single trace") && html.indexOf("Schematic, not a single trace") < html.indexOf("Author the governed")).toBe(true);
+    expect(html.indexOf("Schematic, not a single trace") < html.indexOf("<figure")).toBe(true);
   });
 
   it("step1.theSchematicLine.doesNotSayTheDoubledTotalBeforeALearnerToggles", () => {
@@ -200,6 +200,14 @@ describe("step 2 is the console, then the quiz", () => {
 
   it("step2.theStep.leadsWithTheInteractionNotWithProse", () => {
     expect(html().startsWith('<section class="sim-frame"')).toBe(true);
+  });
+
+  it("step2.theIntro.guidesTheLearnerThroughTheQaProofBeforeTheQuiz", () => {
+    const rendered = html();
+    const intro = rendered.indexOf("run provenance, select qa-review, compare file revision IDs, hide the span key before answering");
+
+    expect(intro).toBeGreaterThan(-1);
+    expect(intro).toBeLessThan(rendered.indexOf('data-qc="console"'));
   });
 
   it("step2.theQuiz.isBoundToItsOwnStepAndNotTheOldCostQuestion", () => {

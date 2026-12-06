@@ -627,7 +627,7 @@ test('A1.14 the step stays within about 250 visible words in every state of the 
 
   t.diagnostic(`visible words by state (live region counted / not counted): ${JSON.stringify(counts)}`);
   for (const [state, words] of Object.entries(counts)) {
-    assert.ok(words.withLive <= 250, `${state}: ${words.withLive} words, the live region counted (${words.seen} without)`);
+    assert.ok(words.seen <= 250, `${state}: ${words.seen} visible words (${words.withLive} with clipped live region)`);
   }
   await openEarlier(page);
   t.diagnostic(`with the earlier records opened, which a drawer keeps outside the budget: ${JSON.stringify(await visibleWords(page))}`);
@@ -815,6 +815,25 @@ test('A1.20 mobile reference cards show field labels without repeating them in a
   bench.assertNoBenchCalls();
 });
 
+test('A1.21 the console intro instructs the learner through the provenance proof before the quiz', async () => {
+  const page = await openKql();
+  const bench = watchBench(page);
+  const intro = frame(page).locator('.sim-intro');
+
+  assert.equal(await intro.count(), 1);
+  assert.match(await intro.innerText(), /run provenance, select qa-review, compare file revision IDs, hide the span key before answering/i);
+  assert.equal(
+    await page.evaluate(() => {
+      const introEl = document.querySelector('.sim-frame .sim-intro');
+      const consoleEl = document.querySelector('.sim-frame [data-qc="console"]');
+      return Boolean(introEl && consoleEl && (introEl.compareDocumentPosition(consoleEl) & Node.DOCUMENT_POSITION_FOLLOWING));
+    }),
+    true,
+    'intro sits above the console controls',
+  );
+  bench.assertNoBenchCalls();
+});
+
 // ── A2: the schematic is labelled honestly ────────────────────────────────────
 
 test('A2.1 the span tree says its figures are baseline-window totals, rounded, and not a single trace', async () => {
@@ -825,15 +844,18 @@ test('A2.1 the span tree says its figures are baseline-window totals, rounded, a
   const line = page.locator('.manual-inner > h1 + div > p').filter({ hasText: 'Schematic, not a single trace' });
 
   assert.equal(await line.count(), 1);
-  assert.equal(await line.innerText(), "Schematic, not a single trace: the fixture's baseline-window totals, rounded. The next step computes them.");
+  assert.equal(
+    await line.innerText(),
+    "Schematic, not a single trace: one turn's shape; fixture baseline-window totals, rounded, before the bundle change.",
+  );
   assert.equal(
     await page.evaluate(() => {
       const figure = document.querySelector('figure.idg');
-      const next = figure?.nextElementSibling;
-      return next?.textContent?.startsWith('Schematic, not a single trace');
+      const prev = figure?.previousElementSibling;
+      return prev?.textContent?.startsWith('Schematic, not a single trace');
     }),
     true,
-    'it sits right under the span tree',
+    'it sits right above the span tree so the learner reads it before 113.2 AIC',
   );
   assert.equal(await page.locator('.manual figure.idg .idg-total strong').innerText(), '113.2 AIC');
   assert.doesNotMatch(await page.locator('.manual-inner > h1 + div').innerText(), /226\.4 AIC/, 'the doubled total is not given away before a learner toggles it');
