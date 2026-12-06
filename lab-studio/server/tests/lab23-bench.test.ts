@@ -169,6 +169,19 @@ describe("run keeps the full check, so rework is refused there and only there", 
     expect(fileExists(RUN_STATE_PATH)).toBe(false);
   });
 
+  it("run.rejectedRerun.preservesTheExistingPausedStateFile", () => {
+    writeOverlay();
+    run("specify workflow run speckit");
+    run("specify workflow resume 7996baf9");
+    const paused = readWorkspaceFile(RUN_STATE_PATH);
+    writeOverlay(withRework(OVERLAY_YML));
+
+    const refused = run("specify workflow run speckit");
+
+    expect(textOf(refused)).toContain("(found 'rework')");
+    expect(readWorkspaceFile(RUN_STATE_PATH)).toBe(paused);
+  });
+
   it("verify.reworkOnReject.stillFailsTheStepsOwnCheck", () => {
     writeOverlay(withRework(OVERLAY_YML));
 
@@ -266,6 +279,18 @@ describe("resume re-asks the gate, and with no interactive terminal it returns P
 
     expect(second).toBe(first);
     expect(JSON.parse(readWorkspaceFile(RUN_STATE_PATH)).status).toBe("paused");
+  });
+
+  it("resume.afterTheOverlayChanges.reasksFromTheSavedRunInsteadOfValidatingTheCurrentOverlay", () => {
+    parkTheRun();
+    const saved = JSON.parse(readWorkspaceFile(RUN_STATE_PATH));
+    writeOverlay(withRework(OVERLAY_YML));
+
+    const resumed = run("specify workflow resume 7996baf9");
+
+    expect(hasError(resumed)).toBe(false);
+    expect(textOf(resumed)).toContain("Gate review-qa ran again.");
+    expect(JSON.parse(readWorkspaceFile(RUN_STATE_PATH))).toEqual(saved);
   });
 
   it("status.afterResume.stillReadsPausedInTextAndJson", () => {

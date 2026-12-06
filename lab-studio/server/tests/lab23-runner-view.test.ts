@@ -156,6 +156,25 @@ describe("the runner at a gate", () => {
     expect(text).toContain("illustrative");
   });
 
+  it("view.afterEachCommand.replacesThePreviousSampleWithThatCommandsArtifact", () => {
+    const samples = [
+      [1, "epic", ".specify/epics/enrollment-cap/epic.md", "Specs under this epic"],
+      [3, "specify", "specs/001-enrollment-cap/spec.md", "FR-002"],
+      [5, "plan", "specs/001-enrollment-cap/plan.md", "pure EnrollmentCapPolicy"],
+      [7, "tasks", "specs/001-enrollment-cap/tasks.md", "T014"],
+      [8, "implement", "EnrollmentCapPolicy.cs", "currentEnrollments <= course.Capacity"],
+    ] as const;
+
+    for (const [actions, command, file, evidence] of samples) {
+      const html = markup(play(...TO_REVIEW_QA.slice(0, actions)));
+      const panels = [...html.matchAll(/<section[^>]* aria-label="Sample artifact from ([^"]+)">([\s\S]*?)<\/section>/g)];
+      expect(panels.map((panel) => panel[1]), command).toEqual([command]);
+      const sample = plain(panels[0]?.[2] ?? "");
+      expect(sample).toContain(`${file} · illustrative`);
+      expect(sample).toContain(evidence);
+    }
+  });
+
   it("view.afterTheFirstClick.showsTheVirtualStateFileAndWhatChangedInIt", () => {
     const state = play(next);
     const json = stateJsonOf(state);
