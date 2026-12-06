@@ -154,6 +154,35 @@ test('A1.3 append and prepend put the governance fragment on opposite sides of t
   bench.assertNoBenchCalls();
 });
 
+test('A1.3a the layer controls explain priority and the extension replaces the schematic core excerpt', async () => {
+  const page = await open();
+  const bench = watchBench(page);
+  const layers = page.getByRole('group', { name: 'Layers present for plan-template' });
+  const choices = page.locator('.comp-set').filter({ has: layers });
+  const preview = page.locator('[data-comp="preview"]');
+  const priority = choices.getByText(/Preset priority defaults to 10\. A lower number wins; a tie goes to the first id alphabetically\./);
+  await priority.waitFor({ state: 'visible' });
+  assert.match(await preview.locator('[data-block="base"] .comp-tag').innerText(), /core · schematic$/);
+
+  await layers.getByRole('button', { name: 'Illustrative extension', exact: true }).click();
+  const withExtension = await snapshot(page);
+
+  assert.equal(withExtension.top, PRESET_SOURCE, 'the extension does not outrank the preset wrapper');
+  assert.deepEqual(withExtension.chain.map(({ role, source }) => [role, source]), [
+    ['base', 'extension:example-ext v1.0.0'],
+    ['wrap', PRESET_SOURCE],
+  ]);
+  assert.deepEqual(withExtension.blocks, ['gate', 'extension', 'sign-off']);
+  assert.match(withExtension.text[1], /An extension's plan template/);
+  assert.match(await preview.locator('[data-block="extension"] .comp-tag').innerText(), /extension:example-ext v1\.0\.0 · schematic$/);
+  assert.equal(await preview.locator('[data-block="base"]').count(), 0, 'the core excerpt no longer contributes');
+  await shot(page, 'lab22-A1-3a-schematic-extension.png');
+
+  await button(page, 'Illustrative extension').click();
+  assert.deepEqual((await snapshot(page)).blocks, ['gate', 'base', 'sign-off']);
+  bench.assertNoBenchCalls();
+});
+
 test('A1.4 removing the source token alone leaves the installed result unchanged', async () => {
   const page = await open();
   const bench = watchBench(page);
@@ -458,6 +487,31 @@ for (const { control, slug } of HIDING_LAYERS) {
     await shot(page, `lab22-A1-15-${slug}-repaired-step-complete.png`);
   });
 }
+
+test('A1.16 removing one of two masking layers does not show the broken wrap or complete the drill', async () => {
+  const page = await open();
+  const bench = watchBench(page);
+  for (const name of ['Fixture preset', 'Project override', 'Edit source wrapper', 'Reinstall']) {
+    await button(page, name).click();
+  }
+  assert.equal((await snapshot(page)).top, 'project override');
+  assert.deepEqual(await files(page), { source: 'missing', installed: 'missing' });
+
+  await button(page, 'Project override').click();
+  const stillMasked = await snapshot(page);
+
+  assert.deepEqual(stillMasked.warnings, []);
+  assert.deepEqual(stillMasked.blocks, ['base'], 'the fixture preset is still off, so only core contributes');
+  assert.equal(await page.locator('[data-comp="drill-hidden"]').innerText(), HIDDEN_BREAK);
+  await shot(page, 'lab22-A1-16-one-layer-still-masks.png');
+
+  await button(page, 'Restore source wrapper').click();
+  await button(page, 'Reinstall').click();
+  assert.deepEqual(await files(page), { source: 'present', installed: 'present' });
+  assert.equal((await progress(page))[STEP], undefined, 'an installed break that never rendered cannot earn completion');
+  assert.equal(await page.locator('[data-comp="drill-hidden"]').count(), 0);
+  bench.assertNoBenchCalls();
+});
 
 // ── A2: the animated figure ───────────────────────────────────────────────────
 

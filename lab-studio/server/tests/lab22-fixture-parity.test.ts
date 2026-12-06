@@ -413,6 +413,14 @@ describe("the bench agrees with the fixtures and with the explorer", () => {
     expect(texts(`specify bundle validate --path ${BUNDLE_PATH} --offline`)).toEqual(expected);
   });
 
+  it("bundleValidate.offline.acceptsTheSameFixturePathWithWindowsSeparators", () => {
+    const windowsPath = BUNDLE_PATH.replaceAll("/", "\\");
+    const canonical = bench(`specify bundle validate --path ${BUNDLE_PATH} --offline`);
+
+    expect(bench(`specify bundle validate --path ${windowsPath} --offline`)).toEqual(canonical);
+    expect(canonical.at(-1)).toMatchObject({ text: `✓ ${bundle.id} is well-formed and valid.`, tone: "success", sim: true });
+  });
+
   it("bundleValidate.online.listsEachUnresolvedReferenceWithItsVersionAndNotThePreset", () => {
     const expected = [
       "Manifest is invalid:",
