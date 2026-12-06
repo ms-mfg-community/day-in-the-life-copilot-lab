@@ -833,6 +833,23 @@ test('b1.6.resetStartsTheExerciseOverAndKeepsTheStepsProgress', async () => {
   bench.assertNoBenchCalls();
 });
 
+test('b1.qa.aRefusedForcedReinstallKeepsTheExistingResolvedWorkflow', async () => {
+  const { page, bench } = await openDeclare();
+  await declareAndResolve(page);
+  assert.deepEqual(await mapNodeIds(page), TEN_IDS);
+
+  // The real lab tries the broken copy after it has already installed the extension.
+  await click(page, 'Shorten the epic name');
+  await click(page, 'Try specify extension add --dev');
+  const refused = await attemptText(page);
+  assert.match(refused, /\$ specify extension add --dev \/tmp\/broken-copy --force/);
+  assert.match(refused, /Validation Error: Command 'speckit\.contoso\.epic' must use extension namespace 'contoso-review'/);
+  assert.deepEqual(await mapNodeIds(page), TEN_IDS, 'a refused replacement leaves the previous resolution intact');
+  assert.match(await page.locator('[data-wfr-dcl="resolve"]').innerText(), /✓ Resolve passed/);
+  assert.deepEqual(await progress(page), { 'lab23/overlay': true });
+  bench.assertNoBenchCalls();
+});
+
 test('b1.layout.theExerciseNeverOverflowsHorizontallyAtTheManualColumnOrAt390x844', async () => {
   for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
     const narrow = await browser.newContext({ viewport });
@@ -1070,6 +1087,33 @@ test('b2.7.theDrillDoesNotTouchARunInProgressInTheRunner', async () => {
   assert.equal(await rawStateText(page), before, 'state.json is byte for byte what it was');
   assert.match(await stepRow(page, 'review-epic').innerText(), /paused here/);
   assert.deepEqual(await progress(page), {}, 'the drill completes nothing: the quiz completes the step');
+  bench.assertNoBenchCalls();
+});
+
+test('b2.qa.resetFromTheDrillClearsItsResultsAndTheParkedRunner', async () => {
+  const { page, bench } = await openRunner();
+  const runnerTab = page.getByRole('tab', { name: 'Run the workflow' });
+  const drillTab = page.getByRole('tab', { name: 'Try a broken overlay' });
+
+  await click(page, 'Run next step');
+  await click(page, 'Reject');
+  assert.equal((await rawStateJson(page)).status, 'paused');
+  await drillTab.click();
+  await click(page, 'on_reject: rework');
+  for (const name of ['Add', 'Resolve', 'Run']) await click(page, name);
+  assert.match(await stageRowText(page, 'run'), /✕ refused/);
+
+  await button(page, 'Reset ↺').click();
+  await button(page, 'Run next step').waitFor();
+  assert.equal(await runnerTab.getAttribute('aria-selected'), 'true');
+  assert.equal(await page.locator('[data-wfr="state-json"]').count(), 0);
+
+  await drillTab.click();
+  assert.equal(await isPressed(page, 'on_reject: rework'), false, 'reset removes the drill edit');
+  assert.equal(await page.locator('[data-wfr-drl="changed-line"]').count(), 0);
+  assert.match(await stageRowText(page, 'add'), /not run yet/);
+  assert.equal(await isDimmed(page, 'Resolve'), true, 'a fresh Add is needed before resolving again');
+  assert.equal(await isDimmed(page, 'Run'), true);
   bench.assertNoBenchCalls();
 });
 
