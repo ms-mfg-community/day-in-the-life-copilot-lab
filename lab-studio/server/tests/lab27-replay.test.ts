@@ -446,7 +446,7 @@ describe("the path to restored is walked on one trial", () => {
     expect([machine.verdictOf(back)?.passed, back.milestone]).toEqual([true, "saw-pass"]);
   });
 
-  it("aBrokenTrialLeftForTheProfileReadIsNotRestoredEither", () => {
+  it("theProfileReadAfterABrokenTrialStartsThePathOverAndNeverAdvancesIt", () => {
     expect(run(...BROKEN_RECORDED_TRIAL, TO_PROFILE, END, RESET).milestone).toBe("start");
   });
 
