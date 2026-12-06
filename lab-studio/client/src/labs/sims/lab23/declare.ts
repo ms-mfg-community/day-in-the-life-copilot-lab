@@ -81,6 +81,14 @@ export const canAddOverlay = (state: DeclareState): boolean => state.installed &
 export const canResolve = (state: DeclareState): boolean => state.add?.ok === true && state.resolve === null;
 export const isResolved = (state: DeclareState): boolean => state.resolve?.ok === true;
 
+/** What the place card says to do next. The order is declare, add, resolve. */
+export function placeHint(state: DeclareState): string {
+  if (isResolved(state)) return "Resolved: the map below now lists all ten steps.";
+  if (canResolve(state)) return "Next: Resolve.";
+  if (canAddOverlay(state)) return "Next: Add overlay.";
+  return "Declare first: Add overlay opens once the extension is added.";
+}
+
 // ── the manifest the learner is trying to add ──────────────────────────────────
 
 /** The command names the manifest declares now: the shortened name stands in for the first. */
@@ -164,7 +172,7 @@ function addOverlay(state: DeclareState): DeclareState {
   const checked = checkAdd(FIXTURE_OVERLAY);
   return commit(
     state,
-    { add: { ...checked, output: [...checked.output, LANDS_AT] } },
+    { add: { ...checked, output: [...checked.output.slice(0, 1), LANDS_AT] } },
     "Add overlay",
     `Added the overlay (simulated): its manifest shape is valid. It lands under ${WORKFLOW_ID}, the workflow it extends.`,
   );
@@ -174,9 +182,11 @@ function resolveOverlay(state: DeclareState): DeclareState {
   if (!canResolve(state)) return state;
   const placed = FIXTURE_OVERLAY.edits.length;
   const total = resolveOrder(FIXTURE_OVERLAY).length;
+  const checked = checkResolve(FIXTURE_OVERLAY);
   return commit(
     state,
-    { resolve: checkResolve(FIXTURE_OVERLAY) },
+    // The map lists the steps, so the result keeps its one-line summary.
+    { resolve: { ...checked, output: checked.output.slice(0, 1) } },
     "Resolve",
     `Resolved ${WORKFLOW_ID}: ${total} steps, ${placed} from ${OVERLAY_SOURCE}. The map now shows the four inserted steps, marked overlay.`,
   );
@@ -249,3 +259,13 @@ export const mapTitle = (state: DeclareState): string =>
   isResolved(state)
     ? `Overlaid workflow: ${resolveOrder(FIXTURE_OVERLAY).length} steps`
     : `Base workflow: ${BASE_STEP_IDS.length} steps`;
+
+/** Where a step anchors, in the overlay's own words, or that it is a base step the overlay anchors on. */
+export const describeAnchor = (node: MapNode): string =>
+  node.placedBy
+    ? `${node.placedBy.operation}: ${node.placedBy.anchor} (edit ${node.placedBy.edit})`
+    : "none: a step of the base workflow";
+
+/** What the live region says when a step is selected: its role, where it comes from, where it anchors and why. */
+export const describeNode = (node: MapNode): string =>
+  `${node.id}, ${node.tag}. Attribution: ${node.attribution}. Anchor: ${describeAnchor(node)}. ${node.why}`;

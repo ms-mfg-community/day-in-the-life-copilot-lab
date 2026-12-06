@@ -5,15 +5,19 @@ import {
   canResolve,
   canRestore,
   canShorten,
+  describeAnchor,
+  describeNode,
   initialState,
   isResolved,
   manifestRows,
   mapNodes,
   mapTitle,
+  placeHint,
   reduce,
   type DeclareAction,
   type DeclareState,
 } from "../../client/src/labs/sims/lab23/declare.js";
+import { stepAfterKey, tabStopId } from "../../client/src/labs/sims/lab23/map-nav.js";
 
 /**
  * The pure state machine behind Lab 23's declare-then-place map (spec B1): try `specify extension add --dev` with the right and
@@ -178,9 +182,10 @@ describe("the overlay is added, then resolved, in that order", () => {
     const state = play(tryAdd, addOverlay);
 
     expect(state.add).toMatchObject({ stage: "add", ok: true });
-    expect(state.add?.output).toContain(
+    expect(state.add?.output).toEqual([
+      "Added overlay 'contoso-stages' (simulated): its manifest shape is valid.",
       "Lands at .specify/workflows/overlays/speckit/contoso-stages.yml: under speckit, the workflow it extends, not under its own id.",
-    );
+    ]);
     expect(isResolved(state)).toBe(false);
     expect(mapNodes(state)).toHaveLength(6);
   });
@@ -201,7 +206,7 @@ describe("the overlay is added, then resolved, in that order", () => {
     const state = play(tryAdd, addOverlay, resolve);
 
     expect(state.resolve).toMatchObject({ stage: "resolve", ok: true });
-    expect(state.resolve?.output[0]).toBe("✓ Resolved speckit: 10 steps, 4 from project:contoso-stages.");
+    expect(state.resolve?.output).toEqual(["✓ Resolved speckit: 10 steps, 4 from project:contoso-stages."]);
     expect(isResolved(state)).toBe(true);
     expect(canResolve(state)).toBe(false);
   });
@@ -316,6 +321,33 @@ describe("each overlay step says where it came from, where it anchors and why", 
 });
 
 describe("what each action says, in words, for the live region", () => {
+  it("describeNode.anOverlayGate.namesItsRoleSourceAnchorAndWhy", () => {
+    const node = mapNodes(play(tryAdd, addOverlay, resolve)).find((candidate) => candidate.id === "review-epic");
+    if (!node) throw new Error("no review-epic node");
+
+    expect(describeAnchor(node)).toBe("insert_before: specify (edit 1)");
+    expect(describeNode(node)).toBe(
+      "review-epic, overlay · gate. Attribution: project:contoso-stages. Anchor: insert_before: specify (edit 1). " +
+        node.why,
+    );
+  });
+
+  it("describeNode.aBaseStep.saysItHasNoAnchorOfItsOwn", () => {
+    const node = mapNodes(initialState()).find((candidate) => candidate.id === "plan");
+    if (!node) throw new Error("no plan node");
+
+    expect(describeAnchor(node)).toBe("none: a step of the base workflow");
+    expect(describeNode(node)).toContain("plan, base. Attribution: base. Anchor: none: a step of the base workflow.");
+  });
+
+  it("hint.thePlaceCard.saysWhatComesNextInTheOrderDeclareAddResolve", () => {
+    expect(placeHint(initialState())).toBe("Declare first: Add overlay opens once the extension is added.");
+    expect(placeHint(play(shorten, tryAdd))).toBe("Declare first: Add overlay opens once the extension is added.");
+    expect(placeHint(play(tryAdd))).toBe("Next: Add overlay.");
+    expect(placeHint(play(tryAdd, addOverlay))).toBe("Next: Resolve.");
+    expect(placeHint(play(tryAdd, addOverlay, resolve))).toBe("Resolved: the map below now lists all ten steps.");
+  });
+
   it("notices.everyAction.saysWhatHappened", () => {
     expect(play(shorten).notice).toBe(
       "Shortened the epic command to speckit.contoso.epic. Its middle segment is no longer contoso-review.",
@@ -357,5 +389,45 @@ describe("what each action says, in words, for the live region", () => {
     reduce(state, shorten);
 
     expect(JSON.stringify(state)).toBe(frozen);
+  });
+});
+
+describe("the map's keyboard: the steps are one Tab stop and the arrow keys move between them", () => {
+  const IDS = ["epic", "review-epic", "specify", "review-spec"];
+
+  it("tabStop.nothingFocusedOrSelected.isTheFirstStep", () => {
+    expect(tabStopId(IDS, null, null)).toBe("epic");
+  });
+
+  it("tabStop.aSelectedStep.isTheStopUntilFocusMovesElsewhere", () => {
+    expect(tabStopId(IDS, null, "specify")).toBe("specify");
+    expect(tabStopId(IDS, "review-spec", "specify")).toBe("review-spec");
+  });
+
+  it("tabStop.anIdThatIsNoLongerAStep.isPassedOver", () => {
+    expect(tabStopId(["specify", "review-spec"], "epic", "review-epic")).toBe("specify");
+    expect(tabStopId([], null, null)).toBeUndefined();
+  });
+
+  it.each([
+    ["epic", "ArrowDown", "review-epic"],
+    ["review-epic", "ArrowUp", "epic"],
+    ["epic", "End", "review-spec"],
+    ["review-spec", "Home", "epic"],
+    ["specify", "ArrowRight", "review-spec"],
+  ])("stepAfterKey.%s.%s.movesTo%s", (current, key, expected) => {
+    expect(stepAfterKey(IDS, current, key)).toBe(expected);
+  });
+
+  it.each([
+    ["epic", "ArrowUp"],
+    ["review-spec", "ArrowDown"],
+    ["epic", "Home"],
+    ["review-spec", "End"],
+    ["epic", "Enter"],
+    ["epic", "Tab"],
+    ["not-a-step", "ArrowDown"],
+  ])("stepAfterKey.%s.%s.staysPutOrIsNotOurs", (current, key) => {
+    expect(stepAfterKey(IDS, current, key)).toBeNull();
   });
 });
