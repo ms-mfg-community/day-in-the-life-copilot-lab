@@ -62,48 +62,70 @@ function StageRow({ state, stage, statusId }: { state: DrillState; stage: Stage;
   );
 }
 
+/** The three edits as toggle buttons, one at a time, and the explicit way back to the fixture's own line. */
+function EditChoices({ state, dispatch }: { state: DrillState; dispatch: Dispatch }): JSX.Element {
+  const labelId = useId();
+  return (
+    <div className="wfr-drl-set" role="group" aria-labelledby={labelId}>
+      <span className="wfr-label" id={labelId}>
+        One edit at a time
+      </span>
+      <div className="wfr-btns">
+        {DRILL_EDITS.map((edit) => (
+          <button
+            key={edit.id}
+            type="button"
+            className="wfr-btn"
+            aria-pressed={state.edit === edit.id}
+            onClick={() => dispatch(state.edit === edit.id ? { type: "restore" } : { type: "edit", edit: edit.id })}
+          >
+            {edit.label}
+          </button>
+        ))}
+        <Action label="Restore the original line" enabled={state.edit !== null} onPress={() => dispatch({ type: "restore" })} />
+      </div>
+    </div>
+  );
+}
+
+/** Add, Resolve and Run, in order. One that cannot be pressed yet points at the row that says why. */
+function StageButtons({
+  state,
+  dispatch,
+  statusId,
+}: {
+  state: DrillState;
+  dispatch: Dispatch;
+  statusId: (stage: Stage) => string;
+}): JSX.Element {
+  const next = STAGES.find((stage) => stageEnabled(state, stage) && state.results[stage] === null);
+  return (
+    <div className="wfr-btns" role="group" aria-label="Stages, in order">
+      {STAGES.map((stage) => (
+        <Action
+          key={stage}
+          label={STAGE_LABELS[stage]}
+          enabled={stageEnabled(state, stage)}
+          primary={stage === next}
+          hint={statusId(stage)}
+          onPress={() => dispatch({ type: "stage", stage })}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function DrillView({ state, dispatch }: { state: DrillState; dispatch: Dispatch }): JSX.Element {
   const base = useId();
-  const editsId = `${base}-edits`;
   const statusId = (stage: Stage): string => `${base}-${stage}`;
-  const next = STAGES.find((stage) => stageEnabled(state, stage) && state.results[stage] === null);
   return (
     <div className="wfr wfr-drl">
       <p>
         Change one line of {OVERLAY_FILE_NAME}, then press Add, Resolve and Run in order. Each stage checks only its own part.
       </p>
-      <div className="wfr-drl-set" role="group" aria-labelledby={editsId}>
-        <span className="wfr-label" id={editsId}>
-          One edit at a time
-        </span>
-        <div className="wfr-btns">
-          {DRILL_EDITS.map((edit) => (
-            <button
-              key={edit.id}
-              type="button"
-              className="wfr-btn"
-              aria-pressed={state.edit === edit.id}
-              onClick={() => dispatch(state.edit === edit.id ? { type: "restore" } : { type: "edit", edit: edit.id })}
-            >
-              {edit.label}
-            </button>
-          ))}
-          <Action label="Restore the original line" enabled={state.edit !== null} onPress={() => dispatch({ type: "restore" })} />
-        </div>
-      </div>
+      <EditChoices state={state} dispatch={dispatch} />
       <ChangedLine edit={state.edit === null ? null : drillEditOf(state.edit)} />
-      <div className="wfr-btns" role="group" aria-label="Stages, in order">
-        {STAGES.map((stage) => (
-          <Action
-            key={stage}
-            label={STAGE_LABELS[stage]}
-            enabled={stageEnabled(state, stage)}
-            primary={stage === next}
-            hint={statusId(stage)}
-            onPress={() => dispatch({ type: "stage", stage })}
-          />
-        ))}
-      </div>
+      <StageButtons state={state} dispatch={dispatch} statusId={statusId} />
       <ol className="wfr-drl-stages" aria-label="What each stage said">
         {STAGES.map((stage) => (
           <StageRow key={stage} state={state} stage={stage} statusId={statusId(stage)} />

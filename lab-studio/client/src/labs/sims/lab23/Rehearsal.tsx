@@ -6,6 +6,45 @@ import { initialState, reduce } from "./drill";
 import { TABS, tabAfterKey, type TabId } from "./tabs";
 import "./drill.css";
 
+type IdOf = (id: TabId, part: "tab" | "panel") => string;
+
+/** The tab buttons: one Tab stop (the selected tab), moved with Left, Right, Home and End, selection following focus. */
+function TabStrip({ tab, onChoose, idOf }: { tab: TabId; onChoose: (id: TabId) => void; idOf: IdOf }): JSX.Element {
+  const buttons = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const next = tabAfterKey(tab, event.key);
+    if (next === null) return;
+    event.preventDefault();
+    onChoose(next);
+    buttons.current[next]?.focus();
+  };
+
+  return (
+    <div className="wfr-tabs" role="tablist" aria-label="Rehearsals" onKeyDown={onKeyDown}>
+      {TABS.map(({ id, label }) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          id={idOf(id, "tab")}
+          className="wfr-tab"
+          aria-selected={tab === id}
+          aria-controls={idOf(id, "panel")}
+          tabIndex={tab === id ? 0 : -1}
+          ref={(element) => {
+            buttons.current[id] = element;
+          }}
+          onClick={() => onChoose(id)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * The step's two rehearsals side by side as tabs: the runner (gates, reject, fix, resume) and the isolated "Try a broken overlay"
  * drill. The runner stays mounted while the drill is showing, hidden, so a half-finished run is where the learner left it; the
@@ -17,45 +56,16 @@ export function Rehearsal(): JSX.Element {
   const [tab, setTab] = useState<TabId>("run");
   const [drill, dispatch] = useReducer(reduce, undefined, initialState);
   const base = useId();
-  const buttons = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
 
   // Not on the first render, and not when the learner only switches tab: only a drill action changes `seq`.
   useEffect(() => {
     if (drill.seq > 0) announce(drill.notice);
   }, [drill.seq, drill.notice, announce]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const next = tabAfterKey(tab, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    setTab(next);
-    buttons.current[next]?.focus();
-  };
-
-  const idOf = (id: TabId, part: "tab" | "panel"): string => `${base}-${id}-${part}`;
+  const idOf: IdOf = (id, part) => `${base}-${id}-${part}`;
   return (
     <div className="wfr-rehearsal">
-      <div className="wfr-tabs" role="tablist" aria-label="Rehearsals" onKeyDown={onKeyDown}>
-        {TABS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            id={idOf(id, "tab")}
-            className="wfr-tab"
-            aria-selected={tab === id}
-            aria-controls={idOf(id, "panel")}
-            tabIndex={tab === id ? 0 : -1}
-            ref={(element) => {
-              buttons.current[id] = element;
-            }}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <TabStrip tab={tab} onChoose={setTab} idOf={idOf} />
       <div role="tabpanel" id={idOf("run", "panel")} aria-labelledby={idOf("run", "tab")} hidden={tab !== "run"}>
         <WorkflowRunner />
       </div>

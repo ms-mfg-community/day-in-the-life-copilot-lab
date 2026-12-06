@@ -26,6 +26,49 @@ function Detail({ node, id }: { node: MapNode; id: string }): JSX.Element {
   );
 }
 
+/** One step of the list: its button, and its detail directly under it while it is the chosen one. */
+function Step({
+  node,
+  open,
+  tabStop,
+  detailId,
+  register,
+  onFocus,
+  onSelect,
+}: {
+  node: MapNode;
+  open: boolean;
+  /** This step is the list's one stop in the Tab order; the others are reached with the arrow keys. */
+  tabStop: boolean;
+  detailId: string;
+  register: (element: HTMLButtonElement | null) => void;
+  onFocus: () => void;
+  onSelect: () => void;
+}): JSX.Element {
+  return (
+    <li className={`wfr-map-item wfr-map-${node.layer}`}>
+      <button
+        type="button"
+        className="wfr-map-node"
+        data-map-node={node.id}
+        aria-pressed={open}
+        aria-controls={open ? detailId : undefined}
+        tabIndex={tabStop ? 0 : -1}
+        ref={register}
+        onFocus={onFocus}
+        onClick={onSelect}
+      >
+        <span className="wfr-map-dot" aria-hidden="true">
+          {open ? "●" : "○"}
+        </span>
+        <span className="wfr-map-name">{node.id}</span>
+        <span className="wfr-map-tag">{node.tag}</span>
+      </button>
+      {open ? <Detail node={node} id={detailId} /> : null}
+    </li>
+  );
+}
+
 export function MapCard({
   state,
   selected,
@@ -61,33 +104,20 @@ export function MapCard({
         Up and Down move between steps. Enter or Space shows a step&apos;s detail.
       </p>
       <ol className="wfr-map-list" aria-describedby={hintId} onKeyDown={onKeyDown}>
-        {nodes.map((node) => {
-          const open = selected === node.id;
-          return (
-            <li key={node.id} className={`wfr-map-item wfr-map-${node.layer}`}>
-              <button
-                type="button"
-                className="wfr-map-node"
-                data-map-node={node.id}
-                aria-pressed={open}
-                aria-controls={open ? detailId : undefined}
-                tabIndex={node.id === stop ? 0 : -1}
-                ref={(element) => {
-                  buttons.current[node.id] = element;
-                }}
-                onFocus={() => setFocused(node.id)}
-                onClick={() => onSelect(node.id)}
-              >
-                <span className="wfr-map-dot" aria-hidden="true">
-                  {open ? "●" : "○"}
-                </span>
-                <span className="wfr-map-name">{node.id}</span>
-                <span className="wfr-map-tag">{node.tag}</span>
-              </button>
-              {open ? <Detail node={node} id={detailId} /> : null}
-            </li>
-          );
-        })}
+        {nodes.map((node) => (
+          <Step
+            key={node.id}
+            node={node}
+            open={selected === node.id}
+            tabStop={node.id === stop}
+            detailId={detailId}
+            register={(element) => {
+              buttons.current[node.id] = element;
+            }}
+            onFocus={() => setFocused(node.id)}
+            onSelect={() => onSelect(node.id)}
+          />
+        ))}
       </ol>
     </section>
   );
