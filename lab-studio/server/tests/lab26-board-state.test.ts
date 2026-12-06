@@ -184,9 +184,10 @@ describe("applying a filter", () => {
 });
 
 /**
- * "All" is the way back from any filter, and its pressed state is a promise: aria-pressed="true" tells a screen reader the board is
- * not filtered. The board shows one filter at a time, so while a label (or Open, or Closed) is applied "All" must read as not pressed
- * and pressing it must clear that filter; it once read as pressed while a label hid nine of the ten issues, and pressing it did nothing.
+ * "All" is the way back from any filter, and its pressed state is a promise: aria-pressed="true" tells a screen reader that the
+ * board is not filtered. The board shows one filter at a time, so while a label (or Open, or Closed) is applied "All" must read
+ * as not pressed, and pressing it must clear that filter. It once read as pressed while a label hid nine of the ten issues, and
+ * pressing it did nothing.
  */
 describe("the All button", () => {
   const allOf = (state: BoardState): Choice => {
