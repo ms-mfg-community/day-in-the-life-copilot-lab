@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { launchBrowser, openStep, progress, resetSandbox, shot, startStudio, watchBench } from './helpers/studio-sim.mjs';
+import { contrastOf } from './helpers/contrast.mjs';
 
 const STEP = 'lab22/preset';
 const PLAN_FILE = '.specify/presets/contoso-sdd/templates/plan-template.md';
@@ -1074,7 +1075,7 @@ test('B1.5 Install by ID is then refused as discovery-only, and the installed pr
   assert.deepEqual(state.rows, ['$ specify preset add community-governance', ...REFUSAL]);
   assert.match(state.rows[2], /--from\.$/, 'the refusal names the --from form');
   assert.deepEqual([state.installed, before.installed], ['contoso-sdd v1.0.0', 'contoso-sdd v1.0.0'], 'installed state is unchanged');
-  assert.equal(state.installedText, 'Installed: contoso-sdd v1.0.0 (unchanged)');
+  assert.equal(state.installedText, 'Installed in §22.4: contoso-sdd v1.0.0 (unchanged)');
   assert.match(await liveOf(frame, /was refused/), /was refused: the community catalog is discovery-only\. Exit 1\. Installed presets are unchanged\./);
   assert.deepEqual(strayRequests(requests), [], 'nothing is fetched or downloaded');
   bench.assertNoBenchCalls();
@@ -1273,4 +1274,36 @@ test('B1.11 neither simulation scrolls sideways at the manual column or at 390 b
     await catalogFrame(page).scrollIntoViewIfNeeded();
     await shot(page, `lab22-B1-11-no-overflow-${label}.png`);
   }
+});
+
+test('B1.12 every line of text in both simulations meets AA contrast as drawn, in the busiest state', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  await walkTheStep(page, async () => undefined);
+
+  // The computed text colour of every element that holds text of its own, against its background composited over each ancestor's up to the first opaque one.
+  const samples = await page.locator('.sim-frame .cat').evaluateAll((roots) =>
+    roots.flatMap((root) =>
+      [...root.querySelectorAll('*')]
+        .filter((element) => [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== ''))
+        .map((element) => {
+          const layers = [];
+          for (let node = element; node; node = node.parentElement) {
+            const { backgroundColor } = getComputedStyle(node);
+            layers.push(backgroundColor);
+            if (/^rgb\(/.test(backgroundColor)) break;
+          }
+          return { text: element.textContent.trim().slice(0, 40), color: getComputedStyle(element).color, layers };
+        }),
+    ),
+  );
+
+  assert.ok(samples.length >= 40, `measured ${samples.length} pieces of text`);
+  const failing = samples
+    .map((sample) => ({ ...sample, ratio: contrastOf(sample.color, sample.layers) }))
+    .filter(({ ratio }) => ratio < 4.5)
+    .map(({ text, ratio, color }) => `"${text}" is ${ratio.toFixed(2)}:1 (${color})`);
+  assert.deepEqual(failing, [], 'AA needs 4.5:1 for this text');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B1-12-contrast-busiest-state.png');
 });
