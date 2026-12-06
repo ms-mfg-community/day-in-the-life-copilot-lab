@@ -356,6 +356,28 @@ test('lab26.a1.5.filtersAndTheInspectorWorkByKeyboardAloneWithReducedMotionAndAr
   await snap(page, 'lab26-5-keyboard-with-reduced-motion.png');
 });
 
+test('lab26.a1.5.keyboardCanReplaceAnActiveLabelAndClearItWithoutClosingAVisibleInspector', async () => {
+  const { page, bench } = await openBoard();
+  await button(page, 'agentic-workflows').click();
+  await button(page, 'Inspect #53').click();
+
+  // Both labels are on #53. Replacing the label must expand the board without dismissing its inspector.
+  await tabTo(page, button(page, 'documentation'), { key: 'Shift+Tab' });
+  await page.keyboard.press('Space');
+  assert.deepEqual(await rowNumbers(page), ALL_ROWS, 'the second label replaces the first instead of leaving its subset');
+  assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'documentation']);
+  assert.equal(await button(page, 'Inspect #53').getAttribute('aria-pressed'), 'true');
+  assert.match(await inspector(page).innerText(), /Depends on #52 \(closed\)/);
+  await liveSays(page, 'Label documentation: 10 of 10 issues.');
+
+  await tabTo(page, button(page, 'Any label'), { key: 'Shift+Tab' });
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'All', 'Any label']);
+  assert.equal(await summaryOf(page), 'All: 10 of 10 issues');
+  assert.equal(await button(page, 'Inspect #53').getAttribute('aria-pressed'), 'true');
+  bench.assertNoBenchCalls();
+});
+
 test('lab26.a1.theStepCompletesOnlyAfterOpenClosedAndTheHostileRow_andResetKeepsTheProgress', async () => {
   const { page, bench } = await openBoard();
   const card = page.locator('.verify-card').first();
@@ -388,16 +410,21 @@ test('lab26.a1.theStepCompletesOnlyAfterOpenClosedAndTheHostileRow_andResetKeeps
   await snap(page, 'lab26-completes-the-step-and-reset-keeps-it.png');
 });
 
-test('lab26.a1.theStepCompletesInAnyOrder_ClosedBeforeOpen', async () => {
+test('lab26.a1.theStepCompletesOnOpenWhenTheHostileInspectorAndClosedCameFirst', async () => {
   const { page, bench } = await openBoard();
 
-  await button(page, 'Closed').click();
-  await button(page, 'Open').click();
-  assert.deepEqual(await progress(page), {});
   await button(page, 'Adversarial board').click();
   await button(page, 'Inspect #999').click();
+  assert.deepEqual(await progress(page), {}, 'the inspector alone does not complete it');
+  await button(page, 'Closed').click();
+  assert.deepEqual(await rowNumbers(page), [], 'the adversarial issue is not closed');
+  await button(page, 'EPIC-001 board').click();
+  assert.deepEqual(await progress(page), {}, 'switching back does not count as applying Open');
 
-  assert.deepEqual(await progress(page), { [CANVAS]: true }, 'Closed then Open then the hostile row completes it');
+  await button(page, 'Open').click();
+  assert.deepEqual(await rowNumbers(page), OPEN_ROWS);
+  assert.deepEqual(await progress(page), { [CANVAS]: true }, 'the final filter completes the step without reopening the inspector');
+  await liveSays(page, 'Step complete.');
   bench.assertNoBenchCalls();
 });
 
