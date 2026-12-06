@@ -317,12 +317,17 @@ test('A1.11 the explorer has no horizontal overflow at the manual column or at 3
     const broken = await overflow(page);
     await button(page, 'tasks-template').click();
     const tasks = await overflow(page);
+    // The installed copy is still broken, so switching the preset off for plan-template brings the explanation in.
+    for (const name of ['plan-template', 'Fixture preset']) await button(page, name).click();
+    assert.equal(await page.locator('[data-comp="drill-hidden"]').count(), 1, 'the explanation is on screen');
+    const hidden = await overflow(page);
 
-    assert.deepEqual([before, broken, tasks].map((o) => o.parts), [[], [], []], `no part of the explorer overflows (${label})`);
-    assert.deepEqual([before, broken, tasks].map((o) => o.page), [0, 0, 0], `the page does not scroll sideways (${label})`);
+    assert.deepEqual([before, broken, tasks, hidden].map((o) => o.parts), [[], [], [], []], `no part of the explorer overflows (${label})`);
+    assert.deepEqual([before, broken, tasks, hidden].map((o) => o.page), [0, 0, 0, 0], `the page does not scroll sideways (${label})`);
     const box = await page.locator('.sim-frame').boundingBox();
     if (label === 'manual-column') assert.ok(box.width >= 440 && box.width <= 470, `the frame is about the 454 px column: ${box.width}`);
     bench.assertNoBenchCalls();
+    await page.locator('[data-comp="drill-hidden"]').scrollIntoViewIfNeeded();
     await shot(page, `lab22-A1-11-no-overflow-${label}.png`);
   }
 });
