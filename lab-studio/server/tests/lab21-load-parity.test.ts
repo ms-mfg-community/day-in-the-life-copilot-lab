@@ -36,6 +36,7 @@ interface LaunchFixture {
   EXTRA_ARGS_VAR: string;
   BYPASS_KEY: string;
   BYPASS_STATUS: string;
+  SHELL_COMMANDS: { bash: string; powershell: string };
 }
 
 let lifecycle: LifecycleFixture;
@@ -179,5 +180,12 @@ describe("the launch preview is the lab's and the epic's", () => {
   it("theLab.callsZeroTheSafeDefaultAndNotAClaimThatTheInteractionIsResolved", () => {
     expect(lab).toContain("This is a deliberate safe default, not a claim that the product interaction is resolved.");
     expect(launch.GRANTS_REQUIRED).toBe("Explicit tool grants still required");
+  });
+
+  it("shellCommands.areTheLabsTwoCodeBlocksVerbatim", () => {
+    const raw = text("labs", "lab21.md");
+
+    expect(raw).toContain(`\`\`\`bash\n${launch.SHELL_COMMANDS.bash}\n\`\`\``);
+    expect(raw).toContain(`\`\`\`powershell\n${launch.SHELL_COMMANDS.powershell}\n\`\`\``);
   });
 });

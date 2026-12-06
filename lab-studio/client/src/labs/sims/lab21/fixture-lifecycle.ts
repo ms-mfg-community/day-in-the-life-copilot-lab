@@ -46,7 +46,7 @@ export const NODE_COPY = {
   skill: {
     label: "Match a skill",
     tag: "on demand",
-    detail: `A skill loads on demand, only when the turn matches its description. ${QA_SKILL} loads when the wording fits.`,
+    detail: `${QA_SKILL} loads on demand, only when the turn matches its description.`,
   },
   agent: {
     label: "Dispatch QA",
@@ -57,17 +57,17 @@ export const NODE_COPY = {
 
 /** The what-if: does this turn's wording match the QA skill's description? */
 export const TURN_COPY = {
-  label: "This turn",
+  label: "Turn",
   match: "Matches qa-review",
   miss: "Matches no skill",
 } as const;
 
-/** What the learner is told for each choice, and the word each node shows beside its tint. */
+/** What the learner is told for each choice, and the word each node shows beside its tint. The match is short: the lesson is the miss. */
 export const OUTCOME_COPY = {
   match: {
-    text: `${QA_SKILL} matches this turn, so it loads on demand, and QA runs with its own tools only.`,
+    text: `${QA_SKILL} loads on demand.`,
     turn: "loaded",
-    skill: `${QA_SKILL} loaded`,
+    skill: "loaded",
   },
   miss: {
     text: `No skill matches this turn, so ${QA_SKILL} never loads and a mandatory rule kept only there is skipped. Keep it in instructions.`,

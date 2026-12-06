@@ -20,6 +20,12 @@ export const BYPASS_FLAG = "--yolo";
 export const GRANTS_REQUIRED = "Explicit tool grants still required";
 export const EXTRA_ARGS_VAR = "SPECKIT_INTEGRATION_COPILOT_EXTRA_ARGS";
 
+/** The lab's two ways to set the variable before `specify workflow run`, exactly as its code blocks show them. */
+export const SHELL_COMMANDS = {
+  bash: `export ${ENV_ZERO}\nspecify workflow run <workflow>`,
+  powershell: `$env:${ENV_VAR} = "0"\nspecify workflow run <workflow>`,
+} as const;
+
 /**
  * The managed key the lab leaves unset until a controlled test settles whether `-p --yolo` bypasses it (github/copilot-cli#4528, the
  * epic's Q8). The test writes the machine-level managed-settings file, so it needs an OS administrator or MDM.

@@ -1,9 +1,10 @@
 /* ───────── Lab 21 simulations (client/src/labs/sims/lab21): shared base ─────────
-   Two paper cards inside the kit's SimFrame: the managed-settings console (lab21-console.css) and the bundle preflight
-   (lab21-preflight.css). Every rule is scoped under .l21-sim, so none of it reaches the manual's own prose, tables or code.
+   Paper cards inside the kit's SimFrame: the managed-settings console (lab21-console.css), the Spec Kit launch preview
+   (lab21-launch.css), the bundle preflight (lab21-preflight.css) and the QA-boundary rehearsal (lab21-qa.css). Every rule is scoped
+   under .l21-sim, so none of it reaches the manual's own prose, tables or code.
    Variables come from styles.css; the three state colours are the kit's own AA pair (green, red, amber) on paper. Colour is never
    the only signal: every state also carries a word and a glyph (✓ Allowed, ✗ Refused, "removed", "found", "missing").
-   Nothing in these three files animates or transitions, so there is no motion to switch off. */
+   Nothing in these files animates or transitions, so there is no motion to switch off. */
 
 .l21-sim {
   --l21-ok: #17692e;
@@ -14,6 +15,14 @@
   gap: 14px;
   min-width: 0;
   color: var(--ink);
+}
+
+/* Neighbours in one frame: room between them, and a rule, so each reads as its own section. */
+.l21-sim + .l21-sim,
+.manual .flow + .l21-sim {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--paper-edge);
 }
 
 .l21-sim h3 {

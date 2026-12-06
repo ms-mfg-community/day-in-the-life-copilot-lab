@@ -75,9 +75,13 @@ describe("the simulation folder is found, so the scans below are not about nothi
   it("sims.lab21.holdsTheLogicTheComponentsAndTheStyles", () => {
     expect(sources().map(({ file }) => file).sort()).toEqual([
       "InstallTry.tsx",
+      "LaunchPreview.tsx",
+      "LoadLifecycle.tsx",
       "PolicyConsole.tsx",
       "PolicyPanes.tsx",
       "PreflightPanel.tsx",
+      "QaRehearsal.tsx",
+      "RoleTable.tsx",
       "fixture-bundle.ts",
       "fixture-launch.ts",
       "fixture-lifecycle.ts",
@@ -86,7 +90,9 @@ describe("the simulation folder is found, so the scans below are not about nothi
       "fixture-roles.ts",
       "lab21-base.css",
       "lab21-console.css",
+      "lab21-launch.css",
       "lab21-preflight.css",
+      "lab21-qa.css",
       "launch.ts",
       "lifecycle.ts",
       "policy.ts",
