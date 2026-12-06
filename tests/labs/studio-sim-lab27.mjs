@@ -133,9 +133,12 @@ async function breakAndFix(page) {
 
 /**
  * Words a reader sees in the step, by the spec's measure: the innerText of .manual-inner, in which a closed drawer is only its
- * summary. The live region is read out and never seen, so it is not counted. `own` also leaves out what the step does not write: the
- * Back and Next buttons and the pipeline diagram, which other tests pin as visible and working (interactive-diagram.test.ts,
- * diagram-component.test.ts, studio-browser-check.mjs).
+ * summary. The live region is read out and never seen, so it is not counted. The words are split by who writes them:
+ *   diagram  the pipeline diagram, which other tests pin as visible and working (interactive-diagram.spec.ts through
+ *            diagram-component.test.ts, interactive-diagram.test.ts, studio-browser-check.mjs), so it cannot go in a drawer;
+ *   chrome   what the manual writes around every step: the eyebrow, the title, the two completion cards, Back and Next;
+ *   kit      what the kit writes: the frame's title bar and its foot, and the bench drawer's summary;
+ *   own      the rest, which is what this lab writes: the replay and the reference drawers' summaries.
  */
 const wordCounts = (page) =>
   page.locator('.manual-inner').evaluate((root) => {
@@ -143,7 +146,9 @@ const wordCounts = (page) =>
     const of = (selector) => [...root.querySelectorAll(selector)].reduce((sum, element) => sum + words(element.innerText), 0);
     const total = words(root.innerText) - of('.sim-live');
     const diagram = of('figure.idg');
-    return { total, diagram, own: total - diagram - of('.step-nav') };
+    const chrome = of('.eyebrow') + of('h1') + of('.verify-card') + of('.step-nav');
+    const kit = of('.sim-head') + of('.sim-foot') + of('details.bench-drawer > summary');
+    return { total, diagram, chrome, kit, own: total - diagram - chrome - kit };
   });
 
 // ── A1: the replay ───────────────────────────────────────────────────────────
@@ -870,7 +875,7 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
   await shot(page, 'lab27-a2-the-reference-drawers-open.png');
 });
 
-test('lab27.a2.theStepsKeepToAboutTwoHundredFiftyVisibleWordsOutsideThePinnedDiagramAndTheTotalsAreRecorded', async (t) => {
+test('lab27.a2.whatTheGradersStepWritesStaysUnderItsShareOfTheBudgetAndTheTotalsAreRecorded', async (t) => {
   const { page } = await openReplay();
   const counts = {};
   const record = async (state) => {
@@ -891,19 +896,24 @@ test('lab27.a2.theStepsKeepToAboutTwoHundredFiftyVisibleWordsOutsideThePinnedDia
   await page.keyboard.press('End');
   await record('profile case, ended');
 
-  const diagram = counts.start.diagram;
+  const { diagram, chrome, kit } = counts.start;
+  const fixed = diagram + chrome + kit;
   t.diagnostic(
     `lab27/graders visible words (innerText of .manual-inner, drawers closed, live region left out): ${Object.entries(counts)
-      .map(([state, { total, own }]) => `${state} ${total} (${own} without the ${diagram}-word pipeline diagram and the Back and Next buttons)`)
+      .map(([state, { total, own }]) => `${state} ${total} (${own} written by this lab)`)
       .join('; ')}`,
   );
+  t.diagnostic(
+    `${fixed} of those words are not this lab's to shorten: the pipeline diagram ${diagram} (pinned visible by other tests), the manual's own text ${chrome} and the kit's ${kit}. That leaves ${250 - fixed} of the spec's "about 250" for the replay and the reference drawers' titles, which are ${counts.start.own} words at the start.`,
+  );
   for (const [state, { total, own }] of Object.entries(counts)) {
-    assert.ok(own <= 250, `lab27/graders, ${state}: ${own} words outside the diagram`);
-    // The total can only be held to a ceiling: the pipeline diagram is pinned visible by other tests (it cannot go in a drawer) and is
-    // about 140 words by itself, so the step's total cannot reach 250 however little the replay says. A ceiling still stops it growing.
-    assert.ok(total <= 360, `lab27/graders, ${state}: ${total} visible words in all`);
+    // What the lab writes is held far under the spec's 250, and the whole page to a ceiling just above its largest state, so that
+    // neither grows unseen. The page cannot reach 250: the words above are fixed, and the replay's own text cannot fit in what is left.
+    assert.ok(own <= 125, `lab27/graders, ${state}: ${own} words written by this lab`);
+    assert.ok(total <= 350, `lab27/graders, ${state}: ${total} visible words in all`);
   }
-  assert.ok(counts.start.own >= 100, `the count is real: ${counts.start.own} words at the start`);
+  assert.ok(counts.start.own >= 60, `the count is real: ${counts.start.own} words written by this lab at the start`);
+  assert.ok(diagram > 100, `the diagram is the one the pinned tests drive: ${diagram} words`);
 
   // Step 2 and step 3 have no pipeline diagram, so their whole innerText is counted, the Back and Next buttons included.
   for (const stepIdx of [1, 2]) {

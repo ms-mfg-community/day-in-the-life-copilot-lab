@@ -242,12 +242,15 @@ describe("lab27/graders is a simulation that completes the step", () => {
     expect(frameOf(html(step(GRADERS).body))).not.toMatch(/nano|AIU/);
   });
 
-  it("body.visibleWords.stayWithinTheBudgetOnceThePinnedDiagramIsLeftOut", () => {
-    // The Manual adds about 50 words of its own (the eyebrow, the title, the two completion cards). The pipeline diagram adds
-    // about 140 more and has to stay on screen (see above), so the target of about 250 is held to what this step writes.
+  it("body.visibleWords.whatTheStepWritesStaysWellUnderTheBudgetOnceThePinnedDiagramIsLeftOut", () => {
+    // The manual adds 52 words of its own around every step (the eyebrow, the title, the two completion cards and Back and Next).
+    // The pipeline diagram adds 139 more and has to stay on screen (see above), and the frame's own head and foot and the bench
+    // drawer's summary are the kit's 38: 229 words that this step cannot shorten, so about 20 of the spec's "about 250" are left
+    // for the replay and the reference drawers' titles, which need about 90. The whole page cannot reach 250. What this step
+    // writes is held to 140 here (it is 128 with the frame's head, foot and bench summary) and, state by state, to the browser test.
     const markup = html(step(GRADERS).body);
 
-    expect(visibleWords(markup) - wordsIn(diagramOf(markup))).toBeLessThanOrEqual(170);
+    expect(visibleWords(markup) - wordsIn(diagramOf(markup))).toBeLessThanOrEqual(140);
     expect(wordsIn(diagramOf(markup)), "the diagram is the one the pinned tests drive").toBeGreaterThan(100);
   });
 });

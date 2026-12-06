@@ -363,10 +363,13 @@ export const lab27: Lab = {
               <TrajectoryPlayer />
             </SimFrame>
           </div>
-          {/* The pipeline diagram stays on the page and not in a Drawer: interactive-diagram.spec.ts (run through
-              diagram-component.test.ts) renders this step and waits for figure.idg to be visible, and studio-browser-check.mjs drives
-              it. It is about 140 of this step's visible words by itself, so the step's total cannot reach 250; lab27-step.test.ts and
-              studio-sim-lab27.mjs hold what the step writes itself to about 250 and the total to a ceiling. */}
+          {/* The pipeline diagram stays on the page and not in a Drawer. Spec A2 says to keep it visible and working, and a closed Drawer
+              breaks three tests this stream may not edit: diagram-component.test.ts runs interactive-diagram.spec.ts, which renders this
+              step and waits for figure.idg to be visible (tried: 3 of its 6 tests time out), and studio-browser-check.mjs drives it. It
+              is 139 of the step's visible words by itself; with the manual's 52 and the kit's 38 that is 229 words this step cannot
+              shorten, so the spec's "about 250" is out of reach for the whole page. lab27-step.test.ts and studio-sim-lab27.mjs hold
+              what this lab writes to its share and the page to a ceiling. To meet the budget instead, put the diagram in a Drawer and
+              have that spec open it first. */}
           <PipelineDiagram
             id="lab27-pipeline"
             title="Vally's five stages and the cost boundary"
