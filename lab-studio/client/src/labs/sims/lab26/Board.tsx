@@ -43,7 +43,8 @@ export function Board(): JSX.Element {
         </p>
       ) : null}
       <p className="brd-bundled" data-brd="bundled">
-        computeReadiness, filterByLabel, filterByState and escapeHtml are the bundled example, not your workspace code.
+        computeReadiness, filterByLabel and escapeHtml are the bundled example, not your workspace code. Open and Closed
+        are filterByState, which the shipped board lacks until you add it.
       </p>
       <FixtureDetails board={view.board} />
     </div>

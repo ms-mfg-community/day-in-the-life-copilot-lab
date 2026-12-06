@@ -360,7 +360,7 @@ describe("the board at the start, as the step renders it", () => {
     // The target is about 250 words a step. The Manual adds the eyebrow, the heading and two completion cards (about 40 words)
     // around this body, and the ten issues are about 135 words of fixture data before the step has said anything, so the body is
     // held to what it measures with a little room: the browser test holds the whole step and what it says outside the rows.
-    expect(visibleWords(html(step(CANVAS).body))).toBeLessThanOrEqual(275);
+    expect(visibleWords(html(step(CANVAS).body))).toBeLessThanOrEqual(290);
   });
 
   const frame = (): string => frameOf(html(step(CANVAS).body));
@@ -428,12 +428,13 @@ describe("the board at the start, as the step renders it", () => {
     expect(todo).toContain("Inspect #999 on the adversarial board");
   });
 
-  it("bundledLine.saysTheHelpersAreTheBundledExampleNotTheLearnersWorkspaceCode", () => {
+  it("bundledLine.saysTheHelpersAreTheBundledExampleNotTheLearnersWorkspaceCode_andThatOpenAndClosedAreTheFilterTheShippedBoardLacks", () => {
     const line = /<p class="brd-bundled"[^>]*>([^<]*)<\/p>/.exec(frame())?.[1] ?? "";
 
-    expect(line).toContain("computeReadiness, filterByLabel, filterByState and escapeHtml");
+    expect(line).toContain("computeReadiness, filterByLabel and escapeHtml");
     expect(line).toContain("bundled example");
     expect(line).toContain("not your workspace code");
+    expect(line.replace(/\s+/g, " ")).toContain("Open and Closed are filterByState, which the shipped board lacks until you add it.");
   });
 
   it("fixtureDetails.isAClosedDrawerHoldingTheEpicTheNoteAndTheSyntheticRuns", () => {

@@ -26,10 +26,10 @@ const ALL_ROWS = [48, 49, 50, 51, 52, 53, 54, 59, 55, 66];
  * and statuses are about 135 words before the step has said anything. So the step's own writing (`chrome`, everything but the rows)
  * is held to a budget of its own, and the whole step to one that has room for the data.
  */
-const CHROME_BUDGET = 190;
-const TOTAL_BUDGET = 310;
+const CHROME_BUDGET = 200;
+const TOTAL_BUDGET = 325;
 /** With an inspector open, which the learner asked for, the longest one (#55, seven dependencies) adds about 70 words. */
-const INSPECTOR_TOTAL_BUDGET = 350;
+const INSPECTOR_TOTAL_BUDGET = 360;
 
 let studio;
 let browser;
