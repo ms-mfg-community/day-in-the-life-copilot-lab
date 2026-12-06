@@ -190,7 +190,7 @@ test('lab26.a1.3.theAgenticWorkflowsLabelShowsIssue53Only_andItStaysReadyAlthoug
 
 // "All" is the way back from a label, and its aria-pressed is what a screen reader says about it: while the label hides nine of the ten
 // issues it must not read as pressed, and pressing it, by click or by keyboard, must show every issue again and say so.
-for (const way of ['click', 'Space', 'Enter']) {
+for (const way of ['Click', 'Space', 'Enter']) {
   test(`lab26.a1.3.allUndoesTheLabelFilter_by${way}_andIsNotPressedWhileNineIssuesAreHidden`, async () => {
     const { page, bench } = await openBoard();
 
@@ -202,7 +202,7 @@ for (const way of ['click', 'Space', 'Enter']) {
     assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'agentic-workflows']);
     await liveSays(page, 'Label agentic-workflows: 1 of 10 issues. 1 ready.');
 
-    if (way === 'click') {
+    if (way === 'Click') {
       await button(page, 'All').click();
     } else {
       await button(page, 'All').focus();
@@ -217,7 +217,7 @@ for (const way of ['click', 'Space', 'Enter']) {
     assert.equal(await sim(page).locator('[data-brd="hidden-dependency"]').count(), 0, 'nothing is hidden, so there is nothing to explain');
     await liveSays(page, 'All: 10 of 10 issues. 4 ready, 2 blocked, 4 closed.');
     bench.assertNoBenchCalls();
-    if (way === 'click') await snap(page, 'lab26-3-all-undoes-the-label.png');
+    if (way === 'Click') await snap(page, 'lab26-3-all-undoes-the-label.png');
   });
 }
 
