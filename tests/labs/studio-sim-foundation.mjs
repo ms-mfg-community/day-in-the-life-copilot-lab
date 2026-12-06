@@ -452,17 +452,18 @@ test('figure.builtStudio.opensOnTheStillCopyAndPlayAnimationSwapsInTheAnimatedOn
 
   await figureShows(page, STILL_COPY);
   assert.match(await image.getAttribute('src'), STILL_COPY, 'the figure opens on its still copy');
-  assert.equal(await play.getAttribute('aria-pressed'), 'false');
+  assert.equal(await play.getAttribute('aria-pressed'), null, 'the label is the state, so there is no aria-pressed');
   await shot(page, 'kit-hotfix-figure-still.png');
 
   await play.click();
   await figureShows(page, ANIMATED_COPY);
   assert.match(await image.getAttribute('src'), ANIMATED_COPY, 'Play animation swaps in the animated file');
-  assert.equal(await pause.getAttribute('aria-pressed'), 'true');
+  assert.equal(await pause.getAttribute('aria-pressed'), null, 'the button now reads Pause animation, still with no aria-pressed');
 
   await pause.click();
   await figureShows(page, STILL_COPY);
-  assert.equal(await play.getAttribute('aria-pressed'), 'false', 'Pause animation puts the still copy back');
+  await play.waitFor();
+  assert.equal(await pause.count(), 0, 'Pause animation puts the still copy back, and the button reads Play animation again');
 });
 
 test('figure.builtStudio.underReducedMotionItStaysStillAndTheToggleGivesWayToANote', async () => {

@@ -74,7 +74,11 @@ function useFigureMotion(): { moving: boolean; reduced: boolean; toggle: () => v
   return { moving: playing && !reduced, reduced, toggle: () => setPlaying((was) => !was) };
 }
 
-/** Play animation or Pause animation and, under reduced motion, the note that says why there is neither. */
+/**
+ * Play animation or Pause animation and, under reduced motion, the note that says why there is neither. It is a play/pause
+ * button: the label names the action it offers and so says the state, once, which is why it carries no aria-pressed. That is
+ * for a toggle whose label stays put, and a screen reader would otherwise read both, "Pause animation, pressed".
+ */
 function MotionToggle({
   moving,
   reduced,
@@ -88,7 +92,7 @@ function MotionToggle({
     return <span className="kit-figure-motion-note">Reduced motion is on, so the figure stays still.</span>;
   }
   return (
-    <button type="button" className="kit-figure-motion" aria-pressed={moving} onClick={onToggle}>
+    <button type="button" className="kit-figure-motion" onClick={onToggle}>
       {moving ? "Pause animation" : "Play animation"}
     </button>
   );

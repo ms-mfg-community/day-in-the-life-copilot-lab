@@ -64,7 +64,7 @@ describe("Figure, rendered without a browser", () => {
 
   it("render.theFigure.holdsTheCaptionThenPlayAnimationThenEnlargeInItsFigcaption", () => {
     const caption = /<figcaption>([\s\S]*?)<\/figcaption>/.exec(html)?.[1] ?? "";
-    const toggle = '<button type="button" class="kit-figure-motion" aria-pressed="false">Play animation</button>';
+    const toggle = '<button type="button" class="kit-figure-motion">Play animation</button>';
     const enlarge = '<button type="button" class="kit-enlarge" aria-haspopup="dialog">Enlarge ⤢</button>';
 
     expect(html.startsWith('<figure class="kit-figure">')).toBe(true);
@@ -79,6 +79,14 @@ describe("Figure, rendered without a browser", () => {
     expect(html.match(/<button [^>]*class="kit-figure-motion"/g)).toHaveLength(1);
     expect(html).not.toContain("Pause animation");
     expect(html).not.toContain("Reduced motion is on");
+  });
+
+  it("render.thePlayButton.saysItsStateInItsLabelAloneAndCarriesNoAriaPressed", () => {
+    const caption = /<figcaption>([\s\S]*?)<\/figcaption>/.exec(html)?.[1] ?? "";
+
+    expect(caption, "a play/pause button is named by the action it offers; aria-pressed would say the state a second time").not.toContain(
+      "aria-pressed",
+    );
   });
 
   it("render.theTextDescription.isAClosedDetailsHoldingTheSvgDesc", () => {

@@ -583,7 +583,7 @@ describe('Figure: still until the learner plays it', () => {
     await loaded(IN_PAGE, STILL);
 
     expect(await showsSrc(IN_PAGE)).toMatch(STILL);
-    expect(await toggle('Play animation').getAttribute('aria-pressed')).toBe('false');
+    expect(await toggle('Play animation').getAttribute('aria-pressed'), 'the label is the state, so there is no aria-pressed').toBeNull();
     expect(await anyToggle().count(), 'one toggle, not a Play and a Pause').toBe(1);
     expect(await page.locator('figure.kit-figure figcaption > button').allTextContents(), 'it sits next to Enlarge').toEqual(['Play animation', 'Enlarge ⤢']);
     expect(await note().count()).toBe(0);
@@ -591,7 +591,7 @@ describe('Figure: still until the learner plays it', () => {
     await shot('Figure-still-1440x1000.png');
   });
 
-  it('Play animation shows the animated file and presses the toggle; Pause animation puts the still back', async () => {
+  it('Play animation shows the animated file and the button reads Pause animation; Pause animation puts the still back', async () => {
     await open('figure');
     await loaded(IN_PAGE, STILL);
     const heightOfFigure = (): Promise<number> =>
@@ -601,7 +601,7 @@ describe('Figure: still until the learner plays it', () => {
     await toggle('Play animation').click();
     await loaded(IN_PAGE, ANIMATED);
     expect(await showsSrc(IN_PAGE)).toMatch(ANIMATED);
-    expect(await toggle('Pause animation').getAttribute('aria-pressed')).toBe('true');
+    expect(await toggle('Pause animation').getAttribute('aria-pressed'), 'still no aria-pressed: the label alone says it is playing').toBeNull();
     expect(await anyToggle().count(), 'still one toggle').toBe(1);
     expect(await heightOfFigure(), 'the longer label does not re-wrap the caption and push the page down').toBe(heightWhenStill);
     expect(await moves(4000), 'the animated file really moves, so the still check above is not vacuous').toBe(true);
@@ -610,7 +610,7 @@ describe('Figure: still until the learner plays it', () => {
     await toggle('Pause animation').click();
     await loaded(IN_PAGE, STILL);
     expect(await showsSrc(IN_PAGE)).toMatch(STILL);
-    expect(await toggle('Play animation').getAttribute('aria-pressed')).toBe('false');
+    expect(await toggle('Play animation').getAttribute('aria-pressed')).toBeNull();
     expect(await moves(1500)).toBe(false);
   });
 
@@ -687,7 +687,7 @@ describe('Figure: still until the learner plays it', () => {
     await dialog().waitFor({ state: 'hidden' });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await toggle('Play animation').waitFor();
-    expect(await toggle('Play animation').getAttribute('aria-pressed')).toBe('false');
+    expect(await toggle('Pause animation').count(), 'it reads Play animation again, not Pause').toBe(0);
     expect(await showsSrc(IN_PAGE), 'the learner has to press Play animation again: nothing restarts by itself').toMatch(STILL);
     expect(await note().count()).toBe(0);
   });
