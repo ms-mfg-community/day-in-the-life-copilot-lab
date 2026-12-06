@@ -1,0 +1,341 @@
+/* ───────── Lab 23's workflow runner (client/src/labs/sims/lab23) ─────────
+   Paper cards in the manual column, in the studio's own colours (variables from styles.css). Every state is words as well as
+   colour: a status word and a symbol on each step, "changed" and "unchanged" on each diff row. Nothing animates, so there is
+   nothing to switch off for prefers-reduced-motion. Every rule is scoped under the .wfr root and uses a wfr- class, so none
+   of it reaches the manual's own prose, tables or code. The three text colours below are the studio's AA greens, ambers and
+   reds (about 5.5:1 or better on white and on their own tints). */
+
+.manual .wfr-root {
+  min-width: 0;
+}
+
+.manual .wfr {
+  --wfr-ok: #17692e;
+  --wfr-warn: #7a5806;
+  --wfr-bad: #a8301c;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.manual .wfr > * {
+  min-width: 0;
+}
+
+.manual .wfr h3 {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.manual .wfr p,
+.manual .wfr li {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.manual .wfr p {
+  margin: 6px 0;
+}
+
+.manual .wfr ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.manual .wfr code {
+  overflow-wrap: anywhere;
+}
+
+.manual .wfr p.wfr-label {
+  margin: 4px 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.manual .wfr .wfr-run {
+  margin: 0;
+}
+
+.manual .wfr .wfr-cap {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
+
+/* ── the ten steps ─────────────────────────────────────────────────────────── */
+
+.manual .wfr .wfr-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--paper-raise);
+}
+
+.manual .wfr .wfr-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 6px 10px 6px 8px;
+  border-top: 1px solid var(--paper-edge);
+  border-left: 4px solid transparent;
+  font-size: 13px;
+}
+
+.manual .wfr .wfr-step:first-child {
+  border-top: 0;
+}
+
+.manual .wfr .wfr-step.wfr-next,
+.manual .wfr .wfr-step.wfr-asking {
+  background: var(--live-soft);
+  border-left-color: var(--live-deep);
+}
+
+.manual .wfr .wfr-step.wfr-paused {
+  background: var(--sim-soft);
+  border-left-color: var(--sim);
+}
+
+.manual .wfr .wfr-step.wfr-failed {
+  background: rgba(168, 48, 28, 0.1);
+  border-left-color: var(--wfr-bad);
+}
+
+.manual .wfr .wfr-num {
+  min-width: 1.1em;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.manual .wfr .wfr-tag {
+  padding: 0 7px;
+  border: 1px solid var(--paper-edge);
+  border-radius: 99px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.manual .wfr .wfr-gate-tag {
+  border-color: #8794a1;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.manual .wfr .wfr-pol {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.manual .wfr .wfr-st {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.manual .wfr .wfr-done .wfr-st {
+  color: var(--wfr-ok);
+}
+
+.manual .wfr .wfr-next .wfr-st,
+.manual .wfr .wfr-asking .wfr-st {
+  color: var(--live-deep);
+}
+
+.manual .wfr .wfr-paused .wfr-st {
+  color: var(--wfr-warn);
+}
+
+.manual .wfr .wfr-failed .wfr-st {
+  color: var(--wfr-bad);
+}
+
+/* ── the cards: action, result, artifact, QA, work, state ──────────────────── */
+
+.manual .wfr .wfr-act,
+.manual .wfr .wfr-result,
+.manual .wfr .wfr-artifact,
+.manual .wfr .wfr-qa,
+.manual .wfr .wfr-work,
+.manual .wfr .wfr-state {
+  padding: 10px 14px;
+  background: var(--paper-raise);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+}
+
+.manual .wfr .wfr-act {
+  border-left: 4px solid var(--live-deep);
+}
+
+.manual .wfr .wfr-act.wfr-park {
+  border-left-color: var(--sim);
+}
+
+.manual .wfr .wfr-act.wfr-fail {
+  border-left-color: var(--wfr-bad);
+}
+
+.manual .wfr .wfr-act.wfr-ok {
+  border-left-color: var(--verify);
+}
+
+.manual .wfr .wfr-qa {
+  border-left: 4px solid var(--sim);
+}
+
+.manual .wfr .wfr-act:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.manual .wfr .wfr-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.manual .wfr .wfr-btn {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 14px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+  /* A button's text does not wrap by default, so a long label would push past a very narrow column. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.manual .wfr .wfr-btn:hover {
+  border-color: var(--live-deep);
+}
+
+.manual .wfr .wfr-btn:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.manual .wfr .wfr-btn.wfr-primary {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+/* A one-shot control that stays focusable once used, so a keyboard user is not dropped off it. Words say it is used. */
+.manual .wfr .wfr-btn[aria-disabled="true"] {
+  color: var(--ink-muted);
+  background: #f2f5f8;
+  border-style: dashed;
+  cursor: default;
+}
+
+/* ── the diff, the QA verdict and the code blocks ──────────────────────────── */
+
+.manual .wfr .wfr-diff {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manual .wfr .wfr-diff li {
+  padding: 4px 8px;
+  background: #f7f9fb;
+  border-left: 3px solid var(--paper-edge);
+  border-radius: 0 6px 6px 0;
+}
+
+.manual .wfr .wfr-diff li.wfr-changed {
+  background: var(--live-soft);
+  border-left-color: var(--live-deep);
+}
+
+.manual .wfr .wfr-delta {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.manual .wfr .wfr-changed .wfr-delta {
+  color: var(--live-deep);
+}
+
+.manual .wfr .wfr-criteria {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.manual .wfr p.wfr-stale {
+  padding: 4px 8px;
+  color: var(--wfr-warn);
+  background: var(--sim-soft);
+  border-left: 3px solid var(--sim);
+  border-radius: 0 6px 6px 0;
+}
+
+.manual .wfr .wfr-pre {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--phos);
+  background: var(--bench);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.manual .wfr .wfr-state details.kit-drawer {
+  margin: 10px 0 0;
+}
+
+.manual .wfr .wfr-rules {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.manual .wfr .wfr-rules li {
+  margin: 4px 0;
+}
+
+@media (forced-colors: active) {
+  .manual .wfr .wfr-step,
+  .manual .wfr .wfr-diff li {
+    border-left-color: CanvasText;
+  }
+
+  .manual .wfr .wfr-btn[aria-disabled="true"] {
+    color: GrayText;
+    border-color: GrayText;
+  }
+}

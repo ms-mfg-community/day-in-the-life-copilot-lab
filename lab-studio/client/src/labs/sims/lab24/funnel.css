@@ -1,0 +1,351 @@
+/* ───────── Lab 24 funnel simulation (client/src/labs/sims/lab24) ─────────
+   Sits inside a kit SimFrame, in the manual column (about 454 px wide). Studio colours: blue for reached, amber for changed,
+   green for let through, red for refused. Colour is never the only signal: every status is a word beside a glyph, a pressed
+   toggle is a filled button with a dot, an unavailable one is dashed, and every node's left edge is a shape as well as a colour.
+   Nothing animates and nothing transitions, so there is nothing for prefers-reduced-motion to turn off. Variables come from
+   styles.css. Every rule is scoped under .fun, so none of it reaches the manual's own prose. */
+
+.manual .fun {
+  --fun-ok: #17692e;
+  --fun-bad: #a8301c;
+  --fun-warn: #7a5806;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.manual .fun p {
+  margin: 4px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.manual .fun code {
+  overflow-wrap: anywhere;
+}
+
+/* ── controls ─────────────────────────────────────────────────────────────── */
+
+.fun .fun-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.fun .fun-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+
+.fun .fun-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.fun .fun-choices,
+.fun .fun-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fun .fun-choice,
+.fun .fun-button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.fun .fun-choice {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.fun .fun-choice:hover,
+.fun .fun-button:hover {
+  border-color: var(--live-deep);
+}
+
+.fun .fun-choice[aria-pressed="true"],
+.fun .fun-button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.fun .fun-choice[aria-pressed="true"]::before,
+.fun .fun-button[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.fun .fun-button.fun-primary {
+  color: #fff;
+  background: var(--live-deep);
+  border-color: var(--live-deep);
+}
+
+/* A choice or step that cannot be taken is dashed and dim, which is a shape and not only a colour, and stays focusable. */
+.fun .fun-choice[aria-disabled="true"],
+.fun .fun-button[aria-disabled="true"] {
+  color: var(--ink-soft);
+  background: var(--paper);
+  border-style: dashed;
+  cursor: default;
+}
+
+.fun button:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.fun .fun-hint,
+.fun .fun-why {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+/* ── the six nodes ────────────────────────────────────────────────────────── */
+
+.fun .fun-nodes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manual .fun .fun-node {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid #8794a1;
+  border-radius: 8px;
+}
+
+.fun .fun-node.mark-reached {
+  border-left-color: var(--live-deep);
+}
+
+.fun .fun-node.mark-caution {
+  background: var(--sim-soft);
+  border-left-color: var(--fun-warn);
+  border-left-style: double;
+}
+
+.fun .fun-node.mark-refused {
+  background: rgba(209, 69, 47, 0.08);
+  border-left-color: var(--fun-bad);
+  border-left-style: dashed;
+}
+
+.fun .fun-node.mark-allowed {
+  background: rgba(45, 164, 78, 0.1);
+  border-left-color: var(--fun-ok);
+}
+
+.fun .fun-node.mark-waiting {
+  border-left-style: dotted;
+}
+
+.fun .fun-node-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.fun .fun-num {
+  flex: none;
+  width: 1.4em;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.fun .fun-node-label {
+  flex: 1 1 9em;
+  min-width: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.fun .fun-status {
+  flex: none;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.fun .mark-reached .fun-status {
+  color: var(--live-deep);
+}
+
+.fun .mark-caution .fun-status {
+  color: var(--fun-warn);
+}
+
+.fun .mark-refused .fun-status {
+  color: var(--fun-bad);
+}
+
+.fun .mark-allowed .fun-status {
+  color: var(--fun-ok);
+}
+
+.fun .fun-body {
+  min-width: 0;
+  margin: 6px 0 2px 1.4em;
+}
+
+/* ── what a reached node shows ────────────────────────────────────────────── */
+
+.manual .fun .fun-summary {
+  font-size: 15px;
+}
+
+.fun .fun-writes,
+.fun .fun-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  margin: 4px 0;
+}
+
+.fun .fun-writes > div,
+.fun .fun-fields > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+.fun dt {
+  flex: 0 1 9.5em;
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.fun dd {
+  flex: 1 1 8em;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.fun .fun-write.is-changed dd {
+  color: var(--fun-warn);
+}
+
+.fun .fun-comment {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  background: var(--paper-raise);
+  border: 1px dashed #8794a1;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fun .fun-verdict {
+  margin: 8px 0 2px;
+  padding: 6px 10px;
+  background: var(--paper-raise);
+  border-left: 3px solid var(--sim);
+  border-radius: 0 6px 6px 0;
+}
+
+.fun .mark-refused .fun-verdict {
+  border-left-color: var(--fun-bad);
+}
+
+.fun .mark-allowed .fun-verdict {
+  border-left-color: var(--fun-ok);
+}
+
+/* ── the kit's completion chip ────────────────────────────────────────────────
+   ghcp-was-here: kit bug. SimFrame's ".sim-chip" is white-space: nowrap, so "✓ Step complete" is about 132 px wide whatever room the
+   frame's head has. At 390 px the studio leaves the manual about 190 px and the head about 108 px, so the chip stuck out of the
+   frame by about 9 px and the frame scrolled sideways the moment the step was complete. Inside this lab's frame (lab24.tsx
+   wraps it in .fun-frame) the chip may wrap instead. It is one line wherever it fits, so wide columns look as they did. Drop this
+   rule and the wrapper when the kit's chip wraps by itself. */
+
+.manual .fun-frame .sim-chip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+/* On a phone the studio leaves the manual about 190 px beside its rail, so the nodes give up their indent and their padding. */
+@media (max-width: 640px) {
+  .fun .fun-body {
+    margin-left: 0;
+  }
+
+  .manual .fun .fun-node {
+    padding: 8px;
+  }
+}
+
+@media (forced-colors: active) {
+  .fun .fun-choice[aria-pressed="true"],
+  .fun .fun-button[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fun,
+  .fun * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
