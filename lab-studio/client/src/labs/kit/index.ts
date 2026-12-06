@@ -5,3 +5,6 @@
 export { SimFrame, useSim } from "./SimFrame";
 export type { SimApi, SimFrameProps } from "./SimFrame";
 export { BenchDrawer, Drawer } from "./Drawer";
+export { Figure } from "./Figure";
+export { TRACK5_FIGURES } from "./assets";
+export type { FigureAsset, Track5FigureKey } from "./assets";

@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 920" width="1600" height="920" role="img" aria-labelledby="lab26-title lab26-desc">
+  <title id="lab26-title">Lab 26 live execution capture: Copilot App canvases (sdlc-board, code-map, release-composer), capability-token boundary, and audit dispatch</title>
+  <desc id="lab26-desc">Animated diagram captured from live execution of project:enterprise-sdlc-workbench (PID 16896) and its three local canvas servers. The left column shows the extension host trust boundary: read-only HTML iframe with escapeHtml() protection, per-instance window.CAPABILITY_TOKEN required for mutating actions (dispatch, save_draft, publish), and explicit Fixture vs. Live mode badges. The right columns show the three live canvases: sdlc-board visualizing EPIC-001 issues (#47, #53, #55, #59, #66), dependency readiness, filter_by_label and filter_by_state, and idempotent dispatch updating marker enterprise-sdlc-workbench:dispatch:v1:00001e519dbfc5b1; code-map parsing dotnet/ContosoUniversity.sln (5 projects) and running bounded check_prerequisites probes (dotnet, docker, gh, gh auth); and release-composer separating compose and save_draft (docs/releases/) from publish.</desc>
+  <style>
+    .bg { fill: #0d1117; }
+    .panel { fill: #161b22; stroke: #30363d; stroke-width: 2; }
+    .win { fill: #0b0f14; stroke: #30363d; stroke-width: 2; }
+    .card-ok { fill: #12261a; stroke: #3fb950; stroke-width: 2; }
+    .card-warn { fill: #2b2111; stroke: #d29922; stroke-width: 2; }
+    .card-info { fill: #121d2f; stroke: #58a6ff; stroke-width: 2; }
+    .card-purple { fill: #221a33; stroke: #bc8cff; stroke-width: 2; }
+    .h1 { font: 700 30px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .h2 { font: 700 21px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .sub { font: 400 15.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #9da7b3; }
+    .t { font: 400 14.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .tb { font: 700 15px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .tm { font: 400 13.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #9da7b3; }
+    .m { font: 500 13.5px ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace; fill: #e6edf3; }
+    .ms { font: 500 12px ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace; fill: #e6edf3; }
+    .pg { fill: #3fb950; }
+    .pp { fill: #bc8cff; }
+    .pb { fill: #58a6ff; }
+    .py { fill: #d29922; }
+    .pr { fill: #f85149; }
+    .flow-line { stroke: #bc8cff; stroke-width: 3; stroke-dasharray: 8 6; fill: none; animation: dashFlow 2.4s linear infinite; }
+    .token-pulse { animation: pulseBorder 2.8s ease-in-out infinite; }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -28; }
+    }
+    @keyframes pulseBorder {
+      0%, 100% { stroke-width: 2; }
+      50% { stroke-width: 3.6; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .flow-line, .token-pulse {
+        animation: none !important;
+      }
+    }
+  </style>
+
+  <rect class="bg" width="1600" height="920"/>
+
+  <!-- Header -->
+  <text class="h1" x="40" y="54">Lab 26 — Copilot App Canvases, Trust Boundary &amp; Provenance Dispatch</text>
+  <text class="sub" x="40" y="84">Live-captured from project:enterprise-sdlc-workbench: sdlc-board, code-map &amp; release-composer side-panel canvases</text>
+
+  <!-- Privilege Banner Strip -->
+  <rect class="panel" x="40" y="102" width="1520" height="54" rx="10"/>
+  <rect class="card-ok" x="56" y="113" width="750" height="32" rx="6"/>
+  <text class="tb" x="72" y="134">🐚 / 🤖 Local Learner (No Admin): fixture-mode canvases, filter_by_state &amp; Vitest suite</text>
+  <rect class="card-warn" x="822" y="113" width="722" height="32" rx="6"/>
+  <text class="tb" x="838" y="134">🔐 Enterprise Extension Policy + Repo Write: project .github/extensions/ &amp; live dryRun:false</text>
+
+  <!-- Left Column: Extension Host & Trust Boundary -->
+  <rect class="panel" x="40" y="176" width="470" height="690" rx="14"/>
+  <rect x="40" y="176" width="470" height="8" rx="4" fill="#bc8cff"/>
+  <text class="h2" x="62" y="218">1. Extension Host Trust Boundary</text>
+  <text class="sub" x="62" y="244">/extensions → project:enterprise-sdlc-workbench</text>
+
+  <rect class="win" x="62" y="262" width="426" height="164" rx="8"/>
+  <text class="ms" x="80" y="288"><tspan class="pp">copilot&gt; </tspan>/extensions</text>
+  <text class="ms" x="80" y="314">ID: <tspan class="pg">project:enterprise-sdlc-workbench</tspan></text>
+  <text class="ms" x="80" y="336">Status: <tspan class="pg">running</tspan> (PID 16896)</text>
+  <text class="ms" x="80" y="358">Canvases: <tspan class="pb">sdlc-board</tspan>, <tspan class="pb">code-map</tspan>, <tspan class="pb">release-composer</tspan></text>
+  <text class="ms" x="80" y="384">Tool check: extensions_manage({</text>
+  <text class="ms" x="80" y="406">operation: "inspect", name: "enterprise-sdlc-workbench"})</text>
+
+  <rect class="card-purple token-pulse" x="62" y="442" width="426" height="202" rx="8"/>
+  <text class="tb" x="80" y="470">Four Security Invariants (§26.2)</text>
+  <text class="t" x="80" y="498">1. <tspan class="tb">Read-only iframe:</tspan> zero tokens or shell calls in DOM</text>
+  <text class="t" x="80" y="526">2. <tspan class="tb">Capability token:</tspan> per-panel <tspan class="m">window.CAPABILITY_TOKEN</tspan></text>
+  <text class="tm" x="102" y="548">(e.g. 95a47c37-cf98-…) required on dispatch/save/publish</text>
+  <text class="t" x="80" y="576">3. <tspan class="tb">escapeHtml():</tspan> neutralizes hostile issue titles &amp; labels</text>
+  <text class="t" x="80" y="604">4. <tspan class="tb">Dry-run default:</tspan> <tspan class="m">dryRun: true</tspan> unless explicitly overridden</text>
+  <text class="tm" x="80" y="630">Fixture vs. Live badge always visible with capturedAt metadata</text>
+
+  <rect class="card-ok" x="62" y="660" width="426" height="184" rx="8"/>
+  <text class="tb" x="80" y="688">Hands-On Exercise: filter_by_state (§26.7)</text>
+  <text class="ms" x="80" y="716">1. lib/board.mjs → export <tspan class="pg">filterByState</tspan>(issues, state)</text>
+  <text class="ms" x="80" y="742">2. sdlcBoardCanvas.mjs → action <tspan class="pg">filter_by_state</tspan></text>
+  <text class="ms" x="80" y="768">3. tests/extensions/enterprise-sdlc-workbench.test.ts</text>
+  <text class="ms" x="80" y="798"><tspan class="pg">$ </tspan>npx vitest run .../enterprise-sdlc-workbench.test.ts</text>
+  <text class="ms" x="80" y="822"><tspan class="pg">✓ 37 tests passed</tspan></text>
+
+  <!-- Connector Left -> Right -->
+  <path class="flow-line" d="M 510 350 L 542 350"/>
+  <path class="flow-line" d="M 510 560 L 542 560"/>
+
+  <!-- Right Top: Canvas 1 — sdlc-board -->
+  <rect class="panel" x="542" y="176" width="1018" height="346" rx="14"/>
+  <rect x="542" y="176" width="1018" height="8" rx="4" fill="#58a6ff"/>
+  <text class="h2" x="564" y="218">2. Canvas: sdlc-board (http://127.0.0.1:51743/ — Fixture &amp; Opt-In Live Mode)</text>
+  <text class="sub" x="564" y="244">Visualizes EPIC-001 issues (#47, #53, #55, #59, #66), dependency readiness, and correlation-key audit comments</text>
+
+  <rect class="win" x="564" y="260" width="470" height="242" rx="8"/>
+  <text class="tb" x="582" y="286">EPIC-001 Issue Readiness (fixtures/epic-001-board.json)</text>
+  <text class="ms" x="582" y="314">• <tspan class="pb">#47</tspan> [open]   EPIC-001 Enterprise Agentic SDLC Harness</text>
+  <text class="ms" x="582" y="340">• <tspan class="pg">#52</tspan> [closed] Lab 23 Stages &amp; Gates (dep #51 closed)</text>
+  <text class="ms" x="582" y="366">• <tspan class="py">#53</tspan> [open]   Lab 24 Funnel &amp; Tasks → <tspan class="pg">READY TO DISPATCH</tspan></text>
+  <text class="ms" x="582" y="392">• <tspan class="pb">#59</tspan> [open]   Lab 26 Canvases (blocked: dependsOn #53)</text>
+  <text class="ms" x="582" y="418">• <tspan class="pg">#66</tspan> [closed] EPIC-001 Handbook Alignment Cleanup</text>
+  <text class="tm" x="582" y="450">Readiness rule: issue is OPEN and every dependency is CLOSED</text>
+  <text class="tm" x="582" y="476">Actions: refresh | filter_by_label | filter_by_state | dispatch</text>
+
+  <rect class="card-info" x="1052" y="260" width="486" height="242" rx="8"/>
+  <text class="tb" x="1070" y="286">Live-Captured Dispatch Marker (Dry-Run vs. Live Update)</text>
+  <text class="ms" x="1070" y="314">&lt;!-- <tspan class="pg">enterprise-sdlc-workbench:dispatch:v1:00001e519dbfc5b1</tspan> --&gt;</text>
+  <text class="ms" x="1070" y="340">**Dispatch recorded** via enterprise-sdlc-workbench canvas.</text>
+  <text class="ms" x="1070" y="364">- Correlation key: <tspan class="pb">`001-enrollment-cap/implement/T014/3f9a2c1e`</tspan></text>
+  <text class="ms" x="1070" y="388">- Agent preset: `task-executor`  Version: `0.1.0`</text>
+  <text class="ms" x="1070" y="412">- Execution location: `local`</text>
+  <text class="ms" x="1070" y="440">1st call (dryRun: true)  → {"applied":false} (zero gh calls)</text>
+  <text class="ms" x="1070" y="464">2nd call (dryRun: false) → {"applied":true,"updated":true}</text>
+  <text class="tm" x="1070" y="488">Idempotent marker updates existing comment instead of duplicating</text>
+
+  <!-- Right Bottom Left: Canvas 2 — code-map -->
+  <rect class="panel" x="542" y="542" width="498" height="324" rx="14"/>
+  <rect x="542" y="542" width="498" height="8" rx="4" fill="#3fb950"/>
+  <text class="h2" x="564" y="584">3. Canvas: code-map (:51747)</text>
+  <text class="sub" x="564" y="610">Live .sln parser + bounded prerequisite probes</text>
+
+  <rect class="win" x="564" y="626" width="454" height="218" rx="8"/>
+  <text class="tb" x="582" y="652">dotnet/ContosoUniversity.sln (5 Projects)</text>
+  <text class="ms" x="582" y="678">• ContosoUniversity.Web   • ContosoUniversity.Core</text>
+  <text class="ms" x="582" y="700">• ContosoUniversity.Infrastructure</text>
+  <text class="ms" x="582" y="722">• <tspan class="pg">ContosoUniversity.Tests</tspan>  • <tspan class="pg">ContosoUniversity.PlaywrightTests</tspan></text>
+  <line x1="582" y1="738" x2="1000" y2="738" stroke="#30363d" stroke-width="1.5"/>
+  <text class="tb" x="582" y="762">check_prerequisites (Live Probe Output):</text>
+  <text class="ms" x="582" y="786"><tspan class="pg">✓ dotnet:</tspan> 10.0.404             <tspan class="pg">✓ docker:</tspan> 29.10.1</text>
+  <text class="ms" x="582" y="810"><tspan class="pg">✓ gh:</tspan>     2.106.0              <tspan class="pg">✓ gh auth:</tspan> authenticated</text>
+  <text class="tm" x="582" y="832">Bounded timeout + output cap: missing tool degrades 1 tile only</text>
+
+  <!-- Right Bottom Right: Canvas 3 — release-composer -->
+  <rect class="panel" x="1062" y="542" width="498" height="324" rx="14"/>
+  <rect x="1062" y="542" width="498" height="8" rx="4" fill="#d29922"/>
+  <text class="h2" x="1084" y="584">4. Canvas: release-composer (:51742)</text>
+  <text class="sub" x="1084" y="610">Two-step safety: save_draft ≠ publish</text>
+
+  <rect class="win" x="1084" y="626" width="454" height="218" rx="8"/>
+  <text class="ms" x="1102" y="654">1. <tspan class="pb">compose</tspan>({ title, correlationKey, issues, pullRequests })</text>
+  <text class="tm" x="1118" y="676">Renders markdown preview in memory; writes nothing to disk</text>
+  <text class="ms" x="1102" y="706">2. <tspan class="pg">save_draft</tspan>({ filename, capabilityToken })</text>
+  <text class="tm" x="1118" y="728">Reversible local write under docs/releases/ (no silent overwrite)</text>
+  <text class="ms" x="1102" y="758">3. <tspan class="py">publish</tspan>({ filename, repo, issueNumber, capabilityToken })</text>
+  <text class="tm" x="1118" y="780">Separate confirmed action: posts saved draft to GitHub issue</text>
+  <text class="t" x="1102" y="818">Why separate? Same reason <tspan class="m">git commit</tspan> ≠ <tspan class="m">git push</tspan>.</text>
+</svg>

@@ -5,7 +5,7 @@
 // behaviour is the kit's own.
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
-import { BenchDrawer, Drawer, SimFrame, useSim } from '/src/labs/kit/index.ts';
+import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES, useSim } from '/src/labs/kit/index.ts';
 import { Cmd, FileCard } from '/src/labs/content.tsx';
 import { SimDoneCard, VerifyCard } from '/src/components/Manual.tsx';
 import '/src/styles.css';
@@ -67,9 +67,24 @@ function BenchFixture() {
   );
 }
 
+/** One of the real Track 5 captures in the manual column, with its caption, Enlarge and text description. */
+function FigureFixture() {
+  return (
+    <>
+      <p>A figure sits in the manual column. Enlarge opens it in a dialog.</p>
+      <Figure
+        figure={TRACK5_FIGURES.lab21}
+        caption="Three zones: source org and policy files, then the marketplace and telemetry gate, then the local dry-run and QA boundary."
+      />
+      <p>Text after the figure.</p>
+    </>
+  );
+}
+
 const FIXTURES = {
   sim: SimFixture,
   bench: BenchFixture,
+  figure: FigureFixture,
 };
 
 const name = new URL(location.href).searchParams.get('fixture') ?? 'sim';
