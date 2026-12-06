@@ -80,11 +80,14 @@ describe("the simulation folder is found, so the scans below are not about nothi
       "PreflightPanel.tsx",
       "fixture-bundle.ts",
       "fixture-policy.ts",
+      "fixture-qa.ts",
+      "fixture-roles.ts",
       "lab21-base.css",
       "lab21-console.css",
       "lab21-preflight.css",
       "policy.ts",
       "preflight.ts",
+      "qa-rehearsal.ts",
     ]);
   });
 
