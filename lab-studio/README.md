@@ -275,3 +275,22 @@ it: the permission handler rejects file writes that resolve outside the
 workspace, and the workspace is initialized as its own git repository so
 `git rev-parse --show-toplevel` (an agent favorite) resolves to the sandbox,
 not the enclosing checkout.
+
+## Simulation kit
+
+Track 5's simulations (Labs 21–27) are built from a small client-side kit in `client/src/labs/kit/`, imported as `from "./kit"`. Everything in it is deterministic, runs in the browser for a signed-out visitor, carries the amber _simulated_ badge and never calls the studio's API. Lab files import the kit; the kit never imports a lab.
+
+- **`SimFrame`** — props `title`, `completesStep?`, `intro?`, `onReset?`. The container: badge, title, **Reset ↺** (remounts the children, keeps progress), a polite live region and a "Simulated in your browser…" footer. `useSim()` returns `{ announce, complete, completed }`; `complete()` marks `completesStep` done, once.
+- **`FlowStepper`** — props `title`, `nodes`, `edges?`, `order?`, `toggles?`, `outcome?`, `onChange?`. A keyboard-walkable step-through (the nodes are one Tab stop, moved with the arrow keys; Prev, Next, a user-started Play, Enlarge, a text version) with what-if toggles; `outcome(values)` is a pure function the lab supplies.
+- **`Figure`** — props `figure`, `caption`. One of the five animated SVGs in `TRACK5_FIGURES` (`lab21`, `lab22`, `lab23`, `lab24`, `lab26`) with an **Enlarge ⤢** dialog and a text description.
+- **`Drawer` / `BenchDrawer`** — a closed `<details>`. `BenchDrawer` holds a step's signed-in `FileCard`s and `Cmd` under a fixed summary; allow one per step.
+
+**Completing a step.** Set `simCompletes: true` on the `LabStep` and put `<SimFrame completesStep="<that step's key>">` in its body, so the step completes in the browser. A `verifyId` stays and becomes an optional, signed-in "check your work" card. `lab-content.test.ts` enforces the pairing: no `quiz`, and the step's own key.
+
+**Names and reserved words.** The completion prop is `completesStep`, never `stepKey`. Kit components never take the props `lines`, `path`, `content`, `options`, `correct` or `stepKey`, never use the button labels "Run it ▸", "Insert for me ▸", "Written ✓", "Verify ▸", "Verify again", "Check answer ▸", "Mark complete ▸" or "Send to Copilot ▸", and never use the classes `snippet`, `note`, `quiz`, `idg-*` or `verify-card` (the sim-done card aside), because the rendered-markup tests find `Cmd`, `FileCard` and `Quiz` by those names. No new file is named `labNN.tsx`, and kit files stay under 400 lines.
+
+**Terminal guard.** A `Cmd` asks before it runs in the wrong terminal mode: inside a Copilot session it offers **Exit the session and run ▸** for shell commands, and at the shell prompt it offers **Start a session and run ▸** for `/slash` commands. If the switch does not take (the connection drops as it exits, say), the card sends nothing more and the notice stays for another try. Inside a session the simulator also refuses `specify`, `vally` and `node <script>.mjs` instead of sending them to live Copilot as a prompt.
+
+**Quizzes.** A lab opts into the quiz lint by carrying the comment `// quiz-authoring: balanced` on a line of its own in its `labNN.tsx`; a comment that only mentions it enrols nothing. Each of its quizzes' correct option must then be at most 1.15× the longest wrong one, and three or more enrolled quizzes cannot all share one `correct` index. Never shuffle at run time. Lab 10 must not carry the marker.
+
+**Acceptance tests.** A lab's tests live in `tests/labs/studio-sim-labNN.mjs` and use `tests/labs/helpers/studio-sim.mjs` (`startStudio`, `launchBrowser`, `openStep`, `watchBench`, `progress`, `shot`). They run signed out against a local studio and, unchanged, against a hosted one with `STUDIO_URL` set; checks that need the bench terminal skip themselves when `hosted`. `openStep` waits for the studio's own start-up read of its sandbox tree, so a `watchBench` made after it counts every later bench request, a refreshed Files panel included, against the simulation. `client/src/app/kit.spec.ts` drives the kit's components in a real browser through `kit-component.test.ts`.

@@ -517,6 +517,23 @@ function pluginCommand(args: string[]): TermResult {
 
 function runCopilotSessionLine(line: string): TermResult {
   if (!line.startsWith("/")) {
+    // A shell command typed inside a session would reach live Copilot as a prompt; say so and keep the mode.
+    const [first, second] = tokenize(line);
+    const isShellCommand =
+      first === "specify" ||
+      first === "vally" ||
+      (first === "node" && /\.mjs$/.test(second ?? ""));
+    if (isShellCommand) {
+      return {
+        blocks: [
+          text(
+            `${first} is a shell command, and you're inside a Copilot session. Type /exit, then run it again.`,
+            "error",
+            true,
+          ),
+        ],
+      };
+    }
     return { action: "prompt", prompt: line, blocks: [] };
   }
   const argv = tokenize(line);

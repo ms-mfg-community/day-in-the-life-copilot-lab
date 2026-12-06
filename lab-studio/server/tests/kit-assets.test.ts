@@ -1,0 +1,126 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+/**
+ * Upstream-only drift test for the Track 5 figures the kit bundles (client/src/labs/kit/assets). The real labs embed these
+ * SVGs from docs/images/labs/; the studio ships a copy so the figure works with no network, and a copy can drift. This fails
+ * when a copy stops matching its original, when the registry's title and description stop matching the SVG's own <title> and
+ * <desc>, or when an asset gains anything that could run: a script, an event handler or a link out.
+ */
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, "../../..");
+const assetsDir = resolve(root, "lab-studio/client/src/labs/kit/assets");
+const originalsDir = resolve(root, "docs/images/labs");
+
+const FIGURES = {
+  lab21: "lab21-managed-settings-lockdown.svg",
+  lab22: "lab22-speckit-org-catalog.svg",
+  lab23: "lab23-sdlc-gates-rework.svg",
+  lab24: "lab24-funnel-task-dispatch.svg",
+  lab26: "lab26-copilot-app-canvases.svg",
+} as const;
+
+const lf = (text: string): string => text.replace(/\r\n/g, "\n");
+const read = (dir: string, file: string): string => lf(readFileSync(resolve(dir, file), "utf8"));
+
+/** XML character data as text: the five named entities and numeric references, whitespace collapsed. */
+function plain(xml: string): string {
+  return xml
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_m, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const textOf = (svg: string, tag: "title" | "desc"): string =>
+  plain(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`).exec(svg)?.[1] ?? "");
+
+/** What an SVG that is not self-contained and inert would contain. Each entry is a name and the pattern that finds it. */
+const UNSAFE: readonly (readonly [string, RegExp])[] = [
+  ["a <script> element", /<script/i],
+  ['an href="http…" link out', /\bhref="http/i],
+  ['an xlink:href="http…" link out', /xlink:href="http/i],
+  ["an on…= event-handler attribute", /<[^>]*\son[a-z]+\s*=/i],
+];
+
+const unsafeIn = (svg: string): string[] =>
+  UNSAFE.filter(([, pattern]) => pattern.test(svg)).map(([name]) => name);
+
+interface Registry {
+  TRACK5_FIGURES: Record<string, { src: string; title: string; description: string }>;
+}
+
+describe("the Track 5 figures the kit bundles", () => {
+  let registry: Registry["TRACK5_FIGURES"];
+
+  beforeAll(async () => {
+    ({ TRACK5_FIGURES: registry } = await vi.importActual<Registry>(
+      resolve(root, "lab-studio/client/src/labs/kit/assets/index.ts"),
+    ));
+  });
+
+  it("assets.theKitFolder.holdsExactlyTheFiveFigures", () => {
+    const svgs = readdirSync(assetsDir).filter((file) => file.endsWith(".svg")).sort();
+
+    expect(svgs).toEqual(Object.values(FIGURES).sort());
+  });
+
+  it.each(Object.entries(FIGURES))("%s: the copy is the original after LF normalisation", (_key, file) => {
+    expect(read(assetsDir, file)).toBe(read(originalsDir, file));
+  });
+
+  it("registry.TRACK5_FIGURES.isKeyedLab21To24AndLab26", () => {
+    expect(Object.keys(registry).sort()).toEqual(["lab21", "lab22", "lab23", "lab24", "lab26"]);
+  });
+
+  it.each(Object.entries(FIGURES))("%s: the registry's src is the bundled copy", (key, file) => {
+    const { src } = registry[key] ?? { src: "" };
+
+    expect(typeof src).toBe("string");
+    expect(src, `${key}'s src`).toContain(file.replace(/\.svg$/, ""));
+  });
+
+  it.each(Object.entries(FIGURES))("%s: the registry's title and description are the SVG's own <title> and <desc>", (key, file) => {
+    const svg = read(assetsDir, file);
+    const entry = registry[key];
+
+    expect(entry?.title).toBe(textOf(svg, "title"));
+    expect(entry?.description).toBe(textOf(svg, "desc"));
+    expect(entry?.title.length, "an empty title would be an empty alt").toBeGreaterThan(10);
+    expect(entry?.description.length, "the text description should describe the picture").toBeGreaterThan(200);
+  });
+
+  it.each(Object.entries(FIGURES))("%s: the SVG holds no script, no event handler and no link out", (_key, file) => {
+    expect(unsafeIn(read(assetsDir, file))).toEqual([]);
+  });
+
+  it.each(Object.entries(FIGURES))("%s: is 1600 by 920, as the Figure's img says", (_key, file) => {
+    const svg = read(assetsDir, file);
+
+    expect(svg).toMatch(/<svg\b[^>]*\swidth="1600"/);
+    expect(svg).toMatch(/<svg\b[^>]*\sheight="920"/);
+  });
+
+  it("checker.isLive.itFlagsEachUnsafeConstructAndLeavesPlainTextAlone", () => {
+    expect(unsafeIn('<svg><script>alert(1)</script></svg>')).toEqual(["a <script> element"]);
+    expect(unsafeIn('<svg><a href="https://example.com/x"><text>x</text></a></svg>')).toEqual(['an href="http…" link out']);
+    expect(unsafeIn('<svg><use xlink:href="http://example.com/x.svg#a"/></svg>')).toEqual([
+      'an href="http…" link out',
+      'an xlink:href="http…" link out',
+    ]);
+    expect(unsafeIn('<svg onload="boom()"><rect/></svg>')).toEqual(["an on…= event-handler attribute"]);
+    expect(unsafeIn("<svg><text>on_reject: retry, ok=true, version=1</text></svg>")).toEqual([]);
+  });
+
+  it("textOf.entitiesAndLineBreaks.areDecodedAndCollapsed", () => {
+    expect(textOf("<svg><title>A &amp; B &lt;c&gt;\n  d</title></svg>", "title")).toBe("A & B <c> d");
+  });
+});

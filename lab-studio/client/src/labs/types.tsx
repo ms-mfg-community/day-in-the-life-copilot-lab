@@ -10,6 +10,8 @@ export interface LabStep {
   verifyId?: string;
   /** The step completes through an in-body Quiz instead of a verify/mark-read card. */
   quiz?: boolean;
+  /** Completes in the browser through a SimFrame bound to this key. A verifyId becomes an optional signed-in bench check. */
+  simCompletes?: boolean;
   body: ReactNode;
 }
 

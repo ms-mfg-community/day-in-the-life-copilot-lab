@@ -143,6 +143,24 @@ async function openLab(number) {
   assert.equal((await location()).labIdx, number - 1);
 }
 
+const TRACK5_NUMBERS = [21, 22, 23, 24, 25, 26, 27];
+
+/**
+ * How many steps the rendered rail lists across these labs. The rail shows a lab's steps while that lab is
+ * open, so a lab that gains a step changes this number and no test line has to be edited.
+ */
+async function railStepTotal(numbers) {
+  let total = 0;
+  for (const number of numbers) {
+    await openLab(number);
+    total += await page.locator('.rail-steps button').count();
+  }
+  return total;
+}
+
+/** The denominator of a rail "done/total" progress text. */
+const progressTotal = (text) => Number(text.split('/')[1]);
+
 async function workspaceFile(file) {
   const response = await context.request.get(`${base}/api/sandbox/file`, { params: { path: file } });
   assert.equal(response.status(), 200);
@@ -151,6 +169,8 @@ async function workspaceFile(file) {
 
 test('homeAndRail.browser.showFiveTracksAndPreserveExistingProgressAndNumericLocations', async () => {
   assert.deepEqual(await location(), { labIdx: 9, stepIdx: 0 });
+  // Track 5's step total is read off the rendered rail, so a lab gaining a step never means editing this test.
+  const track5Total = await railStepTotal(TRACK5_NUMBERS);
   await page.locator('.rail-brand').click();
   assert.equal(await page.locator('.home-hero .eyebrow').textContent(), 'Everything GitHub Copilot · 27 labs · 5 tracks');
   assert.deepEqual(await page.locator('.home-hero .track-section').evaluateAll((sections) =>
@@ -158,8 +178,11 @@ test('homeAndRail.browser.showFiveTracksAndPreserveExistingProgressAndNumericLoc
   ), ['home-track1', 'home-track2', 'home-track3', 'home-track4', 'home-track5']);
   assert.deepEqual(await page.locator('.home-hero tbody td:first-child code').allTextContents(),
     PATH_NUMBERS.map((number) => String(number).padStart(2, '0')));
-  assert.deepEqual(await page.locator('.rail-track-progress').allTextContents(), ['1/30', '1/21', '0/12', '0/11', '0/15']);
-  assert.match(await page.locator('.home-hero .step-nav').innerText(), /2\/89 steps verified/);
+  const trackProgress = await page.locator('.rail-track-progress').allTextContents();
+  assert.deepEqual(trackProgress, ['1/30', '1/21', '0/12', '0/11', `0/${track5Total}`]);
+  // The studio total is the sum of every track's denominator in the rail; the numerator stays exact.
+  const studioTotal = trackProgress.reduce((sum, text) => sum + progressTotal(text), 0);
+  assert.match(await page.locator('.home-hero .step-nav').innerText(), new RegExp(`(?:^|\\s)2/${studioTotal} steps verified`));
   assert.match(await page.locator('.home-hero tbody tr').first().innerText(), /1\/4/);
   const clipping = await page.locator('.rail-track-header, .home-hero .track-head').evaluateAll((headers) =>
     headers.filter((header) => header.scrollWidth > header.clientWidth + 1).length,
@@ -322,10 +345,16 @@ test('mergedDiagrams.browser.builtLab25And27KeepTheirCostControlsIndependentAcro
 
 // Track 5 labs whose first step is interactive. Per lab: the cards Step 1 writes, the terminal
 // lines its Cmd runs and what they must print, and what Verify says before and after.
+// A lab's facts live only in its own entry: `stepKeys` is its full ordered step list, `bundleStepIdx`
+// and `quizStepIdx` say which of those steps this test drives, and `quizCorrect` is the index of the
+// right answer in the quiz. The loop body below holds no per-lab fact.
 const TRACK5_LABS = [
   {
     number: 21,
-    keys: ['lab21/bundle', 'lab21/lockdown'],
+    stepKeys: ['lab21/bundle', 'lab21/lockdown'],
+    bundleStepIdx: 0,
+    quizStepIdx: 1,
+    quizCorrect: 1,
     files: ['enterprise/qa-reviewer.agent.md'],
     verifyBefore: /enterprise\/qa-reviewer\.agent\.md/,
     verifyAfter: /QA reviewer boundary verified/,
@@ -339,7 +368,10 @@ const TRACK5_LABS = [
   },
   {
     number: 22,
-    keys: ['lab22/preset', 'lab22/catalog'],
+    stepKeys: ['lab22/preset', 'lab22/catalog'],
+    bundleStepIdx: 0,
+    quizStepIdx: 1,
+    quizCorrect: 1,
     files: ['.specify/presets/contoso-sdd/preset.yml', '.specify/presets/contoso-sdd/templates/plan-template.md'],
     verifyBefore: /\.specify\/presets\/contoso-sdd\/preset\.yml/,
     verifyAfter: /Preset manifest and wrapped plan template verified/,
@@ -362,7 +394,10 @@ const TRACK5_LABS = [
   },
   {
     number: 23,
-    keys: ['lab23/overlay', 'lab23/caveats'],
+    stepKeys: ['lab23/overlay', 'lab23/caveats'],
+    bundleStepIdx: 0,
+    quizStepIdx: 1,
+    quizCorrect: 1,
     files: ['.specify/workflows/overlays/speckit/contoso-stages.yml'],
     verifyBefore: /contoso-stages\.yml/,
     verifyAfter: /Workflow overlay verified/,
@@ -386,7 +421,10 @@ const TRACK5_LABS = [
   },
   {
     number: 24,
-    keys: ['lab24/task-prompt', 'lab24/funnel'],
+    stepKeys: ['lab24/task-prompt', 'lab24/funnel'],
+    bundleStepIdx: 0,
+    quizStepIdx: 1,
+    quizCorrect: 1,
     files: ['specs/001-enrollment-cap/tasks.md'],
     verifyBefore: /specs\/001-enrollment-cap\/tasks\.md/,
     verifyAfter: /Executable task prompt verified/,
@@ -409,7 +447,10 @@ const TRACK5_LABS = [
   },
   {
     number: 26,
-    keys: ['lab26/canvas', 'lab26/trust'],
+    stepKeys: ['lab26/canvas', 'lab26/trust'],
+    bundleStepIdx: 0,
+    quizStepIdx: 1,
+    quizCorrect: 1,
     files: ['.github/extensions/sdlc-filter/filter.mjs'],
     verifyBefore: /filter\.mjs/,
     verifyAfter: /Canvas filter and HTML escaper executed and verified/,
@@ -439,7 +480,10 @@ async function answerQuiz(key, correct) {
   const wrong = correct === 0 ? 1 : 0;
   await page.locator('.quiz input[type=radio]').nth(wrong).check();
   await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
-  await page.locator('.quiz-result.no').waitFor();
+  await page.locator('.quiz-result').waitFor();
+  // A stale `quizCorrect` in a lab's entry shows up here, naming the quiz, rather than as a bare timeout.
+  assert.equal(await page.locator('.quiz-result.no').count(), 1,
+    `${key}: option ${wrong} was accepted as right, so quizCorrect: ${correct} in this lab's entry is stale`);
   assert.equal((await progress())[key], undefined, `${key}: a wrong answer must not complete the step`);
   await page.locator('.quiz input[type=radio]').nth(correct).check();
   await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
@@ -466,13 +510,26 @@ test('track5Labs21To24And26.browser.insertRunCmdVerifyAndQuizCompleteInRealBrows
     await route.continue();
   });
 
+  // Track 5's step total is read off the rendered rail, so a lab gaining a step never means editing this test.
+  const track5Total = await railStepTotal(TRACK5_NUMBERS);
+
   for (const lab of TRACK5_LABS) {
-    const [bundleKey, quizKey] = lab.keys;
+    const bundleKey = lab.stepKeys[lab.bundleStepIdx];
+    const quizKey = lab.stepKeys[lab.quizStepIdx];
     await openLab(lab.number);
-    assert.deepEqual(await location(), { labIdx: lab.number - 1, stepIdx: 0 });
-    assert.equal(await page.locator('.rail-steps button').count(), 2, `Lab ${lab.number} keeps its two steps`);
+    await page.locator('.rail-steps button').nth(lab.bundleStepIdx).click();
+    assert.deepEqual(await location(), { labIdx: lab.number - 1, stepIdx: lab.bundleStepIdx });
+    assert.equal(await page.locator('.rail-steps button').count(), lab.stepKeys.length,
+      `Lab ${lab.number} keeps its ${lab.stepKeys.length} steps`);
     assert.match(await page.locator('.manual .note').first().innerText(), /^Privilege and admin boundary\./,
       `Lab ${lab.number}: the privilege note leads Step 1`);
+
+    // A step that keeps its bench cards in the optional drawer shows them only once the drawer is open.
+    const drawers = page.locator('.manual details.bench-drawer');
+    assert.ok(await drawers.count() <= 1, `Lab ${lab.number}: a step holds at most one bench drawer`);
+    if (await drawers.count() === 1 && await drawers.first().getAttribute('open') === null) {
+      await drawers.first().locator('summary').click();
+    }
 
     // Verify fails with guidance until the cards are written.
     const verify = page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true });
@@ -529,20 +586,26 @@ test('track5Labs21To24And26.browser.insertRunCmdVerifyAndQuizCompleteInRealBrows
     await evidence(`Lab${lab.number}-studio-browser.png`);
 
     // Step 2: the quiz.
-    await page.locator('.rail-steps button').nth(1).click();
-    assert.deepEqual(await location(), { labIdx: lab.number - 1, stepIdx: 1 });
-    await answerQuiz(quizKey, 1);
+    await page.locator('.rail-steps button').nth(lab.quizStepIdx).click();
+    assert.deepEqual(await location(), { labIdx: lab.number - 1, stepIdx: lab.quizStepIdx });
+    await answerQuiz(quizKey, lab.quizCorrect);
   }
 
   assert.deepEqual(stubbed, ['copilot'], 'only the live session start was stubbed');
   const finished = await progress();
   for (const lab of TRACK5_LABS) {
-    for (const key of lab.keys) assert.equal(finished[key], true, `${key} is recorded as done`);
+    for (const key of [lab.stepKeys[lab.bundleStepIdx], lab.stepKeys[lab.quizStepIdx]]) {
+      assert.equal(finished[key], true, `${key} is recorded as done`);
+    }
   }
   // The Lab 23 run really parked on its gate and was resumed on the server.
   assert.match(await workspaceFile('.specify/workflows/runs/7996baf9/state.json'), /"status": "completed"/);
-  assert.equal((await page.locator('.rail-track-progress').allTextContents())[4], '10/15');
-  assert.equal(await page.locator('.rail-lab-head.done').count(), TRACK5_LABS.length);
+  // Five labs each completed the two steps this test drives; Track 5's denominator is read off the rail.
+  assert.equal((await page.locator('.rail-track-progress').allTextContents())[4], `10/${track5Total}`);
+  // A lab's heading is done once every one of its steps is, so a lab with more steps than this test drives
+  // is not counted: its other steps belong to that lab's own acceptance tests.
+  const wholeLabs = TRACK5_LABS.filter((lab) => lab.stepKeys.every((key) => finished[key] === true));
+  assert.equal(await page.locator('.rail-lab-head.done').count(), wholeLabs.length);
   await evidence('AC4-lab-studio-e2e.png');
 });
 

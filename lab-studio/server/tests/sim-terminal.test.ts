@@ -1650,3 +1650,71 @@ describe("simulated /extensions (lab 26)", () => {
     expect(textOf(run("/nope", "copilot"))).toContain("/extensions");
   });
 });
+
+// ------------------------------------- shell commands typed inside a Copilot session
+//
+// A Cmd card runs its lines in whatever mode the terminal is in. In `copilot>` mode a shell line would reach live Copilot as
+// a prompt, so the session refuses the lines the labs run as shell commands and keeps the mode. The card guards the click
+// (planCmdRun); this is the server's own answer for a line typed, or a card that was sent anyway.
+
+describe("a shell command typed inside a Copilot session", () => {
+  const refusal = (command: string): string =>
+    `${command} is a shell command, and you're inside a Copilot session. Type /exit, then run it again.`;
+
+  it.each([
+    ["specify preset list", "specify"],
+    ["vally lint", "vally"],
+    ["node enterprise-harness-bundle/scripts/install.mjs", "node"],
+    ["specify", "specify"],
+    ["vally --version", "vally"],
+    ["node labs/fixtures/lab24/scripts/route.mjs --events labs/fixtures/lab24/stage-events", "node"],
+  ])("sessionMode.%s.isRefusedNamingTheCommandAndKeepsTheMode", (line, command) => {
+    const result = run(line, "copilot");
+
+    expect(textOf(result)).toBe(refusal(command));
+    expect(blocksOf(result)).toHaveLength(1);
+    expect(firstBlock(result).tone).toBe("error");
+    expect(firstBlock(result).sim).toBe(true);
+    // No action: the route answers with the mode it was given, so the terminal stays in the session.
+    expect("action" in result).toBe(false);
+  });
+
+  it.each([
+    "node is a runtime",
+    "node",
+    "node scripts",
+    "what does specify mean here?",
+    "Specify the acceptance criteria",
+    "run vally lint for me",
+    "explain node install.mjs",
+  ])("sessionMode.prose.%j.stillBecomesAPrompt", (line) => {
+    const result = run(line, "copilot");
+
+    expect("action" in result && result.action).toBe("prompt");
+    expect("action" in result && result.action === "prompt" && result.prompt).toBe(line);
+    expect(blocksOf(result)).toEqual([]);
+  });
+
+  it("sessionMode.slashCommands.areUnchanged", () => {
+    expect("action" in run("/exit", "copilot") && (run("/exit", "copilot") as { action: string }).action).toBe(
+      "exit-copilot",
+    );
+    expect(textOf(run("/extensions", "copilot"))).toContain("project:enterprise-sdlc-workbench");
+  });
+
+  it("shellMode.theSameLines.runAsBeforeAndAreNeverRefused", () => {
+    for (const line of [
+      "specify preset list",
+      "vally --version",
+      "node enterprise-harness-bundle/scripts/install.mjs",
+    ]) {
+      expect(textOf(run(line, "shell")), line).not.toContain("is a shell command");
+    }
+    expect(textOf(run("vally --version", "shell"))).toContain("0.21.0");
+    expect(allSimulated(run("specify preset list", "shell"))).toBe(true);
+  });
+
+  it("shellMode.copilotItself.stillStartsASession", () => {
+    expect("action" in run("copilot") && (run("copilot") as { action: string }).action).toBe("enter-copilot");
+  });
+});

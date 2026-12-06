@@ -62,6 +62,8 @@ interface Step {
   key: string;
   verifyId?: string;
   quiz: boolean;
+  /** The step completes in the browser through a SimFrame bound to its own key. */
+  simCompletes: boolean;
   /** The step's source, from its `key:` to the next step's `key:`. */
   source: string;
 }
@@ -77,6 +79,7 @@ function stepsOf(labId: string): Step[] {
       key: match[1] ?? "",
       verifyId: /\bverifyId:\s*"([^"]+)"/.exec(chunk)?.[1],
       quiz: /\bquiz:\s*true\b/.test(chunk),
+      simCompletes: /\bsimCompletes:\s*true\b/.test(chunk),
       source: chunk,
     };
   });
@@ -226,6 +229,96 @@ describe("verify checks match the steps that reference them", () => {
       }
     },
   );
+});
+
+/**
+ * What a step that completes through a simulation must satisfy, as the problems found (none when it is sound).
+ * A SimFrame calls the store's markDone for the key in its `completesStep`, and Manual.tsx shows the local
+ * completion card only for a step flagged `simCompletes`, so the flag and the binding have to agree.
+ */
+function simCompletionProblems(
+  step: Pick<Step, "key" | "quiz" | "simCompletes" | "source">,
+): string[] {
+  const problems: string[] = [];
+  const bound = [...step.source.matchAll(/\bcompletesStep="([^"]*)"/g)].map(
+    (match) => match[1],
+  );
+  if (step.simCompletes && step.quiz) {
+    problems.push("a simCompletes step cannot also be a quiz step");
+  }
+  if (step.simCompletes && !step.source.includes(`completesStep="${step.key}"`)) {
+    problems.push(`its SimFrame must carry completesStep="${step.key}"`);
+  }
+  if (!step.simCompletes && bound.length > 0) {
+    problems.push(
+      "a SimFrame with completesStep needs simCompletes: true on its step, or the learner gets the wrong completion card",
+    );
+  }
+  for (const key of bound) {
+    if (key !== step.key) {
+      problems.push(`completesStep="${key}" belongs to a different step`);
+    }
+  }
+  return problems;
+}
+
+describe("steps a simulation completes", () => {
+  const sound: Pick<Step, "key" | "quiz" | "simCompletes" | "source"> = {
+    key: "lab99/sim",
+    quiz: false,
+    simCompletes: true,
+    source: '<SimFrame title="x" completesStep="lab99/sim">…</SimFrame>',
+  };
+
+  it.each(LAB_IDS)(
+    "%s: every simCompletes step has no quiz and a SimFrame bound to its own key",
+    (labId) => {
+      for (const step of stepsOf(labId)) {
+        expect(simCompletionProblems(step), step.key).toEqual([]);
+      }
+    },
+  );
+
+  it("simCompletionProblems.aSoundStep.hasNone", () => {
+    expect(simCompletionProblems(sound)).toEqual([]);
+  });
+
+  it("simCompletionProblems.aQuizStep.cannotBeSimCompleted", () => {
+    expect(simCompletionProblems({ ...sound, quiz: true })).toEqual([
+      "a simCompletes step cannot also be a quiz step",
+    ]);
+  });
+
+  it("simCompletionProblems.noBindingToItsOwnKey.isReported", () => {
+    expect(
+      simCompletionProblems({ ...sound, source: "<SimFrame title=\"x\">…</SimFrame>" }),
+    ).toEqual(['its SimFrame must carry completesStep="lab99/sim"']);
+  });
+
+  it("simCompletionProblems.aBindingToAnotherKey.isReportedTwice", () => {
+    expect(
+      simCompletionProblems({
+        ...sound,
+        source: '<SimFrame completesStep="lab99/other">…</SimFrame>',
+      }),
+    ).toEqual([
+      'its SimFrame must carry completesStep="lab99/sim"',
+      'completesStep="lab99/other" belongs to a different step',
+    ]);
+  });
+
+  it("simCompletionProblems.aBindingWithoutTheFlag.isReported", () => {
+    expect(simCompletionProblems({ ...sound, simCompletes: false })).toEqual([
+      "a SimFrame with completesStep needs simCompletes: true on its step, or the learner gets the wrong completion card",
+    ]);
+  });
+
+  it("simCompletionProblems.aVerifyIdBesideTheSimulation.isAllowed", () => {
+    // simCompletes keeps its verifyId: it becomes an optional signed-in bench check.
+    expect(
+      simCompletionProblems({ ...sound, source: `verifyId: "lab99/sim" ${sound.source}` }),
+    ).toEqual([]);
+  });
 });
 
 describe("Lab 01 teaches concepts before the marketplace", () => {
