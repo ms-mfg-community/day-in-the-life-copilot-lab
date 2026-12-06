@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createServer } from 'vite';
+import { createServer, type Plugin } from 'vite';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CLIENT = join(ROOT, 'lab-studio/client');
@@ -15,6 +15,26 @@ const PAGE =
   '<title>Simulation kit test page</title></head><body><div class="app"><aside class="rail"></aside><main class="manual">' +
   '<div class="manual-inner" id="qa-root"></div></main><aside class="bench"></aside></div>' +
   '<script type="module" src="/__qa_kit__.jsx"></script></body></html>';
+
+/** Serves the fixtures as a virtual entry module and the host page at /__qa_kit__. */
+function kitTestPagePlugin(virtualEntry: string, fixtures: string): Plugin {
+  return {
+    name: 'kit-test-page',
+    resolveId(id) {
+      if (id === '/__qa_kit__.jsx') return virtualEntry;
+    },
+    load(id) {
+      if (id === virtualEntry) return fixtures;
+    },
+    configureServer(vite) {
+      vite.middlewares.use((request, response, next) => {
+        if (request.url?.split('?')[0] !== '/__qa_kit__') return next();
+        response.setHeader('content-type', 'text/html; charset=utf-8');
+        response.end(PAGE);
+      });
+    },
+  };
+}
 
 /**
  * An isolated test page for the simulation kit (lab-studio/client/src/labs/kit), in the pattern of
@@ -38,22 +58,7 @@ export async function kitAppBrowser() {
     esbuild: { jsx: 'automatic' },
     optimizeDeps: { include: ['react', 'react-dom/client', 'react/jsx-runtime', 'zustand'] },
     server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { allow: [ROOT] } },
-    plugins: [{
-      name: 'kit-test-page',
-      resolveId(id) {
-        if (id === '/__qa_kit__.jsx') return virtualEntry;
-      },
-      load(id) {
-        if (id === virtualEntry) return fixtures;
-      },
-      configureServer(vite) {
-        vite.middlewares.use((request, response, next) => {
-          if (request.url?.split('?')[0] !== '/__qa_kit__') return next();
-          response.setHeader('content-type', 'text/html; charset=utf-8');
-          response.end(PAGE);
-        });
-      },
-    }],
+    plugins: [kitTestPagePlugin(virtualEntry, fixtures)],
   });
   let browser: Awaited<ReturnType<typeof launchBrowser>>['browser'];
   try {
