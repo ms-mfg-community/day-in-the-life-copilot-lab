@@ -494,6 +494,19 @@ test('lab21.A2.underReducedMotionTheFigureStaysStillAndThePageSaysWhyInsteadOfOf
     assert.equal(await animateToggle(page).count(), 0, 'a toggle that could not move anything is not offered');
     assert.match(await page.locator('.l21-motion').innerText(), /Reduced motion is on, so the figure stays still\./);
     await evidence(page, 'lab21-A2-figure-reduced-motion.png');
+
+    const enlarge = page.getByRole('button', { name: 'Enlarge ⤢', exact: true });
+    await tabTo(page, enlarge);
+    await page.keyboard.press('Enter');
+    await page.locator('dialog.kit-dialog[open]').waitFor();
+    await dialogSettled(page);
+    await imageLoaded(dialogImage(page));
+    await assertStill(page, dialogImage(page), 'in the enlarged view under reduced motion');
+    await shot(page, 'lab21-A2-figure-reduced-motion-enlarged.png');
+    await page.keyboard.press('Escape');
+    await page.locator('dialog.kit-dialog[open]').waitFor({ state: 'detached' });
+    assert.equal(await enlarge.evaluate((button) => button === document.activeElement), true, 'Escape returns focus to Enlarge');
+
     bench.assertNoBenchCalls();
   } finally {
     await quiet.close();
