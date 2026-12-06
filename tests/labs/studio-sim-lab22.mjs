@@ -1,4 +1,5 @@
-// Lab 22 acceptance tests: the composition explorer (A1), the lab's animated figure (A2) and the optional bench (A3).
+// Lab 22 acceptance tests: the composition explorer (A1), the lab's animated figure (A2) and the optional bench (A3) on the first
+// step, then the green-exit drill (B2), the catalog search-lose-restore-refuse simulation (B1) and the predict quiz (B3) on the second.
 // Build first: cd lab-studio && npm run build
 // Run: LAB_STUDIO_QA_SCRATCH=<scratch dir> node --test --test-concurrency=1 tests/labs/studio-sim-lab22.mjs
 // Playwright comes from node/ or LAB_STUDIO_QA_PLAYWRIGHT_MODULE; LAB_STUDIO_QA_SCREENSHOT_DIR is where each criterion's screenshot goes.
@@ -737,4 +738,539 @@ test('A3.3 the bench drawer keeps both cards and the command, and Verify is desc
   assert.match(await page.locator('.verify-card').nth(1).innerText(), /Optional — check your work on the signed-in bench/);
   bench.assertNoBenchCalls();
   await shot(page, 'lab22-A3-3-bench-drawer.png');
+});
+
+// ── Loop B: the second step, lab22/catalog ────────────────────────────────────
+// Everything below runs signed out and asserts that no request reached the bench and that nothing was fetched: not the sample archive,
+// not a catalog. The step completes by its quiz, so neither simulation frame completes it.
+
+const CATALOG_STEP = 'lab22/catalog';
+const INIT_ROW = '$ specify init demo --integration copilot --preset https://example.com/preset.zip';
+const URL_WARNING = "Warning: Preset 'https://example.com/preset.zip' not found in catalog. Skipping.";
+const REFUSAL = [
+  "Error: Preset 'community-governance' is from the 'community' catalog which is discovery-only (install not allowed).",
+  "Add the catalog with --install-allowed or install from the preset's repository directly with --from.",
+];
+const NOT_FOUND = "Error: Preset 'community-governance' not found in catalog";
+const NO_RESULTS = 'No presets found matching your criteria.';
+const SAMPLE_NOTE = 'Illustrative sample: the real community catalog lists many. Use an ID from your own results.';
+const UNREACHABLE_NOTE = "contoso-approved's URL is illustrative and unreachable, so it lists nothing here.";
+const ORG_YAML = ['catalogs:', '  - name: "contoso-approved"', '    …', '    priority: 1', '    install_allowed: true', '    …'];
+const COMMUNITY_YAML = ['  - name: "community"', '    …', '    priority: 2', '    install_allowed: false', '    …'];
+const STRIP_BUILTIN = ['env:absent:unset', 'project:absent:absent', 'user:absent:absent', 'builtin:active:active'];
+const STRIP_PROJECT = ['env:absent:unset', 'project:active:active', 'user:skipped:skipped', 'builtin:skipped:skipped'];
+
+const openCatalog = () => openStep(context, studio.base, { lab: 22, stepIdx: 1 });
+const greenFrame = (page) => page.locator('.sim-frame').nth(0);
+const catalogFrame = (page) => page.locator('.sim-frame').nth(1);
+const control = (frame, name) => frame.getByRole('button', { name, exact: true });
+const stepButton = (frame, index) => frame.locator('.cat-steps li').nth(index).locator('button');
+
+/** What a frame's live region says once it says something matching `pattern`: it is cleared and set again, so a message can land late. */
+const liveOf = async (frame, pattern) => {
+  await frame.locator('.sim-live').filter({ hasText: pattern }).waitFor({ state: 'attached' });
+  return frame.locator('.sim-live').textContent();
+};
+
+/** Every URL the page requests from now on, so a test can show that nothing was fetched. */
+const watchRequests = (page) => {
+  const urls = [];
+  page.on('request', (request) => urls.push(request.url()));
+  return urls;
+};
+const strayRequests = (urls) => urls.filter((url) => /example\.com|raw\.githubusercontent\.com|contoso/.test(url));
+
+/** The catalog simulation as plain data: the strip, the config in force, its file, the last command's output and what is installed. */
+const catalogState = (page) =>
+  page.locator('[data-cat="catalog"]').evaluate((root) => {
+    const output = root.querySelector('[data-cat="output"]');
+    const text = (nodes) => [...nodes].map((node) => node.textContent);
+    return {
+      strip: [...root.querySelectorAll('[data-cat="strip"] > li')].map((li) => `${li.dataset.layer}:${li.dataset.state}:${li.querySelector('.cat-tag').textContent}`),
+      pressed: text(root.querySelectorAll('.cat-choice[aria-pressed="true"]')),
+      source: root.querySelector('[data-cat="source"]').dataset.source,
+      sourceLine: root.querySelector('[data-cat="source-line"]').textContent,
+      yaml: text(root.querySelectorAll('[data-cat="yaml"] .cat-yline')),
+      added: text(root.querySelectorAll('[data-cat="yaml"] .cat-yline[data-entry="community"]')),
+      builtins: text(root.querySelectorAll('[data-cat="builtins"] li')),
+      outcome: output.dataset.outcome,
+      exit: output.dataset.exit ?? null,
+      rows: text(output.querySelectorAll('.cat-row')),
+      hits: [...output.querySelectorAll('[data-cat="hit"]')].map((hit) => hit.dataset.id),
+      chips: text(output.querySelectorAll('[data-cat="hit"] .cat-chip')),
+      note: output.querySelector('[data-cat="note"]')?.textContent ?? null,
+      installed: root.querySelector('[data-cat="installed"]').dataset.ids,
+      installedText: root.querySelector('[data-cat="installed"]').textContent.trim(),
+    };
+  });
+
+/** The green-exit drill as plain data: where it is, which steps are done, and each block of output. */
+const greenState = (page) =>
+  page.locator('[data-cat="green-exit"]').evaluate((root) => ({
+    stage: root.dataset.stage,
+    steps: [...root.querySelectorAll('[data-cat="init-steps"] > li')].map((li) => `${li.dataset.state}:${li.querySelector('button').getAttribute('aria-disabled')}`),
+    current: root.querySelector('[data-cat="init-steps"] > li[aria-current="step"] button')?.textContent ?? null,
+    blocks: [...root.querySelectorAll('.cat-blk')].map((block) => ({
+      id: block.dataset.block,
+      heading: block.querySelector('[data-cat="heading"]')?.textContent ?? null,
+      rows: [...block.querySelectorAll('.cat-row')].map((row) => `${row.dataset.tone}|${row.textContent}`),
+      exit: block.querySelector('[data-cat="exit"]')?.dataset.exit ?? null,
+      verdict: block.querySelector('[data-cat="verdict"]')?.textContent ?? null,
+    })),
+  }));
+
+/** The words a learner sees in the step before opening anything, counted the way the server-rendered test counts them: every text node is a word boundary. */
+const stepWords = (page) =>
+  page.evaluate(() => {
+    const body = document.querySelector('.manual-inner > h1 + div').cloneNode(true);
+    body.querySelectorAll('.note, .sim-live, dialog').forEach((node) => node.remove());
+    body.querySelectorAll('details').forEach((drawer) => [...drawer.children].forEach((child) => { if (child.tagName !== 'SUMMARY') child.remove(); }));
+    const cards = [...document.querySelectorAll('.manual-inner .verify-card')].map((card) => card.textContent).join(' ');
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    const parts = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) parts.push(node.textContent);
+    return `${parts.join(' ')} ${cards}`.replace(/\s+/g, ' ').trim().split(' ').length;
+  });
+
+// B2: the green exit ----------------------------------------------------------
+
+test('B2.1 Run init is green: the warning, Project ready and exit 0, with the URL as --preset', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const requests = watchRequests(page);
+  const frame = greenFrame(page);
+  assert.deepEqual(await greenState(page), {
+    stage: '0',
+    steps: ['next:false', 'todo:true', 'todo:true'],
+    current: 'Run init',
+    blocks: [],
+  });
+
+  await control(frame, 'Run init').click();
+  const state = await greenState(page);
+
+  assert.equal(state.stage, '1');
+  assert.deepEqual(state.steps, ['done:true', 'next:false', 'todo:true']);
+  assert.deepEqual(state.blocks, [
+    {
+      id: 'init',
+      heading: null,
+      rows: [`cmd|${INIT_ROW}`, `warn|${URL_WARNING}`, 'dim|…', 'ok|Project ready.'],
+      exit: '0',
+      verdict: null,
+    },
+  ]);
+  assert.match(await liveOf(frame, /exited 0/), /Ran specify init with a URL as --preset\. It printed a warning, then Project ready, and exited 0\./);
+  assert.deepEqual(await progress(page), {}, 'the quiz completes this step, not the drill');
+  assert.deepEqual(strayRequests(requests), [], 'the sample URL is never fetched');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B2-1-run-init-green-exit-0.png');
+});
+
+test('B2.2 Check installed presets shows no preset next to the green exit', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = greenFrame(page);
+  await control(frame, 'Run init').click();
+
+  await control(frame, 'Check installed presets').click();
+  const state = await greenState(page);
+
+  assert.equal(state.stage, '2');
+  assert.deepEqual(state.steps, ['done:true', 'done:true', 'next:false']);
+  assert.deepEqual(state.blocks.map((block) => block.id), ['init', 'list'], 'the green exit stays on screen beside the empty list');
+  assert.equal(state.blocks[0].exit, '0');
+  assert.deepEqual(state.blocks[1].rows, ['cmd|demo$ specify preset list', 'warn|No presets installed.', 'dim|…']);
+  assert.equal(state.blocks[1].verdict, 'Green exit, empty project.');
+  assert.match(await liveOf(frame, /No presets installed/), /In demo, specify preset list says No presets installed\. The green exit left no preset\./);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B2-2-check-installed-presets-none.png');
+});
+
+test('B2.3 the repair names demo as the target, uses preset add --from and not init --preset, and fetches nothing', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const requests = watchRequests(page);
+  const frame = greenFrame(page);
+  for (const name of ['Run init', 'Check installed presets']) await control(frame, name).click();
+
+  await control(frame, 'Show correct archive command').click();
+  const state = await greenState(page);
+
+  const repair = state.blocks.find((block) => block.id === 'repair');
+  assert.equal(state.stage, '3');
+  assert.deepEqual(state.steps, ['done:true', 'done:true', 'done:true']);
+  assert.equal(repair.heading, 'Inside demo/, after init (not run):');
+  assert.deepEqual(repair.rows, [
+    'cmd|$ cd demo',
+    'cmd|$ specify preset add --from https://example.com/preset.zip',
+    'dim|Nothing is fetched or installed.',
+    'dim|init --preset never takes a URL.',
+  ]);
+  assert.equal(repair.exit, null, 'a command that was not run has no exit code');
+  assert.deepEqual(repair.rows.filter((row) => row.startsWith('cmd|') && row.includes('--preset')), [], 'the repair is not init --preset');
+  assert.deepEqual(
+    state.blocks.flatMap((block) => block.rows).filter((row) => /✓|successfully|downloaded/i.test(row)),
+    [],
+    'nothing is claimed installed',
+  );
+  assert.deepEqual(state.blocks.flatMap((block) => block.rows).filter((row) => row.startsWith('ok|')), ['ok|Project ready.'], 'the one green line is init\'s');
+  assert.match(await liveOf(frame, /Not run/), /run inside demo after init, is specify preset add --from the archive URL\. Not run: nothing is fetched or installed\./);
+  assert.deepEqual(strayRequests(requests), [], 'the sample URL is never fetched');
+  assert.deepEqual(await progress(page), {});
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B2-3-repair-demo-preset-add-from.png');
+});
+
+test('B2.4 the steps run in order: a step ahead is answered, not run, and a step already run is not run again', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = greenFrame(page);
+
+  await control(frame, 'Show correct archive command').click({ force: true });
+  assert.match(await liveOf(frame, /first/), /Run "Run init" first\./);
+  assert.equal((await greenState(page)).stage, '0', 'a step ahead changes nothing');
+  await control(frame, 'Check installed presets').click({ force: true });
+  assert.equal((await greenState(page)).stage, '0');
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Check installed presets', 'a step not yet reachable keeps focus, so the answer is heard');
+
+  await control(frame, 'Run init').click();
+  await stepButton(frame, 0).click({ force: true });
+  assert.match(await liveOf(frame, /already ran/), /Run init already ran\./);
+  assert.equal((await greenState(page)).stage, '1', 'running a step twice changes nothing');
+  assert.equal(await stepButton(frame, 0).getAttribute('aria-label'), 'Run init (done)');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B2-4-steps-run-in-order.png');
+});
+
+test('B2.5 Reset starts the drill over and the drill works from the keyboard', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = greenFrame(page);
+
+  await stepButton(frame, 0).focus();
+  await page.keyboard.press('Enter');
+  assert.equal((await greenState(page)).stage, '1');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Check installed presets');
+  await page.keyboard.press('Space');
+  assert.equal((await greenState(page)).stage, '2');
+
+  await frame.getByRole('button', { name: 'Reset ↺' }).click();
+
+  assert.deepEqual(await greenState(page), { stage: '0', steps: ['next:false', 'todo:true', 'todo:true'], current: 'Run init', blocks: [] });
+  assert.deepEqual(await progress(page), {});
+  bench.assertNoBenchCalls();
+});
+
+// B1: search, lose, restore and refuse -----------------------------------------
+
+test('B1.1 the catalog simulation starts on the built-ins, with no file, no output and contoso-sdd installed', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+
+  const state = await catalogState(page);
+
+  assert.deepEqual(state.strip, STRIP_BUILTIN);
+  assert.deepEqual(state.pressed, ['Use built-ins']);
+  assert.equal(state.source, 'builtin');
+  assert.equal(state.sourceLine, 'Using built-in default catalog stack.');
+  assert.deepEqual(state.builtins, ['default (priority 1) — install allowed', 'community (priority 2) — discovery only']);
+  assert.deepEqual(state.yaml, [], 'there is no file yet');
+  assert.equal(state.outcome, 'idle');
+  assert.equal(state.installed, 'contoso-sdd v1.0.0');
+  assert.equal(await page.locator('[data-cat="strip"]').getAttribute('aria-labelledby').then((id) => page.locator(`[id="${id}"]`).innerText()), 'First existing wins');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B1-1-starts-on-the-built-ins.png');
+});
+
+test('B1.2 searching governance on the built-ins finds the community sample, labelled illustrative', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const requests = watchRequests(page);
+  const frame = catalogFrame(page);
+
+  await control(frame, 'Search governance').click();
+  const state = await catalogState(page);
+
+  assert.equal(state.outcome, 'found');
+  assert.equal(state.exit, '0');
+  assert.deepEqual(state.hits, ['community-governance']);
+  assert.deepEqual(state.chips, ['community catalog', 'discovery only']);
+  assert.deepEqual(state.rows, ['$ specify preset search governance']);
+  assert.equal(state.note, SAMPLE_NOTE);
+  assert.match(await liveOf(frame, /found the illustrative sample/), /specify preset search governance found the illustrative sample community-governance, from the community catalog\. Exit 0\./);
+  assert.deepEqual(strayRequests(requests), [], 'no catalog is fetched');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B1-2-search-finds-the-community-sample.png');
+});
+
+test('B1.3 applying an org-only project config loses the community result: the project file replaces the built-ins', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = catalogFrame(page);
+  await control(frame, 'Search governance').click();
+  assert.equal((await catalogState(page)).outcome, 'found');
+
+  await control(frame, 'Apply org-only config').click();
+  const state = await catalogState(page);
+
+  assert.deepEqual(state.strip, STRIP_PROJECT, 'the project file is the first source that exists, so the user file and the built-ins are never read');
+  assert.deepEqual(state.pressed, ['Apply org-only config']);
+  assert.equal(state.source, 'project');
+  assert.equal(state.sourceLine, 'Config: .specify/preset-catalogs.yml');
+  assert.deepEqual(state.yaml, ORG_YAML, 'the org entry alone');
+  assert.deepEqual(state.added, []);
+  assert.deepEqual(state.builtins, [], 'the built-in stack is gone');
+  assert.equal(state.outcome, 'none', 'the same search now finds nothing');
+  assert.equal(state.exit, '0');
+  assert.deepEqual(state.hits, []);
+  assert.deepEqual(state.rows, ['$ specify preset search governance', NO_RESULTS]);
+  assert.equal(state.note, UNREACHABLE_NOTE);
+  assert.match(
+    await liveOf(frame, /Run again/),
+    /Org-only project config applied\. The file replaces the built-ins, so community is no longer active\. Run again: specify preset search governance found no presets\. Exit 0\./,
+  );
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B1-3-org-only-config-loses-the-result.png');
+});
+
+test('B1.4 re-declaring community with install_allowed false brings the result back, and the file shows what was added', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = catalogFrame(page);
+  await control(frame, 'Search governance').click();
+  await control(frame, 'Apply org-only config').click();
+
+  await control(frame, 'Re-declare community').click();
+  const state = await catalogState(page);
+
+  assert.deepEqual(state.pressed, ['Re-declare community']);
+  assert.deepEqual(state.strip, STRIP_PROJECT);
+  assert.deepEqual(state.yaml, [...ORG_YAML, ...COMMUNITY_YAML]);
+  assert.deepEqual(state.added, COMMUNITY_YAML, 'the five community lines are the ones the learner added');
+  assert.ok(state.yaml.includes('    install_allowed: false'), 'discovery only');
+  assert.equal(state.outcome, 'found', 'back after re-declaration');
+  assert.deepEqual(state.hits, ['community-governance']);
+  assert.match(await frame.locator('.cat-yline[data-entry="community"]').first().evaluate((line) => getComputedStyle(line, '::before').content), /^"\+"/, 'a plus in the gutter marks each added line');
+  assert.match(await liveOf(frame, /Community re-declared/), /Community re-declared with install_allowed false\. It is active again, discovery only\. Run again: .*found the illustrative sample/);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B1-4-redeclared-community-is-back.png');
+});
+
+test('B1.5 Install by ID is then refused as discovery-only, and the installed presets are unchanged', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const requests = watchRequests(page);
+  const frame = catalogFrame(page);
+  for (const name of ['Search governance', 'Apply org-only config', 'Re-declare community']) await control(frame, name).click();
+  const before = await catalogState(page);
+
+  await control(frame, 'Install by ID').click();
+  const state = await catalogState(page);
+
+  assert.equal(state.outcome, 'refused');
+  assert.equal(state.exit, '1');
+  assert.deepEqual(state.rows, ['$ specify preset add community-governance', ...REFUSAL]);
+  assert.match(state.rows[2], /--from\.$/, 'the refusal names the --from form');
+  assert.deepEqual([state.installed, before.installed], ['contoso-sdd v1.0.0', 'contoso-sdd v1.0.0'], 'installed state is unchanged');
+  assert.equal(state.installedText, 'Installed: contoso-sdd v1.0.0 (unchanged)');
+  assert.match(await liveOf(frame, /was refused/), /was refused: the community catalog is discovery-only\. Exit 1\. Installed presets are unchanged\./);
+  assert.deepEqual(strayRequests(requests), [], 'nothing is fetched or downloaded');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B1-5-install-by-id-refused.png');
+});
+
+test('B1.6 under the org-only file the same install is not found, not refused: community is no longer a catalog', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = catalogFrame(page);
+
+  await control(frame, 'Apply org-only config').click();
+  await control(frame, 'Install by ID').click();
+  const notFound = await catalogState(page);
+  await control(frame, 'Re-declare community').click();
+  const refused = await catalogState(page);
+  await control(frame, 'Use built-ins').click();
+  const builtIn = await catalogState(page);
+
+  assert.equal(notFound.outcome, 'not-found');
+  assert.equal(notFound.exit, '1');
+  assert.deepEqual(notFound.rows, ['$ specify preset add community-governance', NOT_FOUND]);
+  assert.equal(notFound.note, UNREACHABLE_NOTE);
+  assert.equal(refused.outcome, 'refused', 'the same command, once community is declared again, is refused instead');
+  assert.equal(builtIn.outcome, 'refused', 'on the built-ins community is discovery-only too');
+  assert.deepEqual(builtIn.yaml, [], 'removing the file brings the built-ins back');
+  assert.deepEqual([notFound.installed, refused.installed, builtIn.installed], ['contoso-sdd v1.0.0', 'contoso-sdd v1.0.0', 'contoso-sdd v1.0.0']);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B1-6-org-only-install-is-not-found.png');
+});
+
+test('B1.7 the config buttons are toggles and the simulation works from the keyboard', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = catalogFrame(page);
+  const focused = () => page.evaluate(() => document.activeElement?.textContent.trim());
+
+  await control(frame, 'Use built-ins').focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'Apply org-only config');
+  await page.keyboard.press('Enter');
+  assert.deepEqual((await catalogState(page)).pressed, ['Apply org-only config']);
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'Re-declare community');
+  await page.keyboard.press('Space');
+  assert.deepEqual((await catalogState(page)).pressed, ['Re-declare community']);
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'Search governance');
+  await page.keyboard.press('Enter');
+  assert.equal((await catalogState(page)).outcome, 'found');
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'Install by ID');
+  await page.keyboard.press('Space');
+  assert.equal((await catalogState(page)).outcome, 'refused');
+
+  assert.equal(await frame.locator('.sim-live').getAttribute('aria-live'), 'polite');
+  assert.equal(await frame.getByRole('group', { name: 'Project config' }).locator('[aria-pressed="true"]').count(), 1, 'exactly one config is pressed');
+  assert.equal(await frame.getByRole('group', { name: 'Commands' }).locator('[aria-pressed]').count(), 0, 'the two commands are plain buttons, not toggles');
+  bench.assertNoBenchCalls();
+});
+
+test('B1.8 Reset starts the catalog simulation over', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = catalogFrame(page);
+  for (const name of ['Apply org-only config', 'Re-declare community', 'Install by ID']) await control(frame, name).click();
+  assert.equal((await catalogState(page)).outcome, 'refused');
+
+  await frame.getByRole('button', { name: 'Reset ↺' }).click();
+  const state = await catalogState(page);
+
+  assert.deepEqual([state.pressed, state.outcome, state.source, state.yaml], [['Use built-ins'], 'idle', 'builtin', []]);
+  assert.deepEqual(await progress(page), {});
+  bench.assertNoBenchCalls();
+});
+
+// B3: the quiz -----------------------------------------------------------------
+
+test('B3.1 the quiz predicts what the simulation shows, and a right answer completes the step with no verify call', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = catalogFrame(page);
+  await control(frame, 'Apply org-only config').click();
+  await control(frame, 'Install by ID').click();
+  assert.equal((await catalogState(page)).outcome, 'not-found', 'the simulation shows the answer the quiz asks for');
+  const options = await page.locator('.quiz label span').allInnerTexts();
+  assert.deepEqual(options, ['Not found: community is not active', 'Refused: community is discovery-only', 'Installed: contoso-approved allows installs']);
+  assert.match(await page.locator('.quiz-q').innerText(), /^Predict: with only contoso-approved configured, what does specify preset add community-governance print\?$/);
+
+  await page.locator('.quiz input[type=radio]').nth(1).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  assert.equal(await page.locator('.quiz-result.no').count(), 1);
+  assert.equal((await progress(page))[CATALOG_STEP], undefined, 'a wrong answer completes nothing');
+  await shot(page, 'lab22-B3-1-wrong-answer-does-not-complete.png');
+  await page.locator('.quiz input[type=radio]').nth(0).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  await page.locator('.quiz-result.ok').waitFor();
+
+  assert.equal((await progress(page))[CATALOG_STEP], true);
+  assert.match(await page.locator('.quiz-result.ok').innerText(), /The file replaces the built-ins: community is gone, so not found\. Re-declare it and add is refused\./);
+  assert.equal(await page.locator('.sim-frame .sim-chip').count(), 0, 'a quiz step completes by its quiz: no simulation frame carries a completion chip');
+  assert.deepEqual(bench.calls.filter((call) => call.path.endsWith('/api/verify')), []);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B3-1-right-answer-completes-the-step.png');
+});
+
+test('B3.2 neither simulation completes the step on its own', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  for (const name of ['Run init', 'Check installed presets', 'Show correct archive command']) await control(greenFrame(page), name).click();
+  for (const name of ['Search governance', 'Apply org-only config', 'Re-declare community', 'Install by ID']) await control(catalogFrame(page), name).click();
+
+  assert.deepEqual(await progress(page), {});
+  assert.equal(await page.locator('.sim-frame .sim-chip').count(), 0);
+  bench.assertNoBenchCalls();
+});
+
+// Whole step: budget, motion and width ---------------------------------------------
+
+/** Drive both simulations to their busiest state and answer the quiz right, calling `measure(label)` after every move. */
+async function walkTheStep(page, measure) {
+  await measure('initial');
+  for (const name of ['Run init', 'Check installed presets', 'Show correct archive command']) {
+    await control(greenFrame(page), name).click();
+    await measure(`green: ${name}`);
+  }
+  for (const [name, label] of [
+    ['Search governance', 'builtin search'],
+    ['Install by ID', 'builtin install'],
+    ['Apply org-only config', 'org install'],
+    ['Search governance', 'org search'],
+    ['Re-declare community', 'redeclared search'],
+    ['Install by ID', 'redeclared install'],
+  ]) {
+    await control(catalogFrame(page), name).click();
+    await measure(`catalog: ${label}`);
+  }
+  await page.locator('.quiz input[type=radio]').nth(0).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  await page.locator('.quiz-result.ok').waitFor();
+  await measure('quiz answered');
+}
+
+test('B1.9 the step stays within about 250 visible words in every state of both simulations', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const counts = {};
+
+  await walkTheStep(page, async (label) => { counts[label] = await stepWords(page); });
+
+  for (const [state, words] of Object.entries(counts)) assert.ok(words <= 250, `${state}: ${words} visible words`);
+  assert.ok(Math.max(...Object.values(counts)) >= 200, 'the busiest state is measured, not a near-empty one');
+  bench.assertNoBenchCalls();
+});
+
+test('B1.10 nothing animates in either simulation, with or without a preference for reduced motion', async () => {
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    await context.close();
+    context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion });
+    const page = await openCatalog();
+    const bench = watchBench(page);
+    let running = 0;
+
+    await walkTheStep(page, async () => {
+      running += await page.evaluate(() => document.getAnimations().filter((animation) => animation.effect?.target?.closest?.('.sim-frame')).length);
+    });
+
+    assert.equal(running, 0, `no animation runs in the simulations (${reducedMotion})`);
+    bench.assertNoBenchCalls();
+  }
+});
+
+test('B1.11 neither simulation scrolls sideways at the manual column or at 390 by 844, in any state', async () => {
+  const overflow = (page) =>
+    page.evaluate(() => ({
+      page: document.documentElement.scrollWidth - window.innerWidth,
+      parts: ['.sim-frame', '.sim-frame .cat', '.cat-strip', '.cat-yaml', '.cat-out', '.cat-blk', '.cat-steps']
+        .flatMap((selector) => [...document.querySelectorAll(selector)].map((element) => ({ selector, over: element.scrollWidth - element.clientWidth })))
+        .filter(({ over }) => over > 1),
+    }));
+  for (const { width, height, label } of [{ width: 1240, height: 900, label: 'manual-column' }, { width: 390, height: 844, label: '390x844' }]) {
+    await context.close();
+    context = await browser.newContext({ viewport: { width, height } });
+    const page = await openCatalog();
+    const bench = watchBench(page);
+    const seen = [];
+
+    await walkTheStep(page, async (state) => { seen.push({ state, ...(await overflow(page)) }); });
+
+    assert.deepEqual(seen.filter((entry) => entry.page !== 0 || entry.parts.length > 0), [], `nothing overflows (${label})`);
+    if (label === 'manual-column') {
+      const box = await catalogFrame(page).boundingBox();
+      assert.ok(box.width >= 440 && box.width <= 470, `the frame is about the 454 px column: ${box.width}`);
+    }
+    bench.assertNoBenchCalls();
+    await catalogFrame(page).scrollIntoViewIfNeeded();
+    await shot(page, `lab22-B1-11-no-overflow-${label}.png`);
+  }
 });
