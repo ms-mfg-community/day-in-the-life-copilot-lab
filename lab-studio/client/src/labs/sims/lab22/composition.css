@@ -1,0 +1,351 @@
+/* ───────── Lab 22 composition explorer (client/src/labs/sims/lab22) ─────────
+   Paper cards inside the SimFrame, in the studio's own colours. Colour is never the only signal: a pressed choice is a filled
+   button with a dot in front of it, a missing token says "missing" and carries a cross, a schematic excerpt has a dashed rule
+   where a fixture's has a solid one. Nothing here moves, so there is nothing for prefers-reduced-motion to switch off.
+   Every rule is scoped under .comp, so none of it reaches the manual's own prose, lists and code, which `.manual p`,
+   `.manual li` and `.manual code` style at a higher specificity than a lone class. Variables come from styles.css. */
+
+.comp {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--ink);
+  /* A narrow column breaks a long path or a {CORE_TEMPLATE} rather than overflow. It is inherited, and it lets flex items shrink. */
+  overflow-wrap: anywhere;
+}
+
+.comp * {
+  min-width: 0;
+}
+
+.comp .comp-controls {
+  display: grid;
+  gap: 14px;
+}
+
+.comp .comp-set {
+  display: grid;
+  gap: 6px;
+}
+
+.comp .comp-label,
+.comp .comp-h {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.comp .comp-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.comp .comp-choice,
+.comp .comp-move {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.comp .comp-choice:hover,
+.comp .comp-move:hover {
+  border-color: var(--live-deep);
+}
+
+.comp .comp-choice:focus-visible,
+.comp .comp-move:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+/* A pressed choice: a filled button and a dot, so the state is a shape as well as a colour. */
+.comp .comp-choice[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.comp .comp-choice[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.comp .comp-hint {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+/* A flag stays in one piece: "--dev" must not break after the dashes. The command around it may wrap between words. */
+.comp .comp-nowrap {
+  white-space: nowrap;
+}
+
+/* ── the result and the drill ─────────────────────────────────────────────── */
+
+.comp .comp-result,
+.comp .comp-drill {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+}
+
+.comp .comp-top {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.comp .comp-chain,
+.comp .comp-blocks,
+.comp .comp-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 22px;
+}
+
+.comp .comp-chain li,
+.comp .comp-blocks li,
+.comp .comp-steps li {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.comp .comp-role {
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.comp .comp-aside {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.comp .comp-chain code,
+.comp .comp-file code {
+  display: block;
+  padding: 0;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  background: none;
+  overflow-wrap: anywhere;
+}
+
+.comp .comp-ignored {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.comp .comp-warnings {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px 8px 26px;
+  background: rgba(209, 69, 47, 0.08);
+  border-left: 3px solid var(--danger);
+  border-radius: 0 6px 6px 0;
+}
+
+.comp .comp-warnings li {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #8c2614;
+  overflow-wrap: anywhere;
+}
+
+.comp .comp-preview {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.comp .comp-order {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.comp .comp-blocks {
+  padding-left: 0;
+  list-style: none;
+}
+
+/* A fixture's text has a solid rule down its side; a stand-in for the real file has a dashed one. */
+.comp .comp-blocks li {
+  padding-left: 10px;
+  border-left: 3px solid #17692e;
+}
+
+.comp .comp-blocks li[data-schematic="true"] {
+  border-left: 3px dashed #8794a1;
+}
+
+.comp .comp-tag {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.comp .comp-lines {
+  margin: 2px 0 0;
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: none;
+}
+
+.comp .comp-empty {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  border: 1px dashed #8794a1;
+  border-radius: 6px;
+}
+
+.comp .comp-files {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.comp .comp-file dt {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+.comp .comp-file dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.comp .comp-token {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.comp .comp-file[data-token="present"] .comp-token {
+  color: #17692e;
+}
+
+.comp .comp-file[data-token="missing"] .comp-token {
+  color: #8c2614;
+}
+
+.comp .comp-steps li[data-state="next"] {
+  font-weight: 700;
+}
+
+.comp .comp-steps li[data-state="done"]::after {
+  content: " ✓";
+  content: " ✓" / "";
+  color: #17692e;
+}
+
+.comp .comp-steps li[data-state="next"]::after {
+  content: " ← next";
+  content: " ← next" / "";
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.comp .comp-result:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.comp .comp-broken-cue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #8c2614;
+  background: rgba(209, 69, 47, 0.08);
+  border-left: 3px solid var(--danger);
+  border-radius: 0 6px 6px 0;
+}
+
+.comp .comp-jump {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.comp .comp-jump:hover {
+  border-color: var(--live-deep);
+}
+
+.comp .comp-jump:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.comp .comp-done {
+  font-size: 13px;
+  font-weight: 650;
+  color: #17692e;
+}
+
+/* Read aloud and never drawn: clipped to nothing, not display:none, which would silence it. */
+.comp .comp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}

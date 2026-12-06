@@ -2978,42 +2978,52 @@ function presetResolve(name: string | undefined): TermResult {
       ),
     );
   }
-  if (name === "plan-template") {
-    if (!fileExists(PRESET_PLAN_TEMPLATE)) {
-      return simError(
-        `plan-template: ${PRESET_PLAN_TEMPLATE} not found. Insert it from the step card first.`,
-      );
-    }
-    if (!readText(PRESET_PLAN_TEMPLATE).includes("{CORE_TEMPLATE}")) {
-      return simResult(
-        simText(
-          `Warning: composition error: Wrap strategy in '${PRESET_LABEL}' is missing the {CORE_TEMPLATE} placeholder.`,
-          "error",
-        ),
-        simText(
-          "The wrapper must contain {CORE_TEMPLATE} to indicate where the lower-priority content should be inserted.",
-          "error",
-        ),
-        simText(
-          "Warning: composition cannot produce output (no base layer with 'replace' strategy)",
-          "error",
-        ),
-        simText(
-          `Put {CORE_TEMPLATE} back in ${PRESET_PLAN_TEMPLATE} (once), then resolve again.`,
-          "dim",
-        ),
-      );
-    }
-    return simResult(
-      simText(
-        `plan-template: composition chain (top layer from: ${PRESET_LABEL}, strategy: wrap)`,
-      ),
-      simText("1. [base] core → .specify/templates/plan-template.md"),
-      simText(`2. [wrap] ${PRESET_LABEL} → ${PRESET_PLAN_TEMPLATE}`),
-    );
-  }
+  if (name === "plan-template") return resolvePlanTemplate();
   return simError(
     `Error: template '${name}' not found. preset resolve takes a template name (spec-template, plan-template), not a preset id.`,
+  );
+}
+
+/** What `preset resolve plan-template` prints for its composition chain: a header, then each contributing layer, base first. */
+const planChainHeader = (): TermBlock =>
+  simText(
+    `plan-template: composition chain (top layer from: ${PRESET_LABEL}, strategy: wrap)`,
+  );
+const planChainLayers = (): TermBlock[] => [
+  simText("1. [base] core → .specify/templates/plan-template.md"),
+  simText(`2. [wrap] ${PRESET_LABEL} → ${PRESET_PLAN_TEMPLATE}`),
+];
+
+function resolvePlanTemplate(): TermResult {
+  if (!fileExists(PRESET_PLAN_TEMPLATE)) {
+    return simError(
+      `plan-template: ${PRESET_PLAN_TEMPLATE} not found. Insert it from the step card first.`,
+    );
+  }
+  if (readText(PRESET_PLAN_TEMPLATE).includes("{CORE_TEMPLATE}")) {
+    return simResult(planChainHeader(), ...planChainLayers());
+  }
+  // A wrap that lost its token still lists its chain: the chain is built from the strategies, not from the placeholder. The
+  // command warns above the chain that there is no output, so a learner has to read the warnings and not the chain.
+  return simResult(
+    planChainHeader(),
+    simText(
+      `Warning: composition error: Wrap strategy in '${PRESET_LABEL}' is missing the {CORE_TEMPLATE} placeholder.`,
+      "error",
+    ),
+    simText(
+      "The wrapper must contain {CORE_TEMPLATE} to indicate where the lower-priority content should be inserted.",
+      "error",
+    ),
+    simText(
+      "Warning: composition cannot produce output (no base layer with 'replace' strategy)",
+      "error",
+    ),
+    ...planChainLayers(),
+    simText(
+      `Put {CORE_TEMPLATE} back in ${PRESET_PLAN_TEMPLATE} (once), then resolve again.`,
+      "dim",
+    ),
   );
 }
 
@@ -3070,6 +3080,61 @@ function presetAdd(args: string[]): TermResult {
   );
 }
 
+/** The directory the lab validates, as a learner types it from the project, a direct child of the repository root. */
+const BUNDLE_FIXTURE = "../labs/fixtures/lab22/contoso-sdd-bundle";
+const BUNDLE_ID = "contoso-sdd";
+/** Where `pwd` says the project is: the directory `validate` looks in when it is given no --path. */
+const PROJECT_DIR = "~/labs/contoso-university";
+/**
+ * The references in bundle.yml that the lab's scenario cannot resolve yet: the extension is built in Lab 23 and the workflow in
+ * Lab 24. The preset is not here because §22.4 installed it, and a reference is satisfied once its component is installed.
+ */
+const BUNDLE_UNRESOLVED = [
+  { kind: "extension", id: "contoso-review", version: "1.0.0" },
+  { kind: "workflow", id: "contoso-sdlc", version: "1.0.0" },
+] as const;
+
+/** `--path <dir>` or `--path=<dir>`: its value, "" when the flag has none, undefined when it is absent. */
+function bundlePathOption(args: string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg.startsWith("--path=")) return arg.slice("--path=".length);
+    if (arg === "--path") {
+      const next = args[i + 1];
+      return next === undefined || next.startsWith("--") ? "" : next;
+    }
+  }
+  return undefined;
+}
+
+/** The fixture bundle is a known alias: no other path is read, so nothing outside the sandbox ever is. */
+const isBundleFixture = (path: string): boolean =>
+  path
+    .replace(/\\/g, "/")
+    .replace(/\/+$/, "")
+    .replace(/\/bundle\.yml$/, "") === BUNDLE_FIXTURE;
+
+/** `--offline` checks the manifest's structure and says what it did not check, in notices that are not errors. */
+const bundleValidOffline = (): TermResult =>
+  simResult(
+    ...BUNDLE_UNRESOLVED.map((ref) =>
+      simText(
+        `! Could not verify ${ref.kind} '${ref.id}' offline (not bundled or installed); re-run validate online to check catalogs.`,
+      ),
+    ),
+    simText(`✓ ${BUNDLE_ID} is well-formed and valid.`, "success"),
+  );
+
+/** Online, every reference must resolve, and the two that Labs 23 and 24 build do not exist yet. */
+const bundleInvalidOnline = (): TermResult =>
+  simError(
+    "Manifest is invalid:",
+    ...BUNDLE_UNRESOLVED.map(
+      (ref) =>
+        `  - Unresolved reference ${ref.kind}:${ref.id}@${ref.version}: ${ref.kind} '${ref.id}' is not bundled, installed, or present in any active catalog.`,
+    ),
+  );
+
 function specifyBundle(args: string[]): TermResult {
   if (args[0] !== "validate") {
     return simResult(
@@ -3079,9 +3144,16 @@ function specifyBundle(args: string[]): TermResult {
       ),
     );
   }
-  return simResult(
-    simText("✓ contoso-sdd is well-formed and valid.", "success"),
-  );
+  const options = args.slice(1);
+  const given = bundlePathOption(options);
+  if (given === "") return simError("Error: Option '--path' requires an argument.");
+  if (given === undefined || !isBundleFixture(given)) {
+    // Without --path it looks in the project, where there is no bundle.yml; a path that is not the fixture has none either.
+    const dir = (given ?? PROJECT_DIR).replace(/\/+$/, "");
+    const manifest = dir.endsWith(".yml") ? dir : `${dir}/bundle.yml`;
+    return simError(`Error: No bundle.yml found at '${manifest}'.`);
+  }
+  return options.includes("--offline") ? bundleValidOffline() : bundleInvalidOnline();
 }
 
 // Lab 23: the overlaid speckit workflow, its paused run and the rework loop

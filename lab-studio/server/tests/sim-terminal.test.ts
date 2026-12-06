@@ -1031,24 +1031,83 @@ describe("simulated specify CLI: version and presets (lab 22)", () => {
     expect(hasErrorBlock(result)).toBe(false);
   });
 
-  it("presetResolve.planTemplateWithoutPlaceholder.warnsAndPrintsNoChain", () => {
-    writePreset();
-    writeWorkspaceFile(
-      PLAN_PATH,
-      PLAN_WRAP_TEMPLATE.replace("{CORE_TEMPLATE}", ""),
-    );
-
-    const result = run("specify preset resolve plan-template");
-
-    expect(firstBlock(result)).toMatchObject({
-      text: "Warning: composition error: Wrap strategy in 'contoso-sdd v1.0.0' is missing the {CORE_TEMPLATE} placeholder.",
-      tone: "error",
-    });
-    expect(textOf(result)).toContain(
+  describe("presetResolve with a wrapper that lost its {CORE_TEMPLATE}", () => {
+    const CHAIN = [
+      "plan-template: composition chain (top layer from: contoso-sdd v1.0.0, strategy: wrap)",
+      "1. [base] core → .specify/templates/plan-template.md",
+      "2. [wrap] contoso-sdd v1.0.0 → .specify/presets/contoso-sdd/templates/plan-template.md",
+    ];
+    const WARNINGS = [
+      "Warning: composition error: Wrap strategy in 'contoso-sdd v1.0.0' is missing the {CORE_TEMPLATE} placeholder.",
+      "The wrapper must contain {CORE_TEMPLATE} to indicate where the lower-priority content should be inserted.",
       "Warning: composition cannot produce output (no base layer with 'replace' strategy)",
-    );
-    expect(textOf(result)).not.toContain("1. [base]");
-    expect(allSimulated(result)).toBe(true);
+    ];
+    const resolveBroken = (): RunResult => {
+      writePreset();
+      writeWorkspaceFile(
+        PLAN_PATH,
+        PLAN_WRAP_TEMPLATE.replace("{CORE_TEMPLATE}", ""),
+      );
+      return run("specify preset resolve plan-template");
+    };
+    const texts = (result: RunResult): string[] =>
+      blocksOf(result).map((b) => b.text);
+
+    it("presetResolve.planTemplateWithoutPlaceholder.stillPrintsTheSameChain", () => {
+      const result = resolveBroken();
+
+      expect(texts(result).filter((text) => CHAIN.includes(text))).toEqual(
+        CHAIN,
+      );
+    });
+
+    it("presetResolve.planTemplateWithoutPlaceholder.warnsInTheCommandsWordsAsErrors", () => {
+      const result = resolveBroken();
+
+      expect(
+        blocksOf(result)
+          .filter((b) => b.tone === "error")
+          .map((b) => b.text),
+      ).toEqual(WARNINGS);
+    });
+
+    it("presetResolve.planTemplateWithoutPlaceholder.printsTheWarningsAboveTheChainLikeTheRealCommand", () => {
+      const result = texts(resolveBroken());
+
+      expect(result.indexOf(WARNINGS[2] ?? "")).toBeLessThan(
+        result.indexOf(CHAIN[1] ?? ""),
+      );
+    });
+
+    it("presetResolve.planTemplateWithoutPlaceholder.keepsEveryLineOfTheHealthyOutput", () => {
+      writePreset();
+      const healthy = texts(run("specify preset resolve plan-template"));
+
+      expect(texts(resolveBroken())).toEqual(expect.arrayContaining(healthy));
+    });
+
+    it("presetResolve.planTemplateWithoutPlaceholder.doesNotToneTheChainAsAnError", () => {
+      const result = resolveBroken();
+
+      expect(
+        blocksOf(result)
+          .filter((b) => CHAIN.includes(b.text))
+          .map((b) => b.tone),
+      ).toEqual([undefined, undefined, undefined]);
+    });
+
+    it("presetResolve.planTemplateWithoutPlaceholder.endsWithTheHintToPutTheTokenBack", () => {
+      const last = blocksOf(resolveBroken()).at(-1);
+
+      expect(last).toMatchObject({
+        text: `Put {CORE_TEMPLATE} back in ${PLAN_PATH} (once), then resolve again.`,
+        tone: "dim",
+      });
+    });
+
+    it("presetResolve.planTemplateWithoutPlaceholder.isSimulatedThroughout", () => {
+      expect(allSimulated(resolveBroken())).toBe(true);
+    });
   });
 
   it("presetResolve.placeholderRestored.chainsAgain", () => {
@@ -1163,18 +1222,142 @@ describe("simulated specify CLI: version and presets (lab 22)", () => {
     ).toContain("usage: specify preset catalog list");
   });
 
-  it("bundleValidate.anyArguments.printsTheValidLine", () => {
-    for (const line of [
-      "specify bundle validate --path ../labs/fixtures/lab22/contoso-sdd-bundle --offline",
-      "specify bundle validate",
-    ]) {
-      const result = run(line);
+  describe("bundleValidate depends on its flags", () => {
+    const FIXTURE = "../labs/fixtures/lab22/contoso-sdd-bundle";
+    const EXTENSION_NOTICE =
+      "! Could not verify extension 'contoso-review' offline (not bundled or installed); re-run validate online to check catalogs.";
+    const WORKFLOW_NOTICE =
+      "! Could not verify workflow 'contoso-sdlc' offline (not bundled or installed); re-run validate online to check catalogs.";
+    const VALID = "✓ contoso-sdd is well-formed and valid.";
+    const texts = (result: RunResult): string[] =>
+      blocksOf(result).map((b) => b.text);
 
-      expect(textOf(result), line).toBe(
-        "✓ contoso-sdd is well-formed and valid.",
+    it("bundleValidate.noPath.looksInTheProjectDoesNotFindTheManifestAndErrors", () => {
+      const result = run("specify bundle validate");
+
+      expect(blocksOf(result)).toEqual([
+        {
+          text: "Error: No bundle.yml found at '~/labs/contoso-university/bundle.yml'.",
+          tone: "error",
+          sim: true,
+        },
+      ]);
+    });
+
+    it("bundleValidate.offlineWithoutPath.stillLooksInTheProjectAndErrors", () => {
+      const result = run("specify bundle validate --offline");
+
+      expect([textOf(result).includes("No bundle.yml found"), hasErrorBlock(result)]).toEqual([true, true]);
+    });
+
+    it("bundleValidate.noPath.neverPrintsTheValidLine", () => {
+      expect(textOf(run("specify bundle validate"))).not.toContain(VALID);
+    });
+
+    it("bundleValidate.pathAndOffline.printsTheTwoNoticesThenTheValidLine", () => {
+      const result = run(`specify bundle validate --path ${FIXTURE} --offline`);
+
+      expect(texts(result)).toEqual([EXTENSION_NOTICE, WORKFLOW_NOTICE, VALID]);
+    });
+
+    it("bundleValidate.pathAndOffline.noticesAreSimulatedAndNotErrorToned", () => {
+      const result = run(`specify bundle validate --path ${FIXTURE} --offline`);
+
+      expect({
+        simulated: allSimulated(result),
+        error: hasErrorBlock(result),
+        tones: blocksOf(result).map((b) => b.tone),
+      }).toEqual({
+        simulated: true,
+        error: false,
+        tones: [undefined, undefined, "success"],
+      });
+    });
+
+    it.each([
+      ["the flags in the other order", `--offline --path ${FIXTURE}`],
+      ["the equals form of --path", `--path=${FIXTURE} --offline`],
+      ["a trailing slash", `--path ${FIXTURE}/ --offline`],
+      ["the manifest file itself", `--path ${FIXTURE}/bundle.yml --offline`],
+    ])("bundleValidate.pathAndOffline.accepts %s", (_what, flags) => {
+      expect(texts(run(`specify bundle validate ${flags}`))).toEqual([
+        EXTENSION_NOTICE,
+        WORKFLOW_NOTICE,
+        VALID,
+      ]);
+    });
+
+    it("bundleValidate.pathWithoutOffline.namesTheTwoUnresolvedReferences", () => {
+      const result = run(`specify bundle validate --path ${FIXTURE}`);
+
+      expect(texts(result)).toEqual([
+        "Manifest is invalid:",
+        "  - Unresolved reference extension:contoso-review@1.0.0: extension 'contoso-review' is not bundled, installed, or present in any active catalog.",
+        "  - Unresolved reference workflow:contoso-sdlc@1.0.0: workflow 'contoso-sdlc' is not bundled, installed, or present in any active catalog.",
+      ]);
+    });
+
+    it("bundleValidate.pathWithoutOffline.isErrorTonedAndSimulated", () => {
+      const result = run(`specify bundle validate --path ${FIXTURE}`);
+
+      expect([
+        blocksOf(result).every((b) => b.tone === "error"),
+        allSimulated(result),
+      ]).toEqual([true, true]);
+    });
+
+    it("bundleValidate.pathWithoutOffline.doesNotNameThePresetBecauseItResolves", () => {
+      const output = textOf(run(`specify bundle validate --path ${FIXTURE}`));
+
+      expect([
+        output.includes("contoso-sdd"),
+        output.includes("preset"),
+        output.includes(VALID),
+      ]).toEqual([false, false, false]);
+    });
+
+    it("bundleValidate.pathAndOffline.doesNotDependOnTheCardsHavingBeenWritten", () => {
+      const without = texts(
+        run(`specify bundle validate --path ${FIXTURE} --offline`),
       );
-      expect(allSimulated(result)).toBe(true);
-    }
+      writePreset();
+
+      expect(
+        texts(run(`specify bundle validate --path ${FIXTURE} --offline`)),
+      ).toEqual(without);
+    });
+
+    it.each([
+      ["a directory that is not the fixture", "./elsewhere", "./elsewhere/bundle.yml"],
+      ["an absolute path outside the sandbox", "/etc", "/etc/bundle.yml"],
+      ["a manifest file that is not the fixture's", "./other/bundle.yml", "./other/bundle.yml"],
+    ])("bundleValidate.pathTo.%s.isNotFoundAndIsNeverRead", (_what, path, manifest) => {
+      const result = run(`specify bundle validate --path ${path} --offline`);
+
+      expect(blocksOf(result)).toEqual([
+        {
+          text: `Error: No bundle.yml found at '${manifest}'.`,
+          tone: "error",
+          sim: true,
+        },
+      ]);
+    });
+
+    it.each([
+      ["at the end", "specify bundle validate --path"],
+      ["before another flag", "specify bundle validate --path --offline"],
+      ["as an empty equals form", "specify bundle validate --path= --offline"],
+    ])("bundleValidate.pathWithNoValue.%s.saysItNeedsAnArgument", (_where, line) => {
+      expect(texts(run(line))).toEqual([
+        "Error: Option '--path' requires an argument.",
+      ]);
+    });
+
+    it("bundleValidate.anotherSubcommand.printsTheUsage", () => {
+      expect(texts(run("specify bundle"))).toEqual([
+        "usage: specify bundle validate [--path <dir>] [--offline]",
+      ]);
+    });
   });
 });
 
