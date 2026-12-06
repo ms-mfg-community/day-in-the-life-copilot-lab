@@ -185,6 +185,31 @@ describe("the runner at a gate", () => {
 });
 
 describe("the runner parked at review-qa", () => {
+  it("view.atReviewQa.placesQaEvidenceBeforeTheGateDecisionAndKeepsDetailsInDrawers", () => {
+    const asking = play(...TO_REVIEW_QA);
+    const html = markup(asking);
+
+    expect(html.indexOf('class="wfr-qa"')).toBeGreaterThan(-1);
+    expect(html.indexOf('class="wfr-qa"')).toBeLessThan(html.indexOf("Gate <code>review-qa</code> is asking"));
+    expect(html).toContain("<summary>Full QA evidence and routing</summary>");
+    expect(html).toContain("<summary>Full virtual state.json</summary>");
+
+    const visibleOutsideDrawers = (state: RunnerState): number => {
+      const stripped = plain(markup(state).replace(/<details[\s\S]*?<\/details>/g, " "));
+      return stripped === "" ? 0 : stripped.split(" ").length;
+    };
+    const parked = parkedAtQa();
+    const fixed = reduce(parked, { type: "fix" });
+    const refreshed = reduce(fixed, { type: "refresh-qa" });
+
+    // Peak visible words inside the runner (excluding closed drawers) stays compact across QA prompt, parked, fixed and refreshed.
+    expect(visibleOutsideDrawers(asking)).toBeLessThanOrEqual(270);
+    expect(visibleOutsideDrawers(parked)).toBeLessThanOrEqual(300);
+    expect(visibleOutsideDrawers(fixed)).toBeLessThanOrEqual(310);
+    expect(visibleOutsideDrawers(refreshed)).toBeLessThanOrEqual(290);
+    expect(markup(parked)).toContain("<summary>Sample fix diff</summary>");
+  });
+
   it("view.rejectAtReviewQa.showsPausedTheSameStepAndChoiceReject", () => {
     const json = JSON.parse(stateJsonOf(parkedAtQa())) as Record<string, unknown>;
 

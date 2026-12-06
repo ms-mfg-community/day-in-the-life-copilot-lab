@@ -22,8 +22,8 @@ export function RunnerView({
     <div className="wfr">
       <RunHeader />
       <StepList state={state} />
-      <Controls state={state} dispatch={dispatch} />
       {qa ? <QaPanel qa={qa} /> : lastCommand ? <ArtifactPanel stepId={lastCommand} /> : null}
+      <Controls state={state} dispatch={dispatch} />
       {canWork(state) ? <WorkPanel state={state} dispatch={dispatch} /> : null}
       <ResultBox state={state} />
       <StateBox state={state} />

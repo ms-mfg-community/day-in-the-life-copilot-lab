@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Drawer } from "../../kit";
 import { SAMPLE_FIX } from "./fixture-qa";
 import { RUN_ID, type Choice, type StepDef } from "./fixture";
 import {
@@ -82,13 +83,12 @@ function PausedPanel({ state, dispatch }: { state: RunnerState; dispatch: Dispat
       <h3>
         Paused at <code>{currentStep(state).id}</code>, step index {state.index}
       </h3>
-      <p>The rejection parked the run on this gate. It did not rewind and it did not move on.</p>
+      <p>Parked on this gate without rewinding. Resume asks this same gate again and never approves for you.</p>
       <div className="wfr-btns">
         <button type="button" className="wfr-btn wfr-primary" onClick={() => dispatch({ type: "resume" })}>
           Resume
         </button>
       </div>
-      <p className="wfr-label">Resume asks this same gate again. It never answers it for you.</p>
     </div>
   );
 }
@@ -128,9 +128,8 @@ export function WorkPanel({ state, dispatch }: { state: RunnerState; dispatch: D
   return (
     <section className="wfr-work" aria-labelledby={titleId}>
       <h3 id={titleId}>Work outside the run</h3>
-      <p>No workflow command is involved: change the code, then run QA again.</p>
+      <p>No workflow command runs: change the code, then rerun QA.</p>
       <p className="wfr-label">Sample fix · {state.fixApplied ? "✓ applied" : "not applied yet"}</p>
-      <pre className="wfr-pre">{`- ${SAMPLE_FIX.removed}\n+ ${SAMPLE_FIX.added}\n+ ${SAMPLE_FIX.tests}`}</pre>
       <div className="wfr-btns">
         <button
           type="button"
@@ -146,6 +145,9 @@ export function WorkPanel({ state, dispatch }: { state: RunnerState; dispatch: D
           Refresh QA
         </button>
       </div>
+      <Drawer title="Sample fix diff">
+        <pre className="wfr-pre">{`- ${SAMPLE_FIX.removed}\n+ ${SAMPLE_FIX.added}\n+ ${SAMPLE_FIX.tests}`}</pre>
+      </Drawer>
     </section>
   );
 }

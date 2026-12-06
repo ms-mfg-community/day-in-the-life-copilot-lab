@@ -83,8 +83,9 @@ export const lab23: Lab = {
             edits that share an anchor apply in authoring order.
           </p>
           <p>
-            The overlay lives under the extended workflow&apos;s id,{" "}
-            <code>speckit</code>, not its own:
+            <strong>Optional signed-in practice</strong> (signed-out readers can
+            go straight to <strong>Next step</strong> for the browser runner):
+            the overlay lives under <code>speckit</code>, not its own id:
           </p>
           <FileCard
             path=".specify/workflows/overlays/speckit/contoso-stages.yml"
@@ -92,9 +93,8 @@ export const lab23: Lab = {
             label=".specify/workflows/overlays/speckit/contoso-stages.yml"
           />
           <p>
-            Run it in the bench. <code>resolve</code> lists the layer of each of
-            the 10 steps, <code>run</code> parks the run on{" "}
-            <code>review-qa</code> and writes its{" "}
+            Run it in the bench. <code>resolve</code> lists the 10 steps,{" "}
+            <code>run</code> parks on <code>review-qa</code> and writes{" "}
             <code>.specify/workflows/runs/7996baf9/state.json</code>,{" "}
             <code>status</code> reads it back, and <code>resume</code> runs the
             gate again.
@@ -109,10 +109,11 @@ export const lab23: Lab = {
             ]}
           />
           <p>
-            This replay assumes the earlier gates were approved. The bench has
-            no interactive terminal, so <code>resume</code> returns PAUSED
-            instead of prompting: the browser runner in the next step is where
-            gates are answered. To see staged validation, change{" "}
+            This replay assumes the earlier gates were approved. With no
+            interactive terminal, <code>resume</code> returns PAUSED instead of
+            prompting: the browser runner in the next step is where gates are
+            answered (using the repo fixture&apos;s full <code>review-qa</code>{" "}
+            prompt). To see staged validation, change{" "}
             <code>on_reject: retry</code> to <code>rework</code> on a gate:{" "}
             <code>resolve</code> still passes, because it checks anchors only,
             and <code>run</code> refuses it. Insert the card again to put the

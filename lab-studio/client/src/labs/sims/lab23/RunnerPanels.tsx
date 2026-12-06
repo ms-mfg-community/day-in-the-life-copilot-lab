@@ -59,34 +59,47 @@ export function ArtifactPanel({ stepId }: { stepId: string }): JSX.Element | nul
 /** The verdict QA wrote. It changes only when QA runs again after the work outside the run, never by itself. */
 export function QaPanel({ qa }: { qa: QaView }): JSX.Element {
   const { counts, routing } = qa;
+  const blocker = qa.criteria.find((criterion) => criterion.result === "unmet" || criterion.result === "unverified");
   return (
     <section className="wfr-qa" aria-label="QA verdict">
       <h3>
         <code>qa-review.md</code> · QA run {qa.run}
       </h3>
       <p className="wfr-label">
-        <code>{qa.file}</code> · illustrative sample, filled in from the qa-review template.
+        <code>{qa.file}</code> · illustrative sample from the qa-review template
       </p>
       <p>
         <strong>Verdict: {qa.verdict}</strong> · Met {counts.met} · Partial {counts.partial} · Unmet {counts.unmet}{" "}
         · Unverified {counts.unverified}
       </p>
-      <ul className="wfr-criteria">
-        {qa.criteria.map((criterion) => (
-          <li key={criterion.ref}>
-            <code>{criterion.ref}</code> {criterion.text}: <strong>{criterion.result}</strong> — {criterion.evidence}
-          </li>
-        ))}
-      </ul>
-      {routing ? (
-        <p>
-          Returns to <code>{routing.returnsTo}</code> ({routing.classification}): {routing.whatChanges}. Run{" "}
-          <code>{routing.rerun}</code> again.
+      {blocker ? (
+        <p className="wfr-lead">
+          <code>{blocker.ref}</code> <strong>{blocker.result}</strong> — {blocker.evidence}.
         </p>
-      ) : null}
+      ) : (
+        <p className="wfr-lead">
+          All {qa.criteria.length} criteria met: <code>FR-002</code> and <code>FR-003</code> passed in{" "}
+          <code>EnrollmentCapPolicyTests.cs</code>.
+        </p>
+      )}
       {qa.stale ? (
         <p className="wfr-stale">The fix is in, but this file still describes the old work. Refresh QA.</p>
       ) : null}
+      <Drawer title="Full QA evidence and routing">
+        <ul className="wfr-criteria">
+          {qa.criteria.map((criterion) => (
+            <li key={criterion.ref}>
+              <code>{criterion.ref}</code> {criterion.text}: <strong>{criterion.result}</strong> — {criterion.evidence}
+            </li>
+          ))}
+        </ul>
+        {routing ? (
+          <p>
+            Returns to <code>{routing.returnsTo}</code> ({routing.classification}): {routing.whatChanges}. Run{" "}
+            <code>{routing.rerun}</code> again.
+          </p>
+        ) : null}
+      </Drawer>
     </section>
   );
 }
@@ -102,12 +115,12 @@ export function StateBox({ state }: { state: RunnerState }): JSX.Element {
       {text === null ? (
         <p>Not created yet: the first step writes it.</p>
       ) : (
-        <>
+        <Drawer title="Full virtual state.json">
           <p className="wfr-label">Virtual and abridged: step_results lists only the gates.</p>
           <pre className="wfr-pre" data-wfr="state-json">
             {text}
           </pre>
-        </>
+        </Drawer>
       )}
       <Drawer title="The run's other files">
         <ul>

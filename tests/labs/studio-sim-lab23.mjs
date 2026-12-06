@@ -43,7 +43,18 @@ afterEach(async () => {
 const squash = (value) => value.replace(/\s+/g, ' ').trim();
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const click = (page, name) => button(page, name).click();
-const stateText = (page) => page.locator('[data-wfr="state-json"]').innerText();
+const rawStateText = async (page) => (await page.locator('[data-wfr="state-json"]').textContent()) ?? '';
+const rawStateJson = async (page) => JSON.parse(await rawStateText(page));
+const openStateDrawer = async (page) => {
+  const drawer = page.locator('.wfr-state details', { hasText: 'Full virtual state.json' });
+  if ((await drawer.getAttribute('open')) === null) {
+    await drawer.locator('summary').click();
+  }
+};
+const stateText = async (page) => {
+  await openStateDrawer(page);
+  return page.locator('[data-wfr="state-json"]').innerText();
+};
 const stateJson = async (page) => JSON.parse(await stateText(page));
 /** The diff rows as text, lower-cased: the stylesheet shows "changed" and "unchanged" in capitals, and innerText follows it. */
 const diffRows = async (page) => (await page.locator('.wfr-diff li').allInnerTexts()).map((row) => squash(row).toLowerCase());
@@ -89,6 +100,9 @@ test('a1.1.approveTheFirstThreeGatesAndRejectReviewQa.parksTheRunWithTheSameRunI
     if (await asking.count()) stops.push((await asking.innerText()).split('\n')[0].replace(/ is asking$/, '').replace(/^Gate /, ''));
   }
   assert.deepEqual(stops, ['review-epic', 'review-spec', 'review-plan', 'review-qa']);
+  const qaTop = await page.locator('.wfr-qa').evaluate((el) => el.getBoundingClientRect().top);
+  const gateTop = await page.getByRole('group', { name: 'Gate review-qa is asking' }).evaluate((el) => el.getBoundingClientRect().top);
+  assert.ok(qaTop < gateTop, 'QA verdict and decisive evidence appear above the Approve / Reject decision');
   assert.equal((await stateJson(page)).status, 'running');
 
   await click(page, 'Reject');
@@ -282,9 +296,9 @@ test('a1.5.theRunnerWorksByKeyboardAloneWithReducedMotionAndEveryStateIsReadable
     assert.equal(await focusedText(), 'Reject');
     await key('Enter');
     await announced('Rejected review-qa');
-    const parked = await stateJson(page);
+    const parked = await rawStateJson(page);
     assert.deepEqual([parked.status, parked.current_step_id, parked.current_step_index], ['paused', 'review-qa', 9]);
-    const parkedText = await stateText(page);
+    const parkedText = await rawStateText(page);
     await key('Tab');
     assert.equal(await focusedText(), 'Resume');
     await key('Tab');
@@ -297,7 +311,7 @@ test('a1.5.theRunnerWorksByKeyboardAloneWithReducedMotionAndEveryStateIsReadable
     await key('Enter');
     await announced('Refreshed QA');
     assert.match(await qaText(page), /Verdict: approve/);
-    assert.equal(await stateText(page), parkedText, 'the work outside the run left state.json byte for byte as it was');
+    assert.equal(await rawStateText(page), parkedText, 'the work outside the run left state.json byte for byte as it was');
 
     // Shift+Tab back to Resume. The same gate asks again, and focus goes to it.
     await key('Shift+Tab');
@@ -306,13 +320,22 @@ test('a1.5.theRunnerWorksByKeyboardAloneWithReducedMotionAndEveryStateIsReadable
     await key('Enter');
     await announced('Resumed run');
     assert.equal((await active()).label, 'Gate review-qa is asking');
-    const resumed = await stateJson(page);
+    const resumed = await rawStateJson(page);
     assert.deepEqual([resumed.status, resumed.current_step_id, resumed.current_step_index], ['running', 'review-qa', 9]);
     await key('Tab');
     assert.equal(await focusedText(), 'Approve');
     await key('Enter');
     await announced('The run is completed');
-    assert.equal((await stateJson(page)).status, 'completed');
+    assert.equal((await rawStateJson(page)).status, 'completed');
+
+    // Tab to Full virtual state.json and open it by keyboard so the full JSON is also verified as visible text.
+    for (let presses = 0; presses < 20 && (await focusedText()) !== 'Full virtual state.json'; presses += 1) {
+      await key('Tab');
+    }
+    assert.equal(await focusedText(), 'Full virtual state.json');
+    await key('Enter');
+    assert.equal(await page.locator('[data-wfr="state-json"]').isVisible(), true);
+    assert.equal(JSON.parse(await page.locator('[data-wfr="state-json"]').innerText()).status, 'completed');
 
     // Every state above is text in the page, and nothing animates under reduced motion.
     const text = (await page.locator('.wfr').innerText()).toLowerCase();
