@@ -339,6 +339,35 @@ test('A1.12 a returning learner is not told the drill is done again, and the ste
   assert.equal(await page.locator('.sim-frame .sim-chip').innerText(), '✓ Step complete');
 });
 
+/** The words a learner sees in the step before opening anything: no privilege note, each closed drawer reduced to its summary. */
+const visibleWords = (page) =>
+  page.evaluate(() => {
+    const body = document.querySelector('.manual-inner > h1 + div').cloneNode(true);
+    body.querySelectorAll('.note, .sim-live, dialog').forEach((node) => node.remove());
+    body.querySelectorAll('details').forEach((drawer) => [...drawer.children].forEach((child) => { if (child.tagName !== 'SUMMARY') child.remove(); }));
+    const cards = [...document.querySelectorAll('.manual-inner .verify-card')].map((card) => card.textContent).join(' ');
+    return `${body.textContent} ${cards}`.replace(/\s+/g, ' ').trim().split(' ').length;
+  });
+
+test('A1.13 the step stays within about 250 visible words in every state of the explorer', async () => {
+  const page = await open();
+  const bench = watchBench(page);
+  const counts = { initial: await visibleWords(page) };
+  for (const [state, moves] of [
+    ['broken', ['Edit source wrapper', 'Reinstall']],
+    ['repaired', ['Restore source wrapper', 'Reinstall']],
+    ['tasks with prepend', ['tasks-template', 'Prepend']],
+    ['override', ['plan-template', 'Project override']],
+    ['extension', ['Project override', 'Illustrative extension']],
+  ]) {
+    for (const move of moves) await button(page, move).click();
+    counts[state] = await visibleWords(page);
+  }
+
+  for (const [state, words] of Object.entries(counts)) assert.ok(words <= 250, `${state}: ${words} visible words`);
+  bench.assertNoBenchCalls();
+});
+
 // ── A2: the animated figure ───────────────────────────────────────────────────
 
 test('A2.1 the figure sits after the privilege note, names its panels, and Enlarge, Esc and the text description work', async () => {

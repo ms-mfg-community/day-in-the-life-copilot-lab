@@ -55,10 +55,10 @@ export const lab22: Lab = {
             resolving it, and validating a bundle offline need no admin rights.
             Here they run in a browser simulation, and again on the optional
             bench, where the command output is simulated and tagged SIM. The
-            catalog is the part that needs an admin in
-            production: a GitHub organization admin or platform owner publishes
-            the central <code>contoso/spec-kit-catalog</code> repository, hosts
-            the signed release archives behind{" "}
+            catalog is the part that needs an admin in production: a GitHub
+            organization admin or platform owner publishes the central{" "}
+            <code>contoso/spec-kit-catalog</code> repository, hosts the signed
+            release archives behind{" "}
             <code>specify preset add --from &lt;url&gt;</code>, and sets the
             org-wide <code>SPECKIT_PRESET_CATALOG_URL</code> policy on managed
             runners and developer workstations.
