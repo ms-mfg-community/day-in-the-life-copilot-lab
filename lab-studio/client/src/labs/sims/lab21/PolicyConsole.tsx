@@ -77,7 +77,7 @@ export function PolicyConsole(): JSX.Element {
   const toggleEntry = (repo: string): void => {
     const kept = state.draftAllow.includes(repo);
     const next = kept ? removeAllowed(state, repo) : restoreAllowed(state, repo);
-    move(next, `${kept ? "Removed" : "Restored"} ${repo} ${kept ? "from" : "in"} the draft. Not applied until you publish.`);
+    move(next, `${kept ? "Removed" : "Restored"} ${repo} ${kept ? "from" : "to"} the draft. Not applied until you publish.`);
   };
 
   const lockdown = (): void => {

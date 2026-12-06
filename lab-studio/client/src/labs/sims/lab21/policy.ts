@@ -188,7 +188,7 @@ function detailOf(reason: DecisionReason, repo: string): string {
     case "not-listed":
       return `${repo} is not in strictKnownMarketplaces.`;
     case "empty-array":
-      return "strictKnownMarketplaces is [], which is complete marketplace lockdown. Neither first-party repo is exempt.";
+      return "strictKnownMarketplaces is []: complete marketplace lockdown, first-party sources included.";
   }
 }
 

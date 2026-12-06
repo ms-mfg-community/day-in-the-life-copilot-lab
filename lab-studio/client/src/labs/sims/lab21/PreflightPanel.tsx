@@ -32,7 +32,7 @@ function KindRowView({ row }: { row: KindRow }): JSX.Element {
         <span className="l21-count">{row.declared === 0 ? "none declared" : `${row.found} of ${row.declared} found`}</span>
       </div>
       {row.entries.length > 0 ? (
-        <ul className="l21-entries">
+        <ul className="l21-entries" role="list">
           {row.entries.map((entry) => (
             <li key={entry.path} data-found={String(entry.found)}>
               <code>{entry.path}</code>
@@ -50,7 +50,7 @@ function KindRowView({ row }: { row: KindRow }): JSX.Element {
 /** The summary and error lines, as the script prints them: the words ok=true and ok=false carry the result, the tint only echoes it. */
 function Output({ printed, ok }: { printed: readonly string[]; ok: boolean }): JSX.Element {
   return (
-    <pre className="l21-out" data-ok={String(ok)} aria-label="Installer output">
+    <pre className="l21-out" role="group" data-ok={String(ok)} aria-label="Installer output">
       {printed.map((line, index) => (
         <span key={line} data-tone={index > 0 || !ok ? "bad" : "ok"}>
           {index < printed.length - 1 ? `${line}\n` : line}
@@ -80,7 +80,7 @@ export function PreflightPanel(): JSX.Element {
           {state.qaRemoved ? "Restore the QA entrypoint" : "Remove the QA entrypoint"}
         </button>
       </div>
-      <ul className="l21-kinds" aria-label="Manifest result">
+      <ul className="l21-kinds" role="list" aria-label="Manifest result">
         {result.rows.map((row) => (
           <KindRowView key={row.kind} row={row} />
         ))}

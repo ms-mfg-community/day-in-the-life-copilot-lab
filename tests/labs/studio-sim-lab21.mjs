@@ -173,7 +173,7 @@ test('lab21.A1.3.totalLockdownRefusesEvenTheInternalMarketplaceAndLeavesRegistra
   await tryInstall(page, INTERNAL);
   await expectVerdict(page, INTERNAL, 'refused', 'empty-array');
   const why = await result(page).innerText();
-  assert.match(why, /strictKnownMarketplaces is \[\], which is complete marketplace lockdown\./);
+  assert.match(why, /strictKnownMarketplaces is \[\]: complete marketplace lockdown, first-party sources included\./);
   assert.match(why, /still registered as contoso-plugins and enterprise-harness@contoso-plugins is enabled: registration and enablement are not permission\./);
   assert.deepEqual(await installs(page), [], 'nothing was recorded under []');
   for (const repo of [PLUGINS, AWESOME, BLOCKED]) {
@@ -273,7 +273,7 @@ test('lab21.A1.quiz.predictingTheConsoleOutcomeCompletesTheStep', async () => {
 
   const options = page.locator('.quiz input[type=radio]');
   assert.equal(await options.count(), 3);
-  assert.match(await page.locator('.quiz-q').innerText(), /^Predict it:/);
+  assert.match(await page.locator('.quiz-q').innerText(), /^Predict:/);
   await options.nth(0).check(); // "Allowed: it is registered and its plugin is enabled": registration is not permission
   await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
   await page.locator('.quiz-result.no').waitFor();
@@ -477,7 +477,39 @@ test('lab21.A3.theBenchInItsDrawerStillInsertsRunsAndVerifiesAndRecoversFromAnEd
   await evidence(page, 'lab21-A3-5-bench-verify.png');
 });
 
-// ── width, motion ────────────────────────────────────────────────────────────
+// ── width, motion, words ─────────────────────────────────────────────────────
+
+/**
+ * The words on screen in a step's body, as a learner would read them: closed drawers are not rendered, so they do not count, and the
+ * visually hidden live region is not on screen. The completion cards are in; the eyebrow, the title, the navigation and the privilege
+ * note are out.
+ */
+const bodyWords = (page) => page.evaluate(() => {
+  const inner = document.querySelector('.manual-inner');
+  const count = (text) => text.split(/\s+/).filter(Boolean).length;
+  const body = [...inner.children].filter((child) => !child.matches('.eyebrow, h1, .step-nav')).map((child) => child.innerText);
+  const off = [...inner.querySelectorAll('.note, .sim-live')].reduce((words, element) => words + count(element.innerText), 0);
+  return count(body.join(' ')) - off;
+});
+
+test('lab21.words.eachStepStaysWithinTheBudgetOutsideDrawersEvenInItsLongestState', async () => {
+  const MAX = 250; // the spec: at most about 250 visible words per step outside drawers and the privilege note
+  const page = await consoleStep();
+  const initial = await bodyWords(page);
+  await publishButton(page).click();
+  await lockdownButton(page).click();
+  await publishButton(page).click();
+  await tryInstall(page, INTERNAL); // the refusal that also names the registration and enablement
+  await result(page).waitFor();
+  const longest = await bodyWords(page);
+  assert.ok(initial <= MAX, `the console step opens at ${initial} visible words`);
+  assert.ok(longest <= MAX, `the console step, after a refusal that names the registration, shows ${longest} visible words`);
+
+  const bundle = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
+  await removeQa(bundle).click();
+  const failing = await bodyWords(bundle);
+  assert.ok(failing <= MAX, `the bundle step, failing, shows ${failing} visible words`);
+});
 
 /** Block-level elements that stick out past the right edge of their own frame, and whether the manual scrolls sideways. */
 const overflow = (page) => page.evaluate(() => {

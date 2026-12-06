@@ -60,7 +60,7 @@ export function InstallTry({ state, onPick, onTry }: InstallTryProps): JSX.Eleme
           <strong>Simulated installs since the last publish:</strong> {state.installs.length === 0 ? "none yet" : state.installs.length}
         </p>
         {state.installs.length > 0 ? (
-          <ul aria-label="Simulated installs">
+          <ul role="list" aria-label="Simulated installs">
             {state.installs.map((repo, index) => (
               <li key={`${repo}-${index}`}>
                 <code>{repo}</code>

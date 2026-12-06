@@ -62,7 +62,7 @@ export function DraftPanes({ state, onToggleEntry, onLockdown }: DraftPanesProps
         </KeyPane>
         <KeyPane name="strictKnownMarketplaces" wide>
           <pre className="l21-json">{allowlistText(draft)}</pre>
-          <ul className="l21-rows" aria-label="Allowlist entries">
+          <ul className="l21-rows" role="list" aria-label="Allowlist entries">
             {EXAMPLE_REPOS.map((repo) => (
               <EntryRow key={repo} repo={repo} kept={state.draftAllow.includes(repo)} onToggle={onToggleEntry} />
             ))}

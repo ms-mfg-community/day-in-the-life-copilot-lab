@@ -213,7 +213,7 @@ describe("the lockdown step is the console, then the quiz", () => {
     const quiz = elements(lockdown.body).find((element) => element.props.stepKey !== undefined);
 
     expect(quiz?.props.stepKey).toBe("lab21/lockdown");
-    expect(String((quiz?.props as { question?: string }).question)).toMatch(/^Predict it:/);
+    expect(String((quiz?.props as { question?: string }).question)).toMatch(/^Predict:/);
     expect(quiz?.props.options).toHaveLength(3);
     expect(quiz?.props.correct).toBe(2);
   });

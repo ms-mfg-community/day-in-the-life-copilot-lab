@@ -193,15 +193,12 @@ export const lab21: Lab = {
       quiz: true,
       body: (
         <>
-          <SimFrame
-            title="AI Controls: managed settings"
-            intro="Publish the example policy, edit its draft, then try installs."
-          >
+          <SimFrame title="AI Controls: managed settings">
             <PolicyConsole />
           </SimFrame>
           <Quiz
             stepKey="lab21/lockdown"
-            question="Predict it: you publish the example, click Total lockdown [], then publish again. What does Try install say for contoso-internal/enterprise-copilot-harness?"
+            question="Predict: you publish the example, click Total lockdown [], then publish again. What does Try install say for contoso-internal/enterprise-copilot-harness?"
             options={[
               "Allowed: it is registered and its plugin is enabled, so the empty array does not matter",
               "Refused, and the registration and enablement panes empty out too, because [] clears every key",
