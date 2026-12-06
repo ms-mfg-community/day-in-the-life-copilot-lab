@@ -791,6 +791,30 @@ test('A1.19 the reference drawer keeps its key example, its table and its guards
   }
 });
 
+test('A1.20 mobile reference cards show field labels without repeating them in accessible cell names', async () => {
+  const page = await openKql();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const bench = watchBench(page);
+  const summary = page.getByText('Reference: record sources and guards', { exact: true });
+  await summary.press('Enter');
+
+  const table = page.getByRole('table', { name: 'The four record sources', exact: true });
+  const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'CopilotSpans_CL', exact: true }) });
+  const labels = await row.getByRole('cell').evaluateAll((cells) => cells.map((cell) => {
+    const label = getComputedStyle(cell, '::before');
+    return label.display === 'none' ? null : label.content.match(/^"([^"]+)"/)?.[1];
+  }));
+  assert.deepEqual(labels, ['Source', 'What it answers']);
+  const values = ['Copilot OTel exporter', 'Root-only AIC per task, model usage, tool error rates'];
+  for (const name of values) {
+    assert.equal(await row.getByRole('cell', { name, exact: true }).count(), 1, `accessible cell name is just its value: ${name}`);
+  }
+
+  await summary.press('Enter');
+  assert.equal(await table.count(), 0, 'keyboard closes the reference');
+  bench.assertNoBenchCalls();
+});
+
 // ── A2: the schematic is labelled honestly ────────────────────────────────────
 
 test('A2.1 the span tree says its figures are baseline-window totals, rounded, and not a single trace', async () => {
