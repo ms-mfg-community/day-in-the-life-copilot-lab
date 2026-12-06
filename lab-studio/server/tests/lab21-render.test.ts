@@ -111,7 +111,6 @@ describe("the bundle step leads with the figure and the preflight", () => {
     expect(markup.slice(note).startsWith('<figure class="kit-figure">'), "the Figure comes directly after the note").toBe(true);
     const order = [
       '<figure class="kit-figure">',
-      'class="l21-motion"',
       '<section class="sim-frame"',
       "<summary>Reference: the three roles",
       'class="kit-drawer bench-drawer"',
@@ -139,26 +138,20 @@ describe("the bundle step leads with the figure and the preflight", () => {
     expect(markup).toMatch(/<details class="kit-figure-desc"><summary>Text description<\/summary><p>Animated three-stage execution diagram/);
   });
 
-  it("bundle.figure.opensOnTheStillCopyNotTheAnimatedOne", () => {
+  it("bundle.figure.opensOnTheKitsStillCopyNotTheAnimatedOne", () => {
     const markup = html(bundle.body);
     const src = /<figure class="kit-figure"><img src="([^"]*)"/.exec(markup)?.[1] ?? "";
 
     expect(src, "the figure's own <img>").not.toBe("");
-    expect(src).toContain("figure-still");
-    expect(src, "the animated original is only shown once the learner asks for it").not.toContain("lab21-managed-settings-lockdown");
+    expect(src).toContain("lab21-managed-settings-lockdown-still");
   });
 
-  it("bundle.figure.hasAnAnimationToggleThatStartsOffAndNamesWhatItDoes", () => {
+  it("bundle.figure.offersTheKitsPlayAnimationButtonWithoutAriaPressed", () => {
     const markup = html(bundle.body);
 
-    expect(markup).toContain('<button type="button" class="l21-motion-btn" aria-pressed="false">Animate the figure</button>');
-    expect(markup, "the toggle follows the figure and comes before the simulation").toMatch(/<\/figure><div class="l21-motion">/);
-  });
-
-  it("bundle.figure.saysItStaysStillWhenTheLearnerAsksForReducedMotion", () => {
-    const markup = html(bundle.body);
-
-    expect(markup).toContain("Reduced motion is on, so the figure stays still.");
+    expect(markup).toContain('<button type="button" class="kit-figure-motion">Play animation</button>');
+    expect(markup).not.toContain("Pause animation");
+    expect(markup).not.toContain('class="l21-motion"');
   });
 
   it("bundle.oneSimFrameIsBoundToTheStepsOwnKey", () => {
@@ -239,7 +232,7 @@ describe("the lockdown step is the console, then the quiz", () => {
     expect(quiz?.props.stepKey).toBe("lab21/lockdown");
     expect(String((quiz?.props as { question?: string }).question)).toMatch(/^Predict:/);
     expect(quiz?.props.options).toHaveLength(3);
-    expect(quiz?.props.correct).toBe(2);
+    expect(quiz?.props.correct).toBe(0);
   });
 
   it("lockdown.theOldReferenceTextIsKeptInAClosedDrawerAfterTheQuiz", () => {

@@ -354,7 +354,7 @@ const TRACK5_LABS = [
     stepKeys: ['lab21/bundle', 'lab21/lockdown'],
     bundleStepIdx: 0,
     quizStepIdx: 1,
-    quizCorrect: 2,
+    quizCorrect: 0,
     files: ['enterprise/qa-reviewer.agent.md'],
     verifyBefore: /enterprise\/qa-reviewer\.agent\.md/,
     verifyAfter: /QA reviewer boundary verified/,

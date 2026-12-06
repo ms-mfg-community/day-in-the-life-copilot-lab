@@ -1,6 +1,5 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
-import { BenchDrawer, Drawer, SimFrame, TRACK5_FIGURES } from "./kit";
-import { FigureMotion } from "./sims/lab21/FigureMotion";
+import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
 import { PolicyConsole } from "./sims/lab21/PolicyConsole";
 import { PreflightPanel } from "./sims/lab21/PreflightPanel";
 import type { Lab } from "./types";
@@ -67,7 +66,7 @@ export const lab21: Lab = {
             against <code>--yolo</code> needs OS admin or MDM, because it writes
             the machine-level managed-settings file.
           </Note>
-          <FigureMotion
+          <Figure
             figure={TRACK5_FIGURES.lab21}
             caption="Recorded from the real lab: source org and policy files → marketplace and telemetry gate → local dry-run and QA boundary."
           />
@@ -201,11 +200,11 @@ export const lab21: Lab = {
             stepKey="lab21/lockdown"
             question="Predict: you publish the example, click Total lockdown [], then publish again. What does Try install say for contoso-internal/enterprise-copilot-harness?"
             options={[
+              "Refused: [] admits no source, while the registration and enablement panes stay as they were",
               "Allowed: it is registered and its plugin is enabled, so the empty array does not matter",
               "Refused, and the registration and enablement panes empty out too, because [] clears every key",
-              "Refused: [] admits no source, while the registration and enablement panes stay as they were",
             ]}
-            correct={2}
+            correct={0}
             explain="strictKnownMarketplaces alone decides which sources may be used, and [] admits none. Registering a marketplace (extraKnownMarketplaces) and enabling its plugin (enabledPlugins) is not permission, so those two panes never changed."
           />
           <Drawer title="Reference: load modes, telemetry and the Spec Kit --yolo guard">

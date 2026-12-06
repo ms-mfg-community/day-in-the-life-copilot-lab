@@ -305,14 +305,14 @@ test('lab21.A1.quiz.predictingTheConsoleOutcomeCompletesTheStep', async () => {
   const options = page.locator('.quiz input[type=radio]');
   assert.equal(await options.count(), 3);
   assert.match(await page.locator('.quiz-q').innerText(), /^Predict:/);
-  await options.nth(0).check(); // "Allowed: it is registered and its plugin is enabled": registration is not permission
+  await options.nth(1).check(); // "Allowed: it is registered and its plugin is enabled": registration is not permission
   await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
   await page.locator('.quiz-result.no').waitFor();
   assert.equal((await progress(page))['lab21/lockdown'], undefined);
-  await options.nth(1).check(); // "the panes empty out too": the console just showed they did not
+  await options.nth(2).check(); // "the panes empty out too": the console just showed they did not
   await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
   await page.locator('.quiz-result.no').waitFor();
-  await options.nth(2).check();
+  await options.nth(0).check();
   await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
   await page.locator('.quiz-result.ok').waitFor();
   assert.match(await page.locator('.quiz-result.ok').innerText(), /not permission/);
@@ -363,11 +363,14 @@ test('lab21.A2.theFigureEnlargesReadableAtDesktopSizeEscClosesItAndTheTextDescri
 // ── the figure's motion ──────────────────────────────────────────────────────
 
 /*
- * The figure is an <img> of an SVG whose own CSS loops its dashes and pulses forever. document.getAnimations() cannot see inside an
- * image, so the only way to tell whether the picture moves is to capture it twice and compare the pixels.
+ * The kit Figure opens on the still copy (`-still.svg` on the production build) and swaps in the animated SVG only while the
+ * learner has pressed Play animation. document.getAnimations() cannot see inside an <img>, so we check both the image's src
+ * and pixel captures half a second apart.
  */
 const figureImage = (page) => page.locator('figure.kit-figure > img');
-const animateToggle = (page) => page.getByRole('button', { name: 'Animate the figure', exact: true });
+const playAnimation = (page) => page.getByRole('button', { name: 'Play animation', exact: true });
+const pauseAnimation = (page) => page.getByRole('button', { name: 'Pause animation', exact: true });
+const motionButtons = (page) => page.locator('figure.kit-figure .kit-figure-motion');
 const dialogImage = (page) => page.locator('dialog.kit-dialog[open] .kit-viewport img');
 
 /** Wait until `locator`'s image has finished loading whatever its src is now, and two frames more so what it shows has been painted. */
@@ -403,7 +406,9 @@ async function assertMoving(page, locator, when, tries = 8) {
   assert.fail(`the figure is not moving ${when}`);
 }
 
-test('lab21.A2.theFigureIsStillUntilTheLearnerTurnsTheAnimationOnAndStillAgainWhenTheyTurnItOff', async () => {
+const isStillSrc = (src) => /-still(?:-[^/.]+)?\.svg(?:$|\?)/.test(src ?? '');
+
+test('lab21.A2.theFigureIsStillUntilPlayAnimationIsPressedAndStillAgainAfterPauseAnimation', async () => {
   const page = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
   const bench = watchBench(page);
   const image = figureImage(page);
@@ -411,43 +416,47 @@ test('lab21.A2.theFigureIsStillUntilTheLearnerTurnsTheAnimationOnAndStillAgainWh
   await imageLoaded(image);
 
   assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), false, 'this check runs with the default motion setting');
+  const initialSrc = await image.getAttribute('src');
+  assert.equal(isStillSrc(initialSrc), true, `default image is the still copy, got ${initialSrc}`);
   await assertStill(page, image, 'with no learner action at all');
   assert.equal(await page.locator('.manual').evaluate((manual) => manual.getAnimations({ subtree: true }).length), 0, 'nothing in the manual runs an animation on its own');
   await evidence(page, 'lab21-A2-figure-still.png');
 
-  const toggle = animateToggle(page);
-  assert.equal(await toggle.getAttribute('aria-pressed'), 'false', 'the toggle starts off');
-  await toggle.click();
-  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(await playAnimation(page).getAttribute('aria-pressed'), null, 'play/pause button carries no aria-pressed');
+  await playAnimation(page).click();
+  await pauseAnimation(page).waitFor();
+  assert.equal(await pauseAnimation(page).getAttribute('aria-pressed'), null, 'Pause animation carries no aria-pressed');
+  const playingSrc = await image.getAttribute('src');
+  assert.equal(isStillSrc(playingSrc), false, `Play animation swaps to the animated SVG, got ${playingSrc}`);
   await imageLoaded(image);
-  await assertMoving(page, image, 'after the learner turned the animation on');
+  await assertMoving(page, image, 'after pressing Play animation');
   await evidence(page, 'lab21-A2-figure-animating.png');
 
-  await toggle.click();
-  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  await pauseAnimation(page).click();
+  await playAnimation(page).waitFor();
+  assert.equal(isStillSrc(await image.getAttribute('src')), true, 'Pause animation swaps back to the still SVG');
   await imageLoaded(image);
-  await assertStill(page, image, 'after the learner turned the animation off');
+  await assertStill(page, image, 'after pressing Pause animation');
   bench.assertNoBenchCalls();
 });
 
-test('lab21.A2.theAnimationToggleIsOperatedFromTheKeyboardAlone', async () => {
+test('lab21.A2.thePlayPauseButtonIsOperatedFromTheKeyboardAlone', async () => {
   const page = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
   const bench = watchBench(page);
   const image = figureImage(page);
   await image.scrollIntoViewIfNeeded();
   await imageLoaded(image);
-  const toggle = animateToggle(page);
 
-  await tabTo(page, toggle);
+  await tabTo(page, playAnimation(page));
   await page.keyboard.press('Space');
-  assert.equal(await toggle.getAttribute('aria-pressed'), 'true', 'Space turns it on');
+  await pauseAnimation(page).waitFor();
   await imageLoaded(image);
-  await assertMoving(page, image, 'after Space');
-  assert.equal(await toggle.evaluate((button) => button === document.activeElement), true, 'the toggle keeps focus');
+  await assertMoving(page, image, 'after Space on Play animation');
+  assert.equal(await pauseAnimation(page).evaluate((button) => button === document.activeElement), true, 'the button keeps focus');
   await page.keyboard.press('Enter');
-  assert.equal(await toggle.getAttribute('aria-pressed'), 'false', 'Enter turns it off');
+  await playAnimation(page).waitFor();
   await imageLoaded(image);
-  await assertStill(page, image, 'after Enter');
+  await assertStill(page, image, 'after Enter on Pause animation');
   bench.assertNoBenchCalls();
 });
 
@@ -456,7 +465,7 @@ const dialogSettled = (page) => page.locator('dialog.kit-dialog[open]').evaluate
   dialog.getAnimations({ subtree: true }).filter((animation) => animation.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished),
 ));
 
-test('lab21.A2.enlargeShowsWhatTheFigureShowsSoItIsStillUnlessTheLearnerTurnedTheAnimationOn', async () => {
+test('lab21.A2.enlargeShowsWhatTheFigureShowsSoItIsStillUnlessPlayAnimationWasPressed', async () => {
   const page = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
   const bench = watchBench(page);
   const enlarge = page.getByRole('button', { name: 'Enlarge ⤢', exact: true });
@@ -466,51 +475,58 @@ test('lab21.A2.enlargeShowsWhatTheFigureShowsSoItIsStillUnlessTheLearnerTurnedTh
   await page.locator('dialog.kit-dialog[open]').waitFor();
   await dialogSettled(page);
   await imageLoaded(dialogImage(page));
-  await assertStill(page, dialogImage(page), 'in the enlarged view, which the learner opened but did not ask to animate');
+  assert.equal(isStillSrc(await dialogImage(page).getAttribute('src')), true, 'enlarged image starts still');
+  await assertStill(page, dialogImage(page), 'in the enlarged view, which the learner opened without pressing Play');
   await page.keyboard.press('Escape');
   await page.locator('dialog.kit-dialog[open]').waitFor({ state: 'detached' });
 
-  await animateToggle(page).click();
+  await playAnimation(page).click();
+  await pauseAnimation(page).waitFor();
   await enlarge.click();
   await page.locator('dialog.kit-dialog[open]').waitFor();
   await dialogSettled(page);
   await imageLoaded(dialogImage(page));
-  await assertMoving(page, dialogImage(page), 'in the enlarged view after the learner turned the animation on');
+  assert.equal(isStillSrc(await dialogImage(page).getAttribute('src')), false, 'enlarged image uses the animated SVG once playing');
+  await assertMoving(page, dialogImage(page), 'in the enlarged view after pressing Play animation');
   await page.keyboard.press('Escape');
   bench.assertNoBenchCalls();
 });
 
-test('lab21.A2.underReducedMotionTheFigureStaysStillAndThePageSaysWhyInsteadOfOfferingAToggle', async () => {
-  const quiet = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
-  try {
-    const page = await openStep(quiet, studio.base, { lab: 21, stepIdx: BUNDLE });
-    const bench = watchBench(page);
-    const image = figureImage(page);
-    await image.scrollIntoViewIfNeeded();
-    await imageLoaded(image);
+test('lab21.A2.underReducedMotionTheFigureStaysStillAndSwitchesLiveEvenAfterPlayAnimation', async () => {
+  const page = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
+  const bench = watchBench(page);
+  const image = figureImage(page);
+  await image.scrollIntoViewIfNeeded();
+  await imageLoaded(image);
 
-    assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
-    await assertStill(page, image, 'under reduced motion');
-    assert.equal(await animateToggle(page).count(), 0, 'a toggle that could not move anything is not offered');
-    assert.match(await page.locator('.l21-motion').innerText(), /Reduced motion is on, so the figure stays still\./);
-    await evidence(page, 'lab21-A2-figure-reduced-motion.png');
+  // Start playing, then switch reduced motion on live without reloading (verifies S2 fix in kit Figure).
+  await playAnimation(page).click();
+  await pauseAnimation(page).waitFor();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('.kit-figure-motion-note').waitFor();
 
-    const enlarge = page.getByRole('button', { name: 'Enlarge ⤢', exact: true });
-    await tabTo(page, enlarge);
-    await page.keyboard.press('Enter');
-    await page.locator('dialog.kit-dialog[open]').waitFor();
-    await dialogSettled(page);
-    await imageLoaded(dialogImage(page));
-    await assertStill(page, dialogImage(page), 'in the enlarged view under reduced motion');
-    await shot(page, 'lab21-A2-figure-reduced-motion-enlarged.png');
-    await page.keyboard.press('Escape');
-    await page.locator('dialog.kit-dialog[open]').waitFor({ state: 'detached' });
-    assert.equal(await enlarge.evaluate((button) => button === document.activeElement), true, 'Escape returns focus to Enlarge');
+  assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
+  assert.equal(await motionButtons(page).count(), 0, 'no Play/Pause button is offered under reduced motion');
+  assert.match(await page.locator('.kit-figure-motion-note').innerText(), /Reduced motion is on, so the figure stays still\./);
+  assert.equal(isStillSrc(await image.getAttribute('src')), true, 'switching reduced motion on live swaps back to the still SVG');
+  await imageLoaded(image);
+  await assertStill(page, image, 'after reduced motion is turned on live');
+  await evidence(page, 'lab21-A2-figure-reduced-motion.png');
 
-    bench.assertNoBenchCalls();
-  } finally {
-    await quiet.close();
-  }
+  const enlarge = page.getByRole('button', { name: 'Enlarge ⤢', exact: true });
+  await tabTo(page, enlarge);
+  await page.keyboard.press('Enter');
+  await page.locator('dialog.kit-dialog[open]').waitFor();
+  await dialogSettled(page);
+  await imageLoaded(dialogImage(page));
+  assert.equal(isStillSrc(await dialogImage(page).getAttribute('src')), true, 'enlarged image is still under reduced motion');
+  await assertStill(page, dialogImage(page), 'in the enlarged view under reduced motion');
+  await shot(page, 'lab21-A2-figure-reduced-motion-enlarged.png');
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.kit-dialog[open]').waitFor({ state: 'detached' });
+  assert.equal(await enlarge.evaluate((button) => button === document.activeElement), true, 'Escape returns focus to Enlarge');
+
+  bench.assertNoBenchCalls();
 });
 
 // ── the preflight ────────────────────────────────────────────────────────────
