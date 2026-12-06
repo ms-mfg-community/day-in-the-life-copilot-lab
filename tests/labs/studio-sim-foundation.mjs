@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { checkStartupTree } from './helpers/studio-sim-startup-checks.mjs';
 import { launchBrowser, openStep, progress, resetSandbox, shot, startStudio, watchBench } from './helpers/studio-sim.mjs';
 
 let studio;
@@ -117,19 +118,12 @@ test('watchBench.aTerminalLineIsRecordedAndAssertNoBenchCallsRefusesIt', async (
 const nextTreeAnswer = (page) => page.waitForResponse((response) => response.url().endsWith('/api/sandbox/tree'));
 const readTreeFromThePage = (page) => page.evaluate(async () => { await fetch('/api/sandbox/tree'); });
 
-test('openStep.returnsOnlyOnceTheStudiosOwnStartUpReadHasBeenAnswered', async (t) => {
-  if (benchOnly(t)) return;
-  const answered = [];
-  await context.route('**/api/sandbox/tree', async (route) => {
-    await delay(800);
-    answered.push(route.request().method());
-    await route.continue();
+for (const outcome of ['finished', 'failed', 'stalled']) {
+  test(`openStep.startupTreeRead.${outcome}`, async (t) => {
+    if (benchOnly(t)) return;
+    await checkStartupTree(context, studio.base, outcome);
   });
-
-  const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
-
-  assert.deepEqual(answered, ['GET'], 'the step is on screen well before the read is answered, and openStep waits for it');
-});
+}
 
 test('watchBench.aLaterReadOfTheSandboxTreeIsTheSimulationsAndAssertNoBenchCallsRefusesIt', async (t) => {
   if (benchOnly(t)) return;
