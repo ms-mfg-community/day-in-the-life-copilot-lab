@@ -22,27 +22,37 @@ afterAll(async () => { await harness?.close(); });
 
 const DESKTOP = { width: 1440, height: 1000 };
 
-async function open(fixture: string, viewport: { width: number; height: number } = DESKTOP) {
+interface OpenOptions {
+  /** Install Playwright's fake clock before the page loads, so a test decides when timers fire. */
+  clock?: boolean;
+  /** The reader's motion setting from the first paint. */
+  reducedMotion?: 'reduce' | 'no-preference';
+}
+
+async function open(fixture: string, viewport: { width: number; height: number } = DESKTOP, options: OpenOptions = {}) {
   problems = [];
-  page = await harness.browser.newPage({ viewport });
+  page = await harness.browser.newPage({ viewport, ...(options.reducedMotion ? { reducedMotion: options.reducedMotion } : {}) });
   page.setDefaultTimeout(5_000);
   page.setDefaultNavigationTimeout(30_000);
   page.on('pageerror', (error: Error) => { problems.push(error.message); });
   page.on('console', (message: { type(): string; text(): string }) => {
     if (message.type() === 'error') problems.push(message.text());
   });
+  if (options.clock) await page.clock.install();
   await page.goto(`${harness.base}?fixture=${fixture}`);
   await page.locator('#qa-root > *').first().waitFor();
   return page;
 }
 
-/** One screenshot per behaviour, into the evidence folder when the run names one, once the dialog's short fade-in has settled. */
-async function shot(name: string): Promise<void> {
+/** One screenshot per behaviour, into the evidence folder when the run names one, once the dialog's short fade-in has settled.
+ *  Pass the element for a narrow viewport, where the manual scrolls inside its own column and a page shot would show a slice. */
+async function shot(name: string, target?: { screenshot(options: { path: string }): Promise<unknown> }): Promise<void> {
   const dir = process.env.LAB_STUDIO_QA_SCREENSHOT_DIR;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
   await page.waitForFunction(() => document.getAnimations().length === 0);
-  await page.screenshot({ path: join(dir, name), fullPage: true });
+  if (target) await target.screenshot({ path: join(dir, name) });
+  else await page.screenshot({ path: join(dir, name), fullPage: true });
 }
 
 const progress = (): Promise<Record<string, boolean> | null> =>
@@ -476,13 +486,348 @@ describe('Figure and its Enlarge dialog', () => {
     await open('figure', NARROW);
     await imageLoaded();
     expect(await overflowOf(['html', '.manual', 'figure.kit-figure'])).toEqual([]);
-    await shot('Figure-closed-390x844.png');
+    await shot('Figure-closed-390x844.png', page.locator('figure.kit-figure'));
 
     await parts().enlarge.click();
     await parts().dialog.waitFor();
     expect(await overflowOf(['dialog.kit-dialog'])).toEqual([]);
     expect(await dialogInsideViewport()).toBe(true);
     await shot('Figure-enlarged-390x844.png');
+  });
+});
+
+describe('FlowStepper', () => {
+  const TITLE = 'How one turn loads its instructions';
+  const ORDER = ['start', 'match', 'dispatch', 'verdict', 'done'];
+
+  /** The page's own stepper. Enlarge's dialog sits inside the figure's caption and holds a second copy, data-flow-view="enlarged". */
+  const flowRoot = () => page.locator('figure.flow[data-flow-view="page"]');
+  const flow = () => flowRoot().locator(':scope > .flow-body');
+  const head = () => flowRoot().locator(':scope > .flow-head');
+  const node = (id: string) => flow().locator(`[data-flow-node="${id}"]`);
+  const choice = (toggle: string, value: string) => flow().locator(`[data-flow-toggle="${toggle}"][data-flow-choice="${value}"]`);
+  const prev = () => flow().getByRole('button', { name: 'Prev', exact: true });
+  const next = () => flow().getByRole('button', { name: 'Next', exact: true });
+  const badge = (): Promise<string> => flow().locator('.flow-badge').textContent();
+  const selectedIds = (): Promise<string[]> => flow().locator('[data-flow-node][aria-pressed="true"]')
+    .evaluateAll((nodes: HTMLElement[]) => nodes.map((element) => element.dataset.flowNode ?? ''));
+  const focusedNode = (): Promise<string | undefined> =>
+    page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.flowNode);
+  const isFocused = (locator: { evaluate: (fn: (element: HTMLElement) => boolean) => Promise<boolean> }): Promise<boolean> =>
+    locator.evaluate((element: HTMLElement) => element === document.activeElement);
+  const tags = (): Promise<Record<string, string>> => flow().locator('[data-flow-node]').evaluateAll((nodes: HTMLElement[]) =>
+    Object.fromEntries(nodes.map((element) => [element.dataset.flowNode, element.querySelector('.flow-tag')?.textContent?.trim() ?? ''])));
+  const tones = (): Promise<Record<string, string>> => flow().locator('[data-flow-node]').evaluateAll((nodes: HTMLElement[]) =>
+    Object.fromEntries(nodes.map((element) => [element.dataset.flowNode, /tone-(\w+)/.exec(element.className)?.[1] ?? 'none'])));
+
+  it('draws every node as a button with its status tag, the walk buttons, a text version and an inspector that asks for a pick', async () => {
+    await open('flow');
+
+    expect(await flow().locator('[data-flow-node]').evaluateAll((nodes: HTMLElement[]) => nodes.map((element) => element.dataset.flowNode))).toEqual(ORDER);
+    expect(await flow().locator('[data-flow-node][aria-pressed="false"]').count()).toBe(5);
+    // The toggles start at "matches the skill" and "explicit list", so the outcome already words two of the nodes.
+    expect(await tags()).toEqual({ start: 'eager', match: '✓ matched', dispatch: '✓ allowed', verdict: '', done: '' });
+    expect(await badge()).toBe('5 steps');
+    expect(await flow().locator('.flow-inspector').textContent()).toContain('Select a step, or press Next to walk the flow.');
+    expect(await flow().getByRole('button', { name: 'Play', exact: true }).count()).toBe(1);
+    expect(await head().locator('.flow-title').textContent()).toBe(TITLE);
+    expect(await flow().locator('.flow-edge').allTextContents()).toEqual(['↓ then Match a skill', '↓ if a skill matches, then Dispatch QA', '↓ then Write the verdict']);
+    await shot('FlowStepper-fresh-1440x1000.png');
+  });
+
+  it('reads the selected node in a polite inspector, and deselects it on a second click', async () => {
+    await open('flow');
+    const inspector = flow().locator('.flow-inspector');
+    expect(await inspector.getAttribute('role')).toBe('status');
+    expect(await inspector.getAttribute('aria-live')).toBe('polite');
+
+    await node('match').click();
+
+    expect(await selectedIds()).toEqual(['match']);
+    expect(await inspector.locator('.flow-inspector-title').textContent()).toBe('Match a skill to the prompt');
+    expect(await inspector.textContent()).toContain('qa-review is revealed only when the prompt matches its description.');
+    expect(await inspector.locator('.flow-status').textContent()).toBe('Status: matched');
+    expect(await badge()).toBe('Step 2 of 5');
+    expect(await node('match').getAttribute('aria-controls')).toBe(await inspector.getAttribute('id'));
+
+    await node('match').click();
+    expect(await selectedIds()).toEqual([]);
+    expect(await badge()).toBe('5 steps');
+  });
+
+  it('can be walked by the keyboard alone, with Prev and Next disabled at the ends and focus kept where it was', async () => {
+    await open('flow');
+    expect(await prev().getAttribute('aria-disabled')).toBe('true');
+    expect(await next().getAttribute('aria-disabled')).toBe('false');
+    await node('start').focus();
+
+    await page.keyboard.press('ArrowDown');
+    expect(await focusedNode()).toBe('match');
+    await page.keyboard.press('ArrowUp');
+    expect(await focusedNode()).toBe('start');
+    await page.keyboard.press('End');
+    expect(await focusedNode()).toBe('done');
+    await page.keyboard.press('ArrowDown');
+    expect(await focusedNode(), 'the vertical group stops at its end').toBe('done');
+    await page.keyboard.press('Home');
+    expect(await focusedNode()).toBe('start');
+    expect(await selectedIds(), 'moving focus is not choosing').toEqual([]);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    expect(await selectedIds()).toEqual(['match']);
+    await page.keyboard.press('Space');
+    expect(await selectedIds()).toEqual([]);
+
+    await next().focus();
+    for (const id of ORDER) {
+      await page.keyboard.press('Enter');
+      expect(await selectedIds()).toEqual([id]);
+    }
+    expect(await next().getAttribute('aria-disabled')).toBe('true');
+    await page.keyboard.press('Enter');
+    expect(await selectedIds(), 'Next at the end does nothing').toEqual(['done']);
+    expect(await isFocused(next()), 'and focus stays on it').toBe(true);
+
+    await prev().focus();
+    for (const id of [...ORDER].reverse().slice(1)) {
+      await page.keyboard.press('Enter');
+      expect(await selectedIds()).toEqual([id]);
+    }
+    expect(await prev().getAttribute('aria-disabled')).toBe('true');
+    await page.keyboard.press('Enter');
+    expect(await selectedIds()).toEqual(['start']);
+    expect(await isFocused(prev())).toBe(true);
+  });
+
+  it('feeds the toggles to the outcome: the text and the tints change, and every tint has its word', async () => {
+    await open('flow');
+    const outcome = flow().locator('.flow-outcome');
+    expect(await outcome.getAttribute('role')).toBe('status');
+    expect(await outcome.getAttribute('aria-live')).toBe('polite');
+    expect(await choice('prompt', 'match').getAttribute('aria-pressed')).toBe('true');
+    expect(await choice('policy', 'list').getAttribute('aria-pressed')).toBe('true');
+    expect(await outcome.textContent()).toContain('qa-review loads and the QA agent runs.');
+    expect(await tones()).toMatchObject({ match: 'allowed', dispatch: 'allowed', start: 'none' });
+
+    await choice('policy', 'empty').click();
+
+    expect(await outcome.textContent()).toContain('The marketplace is empty, so qa-review never installs.');
+    expect(await choice('policy', 'empty').getAttribute('aria-pressed')).toBe('true');
+    expect(await choice('policy', 'list').getAttribute('aria-pressed')).toBe('false');
+    expect(await tones()).toMatchObject({ match: 'allowed', dispatch: 'refused' });
+    expect(await tags()).toMatchObject({ dispatch: '✕ refused', match: '✓ matched', start: 'eager' });
+
+    await choice('prompt', 'miss').click();
+
+    expect(await outcome.textContent()).toContain('No skill matches, so only the eager rules apply.');
+    expect(await tones()).toMatchObject({ match: 'refused', dispatch: 'caution' });
+    const untagged = await flow().locator('[data-flow-node][class*="tone-"]').evaluateAll((nodes: HTMLElement[]) =>
+      nodes.filter((element) => (element.querySelector('.flow-tag')?.textContent?.replace(/[✓✕!i]/g, '').trim() ?? '') === '').length);
+    expect(untagged, 'a tint without a word would be colour alone').toBe(0);
+    await node('dispatch').click();
+    expect(await flow().locator('.flow-inspector .flow-status').textContent()).toBe('Status: skipped');
+    await shot('FlowStepper-whatif-1440x1000.png');
+  });
+
+  it('keeps the toggles reachable by arrow keys within their own group', async () => {
+    await open('flow');
+    await choice('prompt', 'match').focus();
+
+    await page.keyboard.press('ArrowRight');
+    expect(await isFocused(choice('prompt', 'miss'))).toBe(true);
+    await page.keyboard.press('ArrowRight');
+    expect(await isFocused(choice('prompt', 'miss')), 'the group stops at its end').toBe(true);
+    await page.keyboard.press('Enter');
+    expect(await choice('prompt', 'miss').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('lists every node, label and detail, in the authored order in a closed text version', async () => {
+    await open('flow');
+    const text = flow().locator('details.flow-text');
+
+    expect(await text.getAttribute('open')).toBeNull();
+    expect(await text.locator('summary').textContent()).toBe('Text version');
+    await text.locator('summary').click();
+    const items = await text.locator('ol > li').allTextContents();
+
+    expect(items).toHaveLength(5);
+    expect(items[0]).toBe('Start turn — Mandatory instructions load now, before anything is matched.');
+    expect(items[4]).toBe('Finish — The turn ends and the verdict file is the only change.');
+  });
+
+  it('tells the caller about each change, and not about the first render', async () => {
+    await open('flow');
+    expect(await page.getByTestId('change').textContent()).toBe('none');
+    // onChange runs in an effect after the commit, so wait for the line to show it rather than read it once.
+    const reported = (text: string): Promise<unknown> => page.waitForFunction(
+      (expected: string) => document.querySelector('[data-testid="change"]')?.textContent === expected, text);
+
+    await node('verdict').click();
+    await reported('verdict | match | list');
+
+    await choice('policy', 'empty').click();
+    await reported('verdict | match | empty');
+  });
+});
+
+describe('FlowStepper: Play, reduced motion and Enlarge', () => {
+  const flowRoot = () => page.locator('figure.flow[data-flow-view="page"]');
+  const flow = () => flowRoot().locator(':scope > .flow-body');
+  const head = () => flowRoot().locator(':scope > .flow-head');
+  const selectedIds = (): Promise<string[]> => flow().locator('[data-flow-node][aria-pressed="true"]')
+    .evaluateAll((nodes: HTMLElement[]) => nodes.map((element) => element.dataset.flowNode ?? ''));
+  const play = () => flow().getByRole('button', { name: /^(Play|Pause)$/ });
+
+  it('never autoplays; Play steps through the order from the first node and stops itself on the last', async () => {
+    await open('flow', DESKTOP, { clock: true });
+    await page.clock.pauseAt(Date.now() + 60_000);
+
+    await page.clock.runFor(30_000);
+    expect(await selectedIds(), 'a long time passes and nothing moves on its own').toEqual([]);
+
+    await play().click();
+    expect(await selectedIds(), 'Play starts at the first node').toEqual(['start']);
+    expect(await play().textContent()).toBe('Pause');
+    for (const id of ['match', 'dispatch', 'verdict', 'done']) {
+      await page.clock.runFor(1600);
+      expect(await selectedIds()).toEqual([id]);
+    }
+    expect(await play().textContent(), 'it stops on the last node').toBe('Play');
+    await page.clock.runFor(10_000);
+    expect(await selectedIds()).toEqual(['done']);
+  });
+
+  it('Pause stops it where it is, and stepping by hand stops it too', async () => {
+    await open('flow', DESKTOP, { clock: true });
+    await page.clock.pauseAt(Date.now() + 60_000);
+
+    await play().click();
+    await page.clock.runFor(1600);
+    expect(await selectedIds()).toEqual(['match']);
+    await play().click();
+    expect(await play().textContent()).toBe('Play');
+    await page.clock.runFor(10_000);
+    expect(await selectedIds(), 'paused means paused').toEqual(['match']);
+
+    await play().click();
+    expect(await selectedIds(), 'Play carries on from the middle').toEqual(['match']);
+    await flow().getByRole('button', { name: 'Next', exact: true }).click();
+    expect(await selectedIds()).toEqual(['dispatch']);
+    expect(await play().textContent(), 'a hand step stops Play').toBe('Play');
+    await page.clock.runFor(10_000);
+    expect(await selectedIds()).toEqual(['dispatch']);
+  });
+
+  it('plays again from the first node after it has finished', async () => {
+    await open('flow', DESKTOP, { clock: true });
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await play().click();
+    await page.clock.runFor(1600 * 4);
+    expect(await selectedIds()).toEqual(['done']);
+
+    await play().click();
+
+    expect(await selectedIds()).toEqual(['start']);
+    expect(await play().textContent()).toBe('Pause');
+  });
+
+  it('adds no motion under prefers-reduced-motion: Play still steps and nothing in the document animates', async () => {
+    await open('flow', DESKTOP, { clock: true, reducedMotion: 'reduce' });
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await flow().waitFor();
+    const transition = (): Promise<string> => flow().locator('[data-flow-node]').first()
+      .evaluate((element: HTMLElement) => getComputedStyle(element).transitionDuration.split(',')[0]?.trim() ?? '');
+    await page.waitForFunction(() => document.querySelector('figure.flow')?.getAttribute('data-motion') === 'reduced');
+
+    await play().click();
+    for (let step = 0; step < 4; step += 1) await page.clock.runFor(1600);
+
+    expect(await selectedIds(), 'Play still steps').toEqual(['done']);
+    expect(await page.evaluate(() => document.getAnimations().length), 'and nothing animates').toBe(0);
+    expect(await transition()).toBe('0s');
+  });
+
+  it('does transition colours when motion is allowed, and follows the setting if it changes while the page is open', async () => {
+    await open('flow', DESKTOP, { reducedMotion: 'no-preference' });
+    // The node transitions three properties at once; they share one duration.
+    const transition = (): Promise<string> => flow().locator('[data-flow-node]').first()
+      .evaluate((element: HTMLElement) => getComputedStyle(element).transitionDuration.split(',')[0]?.trim() ?? '');
+    const motion = (): Promise<string | null> => flowRoot().getAttribute('data-motion');
+
+    expect(await motion()).toBe('ok');
+    expect(await transition()).toBe('0.12s');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => document.querySelector('figure.flow')?.getAttribute('data-motion') === 'reduced');
+    expect(await transition()).toBe('0s');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForFunction(() => document.querySelector('figure.flow')?.getAttribute('data-motion') === 'ok');
+  });
+
+  it('Enlarge shows the same stepper in a dialog, sharing its state, and gives focus back', async () => {
+    await open('flow');
+    const enlarge = head().getByRole('button', { name: 'Enlarge ⤢', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'How one turn loads its instructions' });
+    const inDialog = (selector: string) => dialog.locator(`figure.flow.is-enlarged ${selector}`);
+    await flow().locator('[data-flow-node="match"]').click();
+
+    await enlarge.click();
+    await dialog.waitFor();
+
+    expect(await inDialog('[data-flow-node]').count()).toBe(5);
+    expect(await inDialog('[data-flow-node="match"]').getAttribute('aria-pressed'), 'the selection carries into the dialog').toBe('true');
+    expect(await inDialog('.flow-badge').textContent()).toBe('Step 2 of 5');
+    expect(await dialog.getByRole('button', { name: 'Enlarge ⤢', exact: true }).count(), 'no Enlarge inside Enlarge').toBe(0);
+    expect(await inDialog('details.flow-text').count(), 'the text version stays on the page').toBe(0);
+    await shot('FlowStepper-enlarged-1440x1000.png');
+
+    await inDialog('[data-flow-node="verdict"]').click();
+    await inDialog('[data-flow-toggle="policy"][data-flow-choice="empty"]').click();
+    expect(await inDialog('.flow-inspector-title').textContent()).toBe('Write the verdict');
+    expect(await inDialog('.flow-outcome').textContent()).toContain('The marketplace is empty');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+
+    expect(await selectedIds(), 'what was chosen in the dialog is what the page shows').toEqual(['verdict']);
+    expect(await flow().locator('[data-flow-toggle="policy"][data-flow-choice="empty"]').getAttribute('aria-pressed')).toBe('true');
+    await page.waitForFunction(() => (document.activeElement as HTMLElement | null)?.classList.contains('kit-enlarge'));
+  });
+
+  it('plays inside the dialog too, because it is the same state', async () => {
+    await open('flow', DESKTOP, { clock: true });
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await head().getByRole('button', { name: 'Enlarge ⤢', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'How one turn loads its instructions' });
+    await dialog.waitFor();
+
+    await dialog.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.clock.runFor(1600);
+
+    expect(await dialog.locator('[data-flow-node][aria-pressed="true"]').getAttribute('data-flow-node')).toBe('match');
+    expect(await dialog.locator('.flow-badge').textContent()).toBe('Step 2 of 5');
+  });
+
+  it('has no horizontal overflow at the ~454 px manual column, the stepper in the page or enlarged', async () => {
+    await open('flow', { width: 1250, height: 900 });
+    expect(await overflowOf(['.manual', 'figure.flow[data-flow-view="page"]'])).toEqual([]);
+
+    await head().getByRole('button', { name: 'Enlarge ⤢', exact: true }).click();
+    await page.getByRole('dialog').waitFor();
+    expect(await overflowOf(['dialog.kit-dialog'])).toEqual([]);
+    expect(await dialogInsideViewport()).toBe(true);
+  });
+
+  it('has no horizontal overflow at 390x844, the stepper in the page or enlarged', async () => {
+    await open('flow', { width: 390, height: 844 });
+    await flow().locator('[data-flow-node="dispatch"]').click();
+    await flow().locator('[data-flow-toggle="policy"][data-flow-choice="empty"]').click();
+    expect(await overflowOf(['html', '.manual', 'figure.flow[data-flow-view="page"]'])).toEqual([]);
+    await shot('FlowStepper-390x844.png', flowRoot());
+
+    await head().getByRole('button', { name: 'Enlarge ⤢', exact: true }).click();
+    await page.getByRole('dialog').waitFor();
+    expect(await overflowOf(['dialog.kit-dialog'])).toEqual([]);
+    expect(await dialogInsideViewport()).toBe(true);
+    await shot('FlowStepper-enlarged-390x844.png');
   });
 });
 

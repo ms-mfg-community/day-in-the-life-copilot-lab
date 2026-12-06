@@ -4,6 +4,9 @@
    shape (the "simulated" badge, the ✓ chip, a filled dot, a text tag). Every rule is scoped under a kit
    class, so none of it reaches the manual's own prose, tables or code. Variables come from styles.css. */
 
+@import url("./kit-flow.css");
+@import url("./kit-flow-walk.css");
+
 /* ── SimFrame ───────────────────────────────────────────────────────────────── */
 
 .sim-frame {

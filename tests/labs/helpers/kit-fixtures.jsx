@@ -5,7 +5,7 @@
 // behaviour is the kit's own.
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
-import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES, useSim } from '/src/labs/kit/index.ts';
+import { BenchDrawer, Drawer, Figure, FlowStepper, SimFrame, TRACK5_FIGURES, useSim } from '/src/labs/kit/index.ts';
 import { Cmd, FileCard } from '/src/labs/content.tsx';
 import { SimDoneCard, VerifyCard } from '/src/components/Manual.tsx';
 import '/src/styles.css';
@@ -81,10 +81,67 @@ function FigureFixture() {
   );
 }
 
+const FLOW_TITLE = 'How one turn loads its instructions';
+
+const FLOW_NODES = [
+  { id: 'start', label: 'Start turn', tag: 'eager', detail: 'Mandatory instructions load now, before anything is matched.' },
+  { id: 'match', label: 'Match a skill', tag: 'on demand', title: 'Match a skill to the prompt', detail: 'qa-review is revealed only when the prompt matches its description.' },
+  { id: 'dispatch', label: 'Dispatch QA', tag: 'on demand', detail: 'The QA agent gets only its listed tools.' },
+  { id: 'verdict', label: 'Write the verdict', detail: 'write_verdict validates approve or reject before it writes.' },
+  { id: 'done', label: 'Finish', detail: 'The turn ends and the verdict file is the only change.' },
+];
+
+const FLOW_EDGES = [
+  { from: 'start', to: 'match' },
+  { from: 'match', to: 'dispatch', label: 'if a skill matches' },
+  { from: 'dispatch', to: 'verdict' },
+];
+
+const FLOW_TOGGLES = [
+  { id: 'prompt', label: 'The prompt', choices: [{ value: 'match', label: 'Matches the skill' }, { value: 'miss', label: 'Misses the skill' }] },
+  { id: 'policy', label: 'Marketplace policy', choices: [{ value: 'list', label: 'Explicit list' }, { value: 'empty', label: 'Empty list []' }], initial: 'list' },
+];
+
+/** Pure: the toggles' values in; the sentence and each node's word and tone out. */
+function flowOutcome(values) {
+  const matched = values.prompt === 'match';
+  const listed = values.policy === 'list';
+  if (!matched) {
+    return { text: 'No skill matches, so only the eager rules apply.', nodes: { match: { tone: 'refused', tag: 'not matched' }, dispatch: { tone: 'caution', tag: 'skipped' } } };
+  }
+  return {
+    text: listed ? 'qa-review loads and the QA agent runs.' : 'The marketplace is empty, so qa-review never installs.',
+    nodes: { match: { tone: 'allowed', tag: 'matched' }, dispatch: listed ? { tone: 'allowed', tag: 'allowed' } : { tone: 'refused', tag: 'refused' } },
+  };
+}
+
+/** The stepper with every feature on, and a line that shows what its onChange last reported. */
+function FlowFixture() {
+  const [last, setLast] = useState('none');
+  return (
+    <>
+      <p>Walk the flow, or change what happens.</p>
+      <FlowStepper
+        title={FLOW_TITLE}
+        nodes={FLOW_NODES}
+        edges={FLOW_EDGES}
+        order={['start', 'match', 'dispatch', 'verdict', 'done']}
+        toggles={FLOW_TOGGLES}
+        outcome={flowOutcome}
+        onChange={(snapshot) => setLast(`${snapshot.selected ?? 'nothing'} | ${snapshot.values.prompt} | ${snapshot.values.policy}`)}
+      />
+      <p>
+        Last change: <output data-testid="change">{last}</output>
+      </p>
+    </>
+  );
+}
+
 const FIXTURES = {
   sim: SimFixture,
   bench: BenchFixture,
   figure: FigureFixture,
+  flow: FlowFixture,
 };
 
 const name = new URL(location.href).searchParams.get('fixture') ?? 'sim';

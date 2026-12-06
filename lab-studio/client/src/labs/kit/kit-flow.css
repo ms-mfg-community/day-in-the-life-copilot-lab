@@ -1,0 +1,244 @@
+/* FlowStepper, part 1: the card, the what-if toggles, the outcome, the nodes and their connectors. See kit.css. */
+
+/* ── FlowStepper ──────────────────────────────────────────────────────────────
+   A paper card in the manual column. Every node is a button: the selected one is a filled dot and a thick left edge, never
+   only a colour, and a tint (allowed, refused, caution, info) always comes with its word and a glyph. The manual column is
+   about 454 px wide, so the nodes stack and wrap; nothing is wider than its card. Transitions are a short colour change and
+   exist only when the reader allows motion. */
+
+.manual .flow {
+  --flow-ok: #17692e;
+  --flow-bad: #a8301c;
+  --flow-warn: #7a5806;
+  min-width: 0;
+  margin: 16px 0;
+  background: var(--paper-raise);
+  border: 1px solid var(--paper-edge);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(16, 21, 27, 0.05);
+  color: var(--ink);
+}
+
+.flow > .flow-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+.flow .flow-title {
+  flex: 1 1 10em;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.flow .flow-body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+}
+
+.flow .flow-toggles {
+  display: grid;
+  gap: 8px;
+}
+
+.flow .flow-toggle {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+}
+
+.flow .flow-toggle-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.flow .flow-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.flow .flow-choices button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ink-soft);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+
+.flow .flow-choices button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.flow .flow-choices button[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.flow .flow-outcome {
+  padding: 10px 14px;
+  background: var(--paper);
+  border-left: 3px solid var(--sim);
+  border-radius: 0 8px 8px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.flow .flow-outcome strong {
+  color: var(--ink);
+}
+
+.flow .flow-nodes {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flow .flow-item {
+  min-width: 0;
+  margin: 0;
+}
+
+.flow .flow-node {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+
+.flow .flow-node:hover {
+  background: #fff;
+  border-color: var(--live-deep);
+}
+
+.flow .flow-node.is-selected {
+  border-color: var(--live-deep);
+  box-shadow:
+    inset 0 0 0 1px var(--live-deep),
+    inset 6px 0 0 var(--live-deep);
+}
+
+.flow .flow-node.is-selected:not([class*="tone-"]) {
+  background: var(--live-soft);
+}
+
+.flow .flow-dot {
+  flex: none;
+  width: 14px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--live-deep);
+}
+
+.flow .flow-label {
+  flex: 1 1 8em;
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.flow .flow-tag {
+  flex: none;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.flow .flow-node.tone-allowed {
+  background: rgba(45, 164, 78, 0.1);
+  border-color: var(--flow-ok);
+}
+
+.flow .flow-node.tone-allowed .flow-tag {
+  color: var(--flow-ok);
+}
+
+.flow .flow-node.tone-refused {
+  background: rgba(209, 69, 47, 0.08);
+  border-color: var(--flow-bad);
+}
+
+.flow .flow-node.tone-refused .flow-tag {
+  color: var(--flow-bad);
+}
+
+.flow .flow-node.tone-caution {
+  background: var(--sim-soft);
+  border-color: var(--flow-warn);
+}
+
+.flow .flow-node.tone-caution .flow-tag {
+  color: var(--flow-warn);
+}
+
+.flow .flow-node.tone-info {
+  background: var(--live-soft);
+  border-color: var(--live-deep);
+}
+
+.flow .flow-node.tone-info .flow-tag {
+  color: var(--live-deep);
+}
+
+.flow .flow-edges {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0 24px;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}

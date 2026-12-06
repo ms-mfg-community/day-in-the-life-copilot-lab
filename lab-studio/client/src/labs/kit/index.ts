@@ -8,3 +8,14 @@ export { BenchDrawer, Drawer } from "./Drawer";
 export { Figure } from "./Figure";
 export { TRACK5_FIGURES } from "./assets";
 export type { FigureAsset, Track5FigureKey } from "./assets";
+export { FlowStepper } from "./FlowStepper";
+export type {
+  FlowEdge,
+  FlowNode,
+  FlowOutcome,
+  FlowSnapshot,
+  FlowStepperProps,
+  FlowToggle,
+  FlowValues,
+  OutcomeFn,
+} from "./FlowStepper";

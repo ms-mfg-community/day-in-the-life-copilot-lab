@@ -97,10 +97,11 @@ describe("the kit keeps its names clear of the cards the tests look for", () => 
     expect(offending).toEqual([]);
   });
 
-  it("classes.theKitStylesheet.neverStylesTheReservedClasses", () => {
-    const css = kitSources().find(({ file }) => file === "kit.css")?.text ?? "";
+  it("classes.theKitStylesheets.neverStyleTheReservedClasses", () => {
+    const css = kitSources().filter(({ file }) => file.endsWith(".css")).map(({ text }) => text).join("\n");
     const offending = [...css.matchAll(/\.(snippet|note|verify-card|quiz|idg)(?![\w-])/g)].map((match) => match[0]);
 
+    expect(css.length).toBeGreaterThan(0);
     expect(offending).toEqual([]);
   });
 

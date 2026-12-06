@@ -25,6 +25,33 @@ export interface EnlargeProps {
   children: ReactNode;
 }
 
+/** The dialog's heading, its Close button, and the room for the enlarged content. */
+function Frame({
+  titleId,
+  title,
+  onClose,
+  children,
+}: {
+  titleId: string;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}): JSX.Element {
+  return (
+    <div className="kit-dialog-frame">
+      <div className="kit-dialog-head">
+        <h2 className="kit-dialog-title" id={titleId}>
+          {title}
+        </h2>
+        <button type="button" className="kit-dialog-close" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <div className="kit-dialog-body">{children}</div>
+    </div>
+  );
+}
+
 export function Enlarge({ title, children }: EnlargeProps): JSX.Element {
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -66,21 +93,9 @@ export function Enlarge({ title, children }: EnlargeProps): JSX.Element {
         onClick={onBackdropClick}
       >
         {open ? (
-          <div className="kit-dialog-frame">
-            <div className="kit-dialog-head">
-              <h2 className="kit-dialog-title" id={titleId}>
-                {title}
-              </h2>
-              <button
-                type="button"
-                className="kit-dialog-close"
-                onClick={() => dialogRef.current?.close()}
-              >
-                Close
-              </button>
-            </div>
-            <div className="kit-dialog-body">{children}</div>
-          </div>
+          <Frame titleId={titleId} title={title} onClose={() => dialogRef.current?.close()}>
+            {children}
+          </Frame>
         ) : null}
       </dialog>
     </>

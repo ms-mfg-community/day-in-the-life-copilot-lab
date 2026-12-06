@@ -1,0 +1,173 @@
+/* FlowStepper, part 2: Prev, Next and Play, the inspector, the text version, the Enlarge dialog's copy and motion. See kit.css. */
+
+.flow .flow-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.flow .flow-step,
+.flow .flow-play {
+  min-height: 36px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.flow .flow-step:hover,
+.flow .flow-play:hover {
+  border-color: var(--live-deep);
+}
+
+.flow .flow-prev::before {
+  content: "← ";
+  content: "← " / "";
+}
+
+.flow .flow-next::after {
+  content: " →";
+  content: " →" / "";
+}
+
+.flow .flow-play::before {
+  content: "▶ ";
+  content: "▶ " / "";
+}
+
+.flow .flow-play[data-playing="true"]::before {
+  content: "❚❚ ";
+  content: "❚❚ " / "";
+}
+
+/* A step that cannot be taken is dashed and dim, which is a shape and not only a colour, and stays focusable. */
+.flow .flow-step[aria-disabled="true"],
+.flow .flow-play[aria-disabled="true"] {
+  color: var(--ink-soft);
+  background: var(--paper);
+  border-style: dashed;
+  cursor: default;
+}
+
+.flow .flow-badge {
+  padding: 3px 10px;
+  border: 1px solid rgba(47, 127, 237, 0.35);
+  border-radius: 99px;
+  background: var(--live-soft);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--live-deep);
+}
+
+.flow .flow-inspector {
+  min-height: 72px;
+  padding: 10px 14px;
+  background: var(--paper);
+  border-left: 3px solid var(--live);
+  border-radius: 0 8px 8px 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.flow .flow-inspector p {
+  margin: 0;
+}
+
+.flow .flow-inspector-title {
+  margin-bottom: 4px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.flow .flow-status {
+  margin: 0 0 4px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.manual .flow details.flow-text {
+  margin: 0;
+  padding: 0 14px 6px;
+  border: 0;
+  border-top: 1px solid var(--paper-edge);
+  border-radius: 0;
+  background: transparent;
+}
+
+.flow .flow-text ol {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}
+
+.flow button:focus-visible,
+.flow summary:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+/* In the dialog, for a presenter: larger type, and the stepper fills the dialog and scrolls inside it. */
+.kit-dialog .flow.is-enlarged {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.kit-dialog .flow.is-enlarged .flow-body {
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 18px 8px;
+}
+
+.kit-dialog .flow.is-enlarged .flow-head {
+  display: none;
+}
+
+.kit-dialog .flow.is-enlarged .flow-label {
+  font-size: 18px;
+}
+
+.kit-dialog .flow.is-enlarged .flow-tag,
+.kit-dialog .flow.is-enlarged .flow-badge {
+  font-size: 14px;
+}
+
+.kit-dialog .flow.is-enlarged .flow-inspector,
+.kit-dialog .flow.is-enlarged .flow-outcome {
+  font-size: 17px;
+}
+
+/* Colour changes are quick, and only when the reader allows motion. The page's own setting and the stamp the stepper puts on
+   itself both turn them off. */
+@media (prefers-reduced-motion: reduce) {
+  .flow,
+  .flow * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.flow[data-motion="reduced"],
+.flow[data-motion="reduced"] * {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (forced-colors: active) {
+  .flow .flow-node.is-selected,
+  .flow .flow-choices button[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+  }
+}
