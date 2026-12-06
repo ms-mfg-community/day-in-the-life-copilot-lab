@@ -783,7 +783,11 @@ test('A1.19 the reference drawer keeps its key example, its table and its guards
       assert.equal(await reference.locator('code', { hasText: text }).first().isVisible(), true, `${label}: ${text} is on screen`);
     }
     bench.assertNoBenchCalls();
+    // The studio scrolls inside a manual pane that is short at 390 by 844. Every measurement is taken, so a tall window lets the screenshot show the table's cards,
+    // and a second one brings the guards to the top of the pane.
+    if (label === '390x844') await page.setViewportSize({ width, height: 4000 });
     await shotAt(page, reference, `lab25-A1-19-reference-no-overflow-${label}.png`);
+    if (label === '390x844') await shotAt(page, reference.locator('.note'), `lab25-A1-19-reference-guards-${label}.png`);
   }
 });
 
