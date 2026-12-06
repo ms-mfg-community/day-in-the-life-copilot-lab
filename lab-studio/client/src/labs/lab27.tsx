@@ -1,5 +1,7 @@
 import { Cmd, FileCard, Note, PipelineDiagram, Quiz, Snippet } from "./content";
 import type { PipelineBand, PipelineStage } from "./diagram-logic";
+import { BenchDrawer, Drawer, SimFrame } from "./kit";
+import { TrajectoryPlayer } from "./sims/lab27/TrajectoryPlayer";
 import type { Lab } from "./types";
 
 /**
@@ -336,117 +338,146 @@ export const lab27: Lab = {
   steps: [
     {
       key: "lab27/graders",
-      title: "Build the issued tool-call and skill-activation program grader",
-      kind: "mixed",
+      title: "Replay a dispatch; break and fix the grader",
+      kind: "sim",
       verifyId: "lab27/graders",
+      simCompletes: true,
       body: (
         <>
-          <p>
-            Lab 19 scans your agents for drift once a week, and the{" "}
-            <code>eval-harness</code> skill gives you the vocabulary (
-            <code>[CAPABILITY EVAL]</code>, <code>[REGRESSION EVAL]</code>,{" "}
-            <code>pass@k</code> versus <code>pass^k</code>). Neither can fail a
-            pull request. <strong>Vally</strong> can: every eval runs the same
-            five stages, <code>Stimulus → Executor → Trajectory → Graders →
-            Score</code>, and the cheapest grader that can decide is a program
-            you can read.
-          </p>
+          {/* ghcp-was-here: kit bug. SimFrame's completion chip is white-space: nowrap, so on a 390 px phone "✓ Step complete" is
+              wider than the frame's head and the frame scrolls sideways once the step is complete. tp-frame only scopes the fix in
+              sims/lab27/player.css; drop it and that rule when the kit's chip wraps by itself. */}
+          <div className="tp-frame">
+            <SimFrame
+              title="Replay one recorded trial"
+              completesStep="lab27/graders"
+              intro={
+                <>
+                  Step through a trial, then break the rule and watch the
+                  verdict.
+                </>
+              }
+            >
+              <TrajectoryPlayer />
+            </SimFrame>
+          </div>
           <PipelineDiagram
             id="lab27-pipeline"
             title="Vally's five stages and the cost boundary"
             stages={PIPELINE_STAGES}
             bands={PIPELINE_BANDS}
           />
-          <p>
-            Grade what the agent <em>issued</em>, not what completed. A
-            stimulus with <code>constraints.max_agent_duration</code> is stopped
-            cleanly when its working-time limit expires and its partial work is
-            graded as a finished run, so a subagent that was dispatched
-            correctly but had not returned yet still has to pass. That means
-            reading <code>tool_call</code> and <code>skill_activation</code>{" "}
-            events the moment they appear, never waiting for a{" "}
-            <code>tool_result</code>. The same goes for hooks:{" "}
-            <code>.github/hooks/default.json</code> registers seven handlers and
-            none of them blocks <code>git push</code>, and a Copilot trace has no{" "}
-            <code>execute_hook</code> span, so a guard has to be proven by a
-            deterministic check, not read from documentation. Even a proven
-            guard has a ceiling. One that reads the value of a git option as one
-            word denies <code>git -C . push</code> and misses{" "}
-            <code>git -C &quot;my repo&quot; push</code>, because the value
-            holds a space.
-          </p>
-          <table>
-            <thead>
-              <tr>
-                <th>Setting</th>
-                <th>Matched against</th>
-                <th>In the Node sandbox</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>
-                  <code>requiredAgents</code> / <code>forbiddenAgents</code>
-                </td>
-                <td>
-                  <code>tool_call</code> <code>launchedAgentIds</code>,{" "}
-                  <code>agentId</code>, or the serialized arguments
-                </td>
-                <td>
-                  <code>code-reviewer</code>, <code>contoso-dev</code>,{" "}
-                  <code>contoso-qa</code>
-                </td>
-              </tr>
-              <tr>
-                <td>
-                  <code>requiredSkills</code> / <code>forbiddenSkills</code>
-                </td>
-                <td>
-                  <code>skill_activation</code> <code>data.name</code>
-                </td>
-                <td>
-                  <code>contoso-testing</code>
-                </td>
-              </tr>
-              <tr>
-                <td>
-                  <code>requiredTools</code> / <code>forbiddenTools</code>
-                </td>
-                <td>
-                  <code>tool_call</code> <code>data.toolName</code>
-                </td>
-                <td>
-                  <code>create</code>, <code>edit</code>, <code>bash</code>
-                </td>
-              </tr>
-              <tr>
-                <td>
-                  <code>requiredArgSubstrings</code> /{" "}
-                  <code>forbiddenArgSubstrings</code>
-                </td>
-                <td>the text of one named tool&apos;s arguments</td>
-                <td>
-                  <code>git push</code> on <code>bash</code>; files under{" "}
-                  <code>src/entities</code>, <code>src/repos</code>,{" "}
-                  <code>src/routes</code> and <code>tests/</code>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p>
-            Create the grader in the workspace and click <strong>Verify</strong>.
-            The server runs your <code>gradeIssuedToolCalls(trajectory,
-            config)</code> in a bounded VM against three trajectories: a
-            subagent dispatched and a skill activated but cut off before any{" "}
-            <code>tool_result</code> (must pass), a run that never dispatched
-            the required agent (must fail), and a run that issued{" "}
-            <code>git push</code> (must fail).
-          </p>
-          <FileCard
-            path=".github/evals/graders/tool-calls-issued.mjs"
-            content={ISSUED_GRADER_MJS}
-            label=".github/evals/graders/tool-calls-issued.mjs"
-          />
+          <Drawer title="Reference: what each rule matches">
+            <table>
+              <thead>
+                <tr>
+                  <th>Setting</th>
+                  <th>Matched against</th>
+                  <th>In the Node sandbox</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>requiredAgents</code> / <code>forbiddenAgents</code>
+                  </td>
+                  <td>
+                    <code>tool_call</code> <code>launchedAgentIds</code>, its{" "}
+                    <code>agentId</code>, or the agent argument (
+                    <code>agent</code>, <code>agent_type</code>,{" "}
+                    <code>subagent_type</code> or <code>agentName</code>) of{" "}
+                    <code>task</code>, <code>dispatch_agent</code>,{" "}
+                    <code>subagent</code> or <code>run_subagent</code>. Never a
+                    substring of other arguments
+                  </td>
+                  <td>
+                    <code>code-reviewer</code>, <code>contoso-dev</code>,{" "}
+                    <code>contoso-qa</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>requiredSkills</code> / <code>forbiddenSkills</code>
+                  </td>
+                  <td>
+                    <code>skill_activation</code> <code>data.name</code>
+                  </td>
+                  <td>
+                    <code>contoso-testing</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>requiredTools</code> / <code>forbiddenTools</code>
+                  </td>
+                  <td>
+                    <code>tool_call</code> <code>data.toolName</code>
+                  </td>
+                  <td>
+                    <code>create</code>, <code>edit</code>, <code>bash</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>requiredArgSubstrings</code> /{" "}
+                    <code>forbiddenArgSubstrings</code>
+                  </td>
+                  <td>the text of one named tool&apos;s arguments</td>
+                  <td>
+                    <code>git push</code> on <code>bash</code>; files under{" "}
+                    <code>src/entities</code>, <code>src/repos</code>,{" "}
+                    <code>src/routes</code> and <code>tests/</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </Drawer>
+          <Drawer title="Reference: why grade what was issued">
+            <p>
+              Lab 19 scans your agents for drift once a week, and the{" "}
+              <code>eval-harness</code> skill gives you the vocabulary (
+              <code>[CAPABILITY EVAL]</code>, <code>[REGRESSION EVAL]</code>,{" "}
+              <code>pass@k</code> versus <code>pass^k</code>). Neither can fail a
+              pull request. <strong>Vally</strong> can: every eval runs the same
+              five stages, <code>Stimulus → Executor → Trajectory → Graders →
+              Score</code>, and the cheapest grader that can decide is a program
+              you can read.
+            </p>
+            <p>
+              Grade what the agent <em>issued</em>, not what completed. A
+              stimulus with <code>constraints.max_agent_duration</code> is
+              stopped cleanly when its working-time limit expires and its
+              partial work is graded as a finished run, so a subagent that was
+              dispatched correctly but had not returned yet still has to pass.
+              That means reading <code>tool_call</code> and{" "}
+              <code>skill_activation</code> events the moment they appear, never
+              waiting for a <code>tool_result</code>. The same goes for hooks:{" "}
+              <code>.github/hooks/default.json</code> registers seven handlers
+              and none of them blocks <code>git push</code>, and a Copilot trace
+              has no <code>execute_hook</code> span, so a guard has to be proven
+              by a deterministic check, not read from documentation. Even a
+              proven guard has a ceiling. One that reads the value of a git
+              option as one word denies <code>git -C . push</code> and misses{" "}
+              <code>git -C &quot;my repo&quot; push</code>, because the value
+              holds a space.
+            </p>
+          </Drawer>
+          <BenchDrawer>
+            <p>
+              Create the grader in the workspace and click <strong>Verify</strong>
+              . The server runs your <code>gradeIssuedToolCalls(trajectory,
+              config)</code> in a bounded VM against four trajectories: a
+              subagent dispatched and a skill activated but cut off before any{" "}
+              <code>tool_result</code> (must pass), a plain read, a{" "}
+              <code>git push</code>, and a read of the reviewer&apos;s profile
+              (each must fail). The replay above never runs code you type.
+            </p>
+            <FileCard
+              path=".github/evals/graders/tool-calls-issued.mjs"
+              content={ISSUED_GRADER_MJS}
+              label=".github/evals/graders/tool-calls-issued.mjs"
+            />
+          </BenchDrawer>
         </>
       ),
     },

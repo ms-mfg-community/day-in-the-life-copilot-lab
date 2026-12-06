@@ -1,0 +1,354 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Children, Fragment, createElement, isValidElement, type ComponentType, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+/**
+ * Lab 27's steps as the learner receives them. The first is a simulation that completes the step: a replay player in a kit
+ * SimFrame, then the pipeline diagram (kept visible), the reference in drawers and the optional signed-in bench in its one
+ * BenchDrawer. These read the real steps through the same module graph the studio builds and render their bodies the way
+ * phase6-rendered does, so a step that reached for window or document while rendering fails here.
+ */
+
+const here = dirname(fileURLToPath(import.meta.url));
+const client = resolve(here, "../../client/src");
+
+interface Step {
+  key: string;
+  title: string;
+  kind: string;
+  verifyId?: string;
+  quiz?: boolean;
+  simCompletes?: boolean;
+  body: ReactNode;
+}
+
+interface Lab {
+  id: string;
+  steps: Step[];
+}
+
+interface Props {
+  children?: ReactNode;
+  path?: string;
+  content?: string;
+  lines?: string[];
+  completesStep?: string;
+  title?: unknown;
+  [key: string]: unknown;
+}
+
+interface State {
+  caseId: string;
+  delivered: number;
+  cut: boolean;
+  requireCompletion: boolean;
+  milestone: string;
+}
+
+let lab: Lab;
+let PlayerView: ComponentType<{ state: State; act: () => void }>;
+let machine: { initialReplay: State; replayReducer: (state: State, action: unknown) => State };
+
+beforeAll(async () => {
+  const curriculum = await vi.importActual<{ labs: Lab[]; labIndexById: (id: string) => number }>(resolve(client, "labs/index.ts"));
+  lab = curriculum.labs[curriculum.labIndexById("lab27")] as Lab;
+  ({ PlayerView } = await vi.importActual<{ PlayerView: typeof PlayerView }>(resolve(client, "labs/sims/lab27/TrajectoryPlayer.tsx")));
+  machine = await vi.importActual<typeof machine>(resolve(client, "labs/sims/lab27/replay-state.ts"));
+});
+
+const GRADERS = "lab27/graders";
+const EVAL_SPEC = "lab27/eval-spec";
+const BRIDGE = "lab27/agentevals-otel";
+
+const step = (key: string): Step => {
+  const found = lab.steps.find((candidate) => candidate.key === key);
+  if (!found) throw new Error(`Lab 27 has no step ${key}`);
+  return found;
+};
+
+const html = (node: ReactNode): string => renderToStaticMarkup(createElement(Fragment, null, node));
+
+function elements(node: ReactNode): ReactElement<Props>[] {
+  return Children.toArray(node).flatMap((child) => {
+    if (!isValidElement<Props>(child)) return [];
+    return [child, ...elements(child.props.children)];
+  });
+}
+
+const decode = (markup: string): string =>
+  markup.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+const textOf = (markup: string): string => decode(markup.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+
+/** What a reader sees: the text of the markup with every drawer closed down to its summary, counted as a browser's innerText would. */
+function visibleWords(markup: string): number {
+  const collapsed = markup.replace(/<details[^>]*>\s*<summary>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 ");
+  return textOf(collapsed).split(" ").filter(Boolean).length;
+}
+
+const wordsIn = (markup: string): number => textOf(markup).split(" ").filter(Boolean).length;
+
+/** The pipeline diagram's own markup: the part of the step its tests keep visible and no author of this step can shorten. */
+const diagramOf = (markup: string): string => /<figure class="idg">[\s\S]*?<\/figure>/.exec(markup)?.[0] ?? "";
+
+const frameOf = (markup: string): string => /<section class="sim-frame"[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
+
+const stateAfter = (...actions: unknown[]): State => actions.reduce<State>((state, action) => machine.replayReducer(state, action), machine.initialReplay);
+const STEP_FORWARD = { type: "step", delta: 1 };
+const render = (state: State): string => html(createElement(PlayerView, { state, act: () => undefined }));
+
+describe("lab27/graders is a simulation that completes the step", () => {
+  it("step.flags.areASimulationWithAnOptionalBenchVerifier", () => {
+    const first = step(GRADERS);
+
+    expect(first).toMatchObject({ kind: "sim", verifyId: GRADERS, simCompletes: true });
+    expect(first.quiz).toBeFalsy();
+    expect(first.title).toBe("Replay a dispatch; break and fix the grader");
+  });
+
+  it("body.hasExactlyOneSimFrameBoundToTheStepsOwnKey", () => {
+    const frames = elements(step(GRADERS).body).filter((element) => element.props.completesStep !== undefined);
+
+    expect(frames).toHaveLength(1);
+    expect(frames[0]?.props.completesStep).toBe(GRADERS);
+    expect(frames[0]?.props.title).toBe("Replay one recorded trial");
+  });
+
+  it("body.leadsWithTheSimulationThenTheDiagramThenTheReferenceThenTheBench", () => {
+    const markup = html(step(GRADERS).body);
+    const at = (needle: string): number => markup.indexOf(needle);
+
+    expect(at('<section class="sim-frame"')).toBeGreaterThanOrEqual(0);
+    expect(at('<figure class="idg">')).toBeGreaterThan(at('<section class="sim-frame"'));
+    expect(at("Reference: what each rule matches")).toBeGreaterThan(at('<figure class="idg">'));
+    expect(at("Reference: why grade what was issued")).toBeGreaterThan(at("Reference: what each rule matches"));
+    expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Reference: why grade what was issued"));
+  });
+
+  it("body.theSimulationIsTheFirstThingInTheStepSoItIsInTheFirstViewport", () => {
+    expect(html(step(GRADERS).body).startsWith('<div class="tp-frame"><section class="sim-frame"')).toBe(true);
+  });
+
+  it("body.thePipelineDiagramStaysVisibleBecauseItsBrowserSpecsNeedItOnScreen", () => {
+    // interactive-diagram.spec.ts waits for `figure.idg` to be visible on a page that renders this step, and the studio's
+    // mergedDiagrams browser test clicks its stages, so it must not sit in a closed drawer. Everything before it is balanced.
+    const markup = html(step(GRADERS).body);
+    const before = markup.slice(0, markup.indexOf('<figure class="idg">'));
+
+    expect((before.match(/<details/g) ?? []).length).toBe((before.match(/<\/details>/g) ?? []).length);
+  });
+
+  it("body.theSimulation.isAmberBadgedAndSaysItIsSimulatedWithNoSecondFrame", () => {
+    const markup = html(step(GRADERS).body);
+
+    expect(markup.match(/<section class="sim-frame"/g)).toHaveLength(1);
+    expect(markup).toContain('<span class="badge sim">simulated</span>');
+    expect(markup).toContain("Simulated in your browser");
+  });
+
+  it("body.theBenchDrawer.holdsTheUnchangedFileCardAndIsTheOnlyOne", () => {
+    const markup = html(step(GRADERS).body);
+    const all = elements(step(GRADERS).body);
+    const drawer = /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+
+    expect(markup.match(/class="kit-drawer bench-drawer"/g)).toHaveLength(1);
+    expect(all.filter((element) => typeof element.props.path === "string").map((card) => card.props.path)).toEqual([
+      ".github/evals/graders/tool-calls-issued.mjs",
+    ]);
+    expect(drawer).toContain("Insert for me ▸");
+    expect(markup.indexOf("Insert for me ▸")).toBeGreaterThan(markup.indexOf('class="kit-drawer bench-drawer"'));
+  });
+
+  it("card.theGraderFileCard.keepsItsContentByteForByte", () => {
+    // The card's content feeds the lab27/graders verifier, so it never changes. This is its SHA-256 at the base of Loop A.
+    const card = elements(step(GRADERS).body).find((element) => element.props.path === ".github/evals/graders/tool-calls-issued.mjs");
+    const digest = createHash("sha256").update(String(card?.props.content).replace(/\r\n/g, "\n")).digest("hex");
+
+    expect(digest).toBe("7bea7bcecf3387b7a2e440e112d2a26e778584114718457356843c6e0f090d7c");
+  });
+
+  it("bench.theVerifyParagraph.countsTheFourTrajectoriesTheServerChecksAndNeverClaimsTheReplayRunsTypedCode", () => {
+    const drawer = /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(html(step(GRADERS).body))?.[1] ?? "";
+
+    expect(textOf(drawer)).toContain("against four trajectories");
+    expect(textOf(drawer)).toContain("The replay above never runs code you type.");
+  });
+
+  it("reference.theRuleTable.saysOnlyStructuredDispatchFieldsNameAnAgentAndNeverASubstring", () => {
+    const table = /<table>[\s\S]*?<\/table>/.exec(html(step(GRADERS).body))?.[0] ?? "";
+
+    expect(textOf(table)).toContain("Never a substring of other arguments");
+    expect(textOf(table)).not.toContain("serialized arguments");
+    expect(textOf(table)).toContain("requiredAgents / forbiddenAgents");
+  });
+
+  it("reference.theGuardCeiling.stillNamesThePushTheHookLetsThrough", () => {
+    expect(html(step(GRADERS).body).replace(/&quot;/g, '"')).toContain('git -C "my repo" push');
+  });
+
+  it("reference.theFiveStageSentence.isStillInTheBody", () => {
+    expect(textOf(html(step(GRADERS).body))).toContain("Stimulus → Executor → Trajectory → Graders → Score");
+  });
+
+  it("body.theFrameMarkup.usesNoClassOrControlLabelTheCardTestsLookFor", () => {
+    const frame = frameOf(html(step(GRADERS).body));
+    const classes = [...frame.matchAll(/class="([^"]*)"/g)].flatMap((match) => (match[1] ?? "").split(/\s+/));
+
+    expect(frame.length).toBeGreaterThan(0);
+    for (const reserved of ["snippet", "note", "verify-card", "quiz"]) expect(classes, reserved).not.toContain(reserved);
+    expect(classes.filter((token) => token === "idg" || token.startsWith("idg-"))).toEqual([]);
+    for (const label of ["Run it ▸", "Insert for me ▸", "Written ✓", "Verify ▸", "Verify again", "Check answer ▸", "Mark complete ▸", "Send to Copilot ▸"]) {
+      expect(frame, label).not.toContain(label);
+    }
+  });
+
+  it("body.theFrame.showsAicAndNeverRawNanoAiuAnywhereInTheSimulation", () => {
+    expect(frameOf(html(step(GRADERS).body))).not.toMatch(/nano|AIU/);
+  });
+
+  it("body.visibleWords.stayWithinTheBudgetOnceThePinnedDiagramIsLeftOut", () => {
+    // The Manual adds about 50 words of its own (the eyebrow, the title, the two completion cards). The pipeline diagram adds
+    // about 140 more and has to stay on screen (see above), so the target of about 250 is held to what this step writes.
+    const markup = html(step(GRADERS).body);
+
+    expect(visibleWords(markup) - wordsIn(diagramOf(markup))).toBeLessThanOrEqual(170);
+    expect(wordsIn(diagramOf(markup)), "the diagram is the one the pinned tests drive").toBeGreaterThan(100);
+  });
+});
+
+describe("the kit's completion chip may wrap inside Lab 27's frame", () => {
+  // ghcp-was-here: kit bug. SimFrame's .sim-chip is white-space: nowrap, so "✓ Step complete" is wider than the frame's head in the
+  // 190 px manual column of a 390 px phone and the frame scrolls sideways once the step is complete. A stylesheet cannot be laid
+  // out here, so this checks the pair the workaround is made of (the wrapper and the rule scoped to it); the browser test in
+  // tests/labs/studio-sim-lab27.mjs measures that the frame fits.
+  const rulesTouchingTheChip = (): { selector: string; declarations: string }[] => {
+    const css = readFileSync(resolve(client, "labs/sims/lab27/player.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map((match) => ({ selector: (match[1] ?? "").trim(), declarations: match[2] ?? "" }))
+      .filter((rule) => rule.selector.includes("sim-chip"));
+  };
+
+  it("body.theSimFrame.sitsDirectlyInsideTheWrapperTheChipRuleIsScopedTo", () => {
+    expect(html(step(GRADERS).body)).toContain('<div class="tp-frame"><section class="sim-frame"');
+  });
+
+  it("css.theChipRule.letsTheChipWrapAndBreakAnywhere", () => {
+    const [rule] = rulesTouchingTheChip();
+
+    expect(rule?.declarations).toMatch(/white-space:\s*normal/);
+    expect(rule?.declarations).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+
+  it("css.theChipRule.reachesOnlyTheChipInsideLab27sOwnWrapperAndNeverAnotherLabsFrame", () => {
+    expect(rulesTouchingTheChip().map((rule) => rule.selector)).toEqual([".manual .tp-frame .sim-chip"]);
+  });
+});
+
+describe("the replay player's markup, state by state", () => {
+  it("start.offersTheThreeTrialsWithTheRecordedOneChosenAndTheStudioCasesSaidToBeStudioCases", () => {
+    const markup = render(machine.initialReplay);
+    const inputs = [...markup.matchAll(/<input type="radio"[^>]*\/><span>([^<]*)<\/span>/g)];
+    const recorded = /<input type="radio"[^>]*value="recorded"[^>]*\/>/.exec(markup)?.[0] ?? "";
+
+    expect(inputs.map((match) => match[1])).toEqual(["Recorded trial", "Studio case: skill activation", "Studio case: profile read"]);
+    expect(markup.match(/checked=""/g)).toHaveLength(1);
+    expect(recorded).toContain('checked=""');
+  });
+
+  it("start.usesNoAriaPressedTrueSoThePinnedPipelineTestsSeeNothingPressed", () => {
+    expect(render(machine.initialReplay)).not.toContain('aria-pressed="true"');
+  });
+
+  it("start.listsEightEventLinesNoneDeliveredAndSaysNothingIsJudgedYet", () => {
+    const markup = render(machine.initialReplay);
+
+    expect((markup.match(/<li class="tp-event is-later"/g) ?? []).length).toBe(8);
+    expect(markup).toContain("0 / 8");
+    expect(markup).toContain('data-tp-state="pending"');
+    expect(markup).toContain("Not judged yet");
+  });
+
+  it("start.disablesStepBackWithAriaDisabledAndLeavesItFocusable", () => {
+    const back = /<button[^>]*>Step back<\/button>/.exec(render(machine.initialReplay))?.[0] ?? "";
+
+    expect(back).toContain('aria-disabled="true"');
+    expect(back).not.toMatch(/\sdisabled(=|\s|>)/);
+  });
+
+  it("start.hasBothWhatIfsAsUnpressedToggles", () => {
+    const markup = render(machine.initialReplay);
+
+    expect(markup).toMatch(/aria-pressed="false"[^>]*>Cut before result</);
+    expect(markup).toMatch(/aria-pressed="false"[^>]*>Require completion</);
+    expect(markup).toMatch(/<button[^>]*>Reset<\/button>/);
+  });
+
+  it("start.makesTheEventListOneTabStopWithAnAccessibleNameThatTellsTheKeys", () => {
+    const stage = /<div class="tp-stage"[^>]*>/.exec(render(machine.initialReplay))?.[0] ?? "";
+
+    expect(stage).toContain('tabindex="0"');
+    expect(stage).toContain('role="group"');
+    expect(stage).toMatch(/aria-label="[^"]*Arrow keys, Enter or Space[^"]*"/);
+  });
+
+  it("atTheDispatch.marksTheCurrentEventAndHighlightsTheAgentTypeItMatched", () => {
+    const markup = render(stateAfter(STEP_FORWARD, STEP_FORWARD, STEP_FORWARD, STEP_FORWARD));
+
+    expect(markup).toContain('aria-current="step"');
+    expect(markup).toContain('<mark class="tp-mark">&quot;agent_type&quot;:&quot;code-reviewer&quot;</mark>');
+    expect(markup).toContain('data-tp-tone="match"');
+  });
+
+  it("atTheDispatch.litsTheWholeChainFromToolCallToTheRule", () => {
+    const chain = /<ol class="tp-chain"[\s\S]*?<\/ol>/.exec(render(stateAfter(STEP_FORWARD, STEP_FORWARD, STEP_FORWARD, STEP_FORWARD)))?.[0] ?? "";
+
+    expect((chain.match(/tp-link is-lit/g) ?? []).length).toBe(3);
+    expect(textOf(chain)).toBe("tool_call task.arguments.agent_type: code-reviewer requiredAgents");
+  });
+
+  it("cutAndRequired.showsTheFourCutEventsStruckAndTheVerdictFailedAtZero", () => {
+    const markup = render(stateAfter(STEP_FORWARD, STEP_FORWARD, STEP_FORWARD, STEP_FORWARD, { type: "cut" }, { type: "require" }));
+
+    expect((markup.match(/tp-event is-cut/g) ?? []).length).toBe(4);
+    expect(markup).toContain('data-tp-state="fail"');
+    expect(textOf(/<div class="tp-verdict[\s\S]*?<\/div>/.exec(markup)?.[0] ?? "")).toContain("FAIL 0% Missing required agent dispatch: code-reviewer");
+  });
+
+  it("profileRead.drawsABrokenLinkAtTheViewCallAndFailsAtZeroAtTheEnd", () => {
+    const atTheRead = render(stateAfter({ type: "case", id: "profile" }, STEP_FORWARD, STEP_FORWARD, STEP_FORWARD));
+    const atTheEnd = render(stateAfter({ type: "case", id: "profile" }, { type: "to", at: "end" }));
+
+    expect(atTheRead).toContain("tp-link is-broken");
+    expect(atTheRead).toContain("view is not a dispatch tool");
+    expect(atTheEnd).toContain('data-tp-state="fail"');
+  });
+
+  it("studioCases.areDrawnDashedAndLabelledAsStudioCases", () => {
+    const markup = render(machine.initialReplay);
+
+    expect((markup.match(/class="tp-case is-studio"/g) ?? []).length).toBe(2);
+    expect(markup).toContain("Studio case: skill activation");
+  });
+
+  it("everyStateRendersWithoutTheBrowser", () => {
+    expect(["document" in globalThis, "window" in globalThis]).toEqual([false, false]);
+    expect(() => render(stateAfter({ type: "case", id: "skill" }, { type: "to", at: "end" }, { type: "cut" }))).not.toThrow();
+  });
+});
+
+describe("the other two steps keep their bindings", () => {
+  it("evalSpec.keepsItsVerifyIdAndHasNoSimCompletes", () => {
+    expect(step(EVAL_SPEC)).toMatchObject({ kind: "sim", verifyId: EVAL_SPEC });
+    expect(step(EVAL_SPEC).simCompletes).toBeFalsy();
+    expect(step(EVAL_SPEC).quiz).toBeFalsy();
+  });
+
+  it("bridge.isAReadingStepCompletedByItsQuiz", () => {
+    expect(step(BRIDGE)).toMatchObject({ kind: "read", quiz: true });
+    expect(step(BRIDGE).verifyId).toBeUndefined();
+  });
+});

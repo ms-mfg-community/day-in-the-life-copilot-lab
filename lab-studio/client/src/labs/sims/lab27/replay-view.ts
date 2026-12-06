@@ -23,6 +23,8 @@ export interface RowView {
   /** The one word beside the line; empty for an event that has not been delivered. */
   tag: string;
   current: boolean;
+  /** Pieces of `line` the rule matched on, to highlight: the `"agent_type":"code-reviewer"` of a dispatch. */
+  marks: readonly string[];
 }
 
 const TAGS: Readonly<Record<RowTone, string>> = {
@@ -41,11 +43,26 @@ function judgementsOf(state: ReplayState): readonly Judgement[] {
   return judgeEvents(deliveredEvents(trial.events, variant).slice(0, state.delivered), configOf(trial), variant);
 }
 
+/** The piece of the event's line that made a rule value hit: the field that named the agent, the tool name, the skill name. */
+function markOf(hit: Hit): string {
+  const via = hit.via;
+  if (via?.how === "launchedAgentIds") return `"${hit.value}"`;
+  if (via?.how === "agentId") return `"agentId":${JSON.stringify(hit.value)}`;
+  if (via?.how === "argument") return `"${via.key ?? "agent_type"}":${JSON.stringify(hit.value)}`;
+  if (hit.rule.endsWith("Tools")) return `"toolName":${JSON.stringify(hit.value)}`;
+  if (hit.rule.endsWith("Skills")) return `"name":${JSON.stringify(hit.value)}`;
+  return "";
+}
+
+const MARKED: readonly RowTone[] = ["match", "trip", "waiting"];
+
 function rowsOf(state: ReplayState, judgements: readonly Judgement[]): RowView[] {
   const total = totalOf(state);
   return trialOf(state).events.map((event, index) => {
-    const tone: RowTone = index >= total ? "cut" : index >= state.delivered ? "later" : (judgements[index]?.state ?? "ignored");
-    return { index, type: event.type, line: eventLine(event), tone, tag: TAGS[tone], current: index === state.delivered - 1 };
+    const judgement = judgements[index];
+    const tone: RowTone = index >= total ? "cut" : index >= state.delivered ? "later" : (judgement?.state ?? "ignored");
+    const marks = MARKED.includes(tone) ? (judgement?.hits ?? []).map(markOf).filter((mark) => mark !== "") : [];
+    return { index, type: event.type, line: eventLine(event), tone, tag: TAGS[tone], current: index === state.delivered - 1, marks };
   });
 }
 
@@ -99,9 +116,10 @@ const isSkillRule = (rule: RuleKey): boolean => rule.endsWith("Skills");
 function fieldText(rule: RuleKey, value: string, event?: TrialEvent, hit?: Hit): string {
   const tool = String(event?.data?.toolName ?? "task");
   if (rule.endsWith("Agents")) {
-    if (hit?.via?.how === "launchedAgentIds") return `${tool}.launchedAgentIds: ${value}`;
-    if (hit?.via?.how === "agentId") return `agentId: ${value}`;
-    const key = hit?.via?.how === "argument" && hit.via.key ? hit.via.key : "agent_type";
+    const via = hit?.via;
+    if (via?.how === "launchedAgentIds") return `${tool}.launchedAgentIds: ${value}`;
+    if (via?.how === "agentId") return `agentId: ${value}`;
+    const key = via?.how === "argument" ? (via.key ?? "agent_type") : "agent_type";
     return `${tool}.arguments.${key}: ${value}`;
   }
   if (rule.endsWith("Tools")) return `toolName: ${value}`;
@@ -119,14 +137,15 @@ const chain = (rule: RuleKey, field: string, state: LinkView["state"], last: Lin
 
 const CAPTIONS: Readonly<Record<string, string>> = {
   waiting: "Issued, but it counts only once its tool_result arrives.",
+  waitingForever: "Issued, but its tool_result never arrived, so it does not count.",
   trip: "Forbidden: this fails the trial.",
   completes: "The result lets the call count.",
-  start: "Step to deliver the first event.",
+  start: "Step forward to begin.",
 };
 
-function chainOfHit(row: RowView, judgement: Judgement, event: TrialEvent, delivered: readonly TrialEvent[]): ChainView {
+function chainOfHit(row: RowView, judgement: Judgement, event: TrialEvent, delivered: readonly TrialEvent[], ended: boolean): ChainView {
   const hit = judgement.hits[0] as Hit;
-  const caption = CAPTIONS[row.tone] ?? "";
+  const caption = CAPTIONS[row.tone === "waiting" && ended ? "waitingForever" : row.tone] ?? "";
   if (row.tone === "completes") {
     const call = delivered.findIndex((other, at) => at < row.index && other.type === "tool_call" && other.data?.toolCallId === event.data?.toolCallId);
     return {
@@ -169,7 +188,9 @@ function chainOf(state: ReplayState, rows: readonly RowView[], judgements: reado
   if (!row || !judgement || !event) {
     return { links: primary ? chain(primary.rule, fieldText(primary.rule, primary.value), "dim") : [], caption: CAPTIONS.start ?? "" };
   }
-  return judgement.hits.length > 0 ? chainOfHit(row, judgement, event, delivered) : chainOfIgnored(judgement, event, config, primary);
+  return judgement.hits.length > 0
+    ? chainOfHit(row, judgement, event, delivered, hasEnded(state))
+    : chainOfIgnored(judgement, event, config, primary);
 }
 
 // ── the rule board ───────────────────────────────────────────────────────────
@@ -238,7 +259,7 @@ export interface VerdictView {
 }
 
 export const NOTES = {
-  pending: "A missing rule counts only when the trial ends.",
+  pending: "A missing rule is judged only when the trial ends.",
   cutPasses: "Cut before any tool_result and still a pass: the rule reads each call when it is issued.",
   requirePasses: "It passes only because this trial finished. Cut it, and the dispatch stops counting.",
   requireFails: "A grader that requires completion never counts a call that has no tool_result.",

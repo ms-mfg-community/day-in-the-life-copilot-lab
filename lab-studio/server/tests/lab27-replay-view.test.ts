@@ -122,8 +122,8 @@ describe("before anything is delivered the player shows the whole trial and what
     ]);
   });
 
-  it("chain.asksTheLearnerToStep", () => {
-    expect(view().chain.caption).toBe("Step to deliver the first event.");
+  it("chain.asksTheLearnerToStepForward", () => {
+    expect(view().chain.caption).toBe("Step forward to begin.");
   });
 
   it("rules.areWaitingOrClearSoFarBecauseNothingHasArrived", () => {
@@ -135,7 +135,7 @@ describe("before anything is delivered the player shows the whole trial and what
   });
 
   it("verdict.isNotJudgedYetAndSaysAMissingRuleIsJudgedOnlyAtTheEnd", () => {
-    expect(view().verdict).toEqual({ state: "pending", headline: "Not judged yet", score: "", evidence: "", note: "A missing rule counts only when the trial ends." });
+    expect(view().verdict).toEqual({ state: "pending", headline: "Not judged yet", score: "", evidence: "", note: "A missing rule is judged only when the trial ends." });
   });
 
   it("controls.cannotGoBackButCanStep", () => {
@@ -228,6 +228,10 @@ describe("the end of the trial is when the rule is judged", () => {
 
   it("requiringCompletionOnTheCutTrial.holdsTheDispatchRowAtWaiting", () => {
     expect(view(...STEPS(4), CUT, REQUIRE).rows[3]).toMatchObject({ tone: "waiting", tag: "waiting" });
+  });
+
+  it("requiringCompletionOnTheCutTrial.saysTheResultNeverArrivedBecauseTheTrialIsOver", () => {
+    expect(view(...STEPS(4), CUT, REQUIRE).chain.caption).toBe("Issued, but its tool_result never arrived, so it does not count.");
   });
 
   it("reset.putsThePassBackWithNoNoteAndBothToggleStatesOff", () => {
@@ -361,17 +365,21 @@ describe("the view and the rule's own verdict never disagree", () => {
 describe("the live region says what a learner who cannot see the player needs to hear", () => {
   const said = (action: Action, ...before: Action[]): string => announcementFor(action, run(...before, action));
 
-  it("stepToTheDispatch.namesTheEventTheTagAndTheChain", () => {
-    expect(said(STEP, ...STEPS(3))).toBe("Event 4 of 8: tool_call, match. tool_call to task.arguments.agent_type: code-reviewer to requiredAgents.");
+  it("stepToTheDispatch.namesTheEventTheTagAndWhatItMatched", () => {
+    expect(said(STEP, ...STEPS(3))).toBe("Event 4 of 8: tool_call, match. task.arguments.agent_type: code-reviewer.");
   });
 
-  it("stepToAnIgnoredEvent.saysWhyItIsIgnored", () => {
-    expect(said(STEP)).toBe("Event 1 of 8: user_message, ignored. The rule reads only tool_call and skill_activation events.");
+  it("stepToAnIgnoredEvent.isJustTheEventAndItsTag", () => {
+    expect(said(STEP)).toBe("Event 1 of 8: user_message, ignored.");
   });
 
   it("stepToTheLastEvent.addsTheVerdict", () => {
-    expect(said(STEP, ...STEPS(7))).toBe(
-      "Event 8 of 8: turn_end, ignored. The rule reads only tool_call and skill_activation events. Trial over. PASS, 100%.",
+    expect(said(STEP, ...STEPS(7))).toBe("Event 8 of 8: turn_end, ignored. Trial over. PASS, 100%.");
+  });
+
+  it("stepToAProfileRead.saysWhyItIsNotADispatch", () => {
+    expect(announcementFor(STEP, run({ type: "case", id: "profile" }, ...STEPS(3)))).toBe(
+      "Event 3 of 6: tool_call, ignored. Not a dispatch: only a dispatch tool's own fields name an agent.",
     );
   });
 
@@ -379,16 +387,16 @@ describe("the live region says what a learner who cannot see the player needs to
     expect(said({ type: "step", delta: -1 }, STEP)).toBe("Back at the start: no events delivered.");
   });
 
-  it("cut.saysWhereTheTrialEndedAndWhatTheRuleMadeOfIt", () => {
-    expect(said(CUT, ...STEPS(4))).toBe(`Cut before the tool_result: the trial ends after event 4. PASS, 100%. ${notes.cutPasses}`);
+  it("cut.saysWhereTheTrialEndedAndThatItStillPasses", () => {
+    expect(said(CUT, ...STEPS(4))).toBe("Cut: the trial ends after event 4. PASS, 100%.");
   });
 
-  it("require.onTheCutTrialSaysTheTrialFailed", () => {
-    expect(said(REQUIRE, ...STEPS(4), CUT)).toBe(`Completion required: a call counts only after its tool_result. FAIL, 0%. ${notes.requireFails}`);
+  it("require.onTheCutTrialSaysTheTrialFailedAndWhy", () => {
+    expect(said(REQUIRE, ...STEPS(4), CUT)).toBe("Completion required. FAIL, 0%: Missing required agent dispatch: code-reviewer.");
   });
 
   it("require.beforeTheTrialEndsSaysItIsNotJudgedYet", () => {
-    expect(said(REQUIRE, STEP)).toBe("Completion required: a call counts only after its tool_result. Not judged yet.");
+    expect(said(REQUIRE, STEP)).toBe("Completion required. Not judged yet.");
   });
 
   it("reset.saysThePassIsBack", () => {
@@ -396,6 +404,12 @@ describe("the live region says what a learner who cannot see the player needs to
   });
 
   it("case.namesTheTrialAndHowManyEventsItHas", () => {
-    expect(said({ type: "case", id: "profile" })).toBe("Studio case: profile read. 6 events. Step to deliver the first.");
+    expect(said({ type: "case", id: "profile" })).toBe("Studio case: profile read. 6 events. Step forward to begin.");
+  });
+
+  it("everyAnnouncementOfTheWalk.staysShortEnoughToBeHeardWithoutLosingTheThread", () => {
+    const longest = [STEP, CUT, REQUIRE, RESET].map((action) => said(action, ...STEPS(4)).split(/\s+/).length);
+
+    expect(Math.max(...longest)).toBeLessThanOrEqual(16);
   });
 });
