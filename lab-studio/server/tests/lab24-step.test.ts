@@ -6,9 +6,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
- * Lab 24's first step as the learner receives it: a simulation that completes the step, in a kit SimFrame, with the optional
- * signed-in bench in its one BenchDrawer. These read the real step through the same module graph the studio builds, and render
- * its body the way phase6-rendered does, so a step that reached for window or document while rendering fails here.
+ * Lab 24's two steps as the learner receives them. The first is a simulation that completes the step, in two kit SimFrames, with the
+ * optional signed-in bench in its one BenchDrawer. The second is a simulation of the approvals timeline and the rework decision, in one
+ * SimFrame, that leads into its quiz. These read the real steps through the same module graph the studio builds, and render their bodies
+ * the way phase6-rendered does, so a step that reached for window or document while rendering fails here.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -301,44 +302,119 @@ describe("the kit's completion chip may wrap inside Lab 24's frame", () => {
   });
 });
 
-describe("lab24/funnel teaches both approval checks before its quiz", () => {
-  it("step.stillAReadingStepCompletedByItsQuiz", () => {
-    expect(step("lab24/funnel")).toMatchObject({ kind: "read", quiz: true });
-    expect(step("lab24/funnel").verifyId).toBeUndefined();
-    expect(step("lab24/funnel").simCompletes).toBeFalsy();
+const FUNNEL = "lab24/funnel";
+
+describe("lab24/funnel counts the real QA decision, then supersedes T014, before its quiz", () => {
+  const frameOf = (): string => /<section class="sim-frame"[\s\S]*?<\/section>/.exec(html(step(FUNNEL).body))?.[0] ?? "";
+  const quizOf = (): Props | undefined => elements(step(FUNNEL).body).find((element) => element.props.stepKey === FUNNEL)?.props;
+
+  it("step.isASimulationStepStillCompletedByItsQuizAndNotByTheSimulation", () => {
+    expect(step(FUNNEL)).toMatchObject({ kind: "sim", quiz: true, title: "Count the real QA decision, then supersede T014" });
+    expect(step(FUNNEL).verifyId).toBeUndefined();
+    expect(step(FUNNEL).simCompletes).toBeFalsy();
+    expect(elements(step(FUNNEL).body).filter((element) => element.props.completesStep !== undefined)).toEqual([]);
   });
 
-  it("body.teachesBothAuthorAndReviewStateChecksAndCaseysGateOwnershipBeforeTheQuiz", () => {
-    const markup = html(step("lab24/funnel").body);
+  it("body.hasOneAmberSimFrameHoldingTheTimelineThenTheReworkAndTheQuizThenTheReferenceAfterIt", () => {
+    const markup = html(step(FUNNEL).body);
+    const frame = frameOf();
     const quizAt = markup.indexOf('<div class="quiz"');
-    const beforeQuiz = quizAt === -1 ? markup : markup.slice(0, quizAt);
 
-    expect(quizAt).toBeGreaterThan(0);
-    expect(beforeQuiz).toContain("<code>review-qa</code>");
-    expect(beforeQuiz).toContain("<code>casey-qa</code>");
-    expect(beforeQuiz).toContain("<code>APPROVED</code>");
-    expect(beforeQuiz).toContain("<code>CHANGES_REQUESTED</code>");
-    expect(beforeQuiz).toContain("<code>verdict</code>");
+    expect(markup.match(/<section class="sim-frame"/g)).toHaveLength(1);
+    expect(markup.match(/<span class="badge sim">simulated<\/span>/g)).toHaveLength(1);
+    expect(frame).toContain("Approvals, then rework T014");
+    expect(frame.indexOf('class="l24 apv"')).toBeGreaterThan(-1);
+    expect(frame.indexOf('class="l24 rwk"')).toBeGreaterThan(frame.indexOf('class="l24 apv"'));
+    expect(quizAt).toBeGreaterThan(markup.indexOf("</section>"));
+    expect(markup.indexOf("Reference: funnel sandwich, rework branches, live setup")).toBeGreaterThan(quizAt);
   });
 
-  it("body.keepsReworkAndLiveSetupInAReferenceDrawerSoVisibleWordsStayUnderBudget", () => {
-    const markup = html(step("lab24/funnel").body);
-    const drawer =
-      /<details class="kit-drawer"><summary>Reference: rework branches and live repository setup<\/summary>([\s\S]*?)<\/details>/.exec(
-        markup,
-      )?.[1] ?? "";
+  it("body.theSimulationOpensWithTheQuestionThenTheRuleThenTheAttemptsAndTheCount", () => {
+    const frame = frameOf();
+    const at = (needle: string): number => frame.indexOf(needle);
 
+    expect(at("Whose rejection counts, and what happens to T014?")).toBeGreaterThan(-1);
+    expect(at("GitHub sets the author, state and time.")).toBeGreaterThan(at("Whose rejection counts"));
+    expect(at("Try Dana&#x27;s marker")).toBeGreaterThan(at("GitHub sets the author, state and time."));
+    expect(at("Try Casey&#x27;s APPROVED review")).toBeGreaterThan(at("Try Dana&#x27;s marker"));
+    expect(at("Count the complete seed")).toBeGreaterThan(at("Try Casey&#x27;s APPROVED review"));
+    expect(at("QA rejected T014: capacity 2, two enrolled, and T014 accepted a third (FR-002).")).toBeGreaterThan(at("Count the complete seed"));
+    expect(at("Project T014 again")).toBeGreaterThan(at("QA rejected T014"));
+    expect(at("Add and validate T016")).toBeGreaterThan(at("Project T014 again"));
+  });
+
+  it("body.theSimulationAtTheStart.showsNothingThatOnlyAFollowUpMoveEarns", () => {
+    const frame = frameOf();
+
+    for (const later of ["Resume only", "Start fresh QA", "Record 1", "Author mismatch", "Verdict/state mismatch", "Staged preview"]) {
+      expect(frame, later).not.toContain(later);
+    }
+    expect(frame).toContain('Records of record: <strong data-apv="records">0</strong>');
+  });
+
+  it("body.teachesTheDecisionRuleAndTheScenarioBeforeTheQuizAsksAboutThem", () => {
+    const markup = html(step(FUNNEL).body);
+    const beforeQuiz = markup.slice(0, markup.indexOf('<div class="quiz"'));
+
+    expect(beforeQuiz).toContain("The same decision posted twice counts once.");
+    expect(beforeQuiz).toContain("a review&#x27;s state agrees with its verdict");
+    expect(beforeQuiz).toContain("QA rejected T014: capacity 2, two enrolled, and T014 accepted a third (FR-002).");
+  });
+
+  it("body.theSimulationMarkup.usesNoClassOrControlLabelTheCardTestsLookFor", () => {
+    const frame = frameOf();
+    const classes = [...frame.matchAll(/class="([^"]*)"/g)].flatMap((match) => (match[1] ?? "").split(/\s+/));
+
+    expect(frame.length).toBeGreaterThan(0);
+    for (const reserved of ["snippet", "note", "verify-card", "quiz"]) {
+      expect(classes, reserved).not.toContain(reserved);
+    }
+    expect(classes.filter((token) => token === "idg" || token.startsWith("idg-"))).toEqual([]);
+    for (const label of ["Run it ▸", "Insert for me ▸", "Written ✓", "Verify ▸", "Verify again", "Check answer ▸", "Mark complete ▸", "Send to Copilot ▸"]) {
+      expect(frame, label).not.toContain(label);
+    }
+  });
+
+  it("body.theReferenceDrawer.keepsTheFunnelSandwichTheApprovalChecksAndTheReworkBranchesClosed", () => {
+    const markup = html(step(FUNNEL).body);
+    const drawer =
+      /<details class="kit-drawer"><summary>Reference: funnel sandwich, rework branches, live setup<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+
+    expect(drawer).toContain("the deterministic funnel sandwich");
+    expect(drawer).toContain("<code>review-qa</code>");
+    expect(drawer).toContain("<code>casey-qa</code>");
+    expect(drawer).toContain("<code>APPROVED</code>");
+    expect(drawer).toContain("<code>CHANGES_REQUESTED</code>");
     expect(drawer).toContain("supersedes: T014");
     expect(drawer).toContain("spec-scope");
     expect(drawer).toContain("specify workflow resume");
-    expect(visibleWords(markup)).toBeLessThanOrEqual(230);
+    expect(markup.match(/<details class="kit-drawer"/g)).toHaveLength(1);
   });
 
-  it("quiz.asksForValidDecisionRecordsAndTheRightAnswerIsNotTheSecondOption", () => {
-    const quiz = elements(step("lab24/funnel").body).find((element) => element.props.stepKey === "lab24/funnel");
+  it("body.visibleWordsOutsideDrawers.stayWithinAboutTwoHundredFiftyAtTheStart", () => {
+    expect(visibleWords(html(step(FUNNEL).body))).toBeLessThanOrEqual(250);
+  });
 
-    expect(quiz?.props.question).toContain("valid decision records");
-    expect(quiz?.props.correct).toBe(2);
-    expect((quiz?.props.options as string[] | undefined)?.[2]).toMatch(/^Zero:/);
+  it("quiz.predictsWhatTheTimelineShowsAfterARepeatedRejectAndItsAnswerIsWhatTheCounterSays", async () => {
+    // The quiz makes claims about the counter's output. Take them from the counter itself, so the quiz cannot drift from the simulation.
+    const rework = await vi.importActual<{
+      countWith: (posted: { duplicate: boolean; distinct: boolean }) => { records: unknown[]; rework_rounds: number; max_rework_rounds: number };
+    }>(resolve(client, "labs/sims/lab24/rework-logic.ts"));
+    const spoken: Record<number, string> = { 5: "Five", 6: "Six" };
+    const outcome = (posted: { duplicate: boolean; distinct: boolean }): string => {
+      const counted = rework.countWith(posted);
+      return `${spoken[counted.records.length]} records, round ${counted.rework_rounds} of ${counted.max_rework_rounds}`;
+    };
+    const quiz = quizOf();
+    const options = (quiz?.options ?? []) as string[];
+
+    expect(quiz?.question).toContain("same CHANGES_REQUESTED review again");
+    expect(options).toHaveLength(3);
+    expect(outcome({ duplicate: true, distinct: false })).toBe("Five records, round 1 of 2");
+    expect(outcome({ duplicate: false, distinct: true })).toBe("Six records, round 2 of 2");
+    expect(options.filter((option) => option.startsWith(outcome({ duplicate: true, distinct: false })))).toEqual([options[quiz?.correct as number]]);
+    expect(options[0]).toMatch(/^Six records, round 2 of 2/);
+    expect(options[2]).toMatch(/^Five records, round 2 of 2/);
+    expect(quiz?.correct).toBe(1);
   });
 });
