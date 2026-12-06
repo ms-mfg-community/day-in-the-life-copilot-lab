@@ -12,6 +12,10 @@
 //   4  Reset restores the pass; lab-studio-progress["lab27/graders"] is true, with no /api/verify call
 //   5  the profile-read case never credits a dispatch
 //   6  steps 1 to 4 work by keyboard with reduced motion
+//
+// The spec's objective, "all of this happens in the first viewport", is its own test: the events, the controls, the verdict and the
+// match chain are on screen whole, unscrolled, in every state from the dispatch to the restored pass, at 1366x768 and 1440x900.
+// Criterion 4 is also held to one trial: another trial's pass never completes the step for a break made on this one.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
