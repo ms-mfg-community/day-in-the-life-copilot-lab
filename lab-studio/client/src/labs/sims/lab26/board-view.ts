@@ -17,6 +17,7 @@ import {
   FIXTURE_CHOICES,
   HOSTILE_ISSUE,
   boardOf,
+  sameFilter,
   type BoardAction,
   type BoardState,
 } from "./board-state.js";
@@ -86,10 +87,14 @@ const STATES: readonly StateButton[] = [
   { id: "closed", text: "Closed", filter: { kind: "state", state: "closed" } },
 ];
 
-/** "All" reads as pressed whenever no state filter is on, which includes a label being the one filter applied. */
+/**
+ * A state button reads as pressed only when its own filter is the one applied: that is what aria-pressed tells a screen reader.
+ * "All" stands for no filter at all, so it is pressed then and never while Open, Closed or a label is on. With a label on, the
+ * board hides issues and "All" is the way back, so it must not claim to be pressed and must carry the All filter, like any
+ * button that is not pressed.
+ */
 function stateIsPressed(button: StateButton, applied: Filter): boolean {
-  const own = button.filter;
-  return own.kind === "state" ? applied.kind === "state" && applied.state === own.state : applied.kind !== "state";
+  return sameFilter(button.filter, applied);
 }
 
 const plural = (count: number, one: string, many: string): string => (count === 1 ? one : many);
@@ -129,7 +134,7 @@ function choicesOf(state: BoardState, board: BoardFixture): Pick<BoardView, "fix
       pressed: state.fixture === entry.id,
       action: { type: "fixture", fixture: entry.id },
     })),
-    // The state buttons read "All" while a label is applied: no state filter is on, and the label is the one filter.
+    // While a label is applied it is the one filter, so none of All, Open and Closed reads as pressed.
     states: STATES.map((entry) =>
       choice(`state:${entry.id}`, entry.text, stateIsPressed(entry, filter), entry.filter, filter),
     ),

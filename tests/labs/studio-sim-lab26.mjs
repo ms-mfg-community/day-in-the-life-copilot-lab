@@ -183,10 +183,43 @@ test('lab26.a1.3.theAgenticWorkflowsLabelShowsIssue53Only_andItStaysReadyAlthoug
     squash(await sim(page).locator('[data-brd="hidden-dependency"]').innerText()),
     '#53 is ready although #52 is hidden by this filter: readiness is computed on all 10 issues first.',
   );
-  assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'All', 'agentic-workflows']);
+  assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'agentic-workflows'], 'the label is the one filter, so no state button reads as pressed');
   bench.assertNoBenchCalls();
   await snap(page, 'lab26-3-label-issue-53-only.png');
 });
+
+// "All" is the way back from a label, and its aria-pressed is what a screen reader says about it: while the label hides nine of the ten
+// issues it must not read as pressed, and pressing it, by click or by keyboard, must show every issue again and say so.
+for (const way of ['click', 'Space', 'Enter']) {
+  test(`lab26.a1.3.allUndoesTheLabelFilter_by${way}_andIsNotPressedWhileNineIssuesAreHidden`, async () => {
+    const { page, bench } = await openBoard();
+
+    await button(page, 'agentic-workflows').click();
+    assert.deepEqual(await rowNumbers(page), [53]);
+    for (const name of ['All', 'Open', 'Closed']) {
+      assert.equal(await button(page, name).getAttribute('aria-pressed'), 'false', `${name} is not pressed while the label hides nine issues`);
+    }
+    assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'agentic-workflows']);
+    await liveSays(page, 'Label agentic-workflows: 1 of 10 issues. 1 ready.');
+
+    if (way === 'click') {
+      await button(page, 'All').click();
+    } else {
+      await button(page, 'All').focus();
+      await page.keyboard.press(way);
+    }
+
+    assert.deepEqual(await rowNumbers(page), ALL_ROWS, 'All shows every issue again');
+    assert.equal(await summaryOf(page), 'All: 10 of 10 issues');
+    assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'All', 'Any label']);
+    assert.equal(await button(page, 'All').getAttribute('aria-pressed'), 'true');
+    assert.equal(await button(page, 'agentic-workflows').getAttribute('aria-pressed'), 'false');
+    assert.equal(await sim(page).locator('[data-brd="hidden-dependency"]').count(), 0, 'nothing is hidden, so there is nothing to explain');
+    await liveSays(page, 'All: 10 of 10 issues. 4 ready, 2 blocked, 4 closed.');
+    bench.assertNoBenchCalls();
+    if (way === 'click') await snap(page, 'lab26-3-all-undoes-the-label.png');
+  });
+}
 
 test('lab26.a1.theOpenFilterAlsoHidesIssue52_andSaysWhy', async () => {
   const { page, bench } = await openBoard();
@@ -410,7 +443,7 @@ test('lab26.a1.theHostileLabelIsATextChoiceThatFiltersLikeAnyOtherAndRunsNothing
   assert.deepEqual(await rowNumbers(page), [999]);
   assert.equal(await summaryOf(page), 'Label <b>bold-label</b>: 1 of 1 issue', 'the label names itself as text in the summary');
   await liveSays(page, 'Label <b>bold-label</b>: 1 of 1 issue. 1 ready.');
-  assert.deepEqual(await pressedNames(page), ['Adversarial board', 'All', '<b>bold-label</b>']);
+  assert.deepEqual(await pressedNames(page), ['Adversarial board', '<b>bold-label</b>']);
   assert.equal(await sim(page).locator('b').count(), 0, 'no b element: the label is text in the chip, the summary and the inspector');
   await button(page, 'Inspect #999').click();
   assert.equal(await sim(page).locator('b').count(), 0);

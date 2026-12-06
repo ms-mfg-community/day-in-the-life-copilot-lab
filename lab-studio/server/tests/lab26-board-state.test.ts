@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   FIXTURE_CHOICES,
   HOSTILE_ISSUE,
+  boardOf,
   boardReducer,
   initialBoard,
   isComplete,
@@ -9,7 +10,7 @@ import {
   type BoardState,
 } from "../../client/src/labs/sims/lab26/board-state.js";
 import { encodedLine, messageOf, viewOf, type Choice } from "../../client/src/labs/sims/lab26/board-view.js";
-import { escapeReport, type Filter } from "../../client/src/labs/sims/lab26/board.js";
+import { escapeReport, labelsOf, type Filter } from "../../client/src/labs/sims/lab26/board.js";
 
 /**
  * The Lab 26 board as a state machine and as a view: what a press does, what the learner is told, and when the step is complete.
@@ -147,11 +148,11 @@ describe("applying a filter", () => {
     expect(numbers(run(...actions))).toEqual(expected);
   });
 
-  it("choosingAState.putsTheLabelBackToAnyLabel_andChoosingALabelPutsTheStateBackToAll", () => {
+  it("choosingAState.putsTheLabelBackToAnyLabel_andChoosingALabelLeavesNoStateButtonPressed", () => {
     const labelled = run(filter(label("agentic-workflows")));
     const stated = run(filter(label("agentic-workflows")), filter(OPEN));
 
-    expect(pressed(viewOf(labelled).states)).toEqual(["All"]);
+    expect(pressed(viewOf(labelled).states)).toEqual([]);
     expect(pressed(viewOf(labelled).labels)).toEqual(["agentic-workflows"]);
     expect(pressed(viewOf(stated).states)).toEqual(["Open"]);
     expect(pressed(viewOf(stated).labels)).toEqual(["Any label"]);
@@ -179,6 +180,80 @@ describe("applying a filter", () => {
     const once = run(filter(OPEN));
 
     expect(boardReducer(once, filter(OPEN))).toBe(once);
+  });
+});
+
+/**
+ * "All" is the way back from any filter, and its pressed state is a promise: aria-pressed="true" tells a screen reader the board is
+ * not filtered. The board shows one filter at a time, so while a label (or Open, or Closed) is applied "All" must read as not pressed
+ * and pressing it must clear that filter; it once read as pressed while a label hid nine of the ten issues, and pressing it did nothing.
+ */
+describe("the All button", () => {
+  const allOf = (state: BoardState): Choice => {
+    const found = viewOf(state).states.find((choice) => choice.text === "All");
+    if (!found) throw new Error("the State group has no All button");
+    return found;
+  };
+  const labelled = run(filter(label("agentic-workflows")));
+  /** Every filter each board offers: nothing, Open, Closed and each label it carries, each named by the board it is on. */
+  const everyFilter = FIXTURE_CHOICES.flatMap(({ id }) =>
+    [ALL, OPEN, CLOSED, ...labelsOf(boardOf(id)).map(label)].map(
+      (to) => [`${id} ${to.kind === "label" ? `label ${to.label}` : to.kind === "state" ? to.state : "all"}`, id, to] as const,
+    ),
+  );
+
+  it("whileALabelIsTheFilter.isNotPressedBecauseNineOfTheTenIssuesAreHidden", () => {
+    expect(viewOf(labelled).rows).toHaveLength(1);
+    expect(allOf(labelled).pressed).toBe(false);
+  });
+
+  it("whileALabelIsTheFilter.carriesTheAllFilterSoPressingItIsAChangeAndNotARepeat", () => {
+    expect(allOf(labelled).action).toEqual(filter(ALL));
+    expect(boardReducer(labelled, allOf(labelled).action)).not.toBe(labelled);
+  });
+
+  it("pressedWhileALabelIsTheFilter.showsEveryIssueAgain", () => {
+    const next = boardReducer(labelled, allOf(labelled).action);
+
+    expect(numbers(next)).toEqual([48, 49, 50, 51, 52, 53, 54, 59, 55, 66]);
+    expect(viewOf(next).summary).toBe("All: 10 of 10 issues");
+  });
+
+  it("pressedWhileALabelIsTheFilter.putsAllAndAnyLabelBackAsThePressedOnes", () => {
+    const next = viewOf(boardReducer(labelled, allOf(labelled).action));
+
+    expect(pressed(next.states)).toEqual(["All"]);
+    expect(pressed(next.labels)).toEqual(["Any label"]);
+  });
+
+  it("pressedWhileALabelIsTheFilter.saysWhatIsOnScreenNow", () => {
+    const { action } = allOf(labelled);
+
+    expect(messageOf(boardReducer(labelled, action), action)).toBe("All: 10 of 10 issues. 4 ready, 2 blocked, 4 closed.");
+  });
+
+  it("whileTheLabelEveryIssueCarriesIsTheFilter.isStillNotPressed_theFilterIsTheLabelAlthoughNothingIsHidden", () => {
+    const everyIssue = run(filter(label("documentation")));
+
+    expect(numbers(everyIssue)).toHaveLength(10);
+    expect(viewOf(everyIssue).summary).toBe("Label documentation: 10 of 10 issues");
+    expect(allOf(everyIssue).pressed).toBe(false);
+    expect(viewOf(boardReducer(everyIssue, allOf(everyIssue).action)).summary).toBe("All: 10 of 10 issues");
+  });
+
+  it("whenNothingIsFiltered.isPressedAndPressingItChangesNothing", () => {
+    expect(allOf(initialBoard).pressed).toBe(true);
+    expect(boardReducer(initialBoard, allOf(initialBoard).action)).toBe(initialBoard);
+  });
+
+  it.each(everyFilter)("%s.allIsPressedOnlyForTheAllFilter", (_name, id, to) => {
+    expect(allOf(run(fixture(id), filter(to))).pressed).toBe(to.kind === "all");
+  });
+
+  it.each(everyFilter)("%s.pressingAllShowsEveryIssueOfTheBoard", (_name, id, to) => {
+    const state = run(fixture(id), filter(to));
+
+    expect(numbers(boardReducer(state, allOf(state).action))).toHaveLength(boardOf(id).issues.length);
   });
 });
 
