@@ -254,7 +254,7 @@ reordering a lab's steps can reopen a returning learner on a neighbouring step.
 | 22 Spec Kit Templates & Catalog     | resolve, break and repair a preset (explorer) · surface layouts & catalog replacement                      | browser simulation + quiz; optional bench + file verification        |
 | 23 Custom SDLC Stages & Overlays    | workflow overlay anchored on base steps · gate rework & staged validation                                  | file verification + quiz                                             |
 | 24 Notification Funnel & Tasks      | executable `yaml task-prompt` contract · deterministic routing & approvals of record                       | file verification + quiz                                             |
-| 25 Telemetry, Log Analytics & KQL   | governed OTel capture settings + 2× AIC root-span rule · outcome joins & sample guards                     | file verification + quiz                                             |
+| 25 Telemetry, Log Analytics & KQL   | governed OTel capture settings + 2× AIC root-span rule · run KQL presets & prove a QA rejection            | browser simulation + quiz; file verification (step 1)                |
 | 26 Copilot App Canvases             | SDLC board state filter & HTML escaper · capability-token & dry-run trust boundary                         | behavioral verification + quiz                                       |
 | 27 Evaluating Agents with Vally     | issued tool-call program grader · `.vally.yaml` + eval spec run through a simulated `vally` CLI · AgentEvals / OTel bridge | grader executes in a bounded VM; `vally` simulated; quiz             |
 
