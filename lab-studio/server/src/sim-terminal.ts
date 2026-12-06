@@ -2644,12 +2644,6 @@ const TASK_LINE = /^- \[[ xX]\] (T\d{3,})\b/;
 const TASK_FENCE = /^(\s*)```yaml task-prompt\s*$/;
 const CORRELATION_KEY =
   /^\d{3}-[a-z0-9-]+\/[a-z-]+\/(?:-|T\d{3,})\/[0-9a-f]{8}$/;
-/**
- * QA's rejection of T014 produces this rework task (see the route output). It
- * supersedes T014 and inherits its agent and tier, so `--dispatch T016` resolves
- * through T014's prompt when the file carries no T016 block of its own.
- */
-const REWORK_TASK = { id: "T016", supersedes: "T014" };
 
 const isTier = (value: string | undefined): value is TaskTier =>
   TASK_TIERS.some((tier) => tier === value);
@@ -2809,7 +2803,13 @@ function taskPromptProblems(yaml: string): string[] {
   return problems;
 }
 
-/** The `{agent, tier, model, fallback_model, execution}` line `--dispatch` prints. */
+/**
+ * The `{agent, tier, model, fallback_model, execution}` line `--dispatch`
+ * prints. It resolves the task block with the requested id and no other, as
+ * validate-tasks.mjs does (`tasks.find((t) => t.id === pick)`, then
+ * `no task <pick>`): a superseding task such as T016 is a task of its own, with
+ * its own agent, tier and fallback, never answered by the task it supersedes.
+ */
 function dispatchTask(
   prompts: TaskPrompt[],
   id: string | undefined,
@@ -2819,11 +2819,7 @@ function dispatchTask(
       "validate-tasks.mjs: --dispatch needs a task id, for example --dispatch T014",
     );
   }
-  const prompt =
-    prompts.find((p) => p.id === id) ??
-    (id === REWORK_TASK.id
-      ? prompts.find((p) => p.id === REWORK_TASK.supersedes)
-      : undefined);
+  const prompt = prompts.find((p) => p.id === id);
   if (!prompt) {
     return simError(
       `validate-tasks.mjs: no task ${id} (the file has ${prompts.map((p) => p.id).join(", ")})`,
