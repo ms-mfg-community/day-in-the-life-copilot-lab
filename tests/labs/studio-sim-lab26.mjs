@@ -1,0 +1,486 @@
+// Lab 26 acceptance tests, Loop A: the fixture SDLC board (A1), the lab's animated figure (A2), the optional bench (A3) and the
+// completion note and quiz (A4).
+// Build first: cd lab-studio && npm run build
+// Run: LAB_STUDIO_QA_SCRATCH=<scratch dir> node --test --test-concurrency=1 tests/labs/studio-sim-lab26.mjs
+// With STUDIO_URL set the same file runs against that studio, signed out, and skips every check that needs its bench terminal.
+// The simulation checks run signed out and prove, with watchBench, that nothing reached the bench: no terminal line, no verify,
+// no sandbox call, no Copilot session. Every page also fails the test on any dialog, because the hostile title of issue #999 holds
+// `<img src=x onerror=alert(1)>`: if the board ever turned that text into markup, the browser would raise one.
+// Screenshots, one per criterion, go to LAB_STUDIO_QA_SCREENSHOT_DIR when it is set.
+import assert from 'node:assert/strict';
+import { after, afterEach, before, beforeEach, test } from 'node:test';
+import { launchBrowser, openStep, progress, resetSandbox, shot, startStudio, watchBench } from './helpers/studio-sim.mjs';
+
+const CANVAS = 'lab26/canvas';
+/** A tall window, so the manual (which scrolls inside the page) is on screen whole in a screenshot. */
+const TALL = { width: 1250, height: 2700 };
+const PHONE = { width: 390, height: 844 };
+
+const HOSTILE_TITLE = `<script>alert('xss')</script> & "quoted" <img src=x onerror=alert(1)>`;
+const HOSTILE_ENCODED = '&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt; &amp; &quot;quoted&quot; &lt;img src=x onerror=alert(1)&gt;';
+const OPEN_ROWS = [49, 50, 53, 54, 59, 55];
+const CLOSED_ROWS = [48, 51, 52, 66];
+const ALL_ROWS = [48, 49, 50, 51, 52, 53, 54, 59, 55, 66];
+
+let studio;
+let browser;
+let context;
+/** What each page of the current test was shown by the browser: a dialog means the board turned text into markup. */
+let dialogs;
+
+before(async () => {
+  studio = await startStudio();
+  browser = await launchBrowser();
+});
+
+after(async () => {
+  if (browser) await browser.close();
+  if (studio) await studio.stop();
+});
+
+beforeEach(async () => {
+  await resetSandbox(studio);
+  dialogs = [];
+  context = await browser.newContext({ viewport: TALL });
+});
+
+afterEach(async () => {
+  if (context) await context.close();
+  assert.deepEqual(dialogs, [], 'no dialog may open: nothing the board shows may run');
+});
+
+/** A page that fails the test, at the end, on any dialog: the hostile title would raise one if it were ever read as markup. */
+function watchDialogs(page) {
+  page.on('dialog', async (dialog) => {
+    dialogs.push(`${dialog.type()}: ${dialog.message()}`);
+    await dialog.dismiss();
+  });
+}
+
+const squash = (value) => value.replace(/\s+/g, ' ').trim();
+const sim = (page) => page.locator('section.sim-frame');
+const button = (page, name) => sim(page).getByRole('button', { name, exact: true });
+const rowOf = (page, issue) => sim(page).locator(`[data-brd-row="${issue}"]`);
+const rowNumbers = async (page) => (await sim(page).locator('[data-brd-row]').evaluateAll((rows) => rows.map((row) => Number(row.dataset.brdRow))));
+const statusOf = async (page, issue) => squash(await rowOf(page, issue).locator('[data-brd="status"]').innerText());
+const titleOf = async (page, issue) => rowOf(page, issue).locator('[data-brd="title"]').innerText();
+const summaryOf = async (page) => squash(await sim(page).locator('[data-brd="summary"]').innerText());
+const inspector = (page) => sim(page).locator('[data-brd="inspector"]');
+
+/** The names of the pressed toggle buttons in the frame, in order. */
+const pressedNames = (page) =>
+  sim(page).locator('button.brd-choice[aria-pressed="true"]').evaluateAll((buttons) => buttons.map((entry) => entry.textContent.trim()));
+
+/** Wait for the frame's polite live region to say `text`: it is cleared, then set a moment later, so it is read again. */
+const liveSays = (page, text) =>
+  page.waitForFunction((expected) => document.querySelector('.sim-live')?.textContent.includes(expected), text);
+
+/** Press Tab (or `key`) from where focus is until it lands on `target`: the keyboard path, with no click and no focus() call. */
+async function tabTo(page, target, { key = 'Tab', limit = 60 } = {}) {
+  for (let presses = 0; presses <= limit; presses += 1) {
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press(key);
+  }
+  assert.fail(`${key} did not reach the control within ${limit} presses`);
+}
+
+/**
+ * A screenshot that is evidence, not an assertion. The first capture of a page that has only just opened sometimes fails in the
+ * browser itself (Page.captureScreenshot: Unable to capture screenshot), so it gets one more try after the page has settled.
+ */
+async function snap(page, name) {
+  try {
+    return await shot(page, name);
+  } catch {
+    await page.waitForTimeout(600);
+    return shot(page, name);
+  }
+}
+
+async function openBoard(options = {}) {
+  const page = await openStep(options.context ?? context, studio.base, { lab: 26, stepIdx: 0 });
+  watchDialogs(page);
+  return { page, bench: watchBench(page) };
+}
+
+// ── A1: the board ────────────────────────────────────────────────────────────
+
+test('lab26.a1.theStepOpensWithAnAmberSimulationOfTheFixtureBoardAndItsProvenance', async () => {
+  const { page, bench } = await openBoard();
+
+  assert.match(await page.locator('.manual .eyebrow').innerText(), /simulated/i, 'the step is badged as a simulation');
+  assert.equal(await page.locator('.manual h1').innerText(), 'Filter the board and inspect escaped text');
+  assert.match(await page.locator('.manual .note').first().innerText(), /^Privilege and admin boundary\./);
+  assert.equal(await sim(page).count(), 1);
+  assert.match(await sim(page).locator('.badge.sim').innerText(), /simulated/i);
+  assert.match(await sim(page).locator('.sim-foot').innerText(), /Simulated in your browser/);
+  assert.match(await page.locator('.verify-card').first().innerText(), /Finish the simulation above to complete this step\./);
+
+  // Simulated · Fixture, then the fixture's own provenance, then ten rows in fixture order, with nothing applied yet.
+  assert.equal(squash(await sim(page).locator('[data-brd="mode"]').textContent()), 'Simulated · Fixture');
+  assert.equal(await sim(page).locator('[data-brd="sourceRepo"]').innerText(), 'ms-mfg-community/day-in-the-life-copilot-lab');
+  assert.equal(await sim(page).locator('[data-brd="capturedAt"]').innerText(), '2026-10-01T23:00:00Z');
+  assert.equal(await sim(page).locator('[data-brd="schemaVersion"]').innerText(), 'v1');
+  assert.deepEqual(await rowNumbers(page), ALL_ROWS);
+  assert.equal(await summaryOf(page), 'All: 10 of 10 issues');
+  assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'All', 'Any label']);
+  assert.equal(await inspector(page).count(), 0, 'nothing is inspected yet');
+  assert.match(await sim(page).locator('[data-brd="bundled"]').innerText(), /bundled example from the workbench, not your workspace code/);
+  assert.deepEqual(await progress(page), {});
+  bench.assertNoBenchCalls();
+  await snap(page, 'lab26-opening-the-board.png');
+});
+
+test('lab26.a1.1.openShowsSixRows_53IsReady_59IsBlockedBy53', async () => {
+  const { page, bench } = await openBoard();
+
+  await button(page, 'Open').click();
+
+  assert.deepEqual(await rowNumbers(page), OPEN_ROWS);
+  assert.equal(await summaryOf(page), 'Open: 6 of 10 issues');
+  assert.equal(await statusOf(page, 53), 'ready');
+  assert.equal(await statusOf(page, 59), 'blocked by 53');
+  assert.equal(await rowOf(page, 53).getAttribute('data-tone'), 'ready');
+  assert.equal(await rowOf(page, 59).getAttribute('data-tone'), 'blocked');
+  assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'Open', 'Any label']);
+  await liveSays(page, 'Open: 6 of 10 issues. 4 ready, 2 blocked.');
+  bench.assertNoBenchCalls();
+  await snap(page, 'lab26-1-open-six-rows.png');
+});
+
+test('lab26.a1.2.closedShowsFourRows', async () => {
+  const { page, bench } = await openBoard();
+
+  await button(page, 'Closed').click();
+
+  assert.deepEqual(await rowNumbers(page), CLOSED_ROWS);
+  assert.equal(await summaryOf(page), 'Closed: 4 of 10 issues');
+  for (const issue of CLOSED_ROWS) assert.equal(await statusOf(page, issue), 'closed', `#${issue}`);
+  assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'Closed', 'Any label']);
+  await liveSays(page, 'Closed: 4 of 10 issues. 4 closed.');
+  bench.assertNoBenchCalls();
+  await snap(page, 'lab26-2-closed-four-rows.png');
+});
+
+test('lab26.a1.3.theAgenticWorkflowsLabelShowsIssue53Only_andItStaysReadyAlthoughItsDependencyIsHidden', async () => {
+  const { page, bench } = await openBoard();
+
+  await button(page, 'agentic-workflows').click();
+
+  assert.deepEqual(await rowNumbers(page), [53]);
+  assert.equal(await statusOf(page, 53), 'ready', 'readiness was computed on the whole fixture before the label hid #52');
+  assert.equal(await summaryOf(page), 'Label agentic-workflows: 1 of 10 issues');
+  assert.equal(
+    squash(await sim(page).locator('[data-brd="hidden-dependency"]').innerText()),
+    '#53 is ready although #52 is hidden by this filter: readiness is computed on all 10 issues first.',
+  );
+  assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'All', 'agentic-workflows']);
+  bench.assertNoBenchCalls();
+  await snap(page, 'lab26-3-label-issue-53-only.png');
+});
+
+test('lab26.a1.theOpenFilterAlsoHidesIssue52_andSaysWhy', async () => {
+  const { page, bench } = await openBoard();
+
+  await button(page, 'Open').click();
+
+  assert.equal(await sim(page).locator('[data-brd-row="52"]').count(), 0, '#52 is closed, so Open hides it');
+  assert.match(await sim(page).locator('[data-brd="hidden-dependency"]').innerText(), /#53 is ready although #52 is hidden/);
+  await button(page, 'Closed').click();
+  assert.equal(await sim(page).locator('[data-brd="hidden-dependency"]').count(), 0, 'Closed hides nothing a ready row needs');
+  bench.assertNoBenchCalls();
+});
+
+test('lab26.a1.4.theHostileTitleIsLiteralTextAndNothingRuns_andTheInspectorShowsTheEncodedOutput', async () => {
+  // The page fails the test on any dialog (see watchDialogs): the title holds <img src=x onerror=alert(1)>. A stub that records
+  // alert() calls is the second net, for a page that raised one without a dialog event reaching the test.
+  await context.addInitScript(() => {
+    window.__alerts = [];
+    window.alert = (message) => window.__alerts.push(String(message));
+  });
+  const { page, bench } = await openBoard();
+
+  await button(page, 'Adversarial board').click();
+  assert.deepEqual(await rowNumbers(page), [999]);
+  assert.equal(await titleOf(page, 999), HOSTILE_TITLE, 'the title displays literally');
+  assert.equal(await statusOf(page, 999), 'ready');
+  await button(page, 'Inspect #999').click();
+
+  assert.equal(await inspector(page).locator('[data-brd="raw"]').innerText(), HOSTILE_TITLE);
+  assert.equal(await inspector(page).locator('[data-brd="encoded"]').innerText(), HOSTILE_ENCODED);
+  assert.equal(
+    squash(await inspector(page).locator('[data-brd="encoded-line"]').innerText()),
+    "Encoded: & → &amp; · < → &lt; · > → &gt; · \" → &quot; · ' → &#39;",
+  );
+  assert.equal(await inspector(page).locator('[data-brd="label"] .brd-text').first().innerText(), '<b>bold-label</b>');
+  assert.equal(await inspector(page).locator('[data-brd="label"] .brd-text').nth(1).innerText(), '&lt;b&gt;bold-label&lt;/b&gt;');
+
+  // Nothing was made from the text: no image, no script and no bold element anywhere, and the title cell holds text and nothing else.
+  assert.equal(await page.locator('img[src="x"]').count(), 0, 'no img[src="x"] on the page');
+  assert.equal(await sim(page).locator('img[src="x"]').count(), 0, 'no img[src="x"] inside the simulation');
+  assert.equal(await sim(page).locator('script').count(), 0, 'no script element inside the simulation');
+  assert.equal(await sim(page).locator('b').count(), 0, 'the hostile label is text too: no b element');
+  assert.equal(await sim(page).locator('img').count(), 0);
+  assert.equal(await rowOf(page, 999).locator('[data-brd="title"]').evaluate((element) => element.children.length), 0);
+  assert.equal(await inspector(page).locator('[data-brd="raw"]').evaluate((element) => element.children.length), 0);
+
+  // Give an error handler that was never meant to be there the moment it would need, then check that nothing ran.
+  await page.waitForTimeout(500);
+  assert.deepEqual(await page.evaluate(() => window.__alerts), [], 'alert() was never called');
+  bench.assertNoBenchCalls();
+  await snap(page, 'lab26-4-hostile-title-literal-and-encoded.png');
+});
+
+test('lab26.a1.theInspectorOnABenignRowShowsTheSameTextUnchangedAndMarksPullRequestsAndChecksAsSynthetic', async () => {
+  const { page, bench } = await openBoard();
+
+  await button(page, 'Inspect #59').click();
+
+  const panel = inspector(page);
+  assert.equal(await panel.locator('[data-brd="raw"]').innerText(), 'Lab 26 - GitHub Copilot App canvases for applied SDLC operations (EPIC-001 U6)');
+  assert.equal(await panel.locator('[data-brd="encoded"]').innerText(), await panel.locator('[data-brd="raw"]').innerText());
+  assert.match(await panel.locator('[data-brd="encoded-line"]').innerText(), /^No special characters, so the output is the same text\.$/);
+  assert.match(await panel.innerText(), /Synthetic details, invented for teaching/);
+  assert.match(await panel.innerText(), /Linked PR #63 open: Lab 26: Copilot App canvases for SDLC operations/);
+  assert.match(await panel.innerText(), /Check ci \/ packaging: pending/);
+  assert.match(await panel.locator('[data-brd="depends-on"]').innerText(), /Depends on #53 \(open\)/);
+  assert.equal(await button(page, 'Inspect #59').getAttribute('aria-pressed'), 'true');
+  await liveSays(page, 'Inspecting #59.');
+
+  await button(page, 'Inspect #59').click();
+  assert.equal(await inspector(page).count(), 0, 'pressing it again closes the inspector');
+  await liveSays(page, 'Inspector closed.');
+  bench.assertNoBenchCalls();
+});
+
+test('lab26.a1.theRecentRunsAndTheFixtureNoteAreInAClosedDrawerMarkedSynthetic', async () => {
+  const { page, bench } = await openBoard();
+  const drawer = sim(page).locator('details.kit-drawer', { hasText: 'Fixture details' });
+
+  assert.equal(await drawer.getAttribute('open'), null, 'closed until the learner opens it');
+  assert.match(await drawer.locator('summary').innerText(), /synthetic/);
+  await drawer.locator('summary').click();
+  assert.match(await drawer.innerText(), /Epic #47: \[Epic\] Enterprise Agentic SDLC Harness/);
+  assert.match(await drawer.innerText(), /Recent workflow runs, synthetic/);
+  assert.match(await drawer.innerText(), /weekly-content-audit — completed \/ success — 2026-09-28T05:00:00Z/);
+  assert.match(await drawer.innerText(), /Fixture note: Issue number\/title\/state\/labels below are a real, frozen snapshot/);
+  bench.assertNoBenchCalls();
+});
+
+test('lab26.a1.5.filtersAndTheInspectorWorkByKeyboardAloneWithReducedMotionAndAriaPressed', async () => {
+  await context.close();
+  context = await browser.newContext({ viewport: TALL, reducedMotion: 'reduce' });
+  const { page, bench } = await openBoard();
+  assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
+  // Start from the frame's own Reset button, which is what a keyboard user reaches as they enter the simulation.
+  await button(page, 'Reset ↺').focus();
+
+  // Every filter button is a toggle: it carries aria-pressed, and exactly one of each group is pressed.
+  const groups = await sim(page).locator('[role="group"]').evaluateAll((all) =>
+    all.map((group) => ({
+      name: group.getAttribute('aria-labelledby') ? document.getElementById(group.getAttribute('aria-labelledby')).textContent : '',
+      states: [...group.querySelectorAll('button')].map((entry) => entry.getAttribute('aria-pressed')),
+    })),
+  );
+  assert.deepEqual(groups.map((group) => group.name), ['Fixture', 'State', 'Label']);
+  for (const group of groups) {
+    assert.ok(group.states.every((state) => state === 'true' || state === 'false'), `${group.name}: every button has aria-pressed`);
+    assert.equal(group.states.filter((state) => state === 'true').length, 1, `${group.name}: exactly one is pressed`);
+  }
+
+  // Open, with Enter: six rows.
+  await tabTo(page, button(page, 'Open'));
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await rowNumbers(page), OPEN_ROWS);
+  assert.equal(await button(page, 'Open').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button(page, 'All').getAttribute('aria-pressed'), 'false');
+
+  // Closed, with Space: four rows.
+  await tabTo(page, button(page, 'Closed'));
+  await page.keyboard.press('Space');
+  assert.deepEqual(await rowNumbers(page), CLOSED_ROWS);
+
+  // The adversarial board, then the hostile row's inspector, with the keyboard alone: that completes the step.
+  await tabTo(page, button(page, 'Adversarial board'), { key: 'Shift+Tab' });
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await rowNumbers(page), [999]);
+  await tabTo(page, button(page, 'Inspect #999'));
+  await page.keyboard.press('Enter');
+  assert.equal(await inspector(page).locator('[data-brd="encoded"]').innerText(), HOSTILE_ENCODED);
+  assert.equal((await progress(page))[CANVAS], true, 'the keyboard alone completed the step');
+
+  assert.equal(await page.evaluate(() => document.getAnimations().length), 0, 'nothing animates under reduced motion');
+  bench.assertNoBenchCalls();
+  await snap(page, 'lab26-5-keyboard-with-reduced-motion.png');
+});
+
+test('lab26.a1.theStepCompletesOnlyAfterOpenClosedAndTheHostileRow_andResetKeepsTheProgress', async () => {
+  const { page, bench } = await openBoard();
+  const card = page.locator('.verify-card').first();
+
+  await button(page, 'Open').click();
+  assert.deepEqual(await progress(page), {}, 'Open alone does not complete it');
+  await button(page, 'Closed').click();
+  assert.deepEqual(await progress(page), {}, 'Open and Closed do not complete it');
+  assert.match(await sim(page).locator('[data-brd="todo"]').innerText(), /Applied Open[\s\S]*Applied Closed[\s\S]*Inspect #999 on the adversarial board/);
+  await button(page, 'Adversarial board').click();
+  assert.deepEqual(await progress(page), {}, 'loading the adversarial board does not complete it');
+  assert.match(await card.innerText(), /Finish the simulation above/);
+
+  await button(page, 'Inspect #999').click();
+  assert.deepEqual(await progress(page), { [CANVAS]: true });
+  assert.match(await sim(page).locator('.sim-chip').innerText(), /Step complete/);
+  assert.match(await card.innerText(), /Step complete ✓/);
+  assert.match(await sim(page).locator('[data-brd="todo"]').innerText(), /Applied Open[\s\S]*Applied Closed[\s\S]*Inspected #999/);
+  await liveSays(page, 'Step complete.');
+  assert.match(await page.locator('.rail-track-progress').nth(4).innerText(), /^1\/\d+$/, 'the rail counts it');
+
+  // Reset starts the board over and keeps the progress.
+  await button(page, 'Reset ↺').click();
+  assert.deepEqual(await rowNumbers(page), ALL_ROWS);
+  assert.equal(await inspector(page).count(), 0);
+  assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'All', 'Any label']);
+  assert.deepEqual(await progress(page), { [CANVAS]: true });
+  await liveSays(page, 'Simulation reset.');
+  bench.assertNoBenchCalls();
+  await snap(page, 'lab26-completes-the-step-and-reset-keeps-it.png');
+});
+
+test('lab26.a1.theStepCompletesInAnyOrder_ClosedBeforeOpen', async () => {
+  const { page, bench } = await openBoard();
+
+  await button(page, 'Closed').click();
+  await button(page, 'Open').click();
+  assert.deepEqual(await progress(page), {});
+  await button(page, 'Adversarial board').click();
+  await button(page, 'Inspect #999').click();
+
+  assert.deepEqual(await progress(page), { [CANVAS]: true }, 'Closed then Open then the hostile row completes it');
+  bench.assertNoBenchCalls();
+});
+
+test('lab26.a1.theFiltersMayBeAppliedAfterSwitchingToTheAdversarialBoardAndStillCount', async () => {
+  const { page, bench } = await openBoard();
+
+  await button(page, 'Adversarial board').click();
+  await button(page, 'Open').click();
+  await button(page, 'Closed').click();
+  assert.deepEqual(await rowNumbers(page), [], 'Closed holds no issue of the adversarial board');
+  assert.equal(await summaryOf(page), 'Closed: 0 of 1 issue');
+  await liveSays(page, 'Closed: 0 of 1 issue. No issue matches.');
+  assert.deepEqual(await progress(page), {}, 'no inspector yet');
+  await button(page, 'All').click();
+  await button(page, 'Inspect #999').click();
+
+  assert.deepEqual(await progress(page), { [CANVAS]: true });
+  bench.assertNoBenchCalls();
+});
+
+test('lab26.a1.aFilterNeverCompletesItAndInspectingAnotherRowDoesNotCountForTheHostileOne', async () => {
+  const { page, bench } = await openBoard();
+
+  await button(page, 'Open').click();
+  await button(page, 'Closed').click();
+  await button(page, 'All').click();
+  await button(page, 'Inspect #53').click();
+  await button(page, 'Inspect #59').click();
+
+  assert.deepEqual(await progress(page), {}, 'inspecting benign rows does not complete the step');
+  assert.match(await sim(page).locator('[data-brd="todo"]').innerText(), /Inspect #999 on the adversarial board/);
+  bench.assertNoBenchCalls();
+});
+
+test('lab26.a1.aFilterThatHidesTheInspectedRowClosesItsInspector_andSwitchingBoardsStartsFromAll', async () => {
+  const { page, bench } = await openBoard();
+
+  await button(page, 'Inspect #53').click();
+  assert.equal(await inspector(page).count(), 1);
+  await button(page, 'Closed').click();
+  assert.equal(await inspector(page).count(), 0, '#53 is not on the Closed board, so there is no inspector for it');
+  await button(page, 'Open').click();
+  assert.equal(await inspector(page).count(), 0, 'it does not come back by itself');
+
+  await button(page, 'agentic-workflows').click();
+  await button(page, 'Adversarial board').click();
+  assert.deepEqual(await pressedNames(page), ['Adversarial board', 'All', 'Any label']);
+  assert.deepEqual(await rowNumbers(page), [999]);
+  const choices = await sim(page).locator('button.brd-choice').evaluateAll((buttons) => buttons.map((entry) => entry.textContent.trim()));
+  assert.deepEqual(choices.slice(-2), ['Any label', '<b>bold-label</b>'], 'the adversarial board offers its own label, as text');
+  bench.assertNoBenchCalls();
+});
+
+test('lab26.a1.theBoardFitsTheManualColumnAndAPhoneWithNoHorizontalScroll', async () => {
+  // At 390 px the studio leaves the manual about 190 px beside its rail, and a long inline <code> elsewhere in the step (the
+  // privilege note, the closed reference drawer) can run wider there. So this is about the simulation: the page does not
+  // scroll sideways, the frame stays inside the manual's content box, and nothing inside the frame sticks out of it.
+  for (const viewport of [TALL, PHONE]) {
+    const phone = await browser.newContext({ viewport });
+    const page = await openStep(phone, studio.base, { lab: 26, stepIdx: 0 });
+    watchDialogs(page);
+    await button(page, 'Open').click();
+    await button(page, 'Inspect #55').click();
+    await button(page, 'Adversarial board').click();
+    await button(page, 'Inspect #999').click();
+
+    const overflow = await page.evaluate(() => {
+      const frame = document.querySelector('section.sim-frame');
+      const edge = frame.getBoundingClientRect().right;
+      const inner = document.querySelector('.manual-inner');
+      const column = inner.getBoundingClientRect().right - parseFloat(getComputedStyle(inner).paddingRight);
+      return {
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        frameBeyondTheColumn: Math.max(0, Math.round(edge - column)),
+        beyondTheFrame: [...frame.querySelectorAll('*')]
+          .filter((element) => element.getBoundingClientRect().right > edge + 1)
+          .map((element) => `${element.tagName}.${element.className}`),
+      };
+    });
+    assert.deepEqual(overflow, { page: 0, frameBeyondTheColumn: 0, beyondTheFrame: [] }, `${viewport.width}px wide`);
+    await snap(page, `lab26-no-horizontal-overflow-${viewport.width}.png`);
+    await phone.close();
+  }
+});
+
+test('lab26.a1.completingTheStepAtPhoneWidthKeepsTheCompletionChipInsideTheFrame', async () => {
+  // Completing the step puts the kit's "✓ Step complete" chip in the frame's head. At 390 px the studio leaves the manual about
+  // 190 px, so that head is about 108 px wide, and a chip that does not wrap sticks out of the frame and makes it scroll sideways.
+  const phone = await browser.newContext({ viewport: PHONE, reducedMotion: 'reduce' });
+  try {
+    const page = await openStep(phone, studio.base, { lab: 26, stepIdx: 0 });
+    watchDialogs(page);
+    const bench = watchBench(page);
+    const fit = () =>
+      sim(page).evaluate((frame) => {
+        const edge = frame.getBoundingClientRect().right;
+        return {
+          sideways: frame.scrollWidth - frame.clientWidth,
+          beyondTheFrame: [...frame.querySelectorAll('*')]
+            .filter((element) => element.getBoundingClientRect().right > edge + 0.5)
+            .map((element) => `${element.tagName}.${element.className}`),
+        };
+      });
+    assert.deepEqual(await fit(), { sideways: 0, beyondTheFrame: [] }, 'the frame fits before the step is complete');
+
+    await button(page, 'Open').click();
+    await button(page, 'Closed').click();
+    await button(page, 'Adversarial board').click();
+    await button(page, 'Inspect #999').click();
+    await liveSays(page, 'Step complete.');
+    assert.equal((await progress(page))[CANVAS], true);
+
+    const chip = sim(page).locator('.sim-chip');
+    assert.equal(squash(await chip.textContent()), '✓ Step complete', 'the chip is there, whole, and says so');
+    assert.deepEqual(await fit(), { sideways: 0, beyondTheFrame: [] }, 'the frame still fits with the chip in its head');
+    bench.assertNoBenchCalls();
+    await chip.scrollIntoViewIfNeeded();
+    await snap(page, 'lab26-390px-completion-chip-fits-the-frame.png');
+
+    // A learner who comes back to the finished step meets the same chip the moment the page opens, with nothing done this visit.
+    await page.reload();
+    await chip.waitFor();
+    assert.deepEqual(await fit(), { sideways: 0, beyondTheFrame: [] }, 'the frame fits when the step opens already complete');
+    bench.assertNoBenchCalls();
+  } finally {
+    await phone.close();
+  }
+});

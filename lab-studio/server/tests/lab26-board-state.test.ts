@@ -8,8 +8,8 @@ import {
   type BoardAction,
   type BoardState,
 } from "../../client/src/labs/sims/lab26/board-state.js";
-import { messageOf, viewOf, type Choice } from "../../client/src/labs/sims/lab26/board-view.js";
-import type { Filter } from "../../client/src/labs/sims/lab26/board.js";
+import { encodedLine, messageOf, viewOf, type Choice } from "../../client/src/labs/sims/lab26/board-view.js";
+import { escapeReport, type Filter } from "../../client/src/labs/sims/lab26/board.js";
 
 /**
  * The Lab 26 board as a state machine and as a view: what a press does, what the learner is told, and when the step is complete.
@@ -263,8 +263,22 @@ describe("the inspector", () => {
 
     expect(view.inspector?.title.raw).toBe("Lab 24 - notification funnel and executable tasks (EPIC-001 U4)");
     expect(view.inspector?.title.kinds).toEqual([]);
-    expect(view.inspector?.dependsOn).toEqual([52]);
+    expect(view.inspector?.dependsOn).toEqual([{ number: 52, state: "closed" }]);
     expect(view.inspector?.synthetic).toEqual({ pullRequests: [], checks: [] });
+  });
+
+  it("inspecting55.showsEachDependencyWithItsStateOnTheWholeBoardEvenWhenTheFilterHidesIt", () => {
+    const view = viewOf(run(filter(OPEN), inspect(55)));
+
+    expect(view.inspector?.dependsOn).toEqual([
+      { number: 49, state: "open" },
+      { number: 50, state: "open" },
+      { number: 51, state: "closed" },
+      { number: 52, state: "closed" },
+      { number: 53, state: "open" },
+      { number: 54, state: "open" },
+      { number: 59, state: "open" },
+    ]);
   });
 
   it("inspecting59.carriesItsSyntheticPullRequestAndChecks", () => {
@@ -361,6 +375,22 @@ describe("completing the step", () => {
       ["Applied Closed", true],
       ["Inspected #999", true],
     ]);
+  });
+});
+
+describe("the line under the encoded text", () => {
+  it("encodedLine.theHostileTitle.listsEachCharacterAndTheEntityItBecame", () => {
+    expect(encodedLine(escapeReport(HOSTILE_TITLE))).toBe(
+      "Encoded: & → &amp; · < → &lt; · > → &gt; · \" → &quot; · ' → &#39;",
+    );
+  });
+
+  it("encodedLine.aBenignTitle.saysNothingWasChanged", () => {
+    expect(encodedLine(escapeReport("plain text"))).toBe("No special characters, so the output is the same text.");
+  });
+
+  it("encodedLine.oneCharacter.listsOnlyThatOne", () => {
+    expect(encodedLine(escapeReport("a < b"))).toBe("Encoded: < → &lt;");
   });
 });
 

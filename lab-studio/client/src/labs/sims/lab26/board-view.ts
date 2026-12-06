@@ -49,7 +49,8 @@ export interface InspectorView {
   number: number;
   title: EscapeReport;
   labels: readonly EscapeReport[];
-  dependsOn: readonly number[];
+  /** What the issue waits for, each with its state on the whole board (null when the board does not hold it). */
+  dependsOn: readonly { number: number; state: string | null }[];
   /** Synthetic: the fixture layers these on the real issue graph. */
   synthetic: { pullRequests: readonly LinkedPr[]; checks: readonly CheckRun[] };
 }
@@ -149,9 +150,19 @@ function inspectorOf(board: BoardFixture, rows: readonly Row[], inspected: numbe
     number: issue.number,
     title: escapeReport(issue.title ?? ""),
     labels: (issue.labels ?? []).map(escapeReport),
-    dependsOn: [...(issue.dependsOn ?? [])],
+    dependsOn: (issue.dependsOn ?? []).map((number) => ({
+      number,
+      state: board.issues.find((candidate) => candidate.number === number)?.state ?? null,
+    })),
     synthetic: { pullRequests: [...(issue.linkedPRs ?? [])], checks: [...(issue.checks ?? [])] },
   };
+}
+
+/** The line under an encoded text: each special character it held and the entity it became, or that there was none. */
+export function encodedLine(report: EscapeReport): string {
+  return report.kinds.length === 0
+    ? "No special characters, so the output is the same text."
+    : `Encoded: ${report.kinds.map((kind) => `${kind.char} → ${kind.entity}`).join(" · ")}`;
 }
 
 function todoOf(state: BoardState): TodoItem[] {

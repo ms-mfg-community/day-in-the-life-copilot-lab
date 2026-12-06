@@ -1,0 +1,410 @@
+/* ───────── Lab 26 board simulation (client/src/labs/sims/lab26) ─────────
+   Sits inside a kit SimFrame, in the manual column (about 454 px wide, about 190 px on a 390 px phone). Studio colours: green for
+   ready, amber for blocked, grey for closed, blue for the row being inspected. Colour is never the only signal: every status is a
+   word beside a glyph, every row's left edge is a shape as well as a colour (solid, double, dotted), a pressed toggle is a filled
+   button with a dot, and the checklist changes its words and not only its mark. Nothing animates and nothing transitions, so there
+   is nothing for prefers-reduced-motion to turn off. Variables come from styles.css. Every rule is scoped under .brd, so none of it
+   reaches the manual's own prose, tables or code. */
+
+.manual .brd {
+  --brd-ok: #17692e;
+  --brd-warn: #7a5806;
+  --brd-quiet: #3c4650;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.manual .brd p,
+.manual .brd li,
+.manual .brd dd,
+.manual .brd dt {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* ── where the board came from ────────────────────────────────────────────── */
+
+.manual .brd .brd-source {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.manual .brd .brd-mode {
+  justify-self: start;
+  padding: 2px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #6b4e06;
+  background: var(--sim-soft);
+  border: 1px solid rgba(184, 134, 15, 0.55);
+  border-radius: 99px;
+}
+
+.brd .brd-facts {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
+
+.brd .brd-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+}
+
+.manual .brd .brd-facts dt {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brd-quiet);
+}
+
+.manual .brd .brd-facts dd {
+  flex: 1 1 8em;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+/* ── controls ─────────────────────────────────────────────────────────────── */
+
+.brd .brd-controls {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.brd .brd-group {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.brd .brd-label,
+.brd .brd-k {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--brd-quiet);
+}
+
+.brd .brd-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.brd .brd-choice,
+.brd .brd-inspect {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 10px;
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.brd .brd-choice:hover,
+.brd .brd-inspect:hover {
+  border-color: var(--live-deep);
+}
+
+/* The Inspect button is a short word that must stay whole: when there is no room beside the status it takes a line of its own. */
+.brd .brd-inspect {
+  flex: none;
+  white-space: nowrap;
+}
+
+.brd .brd-choice[aria-pressed="true"],
+.brd .brd-inspect[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.brd .brd-choice[aria-pressed="true"]::before,
+.brd .brd-inspect[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.brd button:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.manual .brd .brd-summary {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ── the rows ─────────────────────────────────────────────────────────────── */
+
+.brd .brd-rows {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manual .brd .brd-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid #8794a1;
+  border-radius: 8px;
+}
+
+.brd .brd-row.brd-ready {
+  border-left-color: var(--brd-ok);
+}
+
+.brd .brd-row.brd-blocked {
+  border-left-color: var(--brd-warn);
+  border-left-style: double;
+}
+
+.brd .brd-row.brd-closed {
+  border-left-style: dotted;
+}
+
+.brd .brd-row.is-inspected {
+  background: var(--live-soft);
+}
+
+.manual .brd .brd-num {
+  grid-column: 1;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--brd-quiet);
+}
+
+.manual .brd .brd-title {
+  grid-column: 2;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.brd .brd-meta {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.brd .brd-status {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.brd .brd-ready .brd-status {
+  color: var(--brd-ok);
+}
+
+.brd .brd-blocked .brd-status {
+  color: var(--brd-warn);
+}
+
+.brd .brd-closed .brd-status {
+  color: var(--brd-quiet);
+}
+
+/* A glyph in front of each status word, so the mark is a shape as well as a colour; the word still says it. */
+.brd .brd-ready .brd-status::before {
+  content: "✓ ";
+  content: "✓ " / "";
+}
+
+.brd .brd-blocked .brd-status::before {
+  content: "! ";
+  content: "! " / "";
+}
+
+.brd .brd-closed .brd-status::before {
+  content: "✕ ";
+  content: "✕ " / "";
+}
+
+.brd .brd-aside {
+  padding: 6px 10px;
+  background: var(--sim-soft);
+  border-left: 3px solid var(--sim);
+  border-radius: 0 6px 6px 0;
+}
+
+/* ── the escaping inspector ───────────────────────────────────────────────── */
+
+.brd .brd-inspector {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: var(--paper-raise);
+  border: 1px dashed #8794a1;
+  border-radius: 6px;
+}
+
+.manual .brd .brd-h {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+
+.manual .brd .brd-k {
+  margin: 6px 0 2px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--brd-quiet);
+}
+
+.brd .brd-code {
+  margin: 0;
+  padding: 6px 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.manual .brd .brd-small {
+  font-size: 12.5px;
+  color: var(--brd-quiet);
+}
+
+.brd .brd-text {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* ── what is left, and what the board is made of ──────────────────────────── */
+
+.brd .brd-todo {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.brd .brd-todo ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manual .brd .brd-todo li {
+  margin: 0;
+  padding: 0;
+}
+
+.manual .brd .brd-todo li[data-done="true"] {
+  font-weight: 600;
+  color: var(--brd-ok);
+}
+
+.manual .brd .brd-bundled {
+  font-size: 12.5px;
+  color: var(--brd-quiet);
+}
+
+.manual .brd details.kit-drawer {
+  margin: 0;
+}
+
+/* ── the kit's completion chip ────────────────────────────────────────────────
+   ghcp-was-here: kit bug. SimFrame's ".sim-chip" is white-space: nowrap, so "✓ Step complete" is about 132 px wide whatever room the
+   frame's head has. At 390 px the studio leaves the manual about 190 px and the head about 108 px, so the chip sticks out of the
+   frame and the frame scrolls sideways the moment the step is complete. Inside this lab's frame (lab26.tsx wraps it in .brd-frame)
+   the chip may wrap instead. It is one line wherever it fits, so wide columns look as they did. Drop this rule and the wrapper
+   when the kit's chip wraps by itself. */
+
+.manual .brd-frame .sim-chip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+/* On a phone the studio leaves the manual about 190 px beside its rail: the rows stack their number, title and status in one column
+   and give up some of their padding, and the Inspect button keeps its own line before it would be squeezed. */
+@media (max-width: 640px) {
+  .manual .brd .brd-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 6px 8px;
+  }
+
+  .manual .brd .brd-num,
+  .manual .brd .brd-title,
+  .brd .brd-meta {
+    grid-column: 1;
+  }
+
+  .brd .brd-inspector {
+    padding: 6px 8px;
+  }
+}
+
+@media (forced-colors: active) {
+  .brd .brd-choice[aria-pressed="true"],
+  .brd .brd-inspect[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brd,
+  .brd * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

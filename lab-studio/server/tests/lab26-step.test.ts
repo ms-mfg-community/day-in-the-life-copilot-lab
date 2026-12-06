@@ -1,0 +1,413 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Children, Fragment, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { EPIC_001_BOARD } from "../../client/src/labs/sims/lab26/fixture.js";
+
+/**
+ * Lab 26's first step as the learner receives it: a simulation that completes the step, in a kit SimFrame, in front of an optional
+ * signed-in bench. These read the real step through the same module graph the studio builds and render its body the way
+ * phase6-rendered does, so a step that reached for window or document while rendering fails here. They also read the simulation's
+ * own source, because two of its promises are about what the code never does: it never turns a string into markup, and it never
+ * reaches for the browser or the network.
+ */
+
+const here = dirname(fileURLToPath(import.meta.url));
+const client = resolve(here, "../../client/src");
+const sims = resolve(client, "labs/sims/lab26");
+
+interface Step {
+  key: string;
+  title: string;
+  kind: string;
+  verifyId?: string;
+  quiz?: boolean;
+  simCompletes?: boolean;
+  body: ReactNode;
+}
+
+interface Lab {
+  id: string;
+  steps: Step[];
+}
+
+interface Props {
+  children?: ReactNode;
+  path?: string;
+  lines?: string[];
+  completesStep?: string;
+  title?: unknown;
+  [key: string]: unknown;
+}
+
+let lab: Lab;
+
+beforeAll(async () => {
+  const curriculum = await vi.importActual<{ labs: Lab[]; labIndexById: (id: string) => number }>(
+    resolve(client, "labs/index.ts"),
+  );
+  lab = curriculum.labs[curriculum.labIndexById("lab26")] as Lab;
+});
+
+const step = (key: string): Step => {
+  const found = lab.steps.find((candidate) => candidate.key === key);
+  if (!found) throw new Error(`Lab 26 has no step ${key}`);
+  return found;
+};
+
+const html = (node: ReactNode): string => renderToStaticMarkup(createElement(Fragment, null, node));
+
+function elements(node: ReactNode): ReactElement<Props>[] {
+  return Children.toArray(node).flatMap((child) => {
+    if (!isValidElement<Props>(child)) return [];
+    return [child, ...elements(child.props.children)];
+  });
+}
+
+const CANVAS = "lab26/canvas";
+const frameOf = (markup: string): string => /<section class="sim-frame"[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
+
+describe("lab26/canvas is a simulation that completes the step", () => {
+  it("step.flags.areASimulationWithAnOptionalBenchVerifier", () => {
+    const first = step(CANVAS);
+
+    expect(first).toMatchObject({ kind: "sim", verifyId: CANVAS, simCompletes: true });
+    expect(first.quiz).toBeFalsy();
+    expect(first.title).toBe("Filter the board and inspect escaped text");
+  });
+
+  it("step.stillHasBothOfItsOriginalKeys", () => {
+    expect(lab.steps.map((candidate) => candidate.key)).toEqual(["lab26/canvas", "lab26/trust"]);
+  });
+
+  it("body.startsWithThePrivilegeNoteSoThePinnedBoundaryContractHolds", () => {
+    expect(html(step(CANVAS).body).startsWith('<div class="note"><strong>Privilege and admin boundary.</strong>')).toBe(true);
+  });
+
+  it("body.hasExactlyOneSimFrameBoundToTheStepsOwnKey", () => {
+    const frames = elements(step(CANVAS).body).filter((element) => element.props.completesStep !== undefined);
+
+    expect(frames).toHaveLength(1);
+    expect(frames[0]?.props.completesStep).toBe(CANVAS);
+    expect(frames[0]?.props.title).toBe("The sdlc-board canvas");
+  });
+
+  it("body.theSimulation.isAmberBadgedAndSaysItIsSimulatedWithNoSecondFrame", () => {
+    const markup = html(step(CANVAS).body);
+
+    expect(markup.match(/<section class="sim-frame"/g)).toHaveLength(1);
+    expect(markup).toContain('<span class="badge sim">simulated</span>');
+    expect(markup).toContain("Simulated in your browser");
+  });
+
+  it("body.theNote.thenTheSimulation.thenTheReference", () => {
+    const markup = html(step(CANVAS).body);
+    const at = (needle: string): number => markup.indexOf(needle);
+
+    expect(at('<section class="sim-frame"')).toBeGreaterThan(at("Privilege and admin boundary."));
+    expect(at("Reference: the three canvases")).toBeGreaterThan(at('<section class="sim-frame"'));
+  });
+
+  it("body.theSimulationOpensWithItsInvitationBeforeAnyControl", () => {
+    const frame = frameOf(html(step(CANVAS).body));
+
+    expect(frame).toContain("Filter the board, then feed it a hostile title.");
+    expect(frame.indexOf("feed it a hostile title")).toBeLessThan(frame.indexOf('aria-pressed="'));
+  });
+
+  it("body.theReferenceDrawer.keepsTheThreeCanvasesTheirModesAndThePolicyAndIsClosed", () => {
+    const markup = html(step(CANVAS).body);
+    const reference =
+      /<details class="kit-drawer"><summary>Reference: the three canvases, their modes and who must allow what<\/summary>([\s\S]*?)<\/details>/.exec(
+        markup,
+      )?.[1] ?? "";
+
+    for (const canvas of ["sdlc-board", "code-map", "release-composer"]) expect(reference, canvas).toContain(`<code>${canvas}</code>`);
+    expect(reference).toContain("<strong>Modes.</strong>");
+    expect(reference).toContain("<strong>Policy.</strong>");
+    expect(reference).toContain("project-scoped");
+    expect(reference).not.toContain("Run it ▸");
+  });
+});
+
+describe("the board at the start, as the step renders it", () => {
+  const frame = (): string => frameOf(html(step(CANVAS).body));
+  const buttons = (markup: string): [string, string][] =>
+    [...markup.matchAll(/<button type="button" class="brd-choice" aria-pressed="(true|false)">([^<]*)<\/button>/g)].map(
+      (match) => [match[2] ?? "", match[1] ?? ""],
+    );
+
+  it("mode.saysSimulatedFixtureAndTheFixturesOwnThreeFacts", () => {
+    const markup = frame();
+
+    expect(markup).toContain('data-brd="mode">Simulated · Fixture</p>');
+    expect(markup).toContain(`<dd data-brd="sourceRepo">${EPIC_001_BOARD.sourceRepo}</dd>`);
+    expect(markup).toContain(`<dd data-brd="capturedAt">${EPIC_001_BOARD.capturedAt}</dd>`);
+    expect(markup).toContain(`<dd data-brd="schemaVersion">${EPIC_001_BOARD.schemaVersion}</dd>`);
+  });
+
+  it("filters.areToggleButtonsAndAllAndAnyLabelAndTheEpicBoardAreTheOnesPressed", () => {
+    expect(buttons(frame())).toEqual([
+      ["EPIC-001 board", "true"],
+      ["Adversarial board", "false"],
+      ["All", "true"],
+      ["Open", "false"],
+      ["Closed", "false"],
+      ["Any label", "true"],
+      ["agentic-workflows", "false"],
+      ["documentation", "false"],
+      ["enterprise-harness", "false"],
+    ]);
+  });
+
+  it("rows.areTenInFixtureOrderEachWithItsOwnInspectToggleAndNoneInspected", () => {
+    const markup = frame();
+    const numbers = [...markup.matchAll(/data-brd-row="(\d+)"/g)].map((match) => Number(match[1]));
+    const inspect = [...markup.matchAll(/<button type="button" class="brd-inspect" aria-pressed="(true|false)" aria-label="Inspect #(\d+)">Inspect<\/button>/g)];
+
+    expect(numbers).toEqual(EPIC_001_BOARD.issues.map((issue) => issue.number));
+    expect(inspect.map((match) => Number(match[2]))).toEqual(numbers);
+    expect(inspect.every((match) => match[1] === "false")).toBe(true);
+    expect(markup).not.toContain('data-brd="inspector"');
+  });
+
+  it("rows.carryTheRealStatusesAndEveryTitleIsEscapedTextNotMarkup", () => {
+    const markup = frame();
+    const row = (issue: number): string => new RegExp(`<li[^>]*data-brd-row="${issue}"[\\s\\S]*?</li>`).exec(markup)?.[0] ?? "";
+
+    expect(row(53)).toContain('data-brd="status">ready</span>');
+    expect(row(59)).toContain('data-brd="status">blocked by 53</span>');
+    expect(row(52)).toContain('data-brd="status">closed</span>');
+    expect(row(53)).toContain('<p class="brd-title" data-brd="title">Lab 24 - notification funnel and executable tasks (EPIC-001 U4)</p>');
+  });
+
+  it("summary.saysAllTenOfTen", () => {
+    expect(frame()).toContain('data-brd="summary">All: 10 of 10 issues</p>');
+  });
+
+  it("checklist.startsWithThreeThingsToDoAndNoneDone", () => {
+    const todo = /<div class="brd-todo"[\s\S]*?<\/div>/.exec(frame())?.[0] ?? "";
+
+    expect(todo).toContain("To finish this step");
+    expect(todo.match(/data-done="false"/g)).toHaveLength(3);
+    expect(todo).not.toContain('data-done="true"');
+    expect(todo).toContain("Apply Open");
+    expect(todo).toContain("Apply Closed");
+    expect(todo).toContain("Inspect #999 on the adversarial board");
+  });
+
+  it("bundledLine.saysTheHelpersAreTheBundledExampleNotTheLearnersWorkspaceCode", () => {
+    const line = /<p class="brd-bundled"[^>]*>([^<]*)<\/p>/.exec(frame())?.[1] ?? "";
+
+    expect(line).toContain("computeReadiness, filterByLabel and escapeHtml");
+    expect(line).toContain("bundled example");
+    expect(line).toContain("not your workspace code");
+  });
+
+  it("fixtureDetails.isAClosedDrawerHoldingTheEpicTheNoteAndTheSyntheticRuns", () => {
+    const drawer = /<details class="kit-drawer"><summary>Fixture details[\s\S]*?<\/details>/.exec(frame())?.[0] ?? "";
+
+    expect(drawer).toContain("synthetic");
+    expect(drawer).toContain("Epic #47");
+    expect(drawer).toContain("weekly-content-audit");
+    expect(drawer).toContain("Fixture note:");
+  });
+
+  it("markup.usesNoClassOrControlLabelTheCardTestsLookFor", () => {
+    const markup = frame();
+    const classes = [...markup.matchAll(/class="([^"]*)"/g)].flatMap((match) => (match[1] ?? "").split(/\s+/));
+
+    expect(markup.length).toBeGreaterThan(0);
+    for (const reserved of ["snippet", "note", "verify-card", "quiz"]) expect(classes, reserved).not.toContain(reserved);
+    expect(classes.filter((token) => token === "idg" || token.startsWith("idg-"))).toEqual([]);
+    for (const label of ["Run it ▸", "Insert for me ▸", "Written ✓", "Verify ▸", "Verify again", "Check answer ▸", "Mark complete ▸", "Send to Copilot ▸"]) {
+      expect(markup, label).not.toContain(label);
+    }
+  });
+
+  it("markup.holdsNoScriptElementNoImageAndNoInlineEventHandler", () => {
+    const markup = frame();
+
+    expect(markup).not.toMatch(/<script\b/i);
+    expect(markup).not.toMatch(/<img\b/i);
+    expect(markup).not.toMatch(/\son[a-z]+=/i);
+  });
+});
+
+// ── what the simulation's own source never does ──────────────────────────────────────────────────────────────────────────────
+
+/** Where a source file turns a string into markup, which is the thing escapeHtml exists to make safe and this board never needs. */
+const MARKUP_SINKS = new Set([
+  "dangerouslySetInnerHTML",
+  "innerHTML",
+  "outerHTML",
+  "insertAdjacentHTML",
+  "createContextualFragment",
+  "srcdoc",
+  "srcDoc",
+]);
+
+/** The browser and network globals a simulation must not touch: a step body is server-rendered, and the board promises no requests. */
+const BROWSER_GLOBALS = new Set([
+  "window",
+  "document",
+  "localStorage",
+  "sessionStorage",
+  "matchMedia",
+  "navigator",
+  "fetch",
+  "XMLHttpRequest",
+  "WebSocket",
+  "EventSource",
+  "eval",
+]);
+
+const parse = (source: string): ts.SourceFile =>
+  ts.createSourceFile("sample.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+
+function walk(source: string, onNode: (node: ts.Node) => void): void {
+  const visit = (node: ts.Node): void => {
+    onNode(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(source));
+}
+
+/**
+ * Every use in code, never in a comment or a string, of a markup sink: a JSX attribute, a property read or written, a string-keyed
+ * element access or an object key with one of those names.
+ */
+function markupSinksIn(source: string): string[] {
+  const found: string[] = [];
+  walk(source, (node) => {
+    if (ts.isJsxAttribute(node)) found.push(node.name.getText());
+    else if (ts.isPropertyAccessExpression(node)) found.push(node.name.text);
+    else if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
+      found.push(node.argumentExpression.text);
+    } else if (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) found.push(node.name.getText());
+  });
+  return found.filter((name) => MARKUP_SINKS.has(name));
+}
+
+/**
+ * Every use in code of a browser or network global as a free identifier. The `b` of `a.b`, a JSX attribute's name and an object
+ * key are names that happen to match, not uses of the global, so they do not count.
+ */
+function browserGlobalsIn(source: string): string[] {
+  const found: string[] = [];
+  walk(source, (node) => {
+    if (!ts.isIdentifier(node) || !BROWSER_GLOBALS.has(node.text)) return;
+    const parent = node.parent;
+    const isName =
+      ((ts.isPropertyAccessExpression(parent) || ts.isJsxAttribute(parent)) && parent.name === node) ||
+      ((ts.isPropertyAssignment(parent) || ts.isShorthandPropertyAssignment(parent)) && parent.name === node);
+    if (!isName) found.push(node.text);
+  });
+  return found;
+}
+
+function simSources(): { file: string; source: string }[] {
+  return readdirSync(sims)
+    .filter((file) => /\.tsx?$/.test(file))
+    .map((file) => ({ file, source: readFileSync(resolve(sims, file), "utf8") }));
+}
+
+describe("the simulation's source never turns a string into markup and never reaches for the browser", () => {
+  it("scanner.markupSinks.findsEachFormInCodeAndIgnoresCommentsAndStrings", () => {
+    const bad = [
+      "const a = <div dangerouslySetInnerHTML={{ __html: t }} />;",
+      "el.innerHTML = t;",
+      "el.outerHTML = t;",
+      "el.insertAdjacentHTML('beforeend', t);",
+      "range.createContextualFragment(t);",
+      "const b = <iframe srcDoc={t} />;",
+      "const c = <iframe srcdoc={t} />;",
+      "const d = { dangerouslySetInnerHTML: t };",
+      "el['innerHTML'] = t;",
+    ];
+    const clean = [
+      "// innerHTML is what escapeHtml guards, and dangerouslySetInnerHTML is never used",
+      "/* srcdoc */ const t = 1;",
+      'const s = "<img src=x onerror=alert(1)> innerHTML dangerouslySetInnerHTML";',
+      "const u = <p>{title}</p>;",
+    ];
+
+    for (const source of bad) expect(markupSinksIn(source), source).not.toEqual([]);
+    for (const source of clean) expect(markupSinksIn(source), source).toEqual([]);
+  });
+
+  it("scanner.browserGlobals.findsEachAndIgnoresPropertiesOfTheSameName", () => {
+    const bad = [
+      "const w = window.innerWidth;",
+      "document.title = 'x';",
+      "localStorage.setItem('a', 'b');",
+      "matchMedia('(prefers-reduced-motion)');",
+      "fetch('/api');",
+      "new WebSocket('ws://x');",
+      "eval('1');",
+    ];
+    const clean = ["const x = props.window;", "const y = { fetch: 1 };", "// window document fetch", "const z = 'localStorage';"];
+
+    for (const source of bad) expect(browserGlobalsIn(source), source).not.toEqual([]);
+    for (const source of clean) expect(browserGlobalsIn(source), source).toEqual([]);
+  });
+
+  it("sims.lab26.hasSourcesToScan_includingTheComponentAndItsParts", () => {
+    const files = simSources().map((entry) => entry.file);
+
+    expect(files).toEqual(expect.arrayContaining(["Board.tsx", "BoardParts.tsx", "board.ts", "board-state.ts", "board-view.ts", "fixture.ts"]));
+  });
+
+  it("sims.lab26.useNoMarkupSinkInAnyFile", () => {
+    for (const { file, source } of simSources()) expect(markupSinksIn(source), file).toEqual([]);
+  });
+
+  it("sims.lab26.touchNoBrowserOrNetworkGlobalInAnyFile", () => {
+    for (const { file, source } of simSources()) expect(browserGlobalsIn(source), file).toEqual([]);
+  });
+
+  it("sims.lab26.holdNoStepKeyLiteralForTheLabContentParserToMisread", () => {
+    // lab-content.test.ts reads step keys from the text `key: "labNN/..."` in labNN.tsx; data kept in sims/ must never look like one.
+    for (const { file, source } of simSources()) expect(source, file).not.toMatch(/\bkey:\s*"lab\d{2}\//);
+  });
+
+  it("sims.lab26.importNothingFromOutsideLabStudio", () => {
+    for (const { file, source } of simSources()) {
+      for (const match of source.matchAll(/\bfrom\s+["'](\.{1,2}\/[^"']*)["']/g)) {
+        const target = resolve(sims, match[1] ?? "");
+        expect(target.startsWith(resolve(client, "..")), `${file} imports ${match[1]}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe("the kit's completion chip may wrap inside Lab 26's frame", () => {
+  // ghcp-was-here: kit bug. SimFrame's .sim-chip is white-space: nowrap, so "✓ Step complete" is wider than the frame's head in the
+  // 190 px manual column of a 390 px phone and the frame scrolls sideways once the step is complete. A stylesheet cannot be laid
+  // out here, so this checks the pair the workaround is made of (the wrapper and the rule scoped to it); the browser test in
+  // tests/labs/studio-sim-lab26.mjs measures that the frame fits.
+  const rulesTouchingTheChip = (): { selector: string; declarations: string }[] => {
+    const css = readFileSync(resolve(sims, "board.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map((match) => ({ selector: (match[1] ?? "").trim(), declarations: match[2] ?? "" }))
+      .filter((rule) => rule.selector.includes("sim-chip"));
+  };
+
+  it("body.theSimFrame.sitsDirectlyInsideTheWrapperTheChipRuleIsScopedTo", () => {
+    expect(html(step(CANVAS).body)).toContain('<div class="brd-frame"><section class="sim-frame"');
+  });
+
+  it("css.theChipRule.letsTheChipWrapAndBreakAnywhere", () => {
+    const [rule] = rulesTouchingTheChip();
+
+    expect(rule?.declarations).toMatch(/white-space:\s*normal/);
+    expect(rule?.declarations).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+
+  it("css.theChipRule.reachesOnlyTheChipInsideLab26sOwnWrapperAndNeverAnotherLabsFrame", () => {
+    expect(rulesTouchingTheChip().map((rule) => rule.selector)).toEqual([".manual .brd-frame .sim-chip"]);
+  });
+});
