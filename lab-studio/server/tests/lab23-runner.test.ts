@@ -12,6 +12,7 @@ import {
   canWork,
   currentStep,
   initialState,
+  movesFocus,
   reduce,
   stepState,
   viewOf,
@@ -470,6 +471,13 @@ describe("the reducer", () => {
     }
     return Object.freeze(value);
   };
+
+  it("movesFocus.onlyTheActionsThatChangeTheDecisionPoint.moveKeyboardFocus", () => {
+    // Run, answer and resume change what the learner must do next, so focus follows. The work outside the run does not:
+    // the learner pressed one of its buttons and is about to press the other, so focus stays where they left it.
+    expect([next, approve, reject, resume].map(movesFocus)).toEqual([true, true, true, true]);
+    expect([fix, refreshQa].map(movesFocus)).toEqual([false, false]);
+  });
 
   it("reduce.everyAction.returnsANewStateAndNeverMutatesTheOldOne", () => {
     let state = freeze(initialState());

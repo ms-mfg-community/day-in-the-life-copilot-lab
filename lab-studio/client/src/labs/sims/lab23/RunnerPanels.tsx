@@ -64,7 +64,9 @@ export function QaPanel({ qa }: { qa: QaView }): JSX.Element {
       <h3>
         <code>qa-review.md</code> · QA run {qa.run}
       </h3>
-      <p className="wfr-label">Illustrative sample, filled in from the qa-review template.</p>
+      <p className="wfr-label">
+        <code>{qa.file}</code> · illustrative sample, filled in from the qa-review template.
+      </p>
       <p>
         <strong>Verdict: {qa.verdict}</strong> · Met {counts.met} · Partial {counts.partial} · Unmet {counts.unmet}{" "}
         · Unverified {counts.unverified}

@@ -215,6 +215,7 @@
 }
 
 .manual .wfr .wfr-btn {
+  max-width: 100%;
   min-height: 36px;
   padding: 6px 14px;
   font-family: var(--mono);
@@ -225,6 +226,9 @@
   border: 1.5px solid #8794a1;
   border-radius: 8px;
   cursor: pointer;
+  /* A button's text does not wrap by default, so a long label would push past a very narrow column. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .manual .wfr .wfr-btn:hover {

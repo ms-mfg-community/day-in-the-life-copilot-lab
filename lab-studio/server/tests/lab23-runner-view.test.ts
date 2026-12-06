@@ -202,6 +202,7 @@ describe("the runner parked at review-qa", () => {
     expect(text).toContain("Unverified 1");
     expect(text).toContain("QA run 1");
     expect(text).toContain("no test or command output cites it");
+    expect(text).toContain("specs/001-enrollment-cap/qa-review.md");
     expect(text).toMatch(/illustrative/i);
   });
 

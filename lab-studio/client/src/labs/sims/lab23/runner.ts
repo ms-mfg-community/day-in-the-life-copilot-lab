@@ -238,3 +238,12 @@ export function reduce(state: RunnerState, action: RunnerAction): RunnerState {
       return refreshQa(state);
   }
 }
+
+/**
+ * Whether keyboard focus should follow the run to its next decision after this action. Run, answer and resume change what the
+ * learner must do next. The two controls for the work outside the run do not: the learner pressed one and is about to press the
+ * other, so focus stays on the button they used.
+ */
+export function movesFocus(action: RunnerAction): boolean {
+  return action.type !== "fix" && action.type !== "refresh-qa";
+}
