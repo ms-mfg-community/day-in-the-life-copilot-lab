@@ -15,18 +15,8 @@ import {
   searchStack,
   sourceLine,
   sourceOf,
-  type CommandName,
   type ConfigName,
 } from "../../client/src/labs/sims/lab22/catalog-stack.js";
-import {
-  catalogAnnouncement,
-  initialCatalog,
-  outcomeSentence,
-  outputOf,
-  reduceCatalog,
-  type CatalogAction,
-  type CatalogScene,
-} from "../../client/src/labs/sims/lab22/catalog-scene.js";
 import {
   BUILT_IN_COMMUNITY,
   BUILT_IN_DEFAULT,
@@ -44,9 +34,9 @@ import {
 } from "../../client/src/labs/sims/lab22/fixture-catalog.js";
 
 /**
- * The catalog simulation's decisions, apart from the component that renders them: how Spec Kit picks the catalogs, what a search
- * and an install-by-ID do with them, and what the learner sees change as the project's config does. lab22-catalog-parity.test.ts
- * holds the same logic and its data to the real fixture files.
+ * The catalog simulation's logic, apart from the component that renders it and the scene it keeps: how Spec Kit picks the
+ * catalogs, what a search and an install-by-ID do with them, and what each prints. lab22-catalog-scene.test.ts holds the scene and
+ * what a screen reader hears; lab22-catalog-parity.test.ts holds this logic and its data to the real fixture files.
  */
 
 const catalog = (overrides: Partial<Catalog> & Pick<Catalog, "name">): Catalog => ({
@@ -58,10 +48,6 @@ const catalog = (overrides: Partial<Catalog> & Pick<Catalog, "name">): Catalog =
   sampleIds: [],
   ...overrides,
 });
-
-const play = (...actions: readonly CatalogAction[]): CatalogScene => actions.reduce(reduceCatalog, initialCatalog);
-const config = (name: ConfigName): CatalogAction => ({ type: "config", config: name });
-const run = (command: CommandName): CatalogAction => ({ type: "run", command });
 
 describe("the active catalogs of each config", () => {
   it("activeCatalogs.noProjectFile.isTheBuiltInDefaultThenCommunity", () => {
@@ -339,113 +325,4 @@ describe("what a command prints under each config", () => {
 
     expect(everything.filter((text) => /\binstalled\b|✓/i.test(text))).toEqual([]);
   });
-});
-
-describe("the scene a learner moves through", () => {
-  it("initialCatalog.theFirstView.isTheBuiltInsWithNoCommandRunAndContosoSddInstalled", () => {
-    expect(initialCatalog).toEqual({ config: "builtin", ran: null, installed: ["contoso-sdd v1.0.0"] });
-  });
-
-  it("outputOf.beforeAnyCommand.isNull", () => {
-    expect(outputOf(initialCatalog)).toBeNull();
-  });
-
-  it("reduceCatalog.choosingAConfig.changesItAndKeepsTheLastCommand", () => {
-    const scene = play(run("search"), config("org"));
-
-    expect([scene.config, scene.ran]).toEqual(["org", "search"]);
-  });
-
-  it("reduceCatalog.choosingTheConfigAlreadyInForce.returnsTheSameScene", () => {
-    expect(reduceCatalog(initialCatalog, config("builtin"))).toBe(initialCatalog);
-  });
-
-  it("reduceCatalog.runningACommand.recordsItAndKeepsTheConfig", () => {
-    const scene = play(config("redeclared"), run("install"));
-
-    expect([scene.config, scene.ran]).toEqual(["redeclared", "install"]);
-  });
-
-  it("reduceCatalog.theSearchIsFoundThenLostThenBack.followsTheConfig", () => {
-    const outcomes = [
-      play(run("search")),
-      play(run("search"), config("org")),
-      play(run("search"), config("org"), config("redeclared")),
-    ].map((scene) => outputOf(scene)?.outcome);
-
-    expect(outcomes).toEqual(["found", "none", "found"]);
-  });
-
-  it("reduceCatalog.theWholeStory.endsRefusedWithTheInstalledPresetsUnchanged", () => {
-    const scene = play(run("search"), config("org"), config("redeclared"), run("install"));
-
-    expect([outputOf(scene)?.outcome, scene.installed]).toEqual(["refused", initialCatalog.installed]);
-  });
-
-  it.each(CONFIG_NAMES.flatMap((name) => (["search", "install"] as const).map((command) => [name, command] as const)))(
-    "reduceCatalog.%s.%s.neverChangesWhatIsInstalled",
-    (name, command) => {
-      expect(play(config(name), run(command)).installed).toBe(initialCatalog.installed);
-    },
-  );
-
-  it("reduceCatalog.anyMove.neverMutatesTheSceneItWasGiven", () => {
-    const before = JSON.stringify(initialCatalog);
-
-    play(config("org"), run("search"), config("redeclared"), run("install"));
-
-    expect(JSON.stringify(initialCatalog)).toBe(before);
-  });
-});
-
-describe("what a screen reader is told", () => {
-  const said = (prev: CatalogScene, action: CatalogAction): string => catalogAnnouncement(prev, reduceCatalog(prev, action), action);
-
-  it("announcement.applyingTheOrgOnlyFileWithNoCommandRun.saysCommunityIsNoLongerActive", () => {
-    expect(said(initialCatalog, config("org"))).toBe(
-      "Org-only project config applied. The file replaces the built-ins, so community is no longer active.",
-    );
-  });
-
-  it("announcement.applyingTheOrgOnlyFileAfterASearch.saysWhatTheSearchPrintsNow", () => {
-    const searched = play(run("search"));
-
-    expect(said(searched, config("org"))).toContain("Run again: specify preset search governance found no presets. Exit 0.");
-  });
-
-  it("announcement.redeclaringCommunityAfterASearch.saysTheSampleIsBack", () => {
-    const lost = play(run("search"), config("org"));
-
-    expect(said(lost, config("redeclared"))).toContain("found the illustrative sample community-governance, from the community catalog");
-  });
-
-  it("announcement.aSearch.saysWhatItFound", () => {
-    expect(said(initialCatalog, run("search"))).toBe(
-      "specify preset search governance found the illustrative sample community-governance, from the community catalog. Exit 0.",
-    );
-  });
-
-  it("announcement.aRefusedInstall.saysNothingWasInstalled", () => {
-    const sentence = said(play(config("redeclared")), run("install"));
-
-    expect(sentence).toContain("was refused: the community catalog is discovery-only. Exit 1. Installed presets are unchanged.");
-  });
-
-  it("announcement.anInstallOfAnIdNoCatalogLists.saysItIsNotFound", () => {
-    expect(said(play(config("org")), run("install"))).toContain("failed: not found in catalog");
-  });
-
-  it("announcement.choosingTheConfigAlreadyInForce.saysNothing", () => {
-    expect(said(initialCatalog, config("builtin"))).toBe("");
-  });
-
-  it.each(CONFIG_NAMES.flatMap((name) => (["search", "install"] as const).map((command) => [name, command] as const)))(
-    "outcomeSentence.%s.%s.nameTheCommandAndItsExitCode",
-    (name, command) => {
-      const output = runCommand(name, command);
-
-      expect(outcomeSentence(output)).toContain(`${output.command} `);
-      expect(outcomeSentence(output)).toContain(`Exit ${output.exit}.`);
-    },
-  );
 });
