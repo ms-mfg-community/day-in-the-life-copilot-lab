@@ -215,23 +215,38 @@ export const lab22: Lab = {
               <code>~/.specify/preset-catalogs.yml</code>, then the built-in{" "}
               <code>default</code> + <code>community</code> stack.
             </p>
-            <Note>
-              The Contoso URLs are illustrative and nothing here fetches them, so{" "}
-              <code>contoso-approved</code> lists nothing. In your org its{" "}
-              <code>catalog.json</code> would list <code>contoso-sdd</code>,
-              tagged <code>governance</code>. <code>community-governance</code> is
-              the lab figure&apos;s example ID, not an entry in the real community
-              catalog, which lists many governance presets under other IDs; in
-              your terminal, use an ID from your own search results. The figure
-              words the refusal a little differently: the simulation prints Spec
-              Kit 1.0.12&apos;s own words, which the bench prints too. Both
-              outputs are abridged: init also prints a progress checklist between
-              the warning and <code>Project ready.</code>, and an empty{" "}
-              <code>preset list</code> ends with the hint{" "}
-              <code>Install a preset with: specify preset add &lt;pack-name&gt;</code>.
-              The YAML excerpt leaves out each entry&apos;s{" "}
-              <code>description</code> line; the whole file is below.
-            </Note>
+            <p>What the simulations label, leave out or word differently:</p>
+            <ul>
+              <li>
+                The Contoso URLs are illustrative and nothing here fetches them,
+                so <code>contoso-approved</code> lists nothing. In your org its{" "}
+                <code>catalog.json</code> would list <code>contoso-sdd</code>,
+                tagged <code>governance</code>.
+              </li>
+              <li>
+                <code>community-governance</code> is the lab figure&apos;s example
+                ID, not an entry in the real community catalog, which lists many
+                governance presets under other IDs. In your terminal, use an ID
+                from your own search results.
+              </li>
+              <li>
+                The refusal is Spec Kit 1.0.12&apos;s own words, which the bench
+                prints too. The figure words it a little differently.
+              </li>
+              <li>
+                Both outputs are abridged: init also prints a progress checklist
+                between the warning and <code>Project ready.</code>, and an empty{" "}
+                <code>preset list</code> ends with the hint{" "}
+                <code>
+                  Install a preset with: specify preset add &lt;pack-name&gt;
+                </code>
+                .
+              </li>
+              <li>
+                The YAML excerpt leaves out each entry&apos;s{" "}
+                <code>description</code> line; the whole file is below.
+              </li>
+            </ul>
             <Snippet title="labs/fixtures/lab22/preset-catalogs.yml">
               {CATALOGS_YML_LINES.join("\n")}
             </Snippet>
