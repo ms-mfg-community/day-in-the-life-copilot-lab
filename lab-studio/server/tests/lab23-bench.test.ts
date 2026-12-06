@@ -214,6 +214,84 @@ describe("run keeps the full check, so rework is refused there and only there", 
   });
 });
 
+describe("a quoted or spaced on_reject is the same gate policy as a bare one", () => {
+  // YAML reads rework, "rework" and 'rework' as one value, so the bench must too. The lab asks the learner to try
+  // `on_reject: rework` on the gate the run parks on, review-qa, and ordinary quotes are as likely as none. The first
+  // gate still says retry, which used to be all the check needed, because it could not see the quoted value at all.
+  const reviewQaOnly = (line: string): string => {
+    const retry = "on_reject: retry";
+    const last = OVERLAY_YML.lastIndexOf(retry);
+    return `${OVERLAY_YML.slice(0, last)}${line}${OVERLAY_YML.slice(last + retry.length)}`;
+  };
+  const everyGate = (line: string): string => OVERLAY_YML.replaceAll("on_reject: retry", line);
+  const crlf = (yml: string): string => yml.replaceAll("\n", "\r\n");
+
+  const REFUSED: ReadonlyArray<readonly [name: string, yml: string, found: string]> = [
+    ["double quotes", reviewQaOnly('on_reject: "rework"'), "rework"],
+    ["single quotes", reviewQaOnly("on_reject: 'rework'"), "rework"],
+    ["double quotes and a trailing comment", reviewQaOnly('on_reject: "rework" # sent back'), "rework"],
+    ["a quoted key", reviewQaOnly('"on_reject": rework'), "rework"],
+    ["a space before the colon", reviewQaOnly("on_reject : rework"), "rework"],
+    ["double quotes and Windows line endings", crlf(reviewQaOnly('on_reject: "rework"')), "rework"],
+    ["a list instead of one word", reviewQaOnly("on_reject: [retry]"), "[retry]"],
+  ];
+
+  it.each(REFUSED)("refused.%s.resolvePassesRunRefusesAndWritesNoRunStateAndVerifyFails", (_name, yml, found) => {
+    writeOverlay(yml);
+
+    const resolved = run("specify workflow resolve speckit");
+    const ran = run("specify workflow run speckit");
+    const verified = runVerify("lab23/overlay");
+
+    expect(hasError(resolved)).toBe(false);
+    expect(textOf(resolved)).toContain(RESOLVED_TICK);
+    expect(ran[0]?.tone).toBe("error");
+    expect(textOf(ran)).toContain(`'on_reject' must be 'abort', 'skip', or 'retry' (found '${found}')`);
+    expect(fileExists(RUN_STATE_PATH)).toBe(false);
+    expect(verified.pass).toBe(false);
+    expect(verified.message).toContain(`(found '${found}')`);
+  });
+
+  const ACCEPTED: ReadonlyArray<readonly [name: string, yml: string]> = [
+    ["double quotes", everyGate('on_reject: "retry"')],
+    ["single quotes", everyGate("on_reject: 'retry'")],
+    ["double quotes and a trailing comment", everyGate('on_reject: "retry" # parks the run')],
+    ["a quoted key", everyGate('"on_reject": retry')],
+    ["a space before the colon", everyGate("on_reject : retry")],
+    ["double quotes and Windows line endings", crlf(everyGate('on_reject: "retry"'))],
+    ["bare words and Windows line endings", crlf(OVERLAY_YML)],
+  ];
+
+  it.each(ACCEPTED)("accepted.%s.runParksTheRunAndVerifyPasses", (_name, yml) => {
+    writeOverlay(yml);
+
+    const ran = run("specify workflow run speckit");
+    const verified = runVerify("lab23/overlay");
+
+    expect(hasError(ran)).toBe(false);
+    expect(JSON.parse(readWorkspaceFile(RUN_STATE_PATH)).status).toBe("paused");
+    expect(verified.pass).toBe(true);
+  });
+
+  it("accepted.abortInQuotesOnEveryGate.stillAsksForRetryAndDoesNotCallAbortInvalid", () => {
+    writeOverlay(everyGate('on_reject: "abort"'));
+
+    const ran = run("specify workflow run speckit");
+
+    expect(hasError(ran)).toBe(true);
+    expect(textOf(ran)).toContain("set 'on_reject: retry'");
+    expect(textOf(ran)).not.toContain("found");
+    expect(fileExists(RUN_STATE_PATH)).toBe(false);
+  });
+
+  it("accepted.aCommentedOutQuotedRework.isNotAValue", () => {
+    writeOverlay(`${OVERLAY_YML}# on_reject: "rework" is refused\n`);
+
+    expect(hasError(run("specify workflow run speckit"))).toBe(false);
+    expect(runVerify("lab23/overlay").pass).toBe(true);
+  });
+});
+
 describe("resume re-asks the gate, and with no interactive terminal it returns PAUSED", () => {
   const parkTheRun = (): void => {
     writeOverlay();

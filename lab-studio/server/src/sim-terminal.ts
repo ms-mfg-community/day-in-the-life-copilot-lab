@@ -3165,13 +3165,33 @@ function overlayAnchorProblems(yml: string): string[] {
 }
 
 /**
+ * A YAML scalar as written after its key: any trailing `# comment` dropped and one pair of matching quotes taken off, so
+ * `"rework"`, `'rework'` and `rework` are one value, as they are to YAML itself.
+ */
+function yamlScalar(raw: string): string {
+  const text = raw.replace(/(?:^|\s)#.*$/, "").trim();
+  return /^(["'])(.*)\1$/.exec(text)?.[2] ?? text;
+}
+
+/**
+ * Every `on_reject:` value in the overlay, in file order. The key itself may be quoted or have a space before its colon.
+ * A value this cannot make sense of (a list, say) is still returned as written, never skipped: a line that is not read is
+ * a line that is not judged, and that is how a quoted `rework` once got through `run` and the verifier.
+ */
+function onRejectValues(yml: string): string[] {
+  return [
+    ...yml.matchAll(
+      /^[ \t]*(?:"on_reject"|'on_reject'|on_reject)[ \t]*:[ \t]*(.*)$/gm,
+    ),
+  ].map((m) => yamlScalar(m[1] ?? ""));
+}
+
+/**
  * What is wrong with the gate policy: an `on_reject` value real Spec Kit refuses at `run`, or, because the bench's run parks
  * on a gate, no `retry` anywhere. `specify workflow run` and the lab23/overlay verifier judge this; resolve does not.
  */
 function overlayPolicyProblems(yml: string): string[] {
-  const onReject = [...yml.matchAll(/^\s*on_reject:\s*([\w-]+)/gm)].map(
-    (m) => m[1] ?? "",
-  );
+  const onReject = onRejectValues(yml);
   const invalid = [
     ...new Set(onReject.filter((v) => !ON_REJECT_VALUES.includes(v))),
   ];
