@@ -1179,7 +1179,7 @@ describe("simulated specify CLI: version and presets (lab 22)", () => {
 });
 
 describe("simulated specify CLI: workflow overlay, run and rework (lab 23)", () => {
-  it("workflowResolve.cardOverlay.printsTheTenStepAttribution", () => {
+  it("workflowResolve.cardOverlay.printsTheTenStepAttributionAndATick", () => {
     writeOverlay();
 
     const result = run("specify workflow resolve speckit");
@@ -1196,6 +1196,7 @@ describe("simulated specify CLI: workflow overlay, run and rework (lab 23)", () 
       "  • implement: base",
       "  • qa-review: project:contoso-stages",
       "  • review-qa: project:contoso-stages",
+      "✓ Resolved speckit: 10 steps, 4 from project:contoso-stages.",
     ]);
     expect(allSimulated(result)).toBe(true);
   });
@@ -1208,40 +1209,30 @@ describe("simulated specify CLI: workflow overlay, run and rework (lab 23)", () 
     expect(textOf(result)).toContain(OVERLAY_PATH);
   });
 
-  it("workflowResolve.reworkOnReject.failsAndExplainsTheStagedValidation", () => {
+  it("workflowResolve.reworkOnReject.passesBecauseResolveChecksAnchorsOnly", () => {
     writeOverlay(
       OVERLAY_YML.replaceAll("on_reject: retry", "on_reject: rework"),
     );
 
     const result = run("specify workflow resolve speckit");
 
-    expect(firstBlock(result).tone).toBe("error");
-    expect(textOf(result)).toContain(
-      "'on_reject' must be 'abort', 'skip', or 'retry' (found 'rework')",
-    );
-    expect(textOf(result)).toContain("only at 'specify workflow run'");
-    expect(textOf(result)).not.toContain("Step attribution");
+    expect(hasErrorBlock(result)).toBe(false);
+    expect(textOf(result)).toContain("Step attribution");
+    expect(textOf(result)).toContain("✓ Resolved speckit");
+    expect(textOf(result)).not.toContain("Heads-up");
+    expect(textOf(result)).not.toContain("only at 'specify workflow run'");
     expect(allSimulated(result)).toBe(true);
   });
 
-  it("workflowResolve.gatesWithoutOnReject.failsAskingForRetry", () => {
-    writeOverlay(OVERLAY_YML.replaceAll("      on_reject: retry\n", ""));
+  it("workflowResolve.gatePolicyThatRunWouldAskToChange.stillPassesAtResolve", () => {
+    for (const yml of [
+      OVERLAY_YML.replaceAll("      on_reject: retry\n", ""),
+      OVERLAY_YML.replaceAll("on_reject: retry", "on_reject: abort"),
+      OVERLAY_YML.replaceAll("on_reject: retry", "on_reject: skip"),
+    ]) {
+      writeOverlay(yml);
 
-    const result = run("specify workflow resolve speckit");
-
-    expect(firstBlock(result).tone).toBe("error");
-    expect(textOf(result)).toContain("set 'on_reject: retry'");
-  });
-
-  it("workflowResolve.abortOrSkipInsteadOfRetry.failsAskingForRetry", () => {
-    for (const value of ["abort", "skip"]) {
-      writeOverlay(
-        OVERLAY_YML.replaceAll("on_reject: retry", `on_reject: ${value}`),
-      );
-
-      expect(textOf(run("specify workflow resolve speckit")), value).toContain(
-        "set 'on_reject: retry'",
-      );
+      expect(hasErrorBlock(run("specify workflow resolve speckit"))).toBe(false);
     }
   });
 
@@ -1330,10 +1321,31 @@ describe("simulated specify CLI: workflow overlay, run and rework (lab 23)", () 
     expect(fileExists(RUN_STATE_PATH)).toBe(false);
   });
 
+  it("workflowRun.gatePolicyThatCannotParkTheRun.failsAskingForRetryAndWritesNoState", () => {
+    // resolve passes these (it checks anchors only); the bench's run parks on a gate, so it needs a `retry` one.
+    for (const yml of [
+      OVERLAY_YML.replaceAll("      on_reject: retry\n", ""),
+      OVERLAY_YML.replaceAll("on_reject: retry", "on_reject: abort"),
+      OVERLAY_YML.replaceAll("on_reject: retry", "on_reject: skip"),
+    ]) {
+      writeOverlay(yml);
+
+      const result = run("specify workflow run speckit");
+
+      expect(firstBlock(result).tone).toBe("error");
+      expect(textOf(result)).toContain("set 'on_reject: retry'");
+      expect(fileExists(RUN_STATE_PATH)).toBe(false);
+    }
+  });
+
   it("qa.workflowRun.refusedOverlay.preservesTheExistingCompletedRun", () => {
+    // The bench never completes a run itself (resume returns PAUSED), so a completed run is one a real CLI left behind.
     writeOverlay();
     run("specify workflow run speckit");
-    run("specify workflow resume 7996baf9");
+    writeWorkspaceFile(
+      RUN_STATE_PATH,
+      `${JSON.stringify({ ...JSON.parse(readWorkspaceFile(RUN_STATE_PATH)), status: "completed" }, null, 2)}\n`,
+    );
     const before = readWorkspaceFile(RUN_STATE_PATH);
     writeOverlay(OVERLAY_YML.replaceAll("on_reject: retry", "on_reject: rework"));
 
@@ -1433,35 +1445,40 @@ describe("simulated specify CLI: workflow overlay, run and rework (lab 23)", () 
     );
   });
 
-  it("workflowResume.pausedRun.completesItAndRewritesItsState", () => {
+  it("workflowResume.pausedRun.returnsPausedInsteadOfPromptingAndNeverApproves", () => {
     writeOverlay();
     run("specify workflow run speckit");
 
     const result = run("specify workflow resume 7996baf9");
 
-    expect(textOf(result)).toBe(
-      "✓ Resumed run 7996baf9 at gate review-qa → approved. Workflow completed.",
-    );
+    expect(blocksOf(result).map((b) => b.text)).toEqual([
+      "Resuming run 7996baf9 at gate review-qa …",
+      "Gate review-qa ran again. With no interactive terminal it returned PAUSED instead of prompting.",
+      "Status: paused | Run ID: 7996baf9 (stopped at gate review-qa — resume with: specify workflow resume 7996baf9)",
+      "No gate was answered. The browser runner in this lab is where a gate is answered.",
+    ]);
+    expect(hasErrorBlock(result)).toBe(false);
     expect(allSimulated(result)).toBe(true);
-    expect(readWorkspaceFile(RUN_STATE_PATH)).toContain(
-      '"status": "completed"',
-    );
+    expect(textOf(result)).not.toMatch(/approve|completed/i);
+    expect(readWorkspaceFile(RUN_STATE_PATH)).toContain('"status": "paused"');
     expect(JSON.parse(readWorkspaceFile(RUN_STATE_PATH))).toEqual({
       run_id: "7996baf9",
       workflow_id: "speckit",
-      status: "completed",
+      status: "paused",
       current_step_id: "review-qa",
       on_reject: "retry",
     });
     expect(textOf(run("specify workflow status 7996baf9"))).toBe(
-      "Status: completed | Run ID: 7996baf9",
+      "Status: paused | Run ID: 7996baf9 (stopped at gate review-qa — resume with: specify workflow resume 7996baf9)",
     );
   });
 
   it("workflowResume.completedRun.cannotBeResumedAgain", () => {
-    writeOverlay();
-    run("specify workflow run speckit");
-    run("specify workflow resume 7996baf9");
+    // The bench never completes a run itself, so this is a run a real CLI completed.
+    writeWorkspaceFile(
+      RUN_STATE_PATH,
+      JSON.stringify({ run_id: "7996baf9", workflow_id: "speckit", status: "completed", current_step_id: "review-qa" }),
+    );
 
     const result = run("specify workflow resume 7996baf9");
 
@@ -1469,7 +1486,7 @@ describe("simulated specify CLI: workflow overlay, run and rework (lab 23)", () 
     expect(textOf(result)).toContain("is completed, not paused");
   });
 
-  it("workflowResume.runAgainAfterCompletion.parksTheRunOnTheGateAgain", () => {
+  it("workflowResume.runAgainAfterAResume.parksTheRunOnTheGateAgain", () => {
     writeOverlay();
     run("specify workflow run speckit");
     run("specify workflow resume 7996baf9");
@@ -1527,66 +1544,78 @@ describe("simulated specify CLI: workflow overlay, run and rework (lab 23)", () 
     expect(verified.message).toContain("(found 'rework')");
   });
 
-  it("overlayVerifier.verdict.agreesWithResolveAndRunForEveryEditedOverlay", () => {
-    // Same idea as install.toolVerdict.agreesWithTheLab21BundleVerifier: the bench and the step's
-    // verifier look at one file, so neither may accept what the other refuses.
+  it("overlayVerifier.verdict.agreesWithRunAndResolveOnlyChecksAnchors", () => {
+    // Same idea as install.toolVerdict.agreesWithTheLab21BundleVerifier: `run` and the step's verifier look at one file
+    // with one full check, so neither may accept what the other refuses. `resolve` checks anchors only, as real Spec
+    // Kit does (labs/lab23.md caveat 5), so it passes every overlay whose only problem is its gate policy.
     const retry = "on_reject: retry";
     const lastGate = OVERLAY_YML.lastIndexOf(retry);
-    const variants: ReadonlyArray<readonly [string, string, boolean]> = [
-      ["card overlay", OVERLAY_YML, true],
+    const variants: ReadonlyArray<readonly [string, string, boolean, boolean]> = [
+      ["card overlay", OVERLAY_YML, true, true],
       [
         "review-qa gate on rework",
         `${OVERLAY_YML.slice(0, lastGate)}on_reject: rework${OVERLAY_YML.slice(lastGate + retry.length)}`,
+        true,
         false,
       ],
       [
         "review-epic gate on rework",
         OVERLAY_YML.replace(retry, "on_reject: rework"),
+        true,
         false,
       ],
       [
         "both gates on rework",
         OVERLAY_YML.replaceAll(retry, "on_reject: rework"),
+        true,
         false,
       ],
       [
         "one gate abort, the other retry",
         OVERLAY_YML.replace(retry, "on_reject: abort"),
         true,
+        true,
       ],
       [
         "every gate abort",
         OVERLAY_YML.replaceAll(retry, "on_reject: abort"),
+        true,
         false,
       ],
       [
         "every gate skip",
         OVERLAY_YML.replaceAll(retry, "on_reject: skip"),
+        true,
         false,
       ],
       [
         "no on_reject at all",
         OVERLAY_YML.replaceAll(`      ${retry}\n`, ""),
+        true,
         false,
       ],
       [
         "a comment that names rework",
         `${OVERLAY_YML}# on_reject: rework is refused\n`,
         true,
+        true,
       ],
       [
         "retry followed by a comment",
         OVERLAY_YML.replaceAll(retry, `${retry} # keeps the run paused`),
+        true,
         true,
       ],
       [
         "extends another workflow",
         OVERLAY_YML.replace("extends: speckit", "extends: contoso-sdlc"),
         false,
+        false,
       ],
       [
         "extends a longer id",
         OVERLAY_YML.replace("extends: speckit", "extends: speckit-fork"),
+        false,
         false,
       ],
       [
@@ -1596,6 +1625,7 @@ describe("simulated specify CLI: workflow overlay, run and rework (lab 23)", () 
           "insert_after: epic\n    step:\n      id: review-epic",
         ),
         false,
+        false,
       ],
       [
         "no insert_after: implement",
@@ -1604,20 +1634,21 @@ describe("simulated specify CLI: workflow overlay, run and rework (lab 23)", () 
           "insert_after: tasks",
         ),
         false,
+        false,
       ],
     ];
-    for (const [name, content, accepted] of variants) {
+    for (const [name, content, resolveAccepts, runAccepts] of variants) {
       writeOverlay(content);
       const resolved = !hasErrorBlock(run("specify workflow resolve speckit"));
       const ran = !hasErrorBlock(run("specify workflow run speckit"));
       const verified = runVerify("lab23/overlay");
 
-      expect(resolved, `${name}: specify workflow resolve`).toBe(accepted);
-      expect(ran, `${name}: specify workflow run`).toBe(accepted);
+      expect(resolved, `${name}: specify workflow resolve`).toBe(resolveAccepts);
+      expect(ran, `${name}: specify workflow run`).toBe(runAccepts);
       expect(
         verified.pass,
         `${name}: lab23/overlay verifier (${verified.message})`,
-      ).toBe(accepted);
+      ).toBe(runAccepts);
     }
   });
 });

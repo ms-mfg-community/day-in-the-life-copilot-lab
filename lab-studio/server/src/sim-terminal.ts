@@ -3121,25 +3121,17 @@ type RunState = Record<string, unknown>;
 
 export interface OverlayCheck {
   problems: string[];
-  /** The only complaint is an `on_reject` value real Spec Kit defers to `workflow run`. */
-  deferredToRun: boolean;
 }
 
+const noOverlayProblem = (): string =>
+  `Error: no overlay found for workflow '${WORKFLOW_ID}'. Insert ${OVERLAY_FILE} from the step card first; it lives under the extended workflow's id.`;
+
 /**
- * What is wrong with the learner's overlay (nothing when it is sound).
- * `specify workflow resolve` and `run` both judge the file with this, and so does the
- * lab23/overlay verifier, so the three can never disagree about the same overlay.
+ * What is wrong with the overlay's structure: its `extends` and every anchor. This is all `specify workflow resolve`
+ * judges. Real Spec Kit passes `overlay add` and `resolve` for a bad `on_reject` and fails it only at `run`
+ * (labs/lab23.md section 23.8, caveat 5), so the bench's resolve checks the anchors and leaves the gate policy to run.
  */
-export function checkOverlay(): OverlayCheck {
-  if (!fileExists(OVERLAY_FILE)) {
-    return {
-      problems: [
-        `Error: no overlay found for workflow '${WORKFLOW_ID}'. Insert ${OVERLAY_FILE} from the step card first; it lives under the extended workflow's id.`,
-      ],
-      deferredToRun: false,
-    };
-  }
-  const yml = readText(OVERLAY_FILE);
+function overlayAnchorProblems(yml: string): string[] {
   const problems: string[] = [];
   if (!/^extends:\s*speckit\s*(?:#.*)?$/m.test(yml)) {
     problems.push(
@@ -3169,7 +3161,14 @@ export function checkOverlay(): OverlayCheck {
       `Error: overlay '${OVERLAY_ID}' must anchor its stages on base steps: 'insert_before: specify' for epic and review-epic, 'insert_after: implement' for qa-review and review-qa.`,
     );
   }
-  const structural = problems.length;
+  return problems;
+}
+
+/**
+ * What is wrong with the gate policy: an `on_reject` value real Spec Kit refuses at `run`, or, because the bench's run parks
+ * on a gate, no `retry` anywhere. `specify workflow run` and the lab23/overlay verifier judge this; resolve does not.
+ */
+function overlayPolicyProblems(yml: string): string[] {
   const onReject = [...yml.matchAll(/^\s*on_reject:\s*([\w-]+)/gm)].map(
     (m) => m[1] ?? "",
   );
@@ -3177,15 +3176,35 @@ export function checkOverlay(): OverlayCheck {
     ...new Set(onReject.filter((v) => !ON_REJECT_VALUES.includes(v))),
   ];
   if (invalid.length > 0) {
-    problems.push(
+    return [
       `Error: overlay '${OVERLAY_ID}': 'on_reject' must be 'abort', 'skip', or 'retry' (found '${invalid.join("', '")}').`,
-    );
-  } else if (!onReject.includes("retry")) {
-    problems.push(
-      `Error: overlay '${OVERLAY_ID}': set 'on_reject: retry' on the gates so a rejection pauses the run on the gate instead of aborting it.`,
-    );
+    ];
   }
-  return { problems, deferredToRun: structural === 0 && invalid.length > 0 };
+  return onReject.includes("retry")
+    ? []
+    : [
+        `Error: overlay '${OVERLAY_ID}': set 'on_reject: retry' on the gates so a rejection pauses the run on the gate instead of aborting it.`,
+      ];
+}
+
+/**
+ * What is wrong with the learner's overlay (nothing when it is sound): its anchors and its gate policy.
+ * `specify workflow run` judges the file with all of it, and so does the lab23/overlay verifier, so the two can
+ * never disagree about the same overlay. `specify workflow resolve` judges the anchors only.
+ */
+export function checkOverlay(): OverlayCheck {
+  if (!fileExists(OVERLAY_FILE)) return { problems: [noOverlayProblem()] };
+  const yml = readText(OVERLAY_FILE);
+  return {
+    problems: [...overlayAnchorProblems(yml), ...overlayPolicyProblems(yml)],
+  };
+}
+
+/** What `specify workflow resolve` finds wrong with the overlay: a missing file, or the anchors. */
+function resolveProblems(): string[] {
+  return fileExists(OVERLAY_FILE)
+    ? overlayAnchorProblems(readText(OVERLAY_FILE))
+    : [noOverlayProblem()];
 }
 
 function describeRun(run: RunState): string {
@@ -3258,24 +3277,19 @@ function workflowIdProblem(
 function workflowResolve(id: string | undefined): TermResult {
   const unknownWorkflow = workflowIdProblem(id, "resolve");
   if (unknownWorkflow) return unknownWorkflow;
-  const { problems, deferredToRun } = checkOverlay();
-  if (problems.length > 0) {
-    return simResult(
-      ...problems.map((p) => simText(p, "error")),
-      ...(deferredToRun
-        ? [
-            simText(
-              "Heads-up: real Spec Kit passes this at 'specify workflow resolve' and fails it only at 'specify workflow run' (Lab 23, caveat 5). Lab Studio checks it at both so you see it early.",
-              "dim",
-            ),
-          ]
-        : []),
-    );
-  }
+  const problems = resolveProblems();
+  if (problems.length > 0) return simError(...problems);
+  const placed = WORKFLOW_STEPS.filter(
+    ([, source]) => source === OVERLAY_SOURCE,
+  ).length;
   return simResult(
     simText("Step attribution:", "accent"),
     ...WORKFLOW_STEPS.map(([step, source]) =>
       simText(`  • ${step}: ${source}`),
+    ),
+    simText(
+      `✓ Resolved ${WORKFLOW_ID}: ${WORKFLOW_STEPS.length} steps, ${placed} from ${OVERLAY_SOURCE}.`,
+      "success",
     ),
   );
 }
@@ -3344,14 +3358,21 @@ function workflowResume(id: string | undefined): TermResult {
   }
   const gate =
     typeof run.current_step_id === "string" ? run.current_step_id : "review-qa";
-  writeWorkspaceFile(
-    runStateFile(id),
-    `${JSON.stringify({ ...run, status: "completed" }, null, 2)}\n`,
-  );
+  // The gate runs again. The bench has no interactive terminal, so a gate returns PAUSED instead of prompting
+  // (labs/lab23.md section 23.7), and the run is written back exactly as it was: still paused on the same gate.
+  // Answering a gate is the browser runner's job; the bench never approves one, and has no flag that could.
+  const paused = { ...run, status: "paused" };
+  writeWorkspaceFile(runStateFile(id), `${JSON.stringify(paused, null, 2)}\n`);
   return simResult(
+    simText(`Resuming run ${id} at gate ${gate} …`, "dim"),
     simText(
-      `✓ Resumed run ${id} at gate ${gate} → approved. Workflow completed.`,
-      "success",
+      `Gate ${gate} ran again. With no interactive terminal it returned PAUSED instead of prompting.`,
+      "accent",
+    ),
+    simText(describeRun(paused), "accent"),
+    simText(
+      "No gate was answered. The browser runner in this lab is where a gate is answered.",
+      "dim",
     ),
   );
 }
