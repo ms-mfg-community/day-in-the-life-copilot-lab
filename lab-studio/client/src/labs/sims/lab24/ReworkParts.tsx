@@ -64,8 +64,7 @@ function Supersede({ view, next, act }: { view: SupersedeView; next: NextView | 
       <ul className="rwk-issues" aria-label="Issues after projecting T016">
         {view.issues.map((issue) => (
           <li key={issue.title} className={`rwk-issue is-${issue.state}`} data-rwk-issue={issue.title.slice(0, 4)}>
-            <strong>{issue.title}</strong>
-            <span className="l24-tag">{issue.note}</span>
+            <strong>{issue.title}</strong> <span className="l24-tag">{issue.note}</span>
           </li>
         ))}
       </ul>

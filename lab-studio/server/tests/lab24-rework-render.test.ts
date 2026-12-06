@@ -125,8 +125,14 @@ describe("add and validate T016", () => {
   it("issues.areTheOldOneClosedWithItsTitleUnchangedAndTheNewOneLinkingIt", () => {
     const markup = added();
 
-    expect(markup).toContain('<li class="rwk-issue is-closed" data-rwk-issue="T014"><strong>T014: Create the capacity rule</strong><span class="l24-tag">closed, title unchanged</span></li>');
-    expect(markup).toContain('<li class="rwk-issue is-new" data-rwk-issue="T016"><strong>T016: Fix the boundary</strong><span class="l24-tag">new, links the T014 issue with Supersedes</span></li>');
+    expect(markup).toContain('<li class="rwk-issue is-closed" data-rwk-issue="T014"><strong>T014: Create the capacity rule</strong> <span class="l24-tag">closed, title unchanged</span></li>');
+    expect(markup).toContain('<li class="rwk-issue is-new" data-rwk-issue="T016"><strong>T016: Fix the boundary</strong> <span class="l24-tag">new, links the T014 issue with Supersedes</span></li>');
+  });
+
+  it("issues.readAsWordsNotRunTogetherForAReaderWhoGetsTheTextWithoutTheStyles", () => {
+    const rows = [...added().matchAll(/<li class="rwk-issue[^"]*" data-rwk-issue="[^"]*">([\s\S]*?)<\/li>/g)].map((match) => (match[1] ?? "").replace(/<[^>]*>/g, ""));
+
+    expect(rows).toEqual(["T014: Create the capacity rule closed, title unchanged", "T016: Fix the boundary new, links the T014 issue with Supersedes"]);
   });
 
   it("prompt.carriesTheRealReworkKeyQasFindingAndTheTighterConstraint", () => {
