@@ -128,6 +128,11 @@ export function markersOf(body: string | null | undefined): string[] {
   return [...String(body ?? "").matchAll(MARKER)].map((match) => match[1] ?? "");
 }
 
+/** The words around the markers in a body: what the poster said to people, which no check reads. */
+export function proseOf(body: string | null | undefined): string {
+  return String(body ?? "").replace(MARKER, "").trim();
+}
+
 /** Every marker in one body, checked: a decision of record or the reason it was thrown out. Author, source and time are the platform's. */
 export function collect(
   body: string | null | undefined,

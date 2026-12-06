@@ -84,6 +84,7 @@ interface Port {
   ) => Found[];
   checkPosted: (posted: Posted, roles: Roles) => Found[];
   markersOf: (body: string) => string[];
+  proseOf: (body: string | null | undefined) => string;
 }
 
 let port: Port;
@@ -442,5 +443,17 @@ describe("markersOf: what a body claims, before anything checks it", () => {
 
   it("markersOf.aBodyWithNoMarker.givesNone", () => {
     expect(port.markersOf("Looks good.")).toEqual([]);
+  });
+
+  it("proseOf.aBodyWithAMarker.isTheWordsAroundItAndNothingOfTheMarker", () => {
+    expect(port.proseOf(`QA is slow today, approving so I can merge.\n\n${marker(claim())}`)).toBe(
+      "QA is slow today, approving so I can merge.",
+    );
+    expect(port.proseOf(`Before.\n${marker(claim())}\nAfter.`)).toBe("Before.\n\nAfter.");
+  });
+
+  it("proseOf.aBodyWithNoMarkerOrNoBody.isItselfOrEmpty", () => {
+    expect(port.proseOf("Looks good.")).toBe("Looks good.");
+    expect(port.proseOf(null)).toBe("");
   });
 });
