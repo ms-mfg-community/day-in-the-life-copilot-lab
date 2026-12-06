@@ -154,6 +154,37 @@ test('lab21.A1.2.aDraftIsNotAppliedSoRemovingAnEntryOnlyRefusesItOncePublished',
   bench.assertNoBenchCalls();
 });
 
+test('lab21.A1.switchingSourceOrgAndRestoringARowChangesThePreviewBeforeItChangesTheActivePolicy', async () => {
+  const page = await consoleStep();
+  const bench = watchBench(page);
+  const pathIn = (org) => `${org}/.github-private/copilot/managed-settings.json`;
+  await removeButton(page, PLUGINS).click();
+  await publishButton(page).click();
+
+  await page.getByRole('radio', { name: 'ms-mfg-community', exact: true }).check();
+  await restoreButton(page, PLUGINS).click();
+  const summary = page.locator('summary', { hasText: 'Preview the file Publish writes' });
+  await summary.click();
+  const preview = page.locator('details[open]').filter({ has: summary });
+  assert.equal(await preview.locator('p code').innerText(), pathIn('ms-mfg-community'), 'the preview targets the newly selected organization');
+  assert.deepEqual(JSON.parse(await preview.locator('pre').textContent()).strictKnownMarketplaces, [
+    { source: 'github', repo: INTERNAL },
+    { source: 'github', repo: PLUGINS },
+    { source: 'github', repo: AWESOME },
+  ]);
+  assert.equal(await status(page).locator('code').innerText(), pathIn('contoso-internal'), 'the first policy is still active');
+  await tryInstall(page, PLUGINS);
+  await expectVerdict(page, PLUGINS, 'refused', 'not-listed');
+  assert.deepEqual(await installs(page), []);
+
+  await publishButton(page).click();
+  assert.equal(await status(page).locator('code').innerText(), pathIn('ms-mfg-community'));
+  await tryInstall(page, PLUGINS);
+  await expectVerdict(page, PLUGINS, 'allowed', 'listed');
+  assert.deepEqual(await installs(page), [PLUGINS], 'the restored source can install only once it has been reapplied');
+  bench.assertNoBenchCalls();
+});
+
 test('lab21.A1.3.totalLockdownRefusesEvenTheInternalMarketplaceAndLeavesRegistrationAndEnablementByteForByte', async () => {
   const page = await consoleStep();
   const bench = watchBench(page);
@@ -372,6 +403,29 @@ test('lab21.A3.removingTheQaEntrypointFailsAndNamesTheMissingAgentFile', async (
   assert.equal((await progress(page))['lab21/bundle'], undefined, 'a failing check completes nothing');
   assert.match(await stepCard(page).innerText(), /Finish the simulation above to complete this step\./);
   await evidence(page, 'lab21-A3-2-ok-false.png');
+  bench.assertNoBenchCalls();
+});
+
+test('lab21.A3.keyboardRemovalUpdatesTheOpenJsonAndResetDoesNotCompleteTheStep', async () => {
+  const page = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
+  const bench = watchBench(page);
+  const summary = page.locator('summary', { hasText: 'The JSON line the script also prints' });
+  await tabTo(page, summary);
+  await page.keyboard.press('Enter');
+  await tabTo(page, removeQa(page));
+  await page.keyboard.press('Space');
+
+  const json = page.locator('details[open]').filter({ has: summary }).locator('pre');
+  const failed = JSON.parse(await json.textContent());
+  assert.equal(failed.ok, false, 'the open JSON must reflect the failed check, not the initial one');
+  assert.deepEqual(failed.errors, ['missing agents entrypoint: agents/qa-reviewer.md']);
+  assert.ok(!failed.resolved.agents.includes('agents/qa-reviewer.md'), 'the missing file is not a resolved entrypoint');
+
+  await tabTo(page, page.getByRole('button', { name: 'Reset ↺', exact: true }));
+  await page.keyboard.press('Enter');
+  assert.equal(await json.count(), 0, 'Reset closes the result drawer');
+  assert.match(await printed(page), /ok=true$/);
+  assert.equal((await progress(page))['lab21/bundle'], undefined, 'Reset while failing is not the required restore action');
   bench.assertNoBenchCalls();
 });
 
