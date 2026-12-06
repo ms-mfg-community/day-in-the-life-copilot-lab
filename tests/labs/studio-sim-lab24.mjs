@@ -306,19 +306,27 @@ test('lab24.a1.5.inATwoEventReplayOnlyTheNewestEventIsRouted', async () => {
 });
 
 test('lab24.a1.6.theWholeFlowWorksByKeyboardAloneWithReducedMotion', async () => {
+  await context.close();
   context = await browser.newContext({ viewport: TALL, reducedMotion: 'reduce' });
   const { page, bench } = await openFunnel();
   assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
   // Start from the frame's own Reset button, which is what a keyboard user reaches as they enter the simulation.
   await button(page, 'Reset ↺').focus();
 
-  // 1/2: choose a stage and push it, with Space and Enter.
-  await tabTo(page, button(page, 'story-tasks'));
+  // 1: Push the default epic with the keyboard, then go back to choose story-tasks.
+  await tabTo(page, button(page, 'Push signal'));
+  await page.keyboard.press('Enter');
+  assert.equal(await sim(page).locator('[data-fun="summary"]').count(), 1, 'Enter pushed epic');
+  assert.equal(await summaryOf(page), 'Issue #101 → Avery / Epic review');
+
+  // 2: Choose and push a different stage, using Space and Enter.
+  await tabTo(page, button(page, 'story-tasks'), { key: 'Shift+Tab' });
   await page.keyboard.press('Space');
   assert.equal(await button(page, 'story-tasks').getAttribute('aria-pressed'), 'true');
   await tabTo(page, button(page, 'Push signal'));
   await page.keyboard.press('Enter');
   assert.equal(await summaryOf(page), 'PR #42 → Blake / Tasks review');
+  assert.equal(await sim(page).locator('[data-fun="reviewers"]').innerText(), 'Dana (dana-dev)');
 
   // 3: change the assignee and run the guard: rejected, no preview.
   await tabTo(page, button(page, 'Change the assignee'));
@@ -514,4 +522,46 @@ test('lab24.a3.dispatchingT016AgainstTheT014OnlyCardIsRefusedInsteadOfFallingBac
   assert.ok(!terminal.includes('"agent"'), `no dispatch JSON: ${terminal}`);
   assert.ok(terminal.includes('validate-tasks.mjs: no task T016'));
   await shot(page, 'lab24-a3-dispatch-t016-without-a-t016-block.png');
+});
+
+test('lab24.a3.dispatchingT016AfterSavingItUsesTheNewTaskFields', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 24, stepIdx: 0 });
+  await page.locator('details.bench-drawer > summary').click();
+  const card = fileCard(page, TASKS_PATH);
+  await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
+  await card.getByRole('button', { name: 'Written ✓', exact: true }).waitFor();
+  // Inserting the card also opens it in Files; do not trigger a second read of it.
+  const editor = page.getByRole('textbox', { name: `Editing ${TASKS_PATH}` });
+  const original = await editor.inputValue();
+  const t014Start = original.indexOf('- [ ] T014 ');
+  assert.ok(t014Start >= 0, 'the file starts with the pinned T014 task, not T016');
+  const t016 = original.slice(t014Start)
+    .replace('T014 [US1] Create the capacity rule', 'T016 [US1] Review the capacity boundary')
+    .replace('agent: task-executor', 'agent: qa-reviewer')
+    .replace('tier: standard', 'tier: premium')
+    .replace('fallback_tier: premium', 'fallback_tier: cheap')
+    .replace('  correlation_key:', '  supersedes: T014\n  correlation_key:')
+    .replace('/implement/T014/', '/rework/T016/');
+
+  const edited = `${original.trimEnd()}\n\n${t016}`;
+  await editor.fill(edited);
+  const [saved] = await Promise.all([
+    page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().endsWith('/api/sandbox/file')),
+    page.getByRole('button', { name: 'Save ▸', exact: true }).click(),
+  ]);
+  assert.ok(saved.ok(), 'Files saves the edited task list to the local bench');
+  const readBack = await context.request.get(`${studio.base}/api/sandbox/file`, { params: { path: TASKS_PATH } });
+  assert.equal((await readBack.json()).content, edited);
+
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  const input = page.getByLabel('Terminal input');
+  await input.fill(`node labs/fixtures/lab24/contoso-sdlc/scripts/validate-tasks.mjs ${TASKS_PATH} --dispatch T016`);
+  await input.press('Enter');
+  const dispatch = page.locator('.terminal .term-line', { hasText: '"agent":' });
+  assert.equal(
+    await dispatch.textContent({ timeout: 10_000 }),
+    'SIM{"agent":"qa-reviewer","tier":"premium","model":"claude-opus-5","fallback_model":"claude-haiku-4.5","execution":"agent"}',
+  );
+  await shot(page, 'lab24-a3-dispatch-saved-t016.png');
 });
