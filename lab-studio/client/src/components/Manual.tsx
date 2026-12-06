@@ -26,10 +26,21 @@ export function VerifyCardView({
   onCheck: () => void;
 }): JSX.Element {
   const verified = optional ? result?.pass === true : done;
+  const handleClick = (): void => {
+    if (!checking) onCheck();
+  };
+  const message = result ? (
+    <div className={`verify-msg ${result.pass ? "pass" : "fail"}`}>
+      {result.message}
+    </div>
+  ) : null;
   return (
     <div className={`verify-card${verified ? " pass" : ""}`}>
-      <div className="verify-row">
-        <strong style={{ fontSize: 14 }}>
+      <div
+        className="verify-row"
+        style={optional ? { flexWrap: "wrap", rowGap: 8 } : undefined}
+      >
+        <strong style={optional ? { fontSize: 14, minWidth: 0 } : { fontSize: 14 }}>
           {optional
             ? "Optional — check your work on the signed-in bench"
             : verified
@@ -38,18 +49,30 @@ export function VerifyCardView({
         </strong>
         <button
           className="action verify"
-          onClick={onCheck}
-          disabled={checking}
-          style={optional ? { flexShrink: 0, whiteSpace: "nowrap" } : undefined}
+          onClick={handleClick}
+          disabled={optional ? undefined : checking}
+          aria-disabled={optional && checking ? true : undefined}
+          style={
+            optional
+              ? {
+                  flexShrink: 0,
+                  whiteSpace: "nowrap",
+                  backgroundColor: "#17692e",
+                  color: "#fff",
+                }
+              : undefined
+          }
         >
           {checking ? "Checking…" : verified ? "Verify again" : "Verify ▸"}
         </button>
       </div>
-      {result ? (
-        <div className={`verify-msg ${result.pass ? "pass" : "fail"}`}>
-          {result.message}
+      {optional ? (
+        <div role="status" aria-live="polite" aria-atomic="true">
+          {message}
         </div>
-      ) : null}
+      ) : (
+        message
+      )}
     </div>
   );
 }
@@ -69,6 +92,7 @@ export function VerifyCard({
   const markDone = useStudio((s) => s.markDone);
 
   const check = (): void => {
+    if (checking) return;
     setChecking(true);
     api
       .verify(verifyId)

@@ -147,11 +147,20 @@ describe("the optional Verify card", () => {
     expect(html).not.toContain("verify-card pass");
   });
 
-  it("optionalVerify.whileChecking.isDisabled", () => {
+  it("optionalVerify.whileChecking.usesAriaDisabledSoFocusStaysOnTheButton", () => {
     const html = verifyCard({ optional: true, checking: true });
 
     expect(html).toContain("Checking…");
-    expect(html).toContain("disabled");
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).not.toContain(' disabled=""');
+  });
+
+  it("optionalVerify.alwaysMountsAPoliteStatusRegionAndWrapsAtNarrowWidths", () => {
+    const html = verifyCard({ optional: true });
+
+    expect(html).toContain('role="status" aria-live="polite" aria-atomic="true"');
+    expect(html).toContain("flex-wrap:wrap");
+    expect(html).toContain("background-color:#17692e");
   });
 });
 

@@ -1,14 +1,22 @@
 /* FlowStepper, part 2: Prev, Next and Play, the inspector, the text version, the Enlarge dialog's copy and motion. See kit.css. */
 
+.flow .flow-hint {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
 .flow .flow-nav {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
 }
 
 .flow .flow-step,
-.flow .flow-play {
+.flow .flow-play,
+.flow .flow-return {
   min-height: 36px;
   padding: 6px 14px;
   font: inherit;
@@ -22,7 +30,8 @@
 }
 
 .flow .flow-step:hover,
-.flow .flow-play:hover {
+.flow .flow-play:hover,
+.flow .flow-return:hover {
   border-color: var(--live-deep);
 }
 
@@ -94,18 +103,36 @@
   font-weight: 600;
 }
 
+.flow .flow-branch-note {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.flow .flow-detail-label {
+  font-weight: 650;
+  color: var(--ink);
+}
+
 .manual .flow details.flow-text {
+  min-width: 0;
   margin: 0;
   padding: 0 14px 6px;
   border: 0;
   border-top: 1px solid var(--paper-edge);
   border-radius: 0;
   background: transparent;
+  overflow-wrap: anywhere;
 }
 
 .flow .flow-text ol {
   margin: 4px 0 8px;
   padding-left: 20px;
+}
+
+.flow .flow-text li {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .flow button:focus-visible,
@@ -147,6 +174,27 @@
 .kit-dialog .flow.is-enlarged .flow-inspector,
 .kit-dialog .flow.is-enlarged .flow-outcome {
   font-size: 17px;
+}
+
+/* On narrow phones, keep the stepper compact so walk controls and inspector stay visible together. */
+@media (max-width: 600px) {
+  .flow .flow-body {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .kit-dialog .flow.is-enlarged .flow-body {
+    padding: 10px 4px;
+  }
+
+  .kit-dialog .flow.is-enlarged .flow-label {
+    font-size: 15px;
+  }
+
+  .kit-dialog .flow.is-enlarged .flow-inspector,
+  .kit-dialog .flow.is-enlarged .flow-outcome {
+    font-size: 14px;
+  }
 }
 
 /* Colour changes are quick, and only when the reader allows motion. The page's own setting and the stamp the stepper puts on

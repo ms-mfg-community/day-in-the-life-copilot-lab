@@ -133,6 +133,13 @@
   color: var(--ink-soft);
 }
 
+.manual details.bench-drawer .bench-drawer-hint {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
 /* ── Cmd guard notice ─────────────────────────────────────────────────────────
    Amber inside the dark command card, in the studio's colour for "simulated and be careful". The words carry the meaning;
    #e3b341 is the amber the terminal's SIM tag already uses on this dark surface (about 8:1 against it). */
@@ -154,6 +161,30 @@
   flex: 1 1 14em;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* AA contrast (>= 4.5:1) for white text on the recovery button; aria-disabled keeps keyboard focus. */
+.cmd-notice .action.run {
+  background: #1d5fbf;
+  color: #fff;
+}
+
+.cmd-notice .action.run[aria-disabled="true"] {
+  opacity: 0.72;
+  cursor: progress;
+}
+
+.cmd-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
 }
 
 /* ── Figure and its Enlarge dialog ────────────────────────────────────────────
@@ -194,12 +225,18 @@
 }
 
 .manual .kit-figure details.kit-figure-desc {
+  min-width: 0;
   margin: 0;
   padding: 0 14px 6px;
   border: 0;
   border-top: 1px solid var(--paper-edge);
   border-radius: 0;
   background: transparent;
+}
+
+.manual .kit-figure details.kit-figure-desc p {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .kit-enlarge,
@@ -278,7 +315,14 @@
 .kit-dialog .kit-zoom {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.kit-dialog .kit-zoom-hint {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-soft);
 }
 
 /* The pressed zoom is a filled button with a dot in front of its label: a shape as well as a colour. */

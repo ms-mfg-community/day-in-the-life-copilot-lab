@@ -41,6 +41,7 @@
 
 .flow .flow-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
   padding: 14px;
@@ -48,12 +49,16 @@
 
 .flow .flow-toggles {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  min-width: 0;
 }
 
 .flow .flow-toggle {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+  min-width: 0;
   padding: 10px 12px;
   background: var(--paper);
   border: 1px solid var(--paper-edge);
@@ -121,7 +126,9 @@
 
 .flow .flow-nodes {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;

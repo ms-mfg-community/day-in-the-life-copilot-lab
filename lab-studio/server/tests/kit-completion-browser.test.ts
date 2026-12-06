@@ -61,13 +61,59 @@ describe.skipIf(playwrightCandidates().length === 0)("simulation completion in C
     expect(await verify.isVisible(), "the optional card has no last result after reloading").toBe(true);
   });
 
-  it("completes a frame without a step key in memory without creating any saved progress", async () => {
+  it("completes a frame without a step key in memory without claiming step credit or saving progress", async () => {
     await open("unbound");
 
     await page.getByRole("button", { name: "Finish twice", exact: true }).click();
 
-    await page.getByText("✓ Step complete", { exact: true }).waitFor();
+    await page.getByText("✓ Simulation complete", { exact: true }).waitFor();
+    expect(await page.getByText("✓ Step complete", { exact: true }).count()).toBe(0);
     expect(await page.getByTestId("completed").textContent()).toBe("true");
     expect(await progress()).toBeNull();
+  });
+
+  it("keeps optional Verify inside 390px with AA contrast, retains keyboard focus on failure, and announces via polite status", async () => {
+    await open("manual");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const verify = page.getByRole("button", { name: "Verify ▸", exact: true });
+
+    const box = await verify.boundingBox();
+    expect(box && box.x + box.width <= 390, "optional Verify button fits inside 390px viewport").toBe(true);
+    const colors = (await verify.evaluate((el: unknown) => {
+      const cs = (globalThis as any).getComputedStyle(el);
+      return [cs.color, cs.backgroundColor] as [string, string];
+    })) as [string, string];
+    const parse = (rgb: string): [number, number, number] => {
+      const [r = 0, g = 0, b = 0] = (rgb.match(/\d+/g) ?? []).map(Number);
+      return [r, g, b];
+    };
+    const lum = ([r, g, b]: [number, number, number]): number => {
+      const ch = [r, g, b].map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * (ch[0] ?? 0) + 0.7152 * (ch[1] ?? 0) + 0.0722 * (ch[2] ?? 0);
+    };
+    const l1 = lum(parse(colors[0]));
+    const l2 = lum(parse(colors[1]));
+    const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+
+    let calls = 0;
+    await page.route("**/api/verify", async (route: any) => {
+      calls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      await route.fulfill({ status: 403, json: { error: "Sign in to check your work." } });
+    });
+
+    await verify.focus();
+    await page.keyboard.press("Enter");
+    // Repeat press while checking is ignored and focus stays on the button.
+    await page.keyboard.press("Enter");
+    const status = page.locator('.verify-card [role="status"][aria-live="polite"]');
+    await status.getByText("Sign in to check your work.", { exact: true }).waitFor();
+    const stillFocused = await verify.evaluate((el: unknown) => (globalThis as any).document.activeElement === el);
+    expect(stillFocused, "keyboard focus stays on optional Verify after activation").toBe(true);
+    expect(calls, "repeat Enter while checking did not double-submit").toBe(1);
   });
 });

@@ -37,6 +37,7 @@ function Viewer({ figure }: { figure: FigureAsset }): JSX.Element {
             {option.label}
           </button>
         ))}
+        <span className="kit-zoom-hint">For labels, choose 100%, then scroll the image.</span>
       </div>
       {/* tabIndex makes the scrolling region reachable from the keyboard. */}
       <div className="kit-viewport" tabIndex={0} role="region" aria-label="Enlarged figure, scrollable">
