@@ -673,6 +673,74 @@ test('A1.16 a returning learner finds the step complete, and the console still s
   assert.equal(await page.locator('.manual h1').innerText(), 'Run KQL presets and prove a QA rejection');
 });
 
+test('A1.17 all presets work offline and rerunning an unchanged result announces it again', async () => {
+  const page = await openKql();
+  const bench = watchBench(page);
+  await context.setOffline(true);
+
+  const live = frame(page).getByRole('status');
+  await button(page, 'Run preset').click();
+  await page.waitForFunction(() => document.querySelector('.sim-frame [role="status"]')?.textContent?.startsWith('cost-double-count ran.'));
+  const message = await live.textContent();
+  const originalRows = await gridRows(page);
+  assert.equal(originalRows[0]?.[1], '113.2');
+
+  await live.evaluate((node) => {
+    const updates = [];
+    const observer = new MutationObserver(() => {
+      updates.push(node.textContent);
+      node.dataset.qaLiveUpdates = JSON.stringify(updates);
+    });
+    observer.observe(node, { childList: true, characterData: true, subtree: true });
+  });
+  await button(page, 'Run preset').click();
+  await page.waitForFunction(
+    () => JSON.parse(document.querySelector('.sim-frame [role="status"]')?.dataset.qaLiveUpdates ?? '[]').length >= 2,
+    undefined,
+    { timeout: 5_000 },
+  );
+  assert.deepEqual(JSON.parse(await live.getAttribute('data-qa-live-updates')), ['', message]);
+  assert.deepEqual(await gridRows(page), originalRows);
+
+  await run(page, 'provenance');
+  await button(page, QA_KEY).click();
+  await button(page, 'Hide the span key').click();
+  assert.equal(await results(page).locator('[data-joined="false"]:visible').count(), 2);
+  for (const verdict of ['reject', 'approve']) {
+    assert.ok(await results(page).getByText(`review-qa ${verdict} via pr-review`, { exact: true }).isVisible());
+  }
+
+  await run(page, 'reject-rate');
+  assert.match(await results(page).getByText(/review-qa rejected/).innerText(), /5\/9 \(0\.556\).*1\/5 \(0\.2\)/);
+  await run(page, 'cost-per-task');
+  assert.deepEqual((await gridRows(page))[1], ['after', '16', '5.9', '21.4', '21.4']);
+  assert.deepEqual(await progress(page), {});
+  bench.assertNoBenchCalls();
+});
+
+test('A1.18 at 390 by 844 the stacked grids retain accessible column headers and values', async () => {
+  const page = await openKql();
+  const bench = watchBench(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  for (const [preset, name, columns, values] of [
+    ['cost-double-count', 'Root-only and all-spans AIC per window', ['Window', 'Root only', 'All spans', 'Overcount'], ['113.2', '226.4', '2×']],
+    ['reject-rate', 'Reject rate per gate per window', ['Window', 'Gate', 'Decisions (n)', 'Rejects', 'Rate'], ['review-epic', '4', '0', '0']],
+    ['cost-per-task', 'AIC per task per window', ['Window', 'Tasks', 'p50', 'p95', 'Max'], ['16', '4.8', '8.6', '8.6']],
+  ]) {
+    await run(page, preset);
+    const table = results(page).getByRole('table', { name, exact: true });
+    assert.deepEqual(await table.getByRole('columnheader').allTextContents(), columns, preset);
+    const baseline = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'baseline', exact: true }) }).first();
+    const cells = baseline.getByRole('cell');
+    assert.equal(await cells.count(), values.length, preset);
+    for (const [index, value] of values.entries()) {
+      assert.equal(await cells.nth(index).and(page.getByRole('cell', { name: value, exact: true })).count(), 1, `${preset}: ${columns[index + 1]}`);
+    }
+  }
+  bench.assertNoBenchCalls();
+});
+
 // ── A2: the schematic is labelled honestly ────────────────────────────────────
 
 test('A2.1 the span tree says its figures are baseline-window totals, rounded, and not a single trace', async () => {
