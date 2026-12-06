@@ -452,10 +452,14 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
 /**
  * The Track 5 labs whose first step is interactive. Each keeps its original step
  * key, verifier and card, and adds a privilege-boundary note plus one <Cmd> that
- * runs in the bench terminal against the files the card writes.
+ * runs in the bench terminal against the files the card writes. A lab's facts live
+ * only in its own entry: `keys` is its full ordered step list, so a lab that gains
+ * a step edits its entry and nothing else.
  */
 const TRACK5_INTERACTIVE: ReadonlyArray<{
   lab: string;
+  /** Every step key of the lab, in order. */
+  keys: readonly string[];
   bundleKey: string;
   verifyId: string;
   quizKey: string;
@@ -474,6 +478,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
 }> = [
   {
     lab: "lab21",
+    keys: ["lab21/bundle", "lab21/lockdown"],
     bundleKey: "lab21/bundle",
     verifyId: "lab21/bundle",
     quizKey: "lab21/lockdown",
@@ -494,6 +499,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
   },
   {
     lab: "lab22",
+    keys: ["lab22/preset", "lab22/catalog"],
     bundleKey: "lab22/preset",
     verifyId: "lab22/preset",
     quizKey: "lab22/catalog",
@@ -526,6 +532,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
   },
   {
     lab: "lab23",
+    keys: ["lab23/overlay", "lab23/caveats"],
     bundleKey: "lab23/overlay",
     verifyId: "lab23/overlay",
     quizKey: "lab23/caveats",
@@ -555,6 +562,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
   },
   {
     lab: "lab24",
+    keys: ["lab24/task-prompt", "lab24/funnel"],
     bundleKey: "lab24/task-prompt",
     verifyId: "lab24/task-prompt",
     quizKey: "lab24/funnel",
@@ -583,6 +591,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
   },
   {
     lab: "lab26",
+    keys: ["lab26/canvas", "lab26/trust"],
     bundleKey: "lab26/canvas",
     verifyId: "lab26/canvas",
     quizKey: "lab26/trust",
@@ -671,11 +680,11 @@ describe("Phase 6 Track 5 labs that run in the bench terminal", () => {
   it("track5Labs.stepOne.keepsItsBindingsAndAddsTheBoundaryNoteAndOneRunnableCmd", () => {
     for (const c of TRACK5_INTERACTIVE) {
       const lab = curriculum.labs[curriculum.labIndexById(c.lab)];
-      // Two steps each, so Track 5 stays at 15 steps and the studio at 89.
+      // The lab's whole step list is pinned in its own entry, so a lab that gains a step edits that entry only.
       expect(
         lab?.steps.map((s) => s.key),
         c.lab,
-      ).toEqual([c.bundleKey, c.quizKey]);
+      ).toEqual(c.keys);
       const bundle = step(c.bundleKey);
       expect(bundle.verifyId, c.bundleKey).toBe(c.verifyId);
       expect(bundle.quiz, c.bundleKey).toBeFalsy();
