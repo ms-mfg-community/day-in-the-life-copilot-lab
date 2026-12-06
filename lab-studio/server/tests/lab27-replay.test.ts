@@ -170,6 +170,20 @@ describe("the two what-ifs change the trial or the grader's view of it", () => {
     expect(replay.completedCallsOnly(replay.cutBeforeResult(eventsOf("recorded"))).map((event) => event.type)).toEqual(["user_message", "turn_start", "token_usage"]);
   });
 
+  it("completedCallsOnly.doesNotCreditATaskWithAnotherTasksResult", () => {
+    const reviewer = eventsOf("recorded")[3] as Ev;
+    const result = eventsOf("recorded")[4] as Ev;
+    const other: Ev = {
+      ...reviewer,
+      data: { ...reviewer.data, toolCallId: "call-002", arguments: { agent_type: "contoso-qa" } },
+    };
+    const otherResult: Ev = { ...result, data: { ...result.data, toolCallId: "call-002" } };
+
+    const credited = replay.completedCallsOnly([reviewer, other, otherResult]);
+
+    expect(credited).toEqual([other, otherResult]);
+  });
+
   it("completedCallsOnly.dropsACallWithNoIdBecauseNoResultCanBeMatchedToIt", () => {
     const events: Ev[] = [{ type: "tool_call", data: { toolName: "task" } }, { type: "tool_result", data: { toolName: "task" } }];
 
