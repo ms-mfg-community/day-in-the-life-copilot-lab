@@ -3177,6 +3177,8 @@ function yamlScalar(raw: string): string {
  * Every `on_reject:` value in the overlay, in file order. The key itself may be quoted or have a space before its colon.
  * A value this cannot make sense of (a list, say) is still returned as written, never skipped: a line that is not read is
  * a line that is not judged, and that is how a quoted `rework` once got through `run` and the verifier.
+ * Like the anchors check, it reads block-style lines, one key to a line, as the overlay card writes them: an `on_reject`
+ * inside a one-line `{ ... }` mapping is not seen.
  */
 function onRejectValues(yml: string): string[] {
   return [
