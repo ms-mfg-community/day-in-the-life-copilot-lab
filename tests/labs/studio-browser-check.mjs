@@ -4,10 +4,9 @@
 // Required: LAB_STUDIO_QA_SCRATCH (this session's scratch directory).
 // Playwright comes from the existing Node track, or LAB_STUDIO_QA_PLAYWRIGHT_MODULE.
 // LAB_STUDIO_QA_BROWSER_CHANNEL can select an installed chrome/msedge browser.
-// No remote GitHub operations or model requests are made by these seven tests. The one
-// live line the Lab 26 check meets, `copilot` (it starts a Copilot SDK session, which
-// needs a sign-in and talks to GitHub), is answered by a stub at the browser's network
-// edge; every other terminal line reaches the real server.
+// No remote GitHub operations or model requests are made by these seven tests. No Track 5 Cmd starts a live Copilot session (Lab 26's
+// lists the workbench from the shell); a stub at the browser's network edge would answer a `copilot` line if one did, and the test
+// then fails. Every other terminal line reaches the real server.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -454,19 +453,18 @@ const TRACK5_LABS = [
     stepKeys: ['lab26/canvas', 'lab26/trust'],
     bundleStepIdx: 0,
     quizStepIdx: 1,
-    quizCorrect: 1,
+    quizCorrect: 0,
     files: ['.github/extensions/sdlc-filter/filter.mjs'],
     verifyBefore: /filter\.mjs/,
     verifyAfter: /Canvas filter and HTML escaper executed and verified/,
     cmdLabel: 'Inspect the workbench extension and canvas registration',
-    cmdLines: ['copilot', '/extensions', '/exit'],
-    restart: true,
+    // The shell prints the simulated listing itself: no `copilot` line, so no live session starts and every line is SIM-tagged.
+    cmdLines: ['copilot extensions'],
+    restart: false,
     output: [
       'project:enterprise-sdlc-workbench [running] — canvases: sdlc-board, code-map, release-composer',
-      'Session closed. Back at the workspace shell.',
     ],
-    // `copilot` is answered by the stub below; `/exit` is the real server's own, unbadged line.
-    liveLines: ['Starting GitHub Copilot session (live, via @github/copilot-sdk)…', 'Session closed. Back at the workspace shell.'],
+    liveLines: [],
   },
 ];
 
@@ -496,8 +494,8 @@ async function answerQuiz(key, correct) {
 }
 
 test('track5Labs21To24And26.browser.insertRunCmdVerifyAndQuizCompleteInRealBrowser', async () => {
-  // The only stubbed line: `copilot` would start a live Copilot SDK session. Everything else, including
-  // `/extensions` and `/exit` in that session, goes to the real server.
+  // A trip-wire, not a need: a `copilot` line would start a live Copilot SDK session, and no Track 5 Cmd sends one any more.
+  // If one ever does, the stub answers it, records it, and the assertion below fails. Everything else goes to the real server.
   const stubbed = [];
   await page.route('**/api/terminal', async (route) => {
     const request = route.request().postDataJSON();
@@ -595,7 +593,7 @@ test('track5Labs21To24And26.browser.insertRunCmdVerifyAndQuizCompleteInRealBrows
     await answerQuiz(quizKey, lab.quizCorrect);
   }
 
-  assert.deepEqual(stubbed, ['copilot'], 'only the live session start was stubbed');
+  assert.deepEqual(stubbed, [], 'no Track 5 Cmd starts a live session any more, so the stub was never used');
   const finished = await progress();
   for (const lab of TRACK5_LABS) {
     for (const key of [lab.stepKeys[lab.bundleStepIdx], lab.stepKeys[lab.quizStepIdx]]) {

@@ -605,17 +605,15 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
       "dryRun: false",
     ],
     cmdLabel: "Inspect the workbench extension and canvas registration",
-    cmdLines: ["copilot", "/extensions", "/exit"],
-    restart: true,
+    // The shell lists the workbench itself, so no `copilot` line starts a live session.
+    cmdLines: ["copilot extensions"],
+    restart: false,
     readsCards: false,
     output: [
       "project:enterprise-sdlc-workbench [running] — canvases: sdlc-board, code-map, release-composer",
     ],
-    // `copilot` and `/exit` are the live session's own lines; the server answers them.
-    unbadged: [
-      "Starting GitHub Copilot session (live, via @github/copilot-sdk)…",
-      "Session closed. Back at the workspace shell.",
-    ],
+    // Every block is the simulator's own, so every one carries the SIM badge.
+    unbadged: [],
   },
 ];
 

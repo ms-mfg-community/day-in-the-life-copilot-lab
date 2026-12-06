@@ -255,7 +255,7 @@ reordering a lab's steps can reopen a returning learner on a neighbouring step.
 | 23 Custom SDLC Stages & Overlays    | declare + resolve the overlay (figure, bench replay) · reject, fix and resume the same gate (gate runner)  | bench replay + file verification; gate runner simulated; quiz        |
 | 24 Notification Funnel & Tasks      | funnel step-through & guard; task-prompt bench optional · deterministic routing & approvals of record      | funnel simulated in the browser; bench optional; quiz                |
 | 25 Telemetry, Log Analytics & KQL   | governed OTel capture settings + 2× AIC root-span rule · outcome joins & sample guards                     | file verification + quiz                                             |
-| 26 Copilot App Canvases             | SDLC board state filter & HTML escaper · capability-token & dry-run trust boundary                         | behavioral verification + quiz                                       |
+| 26 Copilot App Canvases             | SDLC board filters & escaped text (fixture board); filter bench optional · capability-token & dry-run trust boundary | board simulated in the browser; bench optional; quiz                 |
 | 27 Evaluating Agents with Vally     | issued tool-call program grader · `.vally.yaml` + eval spec run through a simulated `vally` CLI · AgentEvals / OTel bridge | grader executes in a bounded VM; `vally` simulated; quiz             |
 
 The **GitHub tab** on the bench is the simulated platform surface (issues,
