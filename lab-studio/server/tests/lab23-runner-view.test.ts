@@ -1,0 +1,290 @@
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  initialState,
+  reduce,
+  type RunnerAction,
+  type RunnerState,
+} from "../../client/src/labs/sims/lab23/runner.js";
+
+/**
+ * What Lab 23's workflow runner shows in each state, rendered to static markup the way phase6-rendered renders every step
+ * body: this Node environment has no window and no document, so a render that reached for either would throw. The decisions
+ * are the state machine's (lab23-runner.test.ts); these tests prove the view puts them on the page as text, with the right
+ * controls and no others. Keyboard, focus, announcements and layout need a browser: tests/labs/studio-sim-lab23.mjs.
+ */
+
+const here = dirname(fileURLToPath(import.meta.url));
+const client = resolve(here, "../../client/src");
+
+interface ViewProps {
+  state: RunnerState;
+  dispatch: (action: RunnerAction) => void;
+}
+
+let RunnerView: ComponentType<ViewProps>;
+let WorkflowRunner: ComponentType;
+
+beforeAll(async () => {
+  ({ RunnerView } = await vi.importActual<{ RunnerView: ComponentType<ViewProps> }>(
+    resolve(client, "labs/sims/lab23/RunnerView.tsx"),
+  ));
+  ({ WorkflowRunner } = await vi.importActual<{ WorkflowRunner: ComponentType }>(
+    resolve(client, "labs/sims/lab23/WorkflowRunner.tsx"),
+  ));
+});
+
+const next: RunnerAction = { type: "next" };
+const approve: RunnerAction = { type: "answer", choice: "approve" };
+const reject: RunnerAction = { type: "answer", choice: "reject" };
+const play = (...actions: readonly RunnerAction[]): RunnerState =>
+  actions.reduce(reduce, initialState());
+const TO_REVIEW_QA: readonly RunnerAction[] = [next, approve, next, approve, next, approve, next, next, next];
+
+const markup = (state: RunnerState): string =>
+  renderToStaticMarkup(createElement(RunnerView, { state, dispatch: () => undefined }));
+
+function plain(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const textOf = (state: RunnerState): string => plain(markup(state));
+
+/** The visible label of every button, in order. */
+const buttonsOf = (state: RunnerState): string[] =>
+  [...markup(state).matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => plain(m[1] ?? ""));
+
+/** The text of the first <pre> that holds the virtual state.json. */
+const stateJsonOf = (state: RunnerState): string => {
+  const pre = [...markup(state).matchAll(/<pre[^>]*data-wfr="state-json"[^>]*>([\s\S]*?)<\/pre>/g)][0]?.[1];
+  return (pre ?? "").replace(/&quot;/g, '"');
+};
+
+const REQUIRED_LINES = [
+  "A changed spec or scope needs review elsewhere",
+  "A local gate records a choice, not an identity",
+];
+
+describe("the runner before any step has run", () => {
+  it("view.initial.offersOnlyRunNextStep", () => {
+    expect(buttonsOf(initialState())).toEqual(["Run next step"]);
+  });
+
+  it("view.initial.listsTheTenStepsInOrderWithLayerAndGatePolicy", () => {
+    const text = textOf(initialState());
+    const at = ["epic", "review-epic", "specify", "review-spec", "plan", "review-plan", "tasks", "implement", "qa-review", "review-qa"]
+      .map((id) => text.indexOf(` ${id} `));
+
+    expect(at.every((position) => position > -1)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(text.match(/on_reject retry/g)).toHaveLength(2);
+    expect(text.match(/on_reject abort \(default\)/g)).toHaveLength(2);
+    expect(text).toContain("this rehearsal uses the documented default");
+  });
+
+  it("view.initial.namesTheRunAndTheEnrollmentCapInput", () => {
+    const text = textOf(initialState());
+
+    expect(text).toContain("7996baf9");
+    expect(text).toContain("Cap course enrollment at the course capacity");
+  });
+
+  it("view.initial.saysTheStateFileDoesNotExistYet", () => {
+    expect(stateJsonOf(initialState())).toBe("");
+    expect(textOf(initialState())).toMatch(/not created yet/i);
+  });
+
+  it("view.everyState.carriesBothRequiredLines", () => {
+    for (const state of [initialState(), play(next), parkedAtQa(), play(...TO_REVIEW_QA, approve)]) {
+      for (const line of REQUIRED_LINES) expect(textOf(state), line).toContain(line);
+    }
+  });
+
+  it("view.initial.explainsTheSiblingFilesInAClosedDisclosure", () => {
+    const html = markup(initialState());
+
+    expect(html).toMatch(/<details class="kit-drawer"><summary>[^<]*other files[^<]*<\/summary>/);
+    for (const file of ["inputs.json", "log.jsonl", "workflow.yml"]) expect(plain(html)).toContain(file);
+    expect(html).not.toMatch(/<details[^>]* open/);
+  });
+});
+
+function parkedAtQa(): RunnerState {
+  return play(...TO_REVIEW_QA, reject);
+}
+
+describe("the runner at a gate", () => {
+  it("view.atTheFirstGate.offersApproveAndRejectAndNotRunNextStep", () => {
+    const state = play(next);
+
+    expect(buttonsOf(state)).toEqual(["Approve", "Reject"]);
+    expect(textOf(state)).toContain("Approve the epic before any spec is written.");
+    expect(textOf(state)).toContain("on_reject: retry");
+  });
+
+  it("view.atTheFirstGate.groupsTheAnswersUnderTheGatesName", () => {
+    const html = markup(play(next));
+
+    expect(html).toMatch(/role="group" aria-labelledby="[^"]+"/);
+    expect(html).toContain("data-wfr-focus");
+  });
+
+  it("view.atABaseGate.labelsTheAbortDefaultAsUsedByTheRehearsal", () => {
+    const text = textOf(play(next, approve, next));
+
+    expect(text).toContain("review-spec");
+    expect(text).toContain("documented default");
+    expect(text).toContain("this rehearsal");
+    expect(buttonsOf(play(next, approve, next))).toEqual(["Approve", "Reject"]);
+  });
+
+  it("view.afterRunNextStep.showsTheCommandsSampleArtifactAsIllustrative", () => {
+    const text = textOf(play(next));
+
+    expect(text).toContain(".specify/epics/enrollment-cap/epic.md");
+    expect(text).toContain("illustrative");
+  });
+
+  it("view.afterTheFirstClick.showsTheVirtualStateFileAndWhatChangedInIt", () => {
+    const state = play(next);
+    const json = stateJsonOf(state);
+
+    expect(JSON.parse(json)).toMatchObject({ run_id: "7996baf9", status: "running", current_step_id: "review-epic" });
+    expect(textOf(state)).toContain("status: — → running changed");
+  });
+});
+
+describe("the runner parked at review-qa", () => {
+  it("view.rejectAtReviewQa.showsPausedTheSameStepAndChoiceReject", () => {
+    const json = JSON.parse(stateJsonOf(parkedAtQa())) as Record<string, unknown>;
+
+    expect(json).toMatchObject({
+      run_id: "7996baf9",
+      status: "paused",
+      current_step_index: 9,
+      current_step_id: "review-qa",
+      error: null,
+    });
+    expect(stateJsonOf(parkedAtQa())).toContain('"choice": "reject"');
+  });
+
+  it("view.rejectAtReviewQa.showsTheDiffWithStatusChangedAndThePositionUnchanged", () => {
+    const text = textOf(parkedAtQa());
+
+    expect(text).toContain("status: running → paused changed");
+    expect(text).toContain("current_step_id: review-qa unchanged");
+    expect(text).toContain("current_step_index: 9 unchanged");
+    expect(text).toContain("choice: approve (review-plan) → reject (review-qa) changed");
+  });
+
+  it("view.rejectAtReviewQa.offersResumeAndTheWorkOutsideTheRunAndNothingElse", () => {
+    expect(buttonsOf(parkedAtQa())).toEqual(["Resume", "Apply the sample fix", "Refresh QA"]);
+    expect(textOf(parkedAtQa())).toContain("Work outside the run");
+  });
+
+  it("view.rejectAtReviewQa.showsTheQaVerdictWithUnmetAndUnverifiedEvidence", () => {
+    const text = textOf(parkedAtQa());
+
+    expect(text).toContain("Verdict: reject");
+    expect(text).toContain("Met 1");
+    expect(text).toContain("Unmet 1");
+    expect(text).toContain("Unverified 1");
+    expect(text).toContain("QA run 1");
+    expect(text).toContain("no test or command output cites it");
+    expect(text).toMatch(/illustrative/i);
+  });
+
+  it("view.fixAndRefresh.changeTheQaArtifactAndLeaveStateJsonByteForByteTheSame", () => {
+    const parked = parkedAtQa();
+    const refreshed = reduce(reduce(parked, { type: "fix" }), { type: "refresh-qa" });
+
+    expect(stateJsonOf(refreshed)).toBe(stateJsonOf(parked));
+    expect(textOf(refreshed)).toContain("Verdict: approve");
+    expect(textOf(refreshed)).toContain("QA run 2");
+    expect(textOf(refreshed)).toContain("status: paused unchanged");
+    expect(textOf(refreshed)).toContain("current_step_id: review-qa unchanged");
+    expect(textOf(refreshed)).toContain("current_step_index: 9 unchanged");
+    expect(textOf(refreshed)).toContain("choice: reject (review-qa) unchanged");
+  });
+
+  it("view.fixWithoutRefresh.saysTheArtifactStillDescribesTheOldWork", () => {
+    const fixedOnly = reduce(parkedAtQa(), { type: "fix" });
+
+    expect(textOf(fixedOnly)).toContain("Verdict: reject");
+    expect(textOf(fixedOnly)).toContain("still describes the old work");
+    expect(textOf(fixedOnly)).toContain("<= course.Capacity");
+    expect(textOf(fixedOnly)).toContain("< course.Capacity");
+  });
+
+  it("view.theFixButton.staysInPlaceButSaysAppliedOnceItIs", () => {
+    const html = markup(reduce(parkedAtQa(), { type: "fix" }));
+
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Apply the sample fix<\/button>/);
+    expect(plain(html)).toContain("✓ applied");
+  });
+});
+
+describe("the runner after resume, and at the end", () => {
+  it("view.afterResume.showsTheSameGateUnansweredWithApproveAndRejectAndNoResume", () => {
+    const resumed = reduce(parkedAtQa(), { type: "resume" });
+
+    expect(buttonsOf(resumed)).toEqual(["Approve", "Reject", "Apply the sample fix", "Refresh QA"]);
+    expect(textOf(resumed)).toContain("review-qa");
+    expect(textOf(resumed)).toContain("Nothing was approved for you");
+    expect(JSON.parse(stateJsonOf(resumed))).toMatchObject({ status: "running", current_step_id: "review-qa", current_step_index: 9 });
+  });
+
+  it("view.rejectingAgain.reParksTheRun", () => {
+    const again = play(...TO_REVIEW_QA, reject, { type: "resume" }, reject);
+
+    expect(JSON.parse(stateJsonOf(again))).toMatchObject({ status: "paused", current_step_id: "review-qa" });
+    expect(buttonsOf(again)[0]).toBe("Resume");
+  });
+
+  it("view.approvingAfterTheFix.completesTheRunInTheVirtualState", () => {
+    const done = play(...TO_REVIEW_QA, reject, { type: "fix" }, { type: "refresh-qa" }, { type: "resume" }, approve);
+
+    expect(buttonsOf(done)).toEqual([]);
+    expect(JSON.parse(stateJsonOf(done))).toMatchObject({ status: "completed", current_step_id: "review-qa", current_step_index: 9 });
+    expect(textOf(done)).toContain("Run completed");
+  });
+
+  it("view.rejectAtReviewEpic.parksTheRunAtReviewEpicAndShowsNoLaterStepDone", () => {
+    const parked = play(next, reject);
+    const text = textOf(parked);
+
+    expect(JSON.parse(stateJsonOf(parked))).toMatchObject({ status: "paused", current_step_id: "review-epic", current_step_index: 1 });
+    expect(text).toContain("Paused at review-epic");
+    expect(buttonsOf(parked)).toEqual(["Resume"]);
+    // Only epic is done: the run parked on the gate and did not skip it or run anything after it.
+    expect(text.match(/✓ done/g)).toHaveLength(1);
+  });
+
+  it("view.rejectAtABaseGate.failsTheRunAndOffersNoControls", () => {
+    const failed = play(next, approve, next, reject);
+
+    expect(buttonsOf(failed)).toEqual([]);
+    expect(textOf(failed)).toContain("Run failed at review-spec");
+    expect(JSON.parse(stateJsonOf(failed))).toMatchObject({ status: "failed", current_step_id: "review-spec" });
+  });
+});
+
+describe("the stateful runner", () => {
+  it("workflowRunner.serverRendered.wrapsTheInitialViewAndNeedsNoWindowOrDocument", () => {
+    const html = renderToStaticMarkup(createElement(WorkflowRunner));
+
+    expect(plain(html)).toContain("Run next step");
+    expect(html).toContain(markup(initialState()));
+  });
+});

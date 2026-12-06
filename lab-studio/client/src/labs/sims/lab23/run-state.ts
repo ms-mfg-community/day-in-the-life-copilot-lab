@@ -131,3 +131,12 @@ export function qaView(state: RunnerState): QaView | null {
     stale: state.fixApplied && state.qaShown === "before",
   };
 }
+
+/** The command step that ran most recently, whose artifact the learner is looking at; null before the first one. */
+export function lastCommandId(state: RunnerState): string | null {
+  for (let i = state.index - 1; i >= 0; i -= 1) {
+    const step = stepAt(i);
+    if (step.kind === "command") return step.id;
+  }
+  return null;
+}
