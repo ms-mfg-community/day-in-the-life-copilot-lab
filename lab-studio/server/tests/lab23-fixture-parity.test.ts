@@ -30,13 +30,39 @@ import {
   type RunnerAction,
   type RunnerState,
 } from "../../client/src/labs/sims/lab23/runner.js";
+import { initialState as declareInitial, mapNodes, reduce as declareReduce } from "../../client/src/labs/sims/lab23/declare.js";
+import {
+  BROKEN_COPY_ADD,
+  COMMAND_NAMES,
+  EPIC_NAME_LINE,
+  EXTENSION_ADD,
+  EXTENSION_ID,
+  EXTENSION_LIST,
+  MANIFEST_EXCERPT,
+  NAMESPACE_RULE,
+  NODE_FACTS,
+  OVERLAY_ADD,
+  OVERLAY_INSTALLED_AT,
+  RESOLVE_COMMAND,
+  SHORT_EPIC_NAME,
+} from "../../client/src/labs/sims/lab23/fixture-declare.js";
+import { FIXTURE_OVERLAY, OVERLAY_FILE_NAME } from "../../client/src/labs/sims/lab23/fixture-overlay.js";
+import {
+  BASE_STEP_IDS,
+  ON_REJECT_VALUES,
+  checkAdd,
+  checkResolve,
+  checkRun,
+  resolveOrder as overlayResolveOrder,
+} from "../../client/src/labs/sims/lab23/overlay.js";
 
 /**
- * Upstream-only parity test for Lab 23's workflow runner. The projection in sims/lab23/fixture.ts and the pure logic in
- * runner.ts are held to the real files they stand for: labs/fixtures/lab23 (the overlay, the extension manifest, the QA
- * template and the qa-review command), the lab's own text (labs/lab23.md) and its figure. The lab ships no helper scripts
- * for this stage, so the oracle here is a small reader for those files, written independently of the projection: it
- * resolves the overlay against the base workflow by the documented rules and the runner must agree with it.
+ * Upstream-only parity test for Lab 23's workflow runner, its declare-then-place map and its break-it drill. The projections
+ * in sims/lab23 (fixture.ts, fixture-qa.ts, fixture-overlay.ts, fixture-declare.ts) and the pure logic that reads them are held
+ * to the real files they stand for: labs/fixtures/lab23 (the overlay, the extension manifest, the QA template and the qa-review
+ * command), the lab's own text (labs/lab23.md) and its figure. The lab ships no helper scripts for this stage, so the oracle
+ * here is a small reader for those files, written independently of the projection: it resolves the overlay against the base
+ * workflow by the documented rules and the runner must agree with it.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -87,9 +113,9 @@ interface Edit extends Resolved {
   anchor: string;
 }
 
-/** The overlay's edits, in authoring order, read from the fixture with its comments taken out first. */
-function overlayEdits(): Edit[] {
-  const code = overlayYml
+/** The overlay's edits, in authoring order, read from the fixture (or from a copy of it) with its comments taken out first. */
+function overlayEdits(source: string = overlayYml): Edit[] {
+  const code = source
     .split("\n")
     .filter((line) => !/^\s*#/.test(line))
     .join("\n");
@@ -423,5 +449,262 @@ describe("the runner never skips a gate", () => {
       }
       if (state.status === "completed") expect(state.index).toBe(resolvedIds().length - 1);
     }
+  });
+});
+
+// ── Loop B: the overlay, the manifest and the map, held to the real files ───────────────────────────────────────────────
+
+/** The lab text with its blockquote markers taken off and its line wraps joined, so a wrapped quotation matches on one line. */
+const labFlat = labText.replace(/^> ?/gm, "").replace(/\s+/g, " ");
+/** The manifest's comments as prose: the `#` markers off and the wraps joined. */
+const manifestFlat = extensionYml.replace(/^\s*# ?/gm, "").replace(/\s+/g, " ");
+const manifestLines = extensionYml.split("\n");
+
+/** The command names extension.yml declares under `provides.commands`, in order. */
+function manifestCommands(): string[] {
+  const block = /^ {2}commands:\n([\s\S]*?)^ {2}(?:templates|scripts):/m.exec(extensionYml)?.[1] ?? "";
+  return [...block.matchAll(/^\s+- name:\s*(\S+)/gm)].map((match) => match[1] ?? "");
+}
+
+/**
+ * Each edit of the overlay as the map's inspector quotes it: its own lines, with comments and blank lines left out and the
+ * list's two-space indent taken off.
+ */
+function editBlocks(source: string = overlayYml): string[][] {
+  const blocks: string[][] = [];
+  for (const line of source.slice(source.indexOf("\nedits:") + "\nedits:".length).split("\n")) {
+    if (/^\s*(#.*)?$/.test(line)) continue;
+    if (/^ {2}- insert_/.test(line)) blocks.push([]);
+    blocks.at(-1)?.push(line.slice(2));
+  }
+  return blocks;
+}
+
+/** Each step of the base workflow as the lab lists it in section 23.1, the list's two-space indent taken off. */
+function baseBlocks(): string[][] {
+  const block = /```yaml\n([\s\S]*?)```/.exec(labText.slice(labText.indexOf("## 23.1")))?.[1] ?? "";
+  const blocks: string[][] = [];
+  for (const line of block.split("\n").slice(1)) {
+    if (line.trim() === "") continue;
+    if (/^ {2}- id:/.test(line)) blocks.push([]);
+    blocks.at(-1)?.push(line.slice(2));
+  }
+  return blocks;
+}
+
+/** The `on_reject` values the lab's table says are accepted: the first cell of each row of the table in section 23.5. */
+const labOnRejectValues = (): string[] => [...labText.matchAll(/^\| `(abort|retry|skip)`/gm)].map((match) => match[1] ?? "");
+
+/**
+ * What each stage refuses in a copy of the overlay, read from the text by the lab's rules and not from the projection: `add`
+ * judges the ids, `resolve` the anchors against the lab's base listing, `run` each gate's `on_reject` against the lab's table.
+ */
+function oracleVerdicts(text: string): { add: boolean; resolve: boolean; run: boolean } {
+  const slug = (value: string): boolean => /^[a-z0-9-]+$/.test(value);
+  const edits = overlayEdits(text);
+  return {
+    add: slug(/^id:\s*(\S+)/m.exec(text)?.[1] ?? "") && slug(/^extends:\s*(\S+)/m.exec(text)?.[1] ?? ""),
+    resolve: edits.every((edit) => baseSteps().some((step) => step.id === edit.anchor)),
+    run: edits
+      .filter((edit) => edit.kind === "gate")
+      .every((edit) => labOnRejectValues().includes(edit.onReject ?? "abort")),
+  };
+}
+
+describe("the overlay projection is the real overlay", () => {
+  it("overlay.idExtendsAndFileName.areTheFixturesOwn", () => {
+    expect(FIXTURE_OVERLAY.id).toBe(/^id:\s*(\S+)/m.exec(overlayYml)?.[1]);
+    expect(FIXTURE_OVERLAY.extends).toBe(/^extends:\s*(\S+)/m.exec(overlayYml)?.[1]);
+    expect(OVERLAY_FILE_NAME).toBe("contoso-stages.yml");
+    mentions("labs/lab23.md", labText, `overlays/${OVERLAY_FILE_NAME}`);
+  });
+
+  it("overlay.edits.areTheFixturesFourInAuthoringOrder", () => {
+    expect(
+      FIXTURE_OVERLAY.edits.map((edit) => [edit.operation, edit.anchor, edit.stepId, edit.onReject]),
+    ).toEqual(overlayEdits().map((edit) => [edit.operation, edit.anchor, edit.id, edit.onReject ?? null]));
+  });
+
+  it("overlay.baseStepIds.areTheSixTheLabListsInSection231", () => {
+    expect([...BASE_STEP_IDS]).toEqual(baseSteps().map((step) => step.id));
+  });
+
+  it("overlay.resolveOrder.isTheOracleResolutionOfTheRealFiles", () => {
+    expect(overlayResolveOrder(FIXTURE_OVERLAY)).toEqual(resolved().map((step) => step.id));
+  });
+});
+
+describe("the three stage checks split the work as the lab's validation matrix does", () => {
+  it("matrix.theLabTable.namesWhatEachCommandCatchesAndMisses", () => {
+    mentions("labs/lab23.md", labText, "| `overlay add` | Manifest shape — dots in `id`, mixed edit forms, bad step ids | Bad anchors, bad `on_reject` |");
+    mentions("labs/lab23.md", labText, "| `workflow resolve` | Anchors that don't match a base step | Bad `on_reject` |");
+    mentions("labs/lab23.md", labText, "| `workflow run` | Step config — including `on_reject` | — |");
+  });
+
+  it("matrix.theRealOverlay.passesAllThreeStagesBothForTheOracleAndForTheChecks", () => {
+    expect(oracleVerdicts(overlayYml)).toEqual({ add: true, resolve: true, run: true });
+    expect([checkAdd(FIXTURE_OVERLAY).ok, checkResolve(FIXTURE_OVERLAY).ok, checkRun(FIXTURE_OVERLAY).ok]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it("onReject.theAllowedValues.areTheThreeTheLabsTableGives", () => {
+    expect([...ON_REJECT_VALUES].sort()).toEqual(["abort", "retry", "skip"]);
+    expect(labOnRejectValues().sort()).toEqual([...ON_REJECT_VALUES].sort());
+  });
+
+  it("messages.theAnchorError.isTheLabsOwnWithEditNumbersCountedFromZero", () => {
+    mentions(
+      "labs/lab23.md",
+      labFlat,
+      "Error: Overlay 'contoso-stages' has invalid edits: - Edit 1: anchor 'epic' does not match any base step id.",
+    );
+    mentions("labs/lab23.md", labFlat, 'Edit indices are **zero-based**, so "Edit 1" is the second edit.');
+    const refused = checkResolve({
+      ...FIXTURE_OVERLAY,
+      edits: FIXTURE_OVERLAY.edits.map((edit, i) => (i === 1 ? { ...edit, operation: "insert_after", anchor: "epic" } : edit)),
+    });
+    expect(refused.output.slice(0, 2).join(" ").replace(/\s+/g, " ")).toBe(
+      "Error: Overlay 'contoso-stages' has invalid edits: - Edit 1: anchor 'epic' does not match any base step id.",
+    );
+  });
+
+  it("messages.theOnRejectError.quotesTheLabAndTheBenchsOwnWording", () => {
+    mentions("labs/lab23.md", labFlat, "'on_reject' must be 'abort', 'skip', or 'retry'");
+    mentions("sim-terminal.ts", benchSource, "'on_reject' must be 'abort', 'skip', or 'retry' (found '");
+    mentions("sim-terminal.ts", benchSource, "has invalid edits:");
+    mentions("sim-terminal.ts", benchSource, "does not match any base step id.");
+  });
+
+  it("messages.aDotInAnId.isRejectedAsTheLabAndTheFixtureSayWithoutQuotingAMessage", () => {
+    mentions("labs/lab23.md", labFlat, "a dot is rejected**, so `contoso.stages` is not a legal overlay id.");
+    mentions("contoso-stages.yml", overlayYml, "`id` and `extends` accept lowercase letters, digits and hyphens only.");
+    expect(labText).not.toMatch(/Invalid overlay|overlay id '/i);
+    expect(checkAdd({ ...FIXTURE_OVERLAY, id: "contoso.stages" }).note).not.toBeNull();
+  });
+});
+
+describe("the manifest projection is the real extension.yml", () => {
+  it("excerpt.everyLine.isTheFilesOwnLineAtItsLineNumber", () => {
+    for (const row of MANIFEST_EXCERPT) {
+      expect(manifestLines[row.line - 1], `extension.yml line ${row.line}`).toBe(row.text);
+    }
+    expect(MANIFEST_EXCERPT.map((row) => row.line)).toEqual([...MANIFEST_EXCERPT.map((row) => row.line)].sort((a, b) => a - b));
+  });
+
+  it("extension.idAndCommands.areTheManifests", () => {
+    expect(EXTENSION_ID).toBe(/^extension:\n\s+id:\s*(\S+)/m.exec(extensionYml)?.[1]);
+    expect([...COMMAND_NAMES]).toEqual(manifestCommands());
+    expect(manifestLines[EPIC_NAME_LINE - 1]).toBe(`    - name: ${COMMAND_NAMES[0]}`);
+  });
+
+  it("commands.theCountTheListShows.isTheLabsCommandsTwo", () => {
+    mentions("labs/lab23.md", labText, "**Commands: 2**");
+    expect(COMMAND_NAMES).toHaveLength(2);
+    expect(declareReduce(declareInitial(), { type: "try-extension" }).attempt?.output.at(-1)).toBe(
+      `${EXTENSION_ID} · Commands: 2`,
+    );
+  });
+
+  it("namespace.theRule.isTheManifestsOwnCommentAndTheShortNameBreaksIt", () => {
+    mentions("extension.yml", manifestFlat.toLowerCase(), NAMESPACE_RULE.replace(/\.$/, " above.").toLowerCase());
+    expect(SHORT_EPIC_NAME.split(".")[1]).not.toBe(EXTENSION_ID);
+    expect(COMMAND_NAMES.every((name) => name.split(".")[1] === EXTENSION_ID)).toBe(true);
+    mentions("extension.yml", manifestFlat, `\`${SHORT_EPIC_NAME}\` is rejected at install with: Command '${SHORT_EPIC_NAME}' must use extension namespace '${EXTENSION_ID}'`);
+  });
+
+  it("namespace.theError.isTheLabsOwnAtInstall", () => {
+    const error = `Validation Error: Command '${SHORT_EPIC_NAME}' must use extension namespace '${EXTENSION_ID}'`;
+
+    mentions("labs/lab23.md", labFlat, error);
+    expect(declareReduce(declareReduce(declareInitial(), { type: "shorten" }), { type: "try-extension" }).attempt?.output).toContain(error);
+    mentions("labs/lab23.md", labFlat, "It fires at **install**, not when the YAML is parsed");
+  });
+
+  it("commands.theOnesTheLabTypes.areTheOnesTheSimulationShows", () => {
+    for (const command of [EXTENSION_ADD, EXTENSION_LIST, `${BROKEN_COPY_ADD} --force`, OVERLAY_ADD, RESOLVE_COMMAND]) {
+      mentions("labs/lab23.md", labText, command);
+    }
+    mentions("labs/lab23.md", labText, OVERLAY_INSTALLED_AT);
+    mentions("labs/lab23.md", labFlat, `Extension '${EXTENSION_ID}' is already installed`);
+    mentions("labs/lab23.md", labFlat, "without `--force` you'll just get");
+  });
+});
+
+describe("the map's steps are the lab's steps", () => {
+  const atTheMap = (): ReturnType<typeof mapNodes> =>
+    mapNodes(
+      (["try-extension", "add-overlay", "resolve"] as const).reduce(
+        (state, type) => declareReduce(state, { type }),
+        declareInitial(),
+      ),
+    );
+
+  it("map.beforeResolve.isTheSixBaseStepsOfTheLabsListing", () => {
+    expect(mapNodes(declareInitial()).map((node) => node.id)).toEqual(baseSteps().map((step) => step.id));
+  });
+
+  it("map.afterResolve.isTheOracleResolutionWithTheFourOverlayStepsAttributedToTheOverlay", () => {
+    const nodes = atTheMap();
+
+    expect(nodes.map((node) => node.id)).toEqual(resolved().map((step) => step.id));
+    expect(nodes.filter((node) => node.layer === "overlay").map((node) => node.id)).toEqual(overlayEdits().map((edit) => edit.id));
+    expect(nodes.filter((node) => node.attribution !== "base").every((node) => node.attribution === OVERLAY_SOURCE)).toBe(true);
+    expect(nodes.filter((node) => node.kind === "gate").map((node) => node.id)).toEqual(
+      resolved().filter((step) => step.kind === "gate").map((step) => step.id),
+    );
+  });
+
+  it("facts.everyStep.hasAnExcerptAndNothingElseIsDescribed", () => {
+    expect(Object.keys(NODE_FACTS).sort()).toEqual(resolved().map((step) => step.id).sort());
+  });
+
+  it("excerpts.theOverlaySteps.areTheFixturesEditsWithCommentsLeftOut", () => {
+    const blocks = editBlocks();
+
+    expect(blocks).toHaveLength(4);
+    overlayEdits().forEach((edit, i) => {
+      expect(NODE_FACTS[edit.id]?.excerpt, edit.id).toEqual(blocks[i]);
+    });
+  });
+
+  it("excerpts.theBaseSteps.areTheLabsListingOfSection231", () => {
+    const blocks = baseBlocks();
+
+    expect(blocks).toHaveLength(6);
+    baseSteps().forEach((step, i) => {
+      expect(NODE_FACTS[step.id]?.excerpt, step.id).toEqual(blocks[i]);
+    });
+  });
+
+  it("anchors.eachOverlayStep.isPlacedByTheEditAndAnchorTheFixtureWrites", () => {
+    const placed = atTheMap().filter((node) => node.layer === "overlay");
+
+    overlayEdits().forEach((edit, i) => {
+      expect(placed.find((node) => node.id === edit.id)?.placedBy, edit.id).toEqual({
+        edit: i,
+        operation: edit.operation,
+        anchor: edit.anchor,
+      });
+    });
+    expect(atTheMap().filter((node) => node.layer === "base").every((node) => node.placedBy === null)).toBe(true);
+  });
+
+  it("reasons.theClaimsTheyMake.holdInTheRealFiles", () => {
+    const edits = overlayEdits();
+    // "Both front edits anchor on specify … both rear edits on implement", and the epic edit comes first.
+    expect(edits.map((edit) => edit.anchor)).toEqual(["specify", "specify", "implement", "implement"]);
+    mentions("labs/lab23.md", labFlat, "sibling edits sharing an anchor apply in authoring order".replace("sibling", "Sibling"));
+    // review-epic's reason quotes the lab's error for an anchor on epic.
+    mentions("labs/lab23.md", labFlat, "Edit 1: anchor 'epic' does not match any base step id.");
+    expect(NODE_FACTS["review-epic"]?.why).toContain("Edit 1: anchor 'epic' does not match any base step id.");
+    // The base listing writes no on_reject, and the lab's table makes abort the default.
+    expect(baseBlocks().flat().some((line) => line.includes("on_reject"))).toBe(false);
+    mentions("labs/lab23.md", labText, "| `abort` (default) |");
+    // "The workflow ends on implement", with no gate after it.
+    mentions("labs/lab23.md", labFlat, "**The workflow ends on `implement`.**");
+    mentions("labs/lab23.md", labFlat, "There is no gate after implementation.");
   });
 });
