@@ -342,6 +342,24 @@ test('lab27.a1.1.homeEndArrowUpAndTheStepButtonsAllMoveThePositionTheSameWay', a
   bench.assertNoBenchCalls();
 });
 
+test('lab27.a1.1.keyboardActivationUsesTheFocusedStepButtonNotTheEventsShortcut', async () => {
+  const { page, bench } = await openReplay();
+  await deliver(page, 1);
+  await tabTo(page, button(page, 'Step back'));
+
+  // These buttons are inside the event group, whose own Enter shortcut moves forward.
+  await page.keyboard.press('Enter');
+  assert.equal(await position(page), `0 / ${RECORDED_EVENTS}`, 'Enter on Step back must go back, not forward');
+  await page.keyboard.press('Enter');
+  assert.equal(await position(page), `0 / ${RECORDED_EVENTS}`, 'Enter on the unavailable Step back must be inert');
+
+  await tabTo(page, button(page, 'Step forward'));
+  await page.keyboard.press('Space');
+  assert.equal(await position(page), `1 / ${RECORDED_EVENTS}`, 'Space on Step forward delivers exactly one event');
+  assert.equal(await eventRow(page, 1).getAttribute('aria-current'), 'step');
+  bench.assertNoBenchCalls();
+});
+
 test('lab27.a1.2.cutBeforeResultStillPassesAtOneHundredPercentBecauseTheRuleReadsACallWhenItIsIssued', async () => {
   const { page, bench } = await openReplay();
   await deliver(page, DISPATCH);
