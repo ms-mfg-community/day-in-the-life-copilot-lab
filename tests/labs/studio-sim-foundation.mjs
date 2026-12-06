@@ -115,6 +115,23 @@ test('resetSandbox.aHostedStudioIsNeverResetAndNothingIsSentToIt', async () => {
   await resetSandbox({ base: 'http://127.0.0.1:1', hosted: true });
 });
 
+test('startStudio.hostedNeedsNoLocalScratchOrServerAndOffersANoOpStop', async () => {
+  const original = process.env.STUDIO_URL;
+  const hostedUrl = 'http://127.0.0.1:1';
+  try {
+    process.env.STUDIO_URL = hostedUrl;
+    const hosted = await startStudio({ scratch: null });
+
+    assert.equal(hosted.base, hostedUrl);
+    assert.equal(hosted.hosted, true);
+    await hosted.stop();
+    await hosted.stop();
+  } finally {
+    if (original === undefined) delete process.env.STUDIO_URL;
+    else process.env.STUDIO_URL = original;
+  }
+});
+
 test('progress.readsWhatTheStudioSavedAndIsEmptyForAFreshPage', async () => {
   const page = await openStep(context, studio.base, { lab: 21, stepIdx: 0 });
   assert.deepEqual(await progress(page), {});
