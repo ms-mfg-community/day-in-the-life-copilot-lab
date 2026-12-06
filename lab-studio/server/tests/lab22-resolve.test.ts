@@ -429,6 +429,56 @@ describe("the drill", () => {
   });
 });
 
+describe("the drill when nothing reads the wrapper", () => {
+  // The wrapper is only read while the fixture preset is a layer of plan-template and no override sits above it. Switch the
+  // preset off, or a project override on, and a wrapper without its token breaks nothing the learner can see.
+  const PRESET: Action = { type: "toggle", layer: "preset" };
+  const OVERRIDE: Action = { type: "toggle", layer: "override" };
+  const EXTENSION: Action = { type: "toggle", layer: "extension" };
+  const hiders: readonly [string, Action][] = [
+    ["thePresetSwitchedOff", PRESET],
+    ["aProjectOverrideOn", OVERRIDE],
+  ];
+
+  it.each(hiders)("drill.%s.showsNoWarningsAndAComposedPreviewAfterTheBrokenReinstall", (_name, hide) => {
+    const resolution = resolveScene(play(hide, EDIT, REINSTALL));
+
+    expect({ warnings: resolution.warnings, composed: resolution.segments !== null }).toEqual({
+      warnings: [],
+      composed: true,
+    });
+  });
+
+  it.each(hiders)("drill.%s.doesNotCountTheBrokenReinstallAsSeeingTheBreak", (_name, hide) => {
+    expect(play(hide, EDIT, REINSTALL).sawBrokenInstall).toBe(false);
+  });
+
+  it.each(hiders)("drill.%s.doesNotFinishTheStepAfterTheWholeCycle", (_name, hide) => {
+    expect(cycleComplete(play(hide, EDIT, REINSTALL, RESTORE, REINSTALL))).toBe(false);
+  });
+
+  it.each(hiders)("drill.%s.doesNotFinishTheStepEvenWhenTheLayerIsSwitchedBackAfterTheRepair", (_name, hide) => {
+    expect(cycleComplete(play(hide, EDIT, REINSTALL, RESTORE, REINSTALL, hide))).toBe(false);
+  });
+
+  it.each(hiders)("drill.%s.showsTheBreakOnceTheLayerIsSwitchedBack", (_name, hide) => {
+    const revealed = resolveScene(play(hide, EDIT, REINSTALL, hide));
+
+    expect({ warnings: revealed.warnings.length, composed: revealed.segments !== null }).toEqual({
+      warnings: 2,
+      composed: false,
+    });
+  });
+
+  it.each(hiders)("drill.%s.finishesTheStepWhenTheBreakIsShownLaterAndThenRepaired", (_name, hide) => {
+    expect(cycleComplete(play(hide, EDIT, REINSTALL, hide, RESTORE, REINSTALL))).toBe(true);
+  });
+
+  it("drill.anExtensionOnPlanTemplate.doesNotHideTheBreakSoTheCycleStillFinishes", () => {
+    expect(cycleComplete(play(EXTENSION, EDIT, REINSTALL, RESTORE, REINSTALL))).toBe(true);
+  });
+});
+
 describe("announcement", () => {
   const next = (before: Scene, action: Action): string => announcement(before, reduce(before, action), action);
 

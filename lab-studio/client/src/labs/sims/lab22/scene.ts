@@ -38,7 +38,11 @@ export interface Scene {
   readonly sourceHasToken: boolean;
   /** The installed copy, .specify/presets/contoso-sdd/templates/plan-template.md, still has its {CORE_TEMPLATE}. */
   readonly installedHasToken: boolean;
-  /** A reinstall has copied a wrapper with no token into the project: the break, seen. */
+  /**
+   * The learner has been shown the broken wrap: plan-template resolved with the wrap's warnings and an empty preview. The break
+   * is seen on screen, not made by a move. A wrapper nothing reads (the preset off, or a project override above it) can be
+   * copied in broken and the result does not change, so that is not the break, seen.
+   */
   readonly sawBrokenInstall: boolean;
 }
 
@@ -79,7 +83,7 @@ function toggled(scene: Scene, layer: LayerName): Scene {
   };
 }
 
-export function reduce(scene: Scene, action: Action): Scene {
+function applyMove(scene: Scene, action: Action): Scene {
   switch (action.type) {
     case "select":
       return { ...scene, template: action.template };
@@ -92,13 +96,19 @@ export function reduce(scene: Scene, action: Action): Scene {
     case "restore-source":
       return { ...scene, template: PLAN, sourceHasToken: true };
     case "reinstall":
-      return {
-        ...scene,
-        template: PLAN,
-        installedHasToken: scene.sourceHasToken,
-        sawBrokenInstall: scene.sawBrokenInstall || !scene.sourceHasToken,
-      };
+      return { ...scene, template: PLAN, installedHasToken: scene.sourceHasToken };
   }
+}
+
+/**
+ * A move, and then what it leaves on screen. `sawBrokenInstall` follows the result panel, not the move: it is set the first
+ * time the template in view resolves with the wrap's warnings, which takes a broken installed copy and the fixture preset as
+ * the layer that reads it. So a broken wrapper copied in under a project override, or with the preset off, is not seen, and the
+ * drill cannot finish on it. Seen is kept: a break shown later, by switching the layer back on, counts.
+ */
+export function reduce(scene: Scene, action: Action): Scene {
+  const next = applyMove(scene, action);
+  return next.sawBrokenInstall || resolveScene(next).warnings.length === 0 ? next : { ...next, sawBrokenInstall: true };
 }
 
 // ── the layers a scene puts in the stack ───────────────────────────────────────
@@ -174,15 +184,15 @@ export const resolveScene = (scene: Scene): Resolution => resolveLayers(scene.te
 
 // ── the drill: break, reinstall, restore, reinstall ───────────────────────────
 
-/** The drill is done once a reinstall has copied a broken wrapper in and a later one has put a good wrapper back. */
+/** The drill is done once the learner has been shown the broken wrap and a reinstall has since put a good wrapper back. */
 export const cycleComplete = (scene: Scene): boolean => scene.sawBrokenInstall && scene.installedHasToken;
 
 export const DRILL_STEPS = ["Edit the source wrapper", "Reinstall", "Restore the token", "Reinstall"] as const;
 
 /**
- * How far along the drill the files are: 0 when both copies are good and nothing has been broken yet, 1 once the source is
- * edited, 2 once a reinstall has copied the edit in, 3 once the source is restored, 4 once a second reinstall has put it right.
- * It is the next step to do, so it equals DRILL_STEPS.length when there is none.
+ * How far along the drill the files are: 0 when both copies are good and no break has been seen, 1 once the source is edited,
+ * 2 once a reinstall has copied the edit in, 3 once the source is restored, 4 once a second reinstall has put it right. It is
+ * the next step to do, so it equals DRILL_STEPS.length when there is none.
  */
 export function drillStage(scene: Scene): 0 | 1 | 2 | 3 | 4 {
   if (!scene.installedHasToken) return scene.sourceHasToken ? 3 : 2;
