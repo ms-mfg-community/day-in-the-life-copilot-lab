@@ -13,8 +13,11 @@
 //   5  the profile-read case never credits a dispatch
 //   6  steps 1 to 4 work by keyboard with reduced motion
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { launchBrowser, openStep, progress, resetSandbox, shot, startStudio, watchBench } from './helpers/studio-sim.mjs';
+
+const require = createRequire(import.meta.url);
 
 const GRADERS = 'lab27/graders';
 const EVAL_SPEC = 'lab27/eval-spec';
@@ -616,6 +619,61 @@ test('lab27.a1.theReplayFitsTheManualColumnAndAPhoneWithNoHorizontalScroll', asy
         assert.deepEqual(overflow, { page: 0, frameBeyondTheColumn: 0, beyondTheFrame: [] }, `${viewport.width}px wide, ${scenario}`);
         await shot(page, `lab27-no-horizontal-overflow-${viewport.width}-${scenario}.png`);
       }
+    } finally {
+      await wide.close();
+    }
+  }
+});
+
+test('lab27.a1.theReplayHasNoAxeViolationsInAnyStateAtDesktopAndPhoneWidth', async () => {
+  // axe-core is a devDependency of the repository root, which the SPA accessibility checks use too. A check that cannot run is a
+  // failure, not a skip: this is where the 3.9:1 dim text on the current event's blue wash was found (the contrast rule needs a real render).
+  let axe;
+  try {
+    axe = require.resolve('axe-core');
+  } catch {
+    assert.fail('axe-core was not found: run npm ci at the repository root');
+  }
+  const violations = (page) =>
+    page.evaluate(async () => {
+      const result = await window.axe.run(document.querySelector('section.sim-frame'), {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
+      });
+      return result.violations.map(
+        (violation) =>
+          `${violation.id} (${violation.impact}): ${violation.nodes
+            .map((node) => `${node.target.join(' ')}: ${(node.failureSummary ?? '').replace(/\s+/g, ' ').slice(0, 200)}`)
+            .join(' | ')}`,
+      );
+    });
+
+  for (const viewport of [TALL, PHONE]) {
+    const wide = await browser.newContext({ viewport });
+    try {
+      const page = await openStep(wide, studio.base, { lab: 27, stepIdx: 0 });
+      await page.addScriptTag({ path: axe });
+      const found = {};
+      const check = async (state) => {
+        const list = await violations(page);
+        if (list.length > 0) found[state] = list;
+      };
+
+      await check('start');
+      await deliver(page, DISPATCH);
+      await check('at the dispatch');
+      await button(page, 'Cut before result').click();
+      await check('cut');
+      await button(page, 'Require completion').click();
+      await check('cut and require, failing');
+      await button(page, 'Reset').click();
+      await check('reset, complete');
+      await sim(page).getByRole('radio', { name: 'Studio case: profile read' }).check();
+      await deliver(page, 3);
+      await check('profile read, ignored');
+      await sim(page).getByRole('radio', { name: 'Studio case: skill activation' }).check();
+      await deliver(page, 4);
+      await check('skill activation, matched');
+      assert.deepEqual(found, {}, `${viewport.width}px wide`);
     } finally {
       await wide.close();
     }
