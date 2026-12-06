@@ -47,6 +47,8 @@ import {
   SHORT_EPIC_NAME,
 } from "../../client/src/labs/sims/lab23/fixture-declare.js";
 import { FIXTURE_OVERLAY, OVERLAY_FILE_NAME } from "../../client/src/labs/sims/lab23/fixture-overlay.js";
+import { DRILL_EDITS } from "../../client/src/labs/sims/lab23/fixture-drill.js";
+import { applyDrillEdit } from "../../client/src/labs/sims/lab23/drill.js";
 import {
   BASE_STEP_IDS,
   ON_REJECT_VALUES,
@@ -706,5 +708,82 @@ describe("the map's steps are the lab's steps", () => {
     // "The workflow ends on implement", with no gate after it.
     mentions("labs/lab23.md", labFlat, "**The workflow ends on `implement`.**");
     mentions("labs/lab23.md", labFlat, "There is no gate after implementation.");
+  });
+});
+
+describe("the drill's three edits are single lines of the real overlay", () => {
+  const overlayLines = overlayYml.split("\n");
+  /** The overlay with one line replaced, as a learner's edit would leave it. */
+  const withLine = (line: number, text: string): string =>
+    overlayLines.map((existing, i) => (i === line - 1 ? text : existing)).join("\n");
+  /** The line each edit of the overlay starts on, counted from 1. */
+  const editStarts = overlayLines.flatMap((line, i) => (/^ {2}- insert_/.test(line) ? [i + 1] : []));
+  const editNumberOfLine = (line: number): number => editStarts.filter((start) => start <= line).length - 1;
+
+  it("edits.theLineBefore.isTheFixturesOwnLineAtItsNumber", () => {
+    for (const edit of DRILL_EDITS) expect(overlayLines[edit.line - 1], `${edit.id}: line ${edit.line}`).toBe(edit.before);
+  });
+
+  it("edits.theEditedCopy.differsFromTheFixtureOnThatOneLineOnly", () => {
+    for (const edit of DRILL_EDITS) {
+      const edited = withLine(edit.line, edit.after).split("\n");
+      const differing = edited.flatMap((line, i) => (line === overlayLines[i] ? [] : [i + 1]));
+
+      expect(differing, edit.id).toEqual([edit.line]);
+    }
+  });
+
+  it("edits.thePatchedModel.isWhatTheOracleReadsBackFromTheEditedText", () => {
+    for (const edit of DRILL_EDITS) {
+      const text = withLine(edit.line, edit.after);
+      const patched = applyDrillEdit(FIXTURE_OVERLAY, edit.id);
+
+      expect(patched.id, edit.id).toBe(/^id:\s*(\S+)/m.exec(text)?.[1]);
+      expect(patched.extends, edit.id).toBe(/^extends:\s*(\S+)/m.exec(text)?.[1]);
+      expect(
+        patched.edits.map((e) => [e.operation, e.anchor, e.stepId, e.onReject]),
+        edit.id,
+      ).toEqual(overlayEdits(text).map((e) => [e.operation, e.anchor, e.id, e.onReject ?? null]));
+    }
+  });
+
+  it("edits.theThreeChecks.agreeWithTheOracleAboutEachEditedText", () => {
+    for (const edit of DRILL_EDITS) {
+      const patched = applyDrillEdit(FIXTURE_OVERLAY, edit.id);
+
+      expect(
+        { add: checkAdd(patched).ok, resolve: checkResolve(patched).ok, run: checkRun(patched).ok },
+        edit.id,
+      ).toEqual(oracleVerdicts(withLine(edit.line, edit.after)));
+    }
+  });
+
+  it("edits.eachIsCaughtAtExactlyOneStage", () => {
+    const caught = DRILL_EDITS.map((edit) => {
+      const verdicts = oracleVerdicts(withLine(edit.line, edit.after));
+      return Object.entries(verdicts).flatMap(([stage, ok]) => (ok ? [] : [stage]));
+    });
+
+    expect(caught).toEqual([["add"], ["resolve"], ["run"]]);
+  });
+
+  it("edits.theAbout.namesTheOverlayEditTheLineBelongsTo", () => {
+    expect(editStarts).toEqual([34, 42, 60, 68]);
+    expect(DRILL_EDITS.map((edit) => editNumberOfLine(edit.line))).toEqual([-1, 1, 3]);
+    expect(DRILL_EDITS.map((edit) => edit.about)).toEqual([
+      "the overlay's id",
+      "edit 1, the review-epic gate",
+      "edit 3, the review-qa gate",
+    ]);
+    expect(overlayEdits()[1]?.id).toBe("review-epic");
+    expect(overlayEdits()[3]?.id).toBe("review-qa");
+  });
+
+  it("edits.theSecondEdit.isTheOneTheLabsEditOneErrorNames", () => {
+    mentions("labs/lab23.md", labFlat, "Edit indices are **zero-based**, so \"Edit 1\" is the second edit.");
+    mentions("labs/lab23.md", labFlat, "`insert_after: epic`");
+    mentions("contoso-stages.yml", overlayYml, "- insert_after: epic");
+    mentions("labs/lab23.md", labFlat, "`on_reject: rework` is rejected");
+    mentions("labs/lab23.md", labFlat, "The error appears at `specify workflow run`, not at `overlay add` or `resolve`.");
   });
 });
