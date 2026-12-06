@@ -1,0 +1,252 @@
+// Foundation acceptance tests: the anonymous browser helper (helpers/studio-sim.mjs) and the Cmd mode guard (F7).
+// The kit's components are covered in a real browser by lab-studio/client/src/app/kit.spec.ts.
+// Build first: cd lab-studio && npm run build
+// Run: LAB_STUDIO_QA_SCRATCH=<scratch dir> node --test --test-concurrency=1 tests/labs/studio-sim-foundation.mjs
+// With STUDIO_URL set the same file runs against that studio and skips every check that needs its bench terminal.
+// The one request this file stubs is the `copilot` line, which would start a live Copilot SDK session (it needs a
+// sign-in and talks to GitHub). Every other terminal line, including `/exit`, reaches the real local server.
+import assert from 'node:assert/strict';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, afterEach, before, beforeEach, test } from 'node:test';
+import { launchBrowser, openStep, progress, resetSandbox, shot, startStudio, watchBench } from './helpers/studio-sim.mjs';
+
+let studio;
+let browser;
+let context;
+
+before(async () => {
+  studio = await startStudio();
+  browser = await launchBrowser();
+});
+
+after(async () => {
+  if (browser) await browser.close();
+  if (studio) await studio.stop();
+});
+
+beforeEach(async () => {
+  await resetSandbox(studio);
+  context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+});
+
+afterEach(async () => {
+  if (context) await context.close();
+});
+
+const location = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lab-studio-location')));
+const eyebrow = (page) => page.locator('.manual .eyebrow').first().innerText();
+
+/** True, after marking the test skipped, when the studio is a hosted one: its bench terminal is never driven. */
+function benchOnly(t) {
+  if (!studio.hosted) return false;
+  t.skip('a bench-terminal check, skipped against a hosted studio');
+  return true;
+}
+
+// ── the helper ───────────────────────────────────────────────────────────────
+
+test('openStep.landsOnTheRequestedLabAndStepSignedOutAndAReloadKeepsTheLearnersPlace', async () => {
+  const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
+  assert.match(await eyebrow(page), /Lab 22 ·/i);
+  assert.match(await eyebrow(page), /step 1 \/ \d+/i);
+  assert.deepEqual(await location(page), { labIdx: 21, stepIdx: 0 });
+  assert.deepEqual(await progress(page), {}, 'a fresh page has no progress: nothing was signed in or seeded');
+
+  // The learner moves on with the studio's own Next, and the seed must not pull them back when the page reloads.
+  await page.locator('.step-nav button.primary').click();
+  assert.match(await eyebrow(page), /step 2 \/ \d+/i);
+  await page.reload();
+  await page.locator('.manual h1').waitFor();
+  assert.deepEqual(await location(page), { labIdx: 21, stepIdx: 1 });
+  assert.match(await eyebrow(page), /step 2 \/ \d+/i);
+  await shot(page, 'foundation-helper-openStep.png');
+});
+
+test('openStep.twoPagesInOneContextEachLandOnTheirOwnStep', async () => {
+  const first = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
+  const second = await openStep(context, studio.base, { lab: 23, stepIdx: 1 });
+  assert.match(await eyebrow(first), /Lab 22 ·[\s\S]*step 1 \//i);
+  assert.match(await eyebrow(second), /Lab 23 ·[\s\S]*step 2 \//i);
+  assert.deepEqual(await location(second), { labIdx: 22, stepIdx: 1 });
+});
+
+test('openStep.aStepThatDoesNotExistAndAnImpossibleArgumentBothFailWithAMessageThatSaysWhy', async () => {
+  await assert.rejects(
+    () => openStep(context, studio.base, { lab: 22, stepIdx: 99, timeout: 1_500 }),
+    /Lab 22 step 99 did not render a step heading/,
+  );
+  await assert.rejects(() => openStep(context, studio.base, { lab: 0, stepIdx: 0 }), /lab is a lab number/);
+  await assert.rejects(() => openStep(context, studio.base, { lab: 22, stepIdx: -1 }), /zero-based step index/);
+});
+
+test('watchBench.theStudiosOwnStartUpReadIsRecordedAsBootAndIsNotACallTheSimulationMade', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await context.newPage();
+  const bench = watchBench(page);
+  const tree = page.waitForResponse((response) => response.url().endsWith('/api/sandbox/tree'));
+  await page.goto(studio.base);
+  await tree;
+  assert.ok(bench.calls.length >= 1, 'the studio lists its sandbox tree as it opens');
+  assert.ok(bench.calls.every((call) => call.boot && call.method === 'GET'), JSON.stringify(bench.calls));
+  bench.assertNoBenchCalls();
+});
+
+test('watchBench.aTerminalLineIsRecordedAndAssertNoBenchCallsRefusesIt', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
+  const bench = watchBench(page);
+  bench.assertNoBenchCalls();
+
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await page.getByLabel('Terminal input').fill('help');
+  const sent = page.waitForResponse((response) => response.url().endsWith('/api/terminal'));
+  await page.getByLabel('Terminal input').press('Enter');
+  await sent;
+
+  assert.deepEqual(bench.terminalLines(), ['help']);
+  assert.deepEqual(bench.calls.at(-1).body, { line: 'help', mode: 'shell' });
+  assert.throws(() => bench.assertNoBenchCalls(), /reached the bench/);
+});
+
+test('resetSandbox.aHostedStudioIsNeverResetAndNothingIsSentToIt', async () => {
+  // Nothing listens on port 1, so a request here would fail the test. A no-op resolves.
+  await resetSandbox({ base: 'http://127.0.0.1:1', hosted: true });
+});
+
+test('progress.readsWhatTheStudioSavedAndIsEmptyForAFreshPage', async () => {
+  const page = await openStep(context, studio.base, { lab: 21, stepIdx: 0 });
+  assert.deepEqual(await progress(page), {});
+  await page.evaluate(() => localStorage.setItem('lab-studio-progress', JSON.stringify({ 'lab99/x': true })));
+  assert.deepEqual(await progress(page), { 'lab99/x': true });
+});
+
+test('shot.savesAPngInTheScreenshotDirectoryKeepsANameInsideItAndSavesNothingWithoutOne', async () => {
+  const page = await openStep(context, studio.base, { lab: 21, stepIdx: 0 });
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'studio-sim-shot-'));
+  const saved = process.env.LAB_STUDIO_QA_SCREENSHOT_DIR;
+  try {
+    process.env.LAB_STUDIO_QA_SCREENSHOT_DIR = directory;
+    const file = await shot(page, 'foundation-shot');
+    assert.equal(file, path.join(directory, 'foundation-shot.png'));
+    assert.deepEqual([...readFileSync(file).subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'a PNG');
+    assert.equal(await shot(page, 'named.png'), path.join(directory, 'named.png'));
+    assert.equal(await shot(page, '../escaped.png'), path.join(directory, 'escaped.png'), 'a name cannot leave the directory');
+
+    delete process.env.LAB_STUDIO_QA_SCREENSHOT_DIR;
+    const before = readdirSync(directory).sort();
+    assert.equal(await shot(page, 'not-saved.png'), undefined);
+    assert.deepEqual(readdirSync(directory).sort(), before);
+  } finally {
+    if (saved === undefined) delete process.env.LAB_STUDIO_QA_SCREENSHOT_DIR;
+    else process.env.LAB_STUDIO_QA_SCREENSHOT_DIR = saved;
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+// ── F7: a Cmd card asks before it runs in the wrong terminal mode ────────────
+
+/** Answer the `copilot` line at the network edge, as studio-browser-check.mjs does. Every other line goes through. */
+async function stubCopilotStart(page) {
+  await page.route('**/api/terminal', async (route) => {
+    const request = route.request().postDataJSON();
+    if (request.mode === 'shell' && request.line.trim() === 'copilot') {
+      await route.fulfill({
+        json: {
+          blocks: [{ text: 'Starting GitHub Copilot session (live, via @github/copilot-sdk)…', tone: 'accent' }],
+          mode: 'copilot',
+        },
+      });
+      return;
+    }
+    await route.continue();
+  });
+}
+
+/** A step that keeps its bench cards in the optional drawer shows them only once the drawer is open. */
+async function openBenchDrawer(page) {
+  const drawer = page.locator('.manual details.bench-drawer');
+  if (await drawer.count() > 0 && await drawer.first().getAttribute('open') === null) {
+    await drawer.first().locator('summary').click();
+  }
+}
+
+async function insertEveryCard(page) {
+  const insert = page.getByRole('button', { name: 'Insert for me ▸', exact: true });
+  const cards = await insert.count();
+  for (let written = 0; written < cards; written += 1) {
+    await insert.first().click();
+    await page.getByRole('button', { name: 'Written ✓', exact: true }).nth(written).waitFor();
+  }
+}
+
+const cmdCards = (page) => page.locator('.manual .snippet').filter({
+  has: page.getByRole('button', { name: 'Run it ▸', exact: true }),
+});
+
+const terminalModes = (bench) =>
+  bench.calls.filter((call) => call.path.endsWith('/api/terminal')).map((call) => call.body.mode);
+
+test('cmdGuard.browser.aShellCardInsideACopilotSessionAsksFirstThenExitsTheSessionAndRunsInShellMode', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 21, stepIdx: 0 });
+  await stubCopilotStart(page);
+  const bench = watchBench(page);
+  await openBenchDrawer(page);
+  await insertEveryCard(page);
+  const card = cmdCards(page);
+  assert.equal(await card.count(), 1, 'Lab 21 step 1 has exactly one Cmd');
+
+  // Into a Copilot session, the way a learner gets there.
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await page.getByLabel('Terminal input').fill('copilot');
+  await page.getByLabel('Terminal input').press('Enter');
+  await page.locator('.term-input-row.copilot').waitFor();
+
+  await card.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  const notice = card.locator('.cmd-notice');
+  await notice.waitFor();
+  assert.equal(await notice.getAttribute('role'), 'status');
+  assert.match(await notice.innerText(), /You're inside a Copilot session, and this card runs shell commands\./);
+  await shot(page, 'F7-cmd-guard-needs-shell.png');
+  await page.waitForTimeout(300); // a click that did send the line would have sent it by now
+  assert.deepEqual(bench.terminalLines(), ['copilot'], 'the refused click sent nothing to the terminal');
+  assert.equal(bench.terminalLines().some((line) => line.includes('node')), false, 'no node line reached the session');
+
+  // The one button exits the session, then runs the card's own lines in the shell.
+  await notice.getByRole('button', { name: 'Exit the session and run ▸', exact: true }).click();
+  await page.locator('.terminal .term-line', { hasText: 'enterprise-harness-bundle dry-run:' }).first().waitFor();
+  assert.deepEqual(bench.terminalLines(), ['copilot', '/exit', 'node enterprise-harness-bundle/scripts/install.mjs']);
+  assert.deepEqual(terminalModes(bench), ['shell', 'copilot', 'shell']);
+  assert.match(await page.locator('.terminal .term-scroll').innerText(), /dry-run: enterprise-harness@0\.1\.0 ok=true/);
+  assert.equal(await page.locator('.terminal .term-line.error').count(), 0, 'the install line ran as a shell command, not as a prompt');
+  assert.equal(await notice.count(), 0, 'the notice goes once the card can run');
+  await shot(page, 'F7-cmd-guard-after-exit-and-run.png');
+});
+
+test('cmdGuard.browser.aSlashCardAtTheShellPromptAsksFirstThenStartsASessionAndRunsInIt', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 1, stepIdx: 2 }); // Lab 1, "Try it": /env and /instructions
+  await stubCopilotStart(page);
+  const bench = watchBench(page);
+  const card = page.locator('.manual .snippet').filter({
+    has: page.locator('.snippet-head span', { hasText: 'inside the session you just started' }),
+  });
+  assert.equal(await card.count(), 1);
+
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await card.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  const notice = card.locator('.cmd-notice');
+  await notice.waitFor();
+  assert.match(await notice.innerText(), /This card runs inside a Copilot session\./);
+  await shot(page, 'F7-cmd-guard-needs-session.png');
+  await page.waitForTimeout(300);
+  assert.deepEqual(bench.terminalLines(), [], 'the refused click sent nothing to the terminal');
+
+  await notice.getByRole('button', { name: 'Start a session and run ▸', exact: true }).click();
+  await page.locator('.terminal .term-line', { hasText: 'Instruction sources discovered at session start:' }).first().waitFor();
+  assert.deepEqual(bench.terminalLines(), ['copilot', '/env', '/instructions']);
+  assert.deepEqual(terminalModes(bench), ['shell', 'copilot', 'copilot']);
+  assert.equal(await notice.count(), 0, 'the notice goes once the card can run');
+});
