@@ -126,13 +126,13 @@ async function deliver(page, count) {
   for (let at = 0; at < count; at += 1) await page.keyboard.press('ArrowDown');
 }
 
-/** The learner's path through the step: see the pass, cut the trial, require completion (the fail), and Reset (the pass again). */
+/** The learner's path through the step: see the pass, cut the trial, require completion (the fail), and Reset rule (the pass again). */
 async function breakAndFix(page) {
   await events(page).focus();
   await page.keyboard.press('End');
   await button(page, 'Cut before result').click();
   await button(page, 'Require completion').click();
-  await button(page, 'Reset').click();
+  await button(page, 'Reset rule').click();
 }
 
 /**
@@ -261,7 +261,7 @@ test('lab27.a1.theWholeExerciseFromDispatchToVerdictFitsTheFirstViewportOfALapto
       await button(page, 'Require completion').click();
       assert.equal((await verdict(page)).headline, 'FAIL');
       await check('cut and require, failing');
-      await button(page, 'Reset').click();
+      await button(page, 'Reset rule').click();
       assert.equal((await verdict(page)).headline, 'PASS');
       await check('reset, passing again');
       bench.assertNoBenchCalls();
@@ -460,8 +460,9 @@ test('lab27.a1.4.resetRestoresThePassAndCompletesTheStepWithNoVerifyCallAndNoBen
   assert.equal((await verdict(page)).headline, 'FAIL');
   assert.deepEqual(await progress(page), {});
   assert.match(await page.locator('.verify-card').first().innerText(), /Finish the simulation above/);
+  assert.equal(await sim(page).locator('[data-tp="cue"]').innerText(), 'Finish: step to dispatch, Cut (PASS), Require (FAIL), Reset rule.');
 
-  await button(page, 'Reset').click();
+  await button(page, 'Reset rule').click();
 
   // The stock rule and the whole trial are back, and the pass with them.
   assert.equal(await pressed(page, 'Cut before result'), false);
@@ -535,7 +536,7 @@ test('lab27.a1.4.leavingABrokenTrialForAnotherOneDoesNotLetThatOnesPassCompleteT
   await button(page, 'Require completion').click();
   assert.equal((await verdict(page)).headline, 'FAIL');
   assert.equal(await done(), false);
-  await button(page, 'Reset').click();
+  await button(page, 'Reset rule').click();
   assert.equal(await done(), true);
   assert.equal(bench.calls.filter((call) => call.path.endsWith('/api/verify')).length, 0, 'no /api/verify call completed it');
   bench.assertNoBenchCalls();
@@ -610,7 +611,7 @@ test('lab27.a1.5.theProfileReadCaseNeverCreditsADispatchAndCanNeverCompleteTheSt
   // No way of pressing the controls makes this case pass, so no way of finishing the step here.
   await button(page, 'Cut before result').click();
   await button(page, 'Require completion').click();
-  await button(page, 'Reset').click();
+  await button(page, 'Reset rule').click();
   assert.equal((await verdict(page)).headline, 'FAIL');
   assert.deepEqual(await progress(page), {}, 'the profile read never completes the step');
   bench.assertNoBenchCalls();
@@ -679,8 +680,8 @@ test('lab27.a1.6.stepsOneToFourWorkByKeyboardAloneWithReducedMotion', async () =
   await page.keyboard.press('Enter');
   assert.deepEqual(await verdict(page).then(({ headline, score }) => ({ headline, score })), { headline: 'FAIL', score: '0%' });
 
-  // 4: Tab to Reset and press Enter: the pass is back and the step is complete.
-  await tabTo(page, button(page, 'Reset'));
+  // 4: Tab to Reset rule and press Enter: the pass is back and the step is complete.
+  await tabTo(page, button(page, 'Reset rule'));
   await page.keyboard.press('Enter');
   assert.equal((await verdict(page)).headline, 'PASS');
   assert.equal((await progress(page))[GRADERS], true);
@@ -724,7 +725,7 @@ test('lab27.a1.theReplayFitsTheManualColumnAndAPhoneWithNoHorizontalScroll', asy
           await button(page, 'Cut before result').click();
           await button(page, 'Require completion').click();
         } else {
-          await button(page, 'Reset').click();
+          await button(page, 'Reset rule').click();
           await sim(page).getByRole('radio', { name: 'Studio case: skill activation' }).check();
           await deliver(page, 4);
         }
@@ -790,7 +791,7 @@ test('lab27.a1.theReplayHasNoAxeViolationsInAnyStateAtDesktopAndPhoneWidth', asy
       await check('cut');
       await button(page, 'Require completion').click();
       await check('cut and require, failing');
-      await button(page, 'Reset').click();
+      await button(page, 'Reset rule').click();
       await check('reset, complete');
       await sim(page).getByRole('radio', { name: 'Studio case: profile read' }).check();
       await deliver(page, 3);
@@ -869,9 +870,9 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
     diagramThenEveryDrawer: true,
     drawersInOrder: true,
     summaries: [
-      'Reference: what each rule matches',
-      'Reference: the full grader listing',
-      'Reference: why grade what was issued',
+      'Reference: rule matches',
+      'Reference: full grader listing',
+      'Reference: why grade issued calls',
       'Optional · practice on the signed-in bench (Insert, Run it, Verify)',
     ],
     open: [false, false, false, false],
@@ -883,17 +884,17 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
   assert.equal(await page.locator('.manual .snippet:visible').count(), 0, 'no file card is on screen until a drawer is opened');
 
   // The event-rule table and the long reasoning are in their drawers, whole.
-  const rulesDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: what each rule matches' });
+  const rulesDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: rule matches' });
   await rulesDrawer.locator('summary').click();
   assert.match(await rulesDrawer.locator('table').innerText(), /requiredAgents \/ forbiddenAgents/);
   assert.match(await rulesDrawer.locator('table').innerText(), /forbiddenArgSubstrings/);
-  const whyDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: why grade what was issued' });
+  const whyDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: why grade issued calls' });
   await whyDrawer.locator('summary').click();
   assert.match(await whyDrawer.innerText(), /git -C "my repo" push/);
 
   // The full grader is readable without the bench: its own reference drawer holds the listing, the bench drawer stays shut, and the
   // listing is text to read, with no card actions on it.
-  const listingDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: the full grader listing' });
+  const listingDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: full grader listing' });
   await listingDrawer.locator('summary').click();
   assert.match(await listingDrawer.innerText(), /export function gradeIssuedToolCalls\(trajectory, config\)/);
   assert.match(await listingDrawer.innerText(), /Missing required agent dispatch: /);
@@ -917,7 +918,7 @@ test('lab27.a2.whatTheGradersStepWritesStaysUnderItsShareOfTheBudgetAndTheTotals
   await record('cut');
   await button(page, 'Require completion').click();
   await record('cut and require, failing');
-  await button(page, 'Reset').click();
+  await button(page, 'Reset rule').click();
   await record('reset, complete');
   await sim(page).getByRole('radio', { name: 'Studio case: profile read' }).check();
   await events(page).focus();
@@ -959,7 +960,9 @@ test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsBothCardsAndTheCmdIns
   const excerpt = page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span', { hasText: /^Excerpt: threshold, rule and stimuli$/ }) });
 
   // Short explanation, a titled excerpt, and a drawer: no simulation of its own (that is Release B) and no completion by the frame.
-  assert.equal(await page.locator('.manual h1').innerText(), 'Configure .vally.yaml, stage grading_environment, and run vally lint, eval, and grade');
+  assert.equal(await page.locator('.manual h1').innerText(), 'Read the eval spec: positive and negative pair');
+  assert.match(await page.locator('.manual-inner').innerText(), /Signed out: read the excerpt below and choose Next step/);
+  assert.match(await page.locator('.manual-inner').innerText(), /stays unmarked without the bench/);
   assert.equal(await sim(page).count(), 0, 'this step has no simulation frame in Loop A');
   assert.equal(await excerpt.count(), 1);
   assert.equal(await excerpt.evaluate((element) => element.closest('details') === null), true, 'the excerpt is on the page, not in a drawer');
@@ -1006,7 +1009,10 @@ test('lab27.a3.theBridgeSnippetMatchesTheFixtureAndTheQuizPredictsTheRootCostByI
   assert.match(bridge, /- name: reviewer_trajectory\n {4}type: tool_trajectory\n/);
   assert.doesNotMatch(bridge, /type: issued_tool_calls/);
   assert.match(bridge, /gen_ai\.evaluation\.name: {8}issued_tool_calls/);
+  assert.match(bridge, /Illustrative log event \(not emitted here\)/);
   assert.match(bridge, /sum github\.copilot\.nano_aiu on the ROOT invoke_agent span only/);
+  assert.match(await page.locator('.manual-inner').innerText(), /invoke_agent span already totals its child calls/);
+  assert.match(await page.locator('.manual-inner').innerText(), /illustrative design example/);
 
   // The quiz asks about the recorded trial's cost; a wrong answer is not the step, the first option is.
   assert.match(await page.locator('.quiz .quiz-q').innerText(), /0\.48 AIC and 0\.79 AIC.*1\.27 AIC/s);
@@ -1022,7 +1028,7 @@ test('lab27.a3.theBridgeSnippetMatchesTheFixtureAndTheQuizPredictsTheRootCostByI
   assert.deepEqual(await progress(page), { [QUIZ]: true });
 
   // The three projects called AgentEvals are in a drawer, closed, with the Vally one among them.
-  const drawer = page.locator('details.kit-drawer', { hasText: 'Reference: the three projects called AgentEvals' });
+  const drawer = page.locator('details.kit-drawer', { hasText: 'Reference: three AgentEvals projects' });
   assert.equal(await drawer.getAttribute('open'), null);
   await drawer.locator('summary').click();
   assert.match(await drawer.innerText(), /agentevals-dev\/agentevals[\s\S]*gen_ai\.evaluation\.result/);

@@ -394,7 +394,7 @@ describe("the AgentEvals snippet of the bridge step follows the fixture's EVAL.y
       resolve(here, "../../client/src/labs/index.ts"),
     );
     const step = curriculum.labs[curriculum.labIndexById("lab27")]?.steps.find((candidate) => candidate.key === "lab27/agentevals-otel");
-    snippet = String(elementsOf(step?.body).find((props) => props.title === "AgentEvals EVAL.yaml and OTel gen_ai.evaluation.result bridge")?.children);
+    snippet = String(elementsOf(step?.body).find((props) => props.title === "Illustrative bridge: EVAL.yaml and OTel result")?.children);
     evalYaml = readFileSync(resolve(fixtures, "evals/agentevals/EVAL.yaml"), "utf8").replace(/\r\n/g, "\n");
   });
 

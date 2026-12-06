@@ -154,15 +154,20 @@ function Toggle({ label, pressed, onPress }: { label: string; pressed: boolean; 
   );
 }
 
-/** The two what-ifs and Reset: one row, under the events they change. */
+/** The two what-ifs, Reset rule, and a one-line cue naming the pass → fail → restore path. */
 export function Controls({ state, act }: { state: ReplayState; act: Act }): JSX.Element {
   return (
-    <div className="tp-controls" role="group" aria-label="What-ifs and reset">
-      <Toggle label="Cut before result" pressed={state.cut} onPress={() => act({ type: "cut" })} />
-      <Toggle label="Require completion" pressed={state.requireCompletion} onPress={() => act({ type: "require" })} />
-      <button type="button" className="tp-button tp-reset" onClick={() => act(RESET)}>
-        Reset
-      </button>
+    <div className="tp-controls-wrap">
+      <p className="tp-cue" data-tp="cue">
+        Finish: step to dispatch, Cut (PASS), Require (FAIL), Reset rule.
+      </p>
+      <div className="tp-controls" role="group" aria-label="What-ifs and reset">
+        <Toggle label="Cut before result" pressed={state.cut} onPress={() => act({ type: "cut" })} />
+        <Toggle label="Require completion" pressed={state.requireCompletion} onPress={() => act({ type: "require" })} />
+        <button type="button" className="tp-button tp-reset" onClick={() => act(RESET)}>
+          Reset rule
+        </button>
+      </div>
     </div>
   );
 }

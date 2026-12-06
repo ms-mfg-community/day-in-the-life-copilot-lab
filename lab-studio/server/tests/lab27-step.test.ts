@@ -124,10 +124,10 @@ describe("lab27/graders is a simulation that completes the step", () => {
 
     expect(at('<section class="sim-frame"')).toBeGreaterThanOrEqual(0);
     expect(at('<figure class="idg">')).toBeGreaterThan(at('<section class="sim-frame"'));
-    expect(at("Reference: what each rule matches")).toBeGreaterThan(at('<figure class="idg">'));
-    expect(at("Reference: the full grader listing")).toBeGreaterThan(at("Reference: what each rule matches"));
-    expect(at("Reference: why grade what was issued")).toBeGreaterThan(at("Reference: the full grader listing"));
-    expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Reference: why grade what was issued"));
+    expect(at("Reference: rule matches")).toBeGreaterThan(at('<figure class="idg">'));
+    expect(at("Reference: full grader listing")).toBeGreaterThan(at("Reference: rule matches"));
+    expect(at("Reference: why grade issued calls")).toBeGreaterThan(at("Reference: full grader listing"));
+    expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Reference: why grade issued calls"));
   });
 
   it("body.theSimulationIsTheFirstThingInTheStepSoItIsInTheFirstViewport", () => {
@@ -198,7 +198,7 @@ describe("lab27/graders is a simulation that completes the step", () => {
   it("reference.theFullGraderListing.isInAClosedDrawerOfItsOwnThatTheBenchDoesNotHold", () => {
     // A signed-out learner has no bench, so the listing they can read must not be only the bench card's.
     const markup = html(step(GRADERS).body);
-    const drawer = /<details class="kit-drawer"><summary>Reference: the full grader listing<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+    const drawer = /<details class="kit-drawer"><summary>Reference: full grader listing<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
     const bench = /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
 
     expect(decode(drawer)).toContain("export function gradeIssuedToolCalls(trajectory, config)");
@@ -211,7 +211,7 @@ describe("lab27/graders is a simulation that completes the step", () => {
   it("reference.theFullGraderListing.isTheBenchCardsOwnTextWordForWord", () => {
     // It is the same file the card inserts, so it cannot drift from the grader the server checks.
     const markup = html(step(GRADERS).body);
-    const drawer = /<details class="kit-drawer"><summary>Reference: the full grader listing<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+    const drawer = /<details class="kit-drawer"><summary>Reference: full grader listing<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
     const listing = decode(/<pre>([\s\S]*?)<\/pre>/.exec(drawer)?.[1] ?? "");
     const card = elements(step(GRADERS).body).find((element) => element.props.path === ".github/evals/graders/tool-calls-issued.mjs");
 
@@ -319,7 +319,8 @@ describe("the replay player's markup, state by state", () => {
 
     expect(markup).toMatch(/aria-pressed="false"[^>]*>Cut before result</);
     expect(markup).toMatch(/aria-pressed="false"[^>]*>Require completion</);
-    expect(markup).toMatch(/<button[^>]*>Reset<\/button>/);
+    expect(markup).toMatch(/<button[^>]*>Reset rule<\/button>/);
+    expect(markup).toContain("Finish: step to dispatch, Cut (PASS), Require (FAIL), Reset rule.");
   });
 
   it("start.makesTheEventListOneTabStopWithAnAccessibleNameThatTellsTheKeys", () => {
@@ -385,7 +386,7 @@ describe("the replay player's markup, state by state", () => {
     const controls = /<div class="tp-controls"[^>]*>([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
 
     expect(head).toBe("events.jsonl, trimmed Step back 0 / 8 Step forward");
-    expect([...controls.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1])).toEqual(["Cut before result", "Require completion", "Reset"]);
+    expect([...controls.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1])).toEqual(["Cut before result", "Require completion", "Reset rule"]);
   });
 
   it("layout.theFrameHasNoIntroLineSoTheEventsStartRightUnderItsTitle", () => {
@@ -412,13 +413,16 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     expect(html(step(EVAL_SPEC).body)).not.toContain('<section class="sim-frame"');
   });
 
-  it("body.isTheExplanationThenTheExcerptThenTheTwoHalvesThenTheBenchDrawer", () => {
+  it("body.leadsWithSignedOutGuidanceAndTheTwoHalvesBeforeTheExcerptAndConfig", () => {
     const markup = html(step(EVAL_SPEC).body);
     const at = (needle: string): number => markup.indexOf(needle);
 
-    expect(at("Excerpt: threshold, rule and stimuli")).toBeGreaterThan(at("tells Vally where everything is"));
-    expect(at("Every eval needs two halves")).toBeGreaterThan(at("Excerpt: threshold, rule and stimuli"));
-    expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Every eval needs two halves"));
+    expect(at("Signed out: read the excerpt below and choose")).toBeGreaterThanOrEqual(0);
+    expect(textOf(markup)).toContain("optional signed-in practice, so this step stays unmarked without the bench");
+    expect(at("Every eval pairs two stimuli")).toBeGreaterThan(at("Signed out: read the excerpt below"));
+    expect(at("Excerpt: threshold, rule and stimuli")).toBeGreaterThan(at("Every eval pairs two stimuli"));
+    expect(at("sets paths, parameters and suite filters")).toBeGreaterThan(at("Excerpt: threshold, rule and stimuli"));
+    expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("sets paths, parameters and suite filters"));
   });
 
   it("excerpt.isThreeToFiveLinesTitledApartFromTheCardPaths", () => {
@@ -497,13 +501,24 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
 describe("lab27/agentevals-otel follows the fixture and asks a question the learner can predict", () => {
   const bridge = (): Step => step(BRIDGE);
   const snippet = (): string =>
-    String(elements(bridge().body).find((element) => element.props.title === "AgentEvals EVAL.yaml and OTel gen_ai.evaluation.result bridge")?.props.children);
+    String(elements(bridge().body).find((element) => element.props.title === "Illustrative bridge: EVAL.yaml and OTel result")?.props.children);
   const quiz = (): ReactElement<Props> | undefined => elements(bridge().body).find((element) => element.props.stepKey === BRIDGE);
 
   it("step.isAReadingStepCompletedByItsQuizAndHasNoVerifyId", () => {
     expect(bridge()).toMatchObject({ kind: "read", quiz: true });
     expect(bridge().verifyId).toBeUndefined();
     expect(bridge().simCompletes).toBeFalsy();
+  });
+
+  it("body.recapsTheRootSpanRuleAndLabelsTheSnippetAsAnIllustrativeDesignExampleBeforeTheQuiz", () => {
+    const markup = html(bridge().body);
+    const preamble = textOf(markup.slice(0, markup.indexOf('<div class="snippet">')));
+
+    expect(preamble).toContain("invoke_agent span already totals its child calls");
+    expect(preamble).toContain("double-counts spend");
+    expect(preamble).toContain("illustrative design example");
+    expect(preamble).toContain("adds no cost");
+    expect(snippet()).toContain("Illustrative log event (not emitted here)");
   });
 
   it("snippet.theIssuedCallCheckIsACodeJudgeAndTheTrajectoryCheckIsReviewerTrajectory", () => {
@@ -523,11 +538,11 @@ describe("lab27/agentevals-otel follows the fixture and asks a question the lear
 
   it("body.keepsTheThreeProjectTableInAReferenceDrawerWithTheAdapterCaveat", () => {
     const markup = html(bridge().body);
-    const drawer = /<details class="kit-drawer"><summary>Reference: the three projects called AgentEvals<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+    const drawer = /<details class="kit-drawer"><summary>Reference: three AgentEvals projects<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
 
     expect(textOf(drawer)).toContain("agentevals-dev/agentevals");
     expect(textOf(drawer)).toContain("needs a thin adapter");
-    expect(markup.indexOf("Reference: the three projects called AgentEvals")).toBeGreaterThan(markup.indexOf('<div class="quiz">'));
+    expect(markup.indexOf("Reference: three AgentEvals projects")).toBeGreaterThan(markup.indexOf('<div class="quiz">'));
   });
 
   it("quiz.predictsTheRootCostOfTheRecordedTrialFromItsNumbers", () => {

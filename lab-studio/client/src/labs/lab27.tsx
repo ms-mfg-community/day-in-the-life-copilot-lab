@@ -331,7 +331,7 @@ assert:
         args: any
         max_duration_ms: 45000
 
-# The log event for issued_tool_calls, on Lab 25's invoke_agent span
+# Illustrative log event (not emitted here) on Lab 25's invoke_agent span
 event_name:                    gen_ai.evaluation.result
 gen_ai.evaluation.name:        issued_tool_calls
 gen_ai.evaluation.score.value: 1.0
@@ -376,7 +376,7 @@ export const lab27: Lab = {
             stages={PIPELINE_STAGES}
             bands={PIPELINE_BANDS}
           />
-          <Drawer title="Reference: what each rule matches">
+          <Drawer title="Reference: rule matches">
             <table>
               <thead>
                 <tr>
@@ -441,12 +441,12 @@ export const lab27: Lab = {
               </tbody>
             </table>
           </Drawer>
-          <Drawer title="Reference: the full grader listing">
+          <Drawer title="Reference: full grader listing">
             <Snippet title="tool-calls-issued.mjs, read only">
               {ISSUED_GRADER_MJS}
             </Snippet>
           </Drawer>
-          <Drawer title="Reference: why grade what was issued">
+          <Drawer title="Reference: why grade issued calls">
             <p>
               Lab 19 scans your agents for drift once a week, and the{" "}
               <code>eval-harness</code> skill gives you the vocabulary (
@@ -497,32 +497,33 @@ export const lab27: Lab = {
     },
     {
       key: "lab27/eval-spec",
-      title:
-        "Configure .vally.yaml, stage grading_environment, and run vally lint, eval, and grade",
+      title: "Read the eval spec: positive and negative pair",
       kind: "sim",
       verifyId: "lab27/eval-spec",
       body: (
         <>
           <p>
-            <code>.vally.yaml</code> tells Vally where everything is:{" "}
-            <code>paths</code>, the <code>params</code> an eval can use as{" "}
-            <code>{"${KEY}"}</code> (<code>MODEL</code>, <code>RUN_DIR</code>) and the
-            named <code>suites</code>. Each suite&apos;s <code>filter</code> picks
-            stimuli by tag, so <code>pr-gate</code> runs only the P0 ones. The
-            eval itself stages your grader through{" "}
-            <code>grading_environment</code>, never through the agent&apos;s
-            environment, so the agent cannot read or edit the code that judges
-            it. <code>scoring.threshold: 1.0</code> turns any failed check into
-            a failed trial.
+            Signed out: read the excerpt below and choose{" "}
+            <strong>Next step</strong>. The bench drawer and{" "}
+            <strong>Verify</strong> card are optional signed-in practice, so
+            this step stays unmarked without the bench.
+          </p>
+          <p>
+            Every eval pairs two stimuli (test prompts): the positive case from
+            the replay fails an agent that never routes to{" "}
+            <code>code-reviewer</code>, and the negative case fails one that
+            routes everything. A negative case passes if an agent does nothing,
+            so it proves nothing alone.
           </p>
           <Snippet title="Excerpt: threshold, rule and stimuli">
             {EVAL_EXCERPT}
           </Snippet>
           <p>
-            Every eval needs two halves. The positive stimulus fails an agent
-            that never routes to <code>code-reviewer</code>; the negative one
-            fails an agent that sends everything everywhere. A negative stimulus
-            passes for an agent that does nothing, so it proves nothing alone.
+            <code>.vally.yaml</code> sets paths, parameters and suite filters (
+            <code>pr-gate</code> selects P0 priority cases). The eval stages the
+            grader in <code>grading_environment</code> so the agent cannot read
+            or edit it, and <code>scoring.threshold: 1.0</code> fails a trial on
+            any failed check.
           </p>
           <BenchDrawer>
             <Note tone="sim">
@@ -570,18 +571,17 @@ export const lab27: Lab = {
     },
     {
       key: "lab27/agentevals-otel",
-      title:
-        "Bridge Vally, AgentEvals EVAL.yaml v1.0, and Lab 25 OpenTelemetry evaluation events",
+      title: "Bridge Vally, AgentEvals, and OTel evaluation events",
       kind: "read",
       quiz: true,
       body: (
         <>
           <p>
-            Three unrelated projects share the name &ldquo;AgentEvals&rdquo;.
-            Only <code>agentevals-dev/agentevals</code> scores recorded traces;
-            the reference below the quiz compares all three with Vally.
+            One root <code>invoke_agent</code> span already totals its child
+            calls—adding both double-counts spend. This illustrative design
+            example attaches a result log that adds no cost.
           </p>
-          <Snippet title="AgentEvals EVAL.yaml and OTel gen_ai.evaluation.result bridge">
+          <Snippet title="Illustrative bridge: EVAL.yaml and OTel result">
             {BRIDGE_SNIPPET}
           </Snippet>
           <Quiz
@@ -595,7 +595,7 @@ export const lab27: Lab = {
             correct={0}
             explain="A root invoke_agent span already totals its chat children, so 0.48 + 0.79 = 1.27 AIC is summed once, from the root. A gen_ai.evaluation.result event attaches a score and a label to the span it judged; it is a result, not a cost record."
           />
-          <Drawer title="Reference: the three projects called AgentEvals">
+          <Drawer title="Reference: three AgentEvals projects">
             <table>
               <thead>
                 <tr>
