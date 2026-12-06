@@ -4,3 +4,4 @@
  */
 export { SimFrame, useSim } from "./SimFrame";
 export type { SimApi, SimFrameProps } from "./SimFrame";
+export { BenchDrawer, Drawer } from "./Drawer";

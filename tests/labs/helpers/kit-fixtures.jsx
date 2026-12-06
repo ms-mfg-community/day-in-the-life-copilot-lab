@@ -5,7 +5,8 @@
 // behaviour is the kit's own.
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
-import { SimFrame, useSim } from '/src/labs/kit/index.ts';
+import { BenchDrawer, Drawer, SimFrame, useSim } from '/src/labs/kit/index.ts';
+import { Cmd, FileCard } from '/src/labs/content.tsx';
 import { SimDoneCard, VerifyCard } from '/src/components/Manual.tsx';
 import '/src/styles.css';
 
@@ -45,8 +46,30 @@ function SimFixture() {
   );
 }
 
+/** A step's practice cards tucked into the bench drawer, and a plain drawer holding a reference table. */
+function BenchFixture() {
+  return (
+    <>
+      <p>The bench cards sit in a drawer, closed until the learner opens it.</p>
+      <BenchDrawer>
+        <FileCard path="enterprise/qa-reviewer.agent.md" content={'---\nname: qa-reviewer\n---\nCheck the work against its requirements.'} />
+        <Cmd lines={['node enterprise-harness-bundle/scripts/install.mjs']} label="Run the bundle installer dry-run" />
+      </BenchDrawer>
+      <Drawer title="Reference: the settings keys">
+        <table>
+          <thead><tr><th>Key</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>strictKnownMarketplaces</code></td><td>Only the listed repositories may be added.</td></tr>
+          </tbody>
+        </table>
+      </Drawer>
+    </>
+  );
+}
+
 const FIXTURES = {
   sim: SimFixture,
+  bench: BenchFixture,
 };
 
 const name = new URL(location.href).searchParams.get('fixture') ?? 'sim';

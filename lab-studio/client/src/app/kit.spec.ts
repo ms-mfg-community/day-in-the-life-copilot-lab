@@ -192,3 +192,60 @@ describe('SimFrame', () => {
     expect(await liveSeen(), 'one reading, both messages').toEqual(['All done. Step complete.']);
   });
 });
+
+describe('Drawer and BenchDrawer', () => {
+  const SUMMARY = 'Optional · practice on the signed-in bench (Insert, Run it, Verify)';
+
+  it('keeps the bench cards in a drawer that is closed by default and opens to the real FileCard and Cmd', async () => {
+    await open('bench');
+    const drawer = page.locator('details.bench-drawer');
+
+    expect(await drawer.count()).toBe(1);
+    expect(await drawer.getAttribute('open')).toBeNull();
+    expect(await drawer.locator('summary').textContent()).toBe(SUMMARY);
+    expect(await drawer.locator('.snippet').first().isVisible(), 'a closed drawer hides its cards').toBe(false);
+    await shot('BenchDrawer-closed.png');
+
+    await drawer.locator('summary').click();
+
+    expect(await drawer.getAttribute('open')).not.toBeNull();
+    expect(await drawer.locator('.snippet').count()).toBe(2);
+    expect(await drawer.getByRole('button', { name: 'Insert for me ▸', exact: true }).isVisible()).toBe(true);
+    expect(await drawer.getByRole('button', { name: 'Run it ▸', exact: true }).isVisible()).toBe(true);
+    await shot('BenchDrawer-open.png');
+  });
+
+  it('opens and closes from the keyboard with Enter and Space, with a visible focus ring', async () => {
+    await open('bench');
+    const drawer = page.locator('details.bench-drawer');
+    await drawer.locator('summary').focus();
+
+    await page.keyboard.press('Enter');
+    expect(await drawer.getAttribute('open')).not.toBeNull();
+    await page.keyboard.press('Space');
+    expect(await drawer.getAttribute('open')).toBeNull();
+
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    const outline = await drawer.locator('summary').evaluate((summary: HTMLElement) => getComputedStyle(summary).outlineStyle);
+    expect(outline, 'the focused summary draws a ring').not.toBe('none');
+  });
+
+  it('is dashed when optional and solid when a plain reference drawer, so the difference is not only colour', async () => {
+    await open('bench');
+    const styleOf = (selector: string): Promise<string> =>
+      page.locator(selector).evaluate((element: HTMLElement) => getComputedStyle(element).borderTopStyle);
+
+    expect(await styleOf('details.bench-drawer')).toBe('dashed');
+    expect(await styleOf('details.kit-drawer:not(.bench-drawer)')).toBe('solid');
+  });
+
+  it('holds a plain Drawer closed by default too', async () => {
+    await open('bench');
+    const drawer = page.locator('details.kit-drawer:not(.bench-drawer)');
+
+    expect(await drawer.getAttribute('open')).toBeNull();
+    await drawer.locator('summary').click();
+    expect(await drawer.locator('td').first().isVisible()).toBe(true);
+  });
+});

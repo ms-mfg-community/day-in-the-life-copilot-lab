@@ -101,3 +101,31 @@
   border: 0;
   white-space: nowrap;
 }
+
+/* ── Drawer and BenchDrawer ───────────────────────────────────────────────────
+   Native <details>, so the base look is the manual's own (styles.css: ".manual details"). A bench drawer is
+   dashed, the studio's mark for "optional", and it is dashed in the border and not only in the colour. */
+
+.manual details.kit-drawer {
+  min-width: 0;
+}
+
+.manual details.kit-drawer > summary {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.manual details.kit-drawer > summary:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.manual details.bench-drawer {
+  border-style: dashed;
+}
+
+.manual details.bench-drawer > summary {
+  font-weight: 600;
+  color: var(--ink-soft);
+}

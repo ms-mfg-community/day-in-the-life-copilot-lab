@@ -803,3 +803,93 @@ describe("Phase 6 Track 5 labs that run in the bench terminal", () => {
     expect(runVerify("lab23/overlay").pass).toBe(true);
   });
 });
+
+interface KitDrawers {
+  BenchDrawer: ComponentType<{ children?: ReactNode }>;
+  Drawer: ComponentType<{ title: ReactNode; children?: ReactNode }>;
+}
+
+interface BenchCards {
+  FileCard: ComponentType<{ path: string; content: string }>;
+  Cmd: ComponentType<{ lines: string[]; label?: string }>;
+}
+
+describe("Phase 6 kit drawers keep a step's bench cards findable", () => {
+  let kit: KitDrawers;
+  let cards: BenchCards;
+
+  beforeAll(async () => {
+    kit = await vi.importActual<KitDrawers>(resolve(client, "labs/kit/index.ts"));
+    cards = await vi.importActual<BenchCards>(resolve(client, "labs/content.tsx"));
+  });
+
+  /** A synthetic step body: the privilege note, then the step's cards inside the given container. */
+  const bodyWith = (container: ComponentType<{ children?: ReactNode }>): ReactNode =>
+    createElement(
+      Fragment,
+      null,
+      createElement("div", { className: "note" }, "Privilege and admin boundary."),
+      createElement(
+        container,
+        null,
+        createElement(cards.FileCard, {
+          path: "enterprise/qa-reviewer.agent.md",
+          content: "---\nname: qa-reviewer\n---\n",
+        }),
+        createElement(cards.Cmd, {
+          lines: ["node enterprise-harness-bundle/scripts/install.mjs"],
+          label: "Run the dry-run",
+        }),
+      ),
+    );
+
+  it("benchDrawer.nestedFileCardAndCmd.areStillFoundByTheWalkerThatFollowsPropsChildren", () => {
+    const all = elements(bodyWith(kit.BenchDrawer));
+
+    expect(
+      all.filter((element) => typeof element.props.path === "string").map((element) => element.props.path),
+    ).toEqual(["enterprise/qa-reviewer.agent.md"]);
+    expect(
+      all.filter((element) => Array.isArray(element.props.lines)).map((element) => element.props.lines),
+    ).toEqual([["node enterprise-harness-bundle/scripts/install.mjs"]]);
+  });
+
+  it("benchDrawer.theCardKeepsItsPlaceBeforeTheCmd.theOrderTheTrack5ContractReads", () => {
+    const all = elements(bodyWith(kit.BenchDrawer));
+    const cardAt = all.findIndex((element) => typeof element.props.path === "string");
+    const cmdAt = all.findIndex((element) => Array.isArray(element.props.lines));
+
+    expect(cardAt).toBeGreaterThanOrEqual(0);
+    expect(cardAt).toBeLessThan(cmdAt);
+  });
+
+  it("drawer.insideABenchDrawer.stillLetsTheWalkerThrough", () => {
+    const nested = createElement(
+      kit.BenchDrawer,
+      null,
+      createElement(
+        kit.Drawer,
+        { title: "Full listing" },
+        createElement(cards.FileCard, { path: "a.md", content: "x" }),
+        createElement(cards.Cmd, { lines: ["node a.mjs"] }),
+      ),
+    );
+    const all = elements(nested);
+
+    expect(all.filter((element) => typeof element.props.path === "string")).toHaveLength(1);
+    expect(all.filter((element) => Array.isArray(element.props.lines))).toHaveLength(1);
+  });
+
+  it("kitContainers.themselves.carryNoPropTheWalkerReadsAsACard", () => {
+    // Tests find Cmd, FileCard and Quiz by prop name, so a kit container must not look like one.
+    const all = elements(bodyWith(kit.BenchDrawer));
+    const containers = all.filter((element) => element.type === kit.BenchDrawer || element.type === kit.Drawer);
+
+    expect(containers).toHaveLength(1);
+    for (const container of containers) {
+      for (const reserved of ["lines", "path", "content", "options", "correct", "stepKey"]) {
+        expect(container.props, reserved).not.toHaveProperty(reserved);
+      }
+    }
+  });
+});
