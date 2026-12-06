@@ -372,6 +372,10 @@ export const lab27: Lab = {
               <TrajectoryPlayer />
             </SimFrame>
           </div>
+          {/* The pipeline diagram stays on the page and not in a Drawer: interactive-diagram.spec.ts (run through
+              diagram-component.test.ts) renders this step and waits for figure.idg to be visible, and studio-browser-check.mjs drives
+              it. It is about 140 of this step's visible words by itself, so the step's total cannot reach 250; lab27-step.test.ts and
+              studio-sim-lab27.mjs hold what the step writes itself to about 250 and the total to a ceiling. */}
           <PipelineDiagram
             id="lab27-pipeline"
             title="Vally's five stages and the cost boundary"
