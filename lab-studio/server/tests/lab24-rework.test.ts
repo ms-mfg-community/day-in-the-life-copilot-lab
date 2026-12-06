@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
- * The Lab 24 rework decision's pure logic (client/src/labs/sims/lab24/rework.ts): what `taskstoissues` does with a task whose id is
+ * The Lab 24 rework decision's pure logic (client/src/labs/sims/lab24/rework-logic.ts): what `taskstoissues` does with a task whose id is
  * already in an issue title, what a task that supersedes another does to its issue, where the rework event lands for each classification,
  * and how a second QA rejection counts. The simulation only draws this. That the rules it leans on are the real scripts' is
  * lab24-task-parity.test.ts's, lab24-approvals-parity.test.ts's and lab24-fixture-parity.test.ts's job; this file pins what the lab teaches.
@@ -85,7 +85,7 @@ let rework: Rework;
 let tasks: Fixture;
 
 beforeAll(async () => {
-  rework = await vi.importActual<Rework>(resolve(sims, "rework.ts"));
+  rework = await vi.importActual<Rework>(resolve(sims, "rework-logic.ts"));
   tasks = await vi.importActual<Fixture>(resolve(sims, "fixture-task.ts"));
 });
 

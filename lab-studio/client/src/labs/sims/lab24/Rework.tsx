@@ -12,7 +12,7 @@ import "./rework.css";
  * issue and closes it, under the real rework key, with QA's finding in its context; the staged hand-off lands on Dana, in Copilot CLI, with
  * the Rework status, on PR #42. Then resume only asks the gate again and does not run QA, while fresh QA reads the spec, the diff and tasks.md.
  * The drawer holds the alternatives: a scope change, which routes to Blake first, and a second rejection, which a repeat does not count.
- * Everything it decides is the pure state machine in ./rework-state and the rules in ./rework; everything it says is ./rework-view.
+ * Everything it decides is the pure state machine in ./rework-state and the rules in ./rework-logic; everything it says is ./rework-view.
  *
  * Simulated: the rules are the lab's, the hand-off is the funnel's own router, and nothing is created, closed, posted or saved anywhere. It
  * runs inside a SimFrame, which owns the live region and Reset.

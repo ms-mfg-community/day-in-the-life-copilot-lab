@@ -1,4 +1,4 @@
-import { count, markersOf, type CountResult, type PrReview } from "./approvals";
+import { count, markersOf, type CountResult, type PrReview } from "./approvals-logic";
 import { PR_SNAPSHOT, postBody } from "./fixture-approvals";
 import { STAGE_EVENTS } from "./fixture-events";
 import { CODEOWNERS_TEXT, ROLES } from "./fixture-roles";

@@ -62,7 +62,7 @@ let events: Json[];
 let codeowners: string;
 
 beforeAll(async () => {
-  rework = await vi.importActual<Rework>(resolve(sims, "rework.ts"));
+  rework = await vi.importActual<Rework>(resolve(sims, "rework-logic.ts"));
   fixture = await vi.importActual<typeof fixture>(resolve(sims, "fixture-approvals.ts"));
   tasks = await vi.importActual<typeof tasks>(resolve(sims, "fixture-task.ts"));
   roles = JSON.parse(readText(resolve(fixtures, "roles.json"))) as Json;

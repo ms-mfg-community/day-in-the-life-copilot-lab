@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
- * The Lab 24 approvals counter ported to TypeScript (client/src/labs/sims/lab24/approvals.ts), tested directly: what counts as a
+ * The Lab 24 approvals counter ported to TypeScript (client/src/labs/sims/lab24/approvals-logic.ts), tested directly: what counts as a
  * decision of record, what is thrown out and why, the same decision posted twice, and the rework-round cap. That the port agrees with
  * the real approvals.mjs on every input is lab24-approvals-parity.test.ts's job; this file pins what the lab teaches about each case.
  */
@@ -92,7 +92,7 @@ let snapshot: Snapshot;
 let roles: Roles;
 
 beforeAll(async () => {
-  port = await vi.importActual<Port>(resolve(sims, "approvals.ts"));
+  port = await vi.importActual<Port>(resolve(sims, "approvals-logic.ts"));
   ({ PR_SNAPSHOT: snapshot } = await vi.importActual<{ PR_SNAPSHOT: Snapshot }>(resolve(sims, "fixture-approvals.ts")));
   ({ ROLES: roles } = await vi.importActual<{ ROLES: Roles }>(resolve(sims, "fixture-roles.ts")));
 });

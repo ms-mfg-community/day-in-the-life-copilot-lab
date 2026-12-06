@@ -10,7 +10,7 @@ import {
   t014Issue,
   validateT016,
   type Classification,
-} from "./rework";
+} from "./rework-logic";
 import type { ReworkAction, ReworkState } from "./rework-state";
 
 /**

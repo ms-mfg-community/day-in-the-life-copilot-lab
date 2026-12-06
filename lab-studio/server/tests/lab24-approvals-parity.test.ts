@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
  * Upstream-only drift test for the Lab 24 approvals simulation. It reads the real fixtures and runs the real counter, approvals.mjs, as
- * the oracle, and fails when the TypeScript port (client/src/labs/sims/lab24/approvals.ts) or the projection of the PR snapshot
+ * the oracle, and fails when the TypeScript port (client/src/labs/sims/lab24/approvals-logic.ts) or the projection of the PR snapshot
  * (fixture-approvals.ts) disagrees with them. The simulation reproduces the lab; this keeps it so.
  *
  * The script runs in Node itself, in one child process per question: it opens with a `#!/usr/bin/env node` line, which Node reads and
@@ -90,7 +90,7 @@ let roles: Roles;
 let projection: { DANA_MARKER_ID: number; CASEY_APPROVED_REVIEW_ID: number };
 
 beforeAll(async () => {
-  port = await vi.importActual<Port>(resolve(sims, "approvals.ts"));
+  port = await vi.importActual<Port>(resolve(sims, "approvals-logic.ts"));
   const fixture = await vi.importActual<
     { PR_SNAPSHOT: Snapshot & { comments: Item[]; reviews: Item[] } } & typeof projection
   >(resolve(sims, "fixture-approvals.ts"));

@@ -7,7 +7,7 @@ import {
   type CountResult,
   type Found,
   type Posted,
-} from "./approvals";
+} from "./approvals-logic";
 import type { ApprovalsAction, ApprovalsState } from "./approvals-state";
 import { PR_SNAPSHOT } from "./fixture-approvals";
 import { ROLES, nameOf } from "./fixture-roles";

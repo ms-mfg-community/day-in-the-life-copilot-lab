@@ -1,4 +1,4 @@
-import type { IssueComment, PrReview, PrSnapshot } from "./approvals";
+import type { IssueComment, PrReview, PrSnapshot } from "./approvals-logic";
 
 /**
  * A curated projection of labs/fixtures/lab24/approvals/pr-comments.json: the snapshot GitHub returned for Issue #101 and PR #42, with the

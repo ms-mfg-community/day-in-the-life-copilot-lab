@@ -1,4 +1,4 @@
-import type { Classification } from "./rework";
+import type { Classification } from "./rework-logic";
 
 /**
  * The rework simulation's decisions, as a pure state machine: which way the learner went about the rejected T014, what they did after
