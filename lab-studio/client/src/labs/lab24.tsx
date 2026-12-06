@@ -1,6 +1,7 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
 import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
 import { Funnel } from "./sims/lab24/Funnel";
+import { TaskEditor } from "./sims/lab24/TaskEditor";
 import type { Lab } from "./types";
 
 // quiz-authoring: balanced
@@ -48,7 +49,7 @@ export const lab24: Lab = {
   steps: [
     {
       key: "lab24/task-prompt",
-      title: "Push a signal, guard the hand-off",
+      title: "Push a signal, guard the hand-off, repair T014",
       kind: "sim",
       verifyId: "lab24/task-prompt",
       simCompletes: true,
@@ -68,9 +69,9 @@ export const lab24: Lab = {
             figure={TRACK5_FIGURES.lab24}
             caption={
               <>
-                Recorded from the real lab, signal to approval. It labels the
-                rework task <code>implement/T016</code>; the fixtures, and this
-                lab, use <code>rework/T016</code>.
+                Recorded from the real lab. It labels the rework task{" "}
+                <code>implement/T016</code>; the fixtures use{" "}
+                <code>rework/T016</code>.
               </>
             }
           />
@@ -91,6 +92,16 @@ export const lab24: Lab = {
               <Funnel />
             </SimFrame>
           </div>
+          <SimFrame
+            title="Break and repair T014's task prompt"
+            intro={
+              <>
+                Simulated subset of <code>validate-tasks.mjs</code>.
+              </>
+            }
+          >
+            <TaskEditor />
+          </SimFrame>
           <Drawer title="Reference: the task-as-prompt contract">
             <p>
               To dispatch implementation tasks to agents without mid-session

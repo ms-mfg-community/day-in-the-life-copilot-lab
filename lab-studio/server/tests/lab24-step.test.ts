@@ -64,11 +64,12 @@ function elements(node: ReactNode): ReactElement<Props>[] {
 
 /** What a reader sees: the text of the markup with every drawer closed down to its summary, less the privilege note. */
 function visibleWords(markup: string): number {
+  const entities: Record<string, string> = { amp: "&", quot: '"', lt: "<", gt: ">", "#x27": "'" };
   const text = markup
     .replace(/<details[^>]*>\s*<summary>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 ")
     .replace(/^<div class="note">[\s\S]*?<\/div>/, " ")
     .replace(/<[^>]*>/g, " ")
-    .replace(/&(?:amp|quot|lt|gt|#x27);/g, " ");
+    .replace(/&(amp|quot|lt|gt|#x27);/g, (_match, name: string) => entities[name] ?? " ");
   return text.split(/\s+/).filter(Boolean).length;
 }
 
@@ -80,7 +81,7 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
 
     expect(first).toMatchObject({ kind: "sim", verifyId: TASK_PROMPT, simCompletes: true });
     expect(first.quiz).toBeFalsy();
-    expect(first.title).toBe("Push a signal, guard the hand-off");
+    expect(first.title).toBe("Push a signal, guard the hand-off, repair T014");
   });
 
   it("body.startsWithThePrivilegeNoteSoThePinnedBoundaryContractHolds", () => {
@@ -97,13 +98,18 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
     expect(frames[0]?.props.title).toBe("Push a stage event, guard the hand-off");
   });
 
-  it("body.isTheNoteThenTheFigureThenTheSimulationThenTheReferenceThenTheBench", () => {
+  it("body.isTheNoteThenTheFigureThenTheFunnelThenTheEditorThenTheReferenceThenTheBench", () => {
     const markup = html(step(TASK_PROMPT).body);
     const at = (needle: string): number => markup.indexOf(needle);
+    const frames = [...markup.matchAll(/<section class="sim-frame"/g)].map((match) => match.index ?? -1);
 
     expect(at('<figure class="kit-figure">')).toBeGreaterThan(at("Privilege and admin boundary."));
-    expect(at('<section class="sim-frame"')).toBeGreaterThan(at('<figure class="kit-figure">'));
-    expect(at("Reference: the task-as-prompt contract")).toBeGreaterThan(at('<section class="sim-frame"'));
+    expect(frames).toHaveLength(2);
+    expect(frames[0]).toBeGreaterThan(at('<figure class="kit-figure">'));
+    expect(at("Push a stage event, guard the hand-off")).toBeGreaterThan(at('<figure class="kit-figure">'));
+    expect(at("Break and repair T014&#x27;s task prompt")).toBeGreaterThan(at("Push a stage event, guard the hand-off"));
+    expect(at("Break and repair T014&#x27;s task prompt")).toBeLessThan(at("Reference: the task-as-prompt contract"));
+    expect(at("Reference: the task-as-prompt contract")).toBeGreaterThan(frames[1] ?? Infinity);
     expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Reference: the task-as-prompt contract"));
   });
 
@@ -136,12 +142,16 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
     expect(caption).toContain("the fixtures");
   });
 
-  it("body.theSimulation.isAmberBadgedAndSaysItIsSimulatedWithNoSecondFrame", () => {
+  it("body.theTwoSimulations.areAmberBadgedAndSaySoAndOnlyTheFunnelsFrameCompletesTheStep", () => {
     const markup = html(step(TASK_PROMPT).body);
+    const bound = elements(step(TASK_PROMPT).body).filter((element) => element.props.title !== undefined && typeof element.props.title === "string");
 
-    expect(markup.match(/<section class="sim-frame"/g)).toHaveLength(1);
-    expect(markup).toContain('<span class="badge sim">simulated</span>');
-    expect(markup).toContain("Simulated in your browser");
+    expect(markup.match(/<section class="sim-frame"/g)).toHaveLength(2);
+    expect(markup.match(/<span class="badge sim">simulated<\/span>/g)).toHaveLength(2);
+    expect(markup.match(/Simulated in your browser/g)).toHaveLength(2);
+    expect(bound.filter((frame) => frame.props.completesStep === TASK_PROMPT).map((frame) => frame.props.title)).toEqual([
+      "Push a stage event, guard the hand-off",
+    ]);
   });
 
   it("body.theBenchDrawer.holdsTheUnchangedFileCardThenTheUnchangedCmdAndIsTheOnlyOne", () => {
@@ -219,6 +229,47 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
   it("body.visibleWordsOutsideDrawersAndThePrivilegeNote.stayUnderTheBudgetWithRoomForTheCompletionCards", () => {
     // The Manual adds a completion card and the optional Verify card (about 17 words) under the body; the target is about 250.
     expect(visibleWords(html(step(TASK_PROMPT).body))).toBeLessThanOrEqual(230);
+  });
+
+  const editorFrame = (): string => (html(step(TASK_PROMPT).body).match(/<section class="sim-frame"[\s\S]*?<\/section>/g) ?? [])[1] ?? "";
+
+  it("body.theEditorFrame.isAnAmberSimulatedSubsetOfTheValidatorAfterTheFunnelsFrame", () => {
+    const frames = html(step(TASK_PROMPT).body).match(/<section class="sim-frame"[\s\S]*?<\/section>/g) ?? [];
+
+    expect(frames).toHaveLength(2);
+    expect(editorFrame()).toContain("Break and repair T014&#x27;s task prompt");
+    expect(editorFrame()).toContain("Simulated subset of <code>validate-tasks.mjs</code>");
+    expect(editorFrame()).toContain('<div class="l24 ted">');
+    expect(editorFrame()).toContain("Registry-resolved dispatch preview");
+    expect(frames[0]).not.toContain("l24 ted");
+  });
+
+  it("body.theEditorFrame.startsHealthyWithTheExactBenchDispatchAndNothingBlocked", () => {
+    const frame = editorFrame();
+
+    expect(frame).toContain("{&quot;agent&quot;:&quot;task-executor&quot;,&quot;tier&quot;:&quot;standard&quot;,&quot;model&quot;:&quot;claude-sonnet-5&quot;,&quot;fallback_model&quot;:&quot;claude-opus-5&quot;,&quot;execution&quot;:&quot;agent&quot;}");
+    expect(frame).not.toContain('data-ted="blocked"');
+    expect(frame).toContain("1 of 3 allowed");
+  });
+
+  it("body.theEditorFrameMarkup.usesNoClassOrControlLabelTheCardTestsLookFor", () => {
+    const frame = editorFrame();
+    const classes = [...frame.matchAll(/class="([^"]*)"/g)].flatMap((match) => (match[1] ?? "").split(/\s+/));
+
+    expect(frame.length).toBeGreaterThan(0);
+    for (const reserved of ["snippet", "note", "verify-card", "quiz"]) {
+      expect(classes, reserved).not.toContain(reserved);
+    }
+    expect(classes.filter((token) => token === "idg" || token.startsWith("idg-"))).toEqual([]);
+    for (const label of ["Run it ▸", "Insert for me ▸", "Written ✓", "Verify ▸", "Verify again", "Check answer ▸", "Mark complete ▸", "Send to Copilot ▸"]) {
+      expect(frame, label).not.toContain(label);
+    }
+  });
+
+  it("body.theEditorFrame.addsAboutSeventyVisibleWordsAndNoMore", () => {
+    // Two simulations share one step, so each is held to its share of the target: with the funnel's frame, the figure and the drawers'
+    // summaries, this frame is what keeps the step's opening state under about 250 words, counted with every drawer closed.
+    expect(visibleWords(editorFrame())).toBeLessThanOrEqual(75);
   });
 });
 

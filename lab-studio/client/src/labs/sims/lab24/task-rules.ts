@@ -50,7 +50,9 @@ export interface Problem {
 
 export const MAX_OWNED_FILES = 3;
 
-const under = (file: string, entry: string): boolean => (entry.endsWith("/") ? file.startsWith(entry) : file === entry);
+/** Whether `file` is protected by one of the do-not-modify entries: a directory entry (ending in `/`) holds everything under it. */
+export const isProtected = (file: string, doNotModify: readonly string[]): boolean =>
+  doNotModify.some((entry) => (entry.endsWith("/") ? file.startsWith(entry) : file === entry));
 
 /**
  * What is wrong with one task prompt, in the validator's order and words; nothing when it is sound as far as these rules go.
@@ -64,7 +66,7 @@ export function problems(prompt: TaskPrompt, fileIds: readonly string[]): Proble
     found.push({ field: "owned_files", message: `sizing: more than ${MAX_OWNED_FILES} owned files, split the task` });
   }
   for (const file of prompt.owned_files) {
-    if (prompt.do_not_modify.some((entry) => under(file, entry))) {
+    if (isProtected(file, prompt.do_not_modify)) {
       found.push({ field: "owned_files", message: `${file} is both owned and do-not-modify` });
     }
   }

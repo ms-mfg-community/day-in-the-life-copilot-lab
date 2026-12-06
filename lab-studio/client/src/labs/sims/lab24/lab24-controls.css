@@ -1,0 +1,214 @@
+/* ───────── Lab 24 simulations, Loop B: the controls they share (client/src/labs/sims/lab24) ─────────
+   The approvals timeline, the rework choices and the break-and-repair editor all sit inside a kit SimFrame, in the manual column
+   (about 454 px wide, and about 190 px on a 390 px phone). Studio colours: blue for the primary action, green for let through, red for
+   refused, amber for simulated. Colour is never the only signal: every state is a word beside a glyph, a pressed toggle is a filled
+   button with a dot in front of it, and an unavailable one is dashed. Nothing animates and nothing transitions, so there is nothing for
+   prefers-reduced-motion to turn off. Variables come from styles.css. Every rule is scoped under .l24, so none of it reaches the
+   manual's own prose, and the simulations' own stylesheets scope under their own class on top of it. */
+
+.manual .l24 {
+  --l24-ok: #17692e;
+  --l24-bad: #a8301c;
+  --l24-warn: #7a5806;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.manual .l24 p {
+  margin: 4px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.manual .l24 code {
+  overflow-wrap: anywhere;
+}
+
+.manual .l24 .l24-soft {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.l24 .l24-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.l24 .l24-btn {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.l24 .l24-btn:hover {
+  border-color: var(--live-deep);
+}
+
+.l24 .l24-btn[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.l24 .l24-btn[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.l24 .l24-btn.l24-primary {
+  color: #fff;
+  background: var(--live-deep);
+  border-color: var(--live-deep);
+}
+
+/* A choice that cannot be made is dashed and dim, which is a shape and not only a colour, and stays focusable. */
+.l24 .l24-btn[aria-disabled="true"] {
+  color: var(--ink-soft);
+  background: var(--paper);
+  border-style: dashed;
+  cursor: default;
+}
+
+.l24 button:focus-visible,
+.l24 input:focus-visible,
+.l24 summary:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.l24 .l24-input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+}
+
+.l24 .l24-input[aria-invalid="true"] {
+  border-color: var(--l24-bad);
+  border-style: double;
+  border-width: 3px;
+}
+
+/* A result panel: what the simulation just decided. The left edge is a shape as well as a colour. */
+.l24 .l24-result {
+  min-width: 0;
+  padding: 8px 12px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid #8794a1;
+  border-radius: 8px;
+}
+
+.l24 .l24-result.is-ok {
+  background: rgba(45, 164, 78, 0.1);
+  border-left-color: var(--l24-ok);
+}
+
+.l24 .l24-result.is-bad {
+  background: rgba(209, 69, 47, 0.08);
+  border-left-color: var(--l24-bad);
+  border-left-style: dashed;
+}
+
+.l24 .l24-result.is-info {
+  background: var(--sim-soft);
+  border-left-color: var(--l24-warn);
+  border-left-style: double;
+}
+
+.l24 .l24-tag {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.l24 .is-ok > .l24-tag,
+.l24 .l24-tag.is-ok {
+  color: var(--l24-ok);
+}
+
+.l24 .is-bad > .l24-tag,
+.l24 .l24-tag.is-bad {
+  color: var(--l24-bad);
+}
+
+.l24 .l24-pre {
+  margin: 4px 0;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1px dashed #8794a1;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A drawer inside a simulation: the manual's own <details> is a big card, so this one is a quiet line with a disclosure triangle. */
+.manual .l24 details.l24-more {
+  margin: 0;
+  padding: 0 8px;
+  background: transparent;
+  border: 1px solid var(--paper-edge);
+  border-radius: 6px;
+}
+
+.manual .l24 details.l24-more > summary {
+  padding: 5px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.manual .l24 details.l24-more[open] > summary {
+  margin-bottom: 4px;
+}
+
+@media (max-width: 640px) {
+  .manual .l24 .l24-result {
+    padding: 8px;
+  }
+}
+
+@media (forced-colors: active) {
+  .l24 .l24-btn[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .l24,
+  .l24 * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
