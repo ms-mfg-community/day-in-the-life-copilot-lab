@@ -108,7 +108,8 @@ test('watchBench.aTerminalLineIsRecordedAndAssertNoBenchCallsRefusesIt', async (
   await sent;
 
   assert.deepEqual(bench.terminalLines(), ['help']);
-  assert.deepEqual(bench.calls.at(-1).body, { line: 'help', mode: 'shell' });
+  // Answering a line makes the studio list its tree again, so the last call recorded can be that read, not the line.
+  assert.deepEqual(bench.calls.findLast((call) => call.path.endsWith('/api/terminal')).body, { line: 'help', mode: 'shell' });
   assert.throws(() => bench.assertNoBenchCalls(), /reached the bench/);
 });
 
