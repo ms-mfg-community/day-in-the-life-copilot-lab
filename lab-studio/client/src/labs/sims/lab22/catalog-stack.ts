@@ -52,7 +52,7 @@ export const sourceOf = (config: ConfigName): Source => (config === "builtin" ? 
 /** The line `specify preset catalog list` ends with: which source supplied the catalogs. */
 export const sourceLine = (config: ConfigName): string => (config === "builtin" ? USING_BUILT_INS : CONFIG_LINE);
 
-/** One catalog as the bench's `specify preset catalog list` prints it, which the built-in stack is shown in too. */
+/** One catalog in the form the bench's `specify preset catalog list` prints it. The built-in stack is shown in the same form. */
 export const catalogLine = (catalog: Catalog): string =>
   `${catalog.name} (priority ${catalog.priority}) — ${catalog.installAllowed ? "install allowed" : "discovery only"}`;
 
@@ -197,7 +197,6 @@ export interface CommandOutput {
 
 export const SEARCH_COMMAND = `specify preset search ${SAMPLE_QUERY}`;
 export const INSTALL_COMMAND = `specify preset add ${SAMPLE_ID}`;
-export const COMMANDS: Readonly<Record<CommandName, string>> = { search: SEARCH_COMMAND, install: INSTALL_COMMAND };
 
 export const SAMPLE_NOTE = "Illustrative sample: the real community catalog lists many. Use an ID from your own results.";
 
