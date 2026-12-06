@@ -35,6 +35,9 @@ export interface Decision {
   readonly reason: DecisionReason;
   readonly registeredAs: string | null;
   readonly enabled: readonly string[];
+  /** Why, in a sentence or two, without the verdict word: the console shows the verdict as its own tag. */
+  readonly detail: string;
+  /** The verdict word, then the detail: what the live region says. */
   readonly explanation: string;
 }
 
@@ -84,6 +87,24 @@ export function draftSettings(state: ConsoleState): ManagedSettings {
 /** The draft as the file's own text, two-space indented like the lab's block. */
 export function previewJson(state: ConsoleState): string {
   return JSON.stringify(draftSettings(state), null, 2);
+}
+
+/** The `strictKnownMarketplaces` array one entry per line, in its real shape, for the console's pane: `[]` when it is empty. */
+export function allowlistText(settings: ManagedSettings): string {
+  const entries = settings.strictKnownMarketplaces;
+  if (entries.length === 0) return "[]";
+  const lines = entries.map(
+    (entry, index) => `  { "source": "${entry.source}", "repo": "${entry.repo}" }${index < entries.length - 1 ? "," : ""}`,
+  );
+  return ["[", ...lines, "]"].join("\n");
+}
+
+/** What Try install is judged by right now, in a few words: the published array, never the draft. */
+export function appliedSummary(state: ConsoleState): string {
+  if (!state.published) return "nothing is published yet";
+  const count = state.published.settings.strictKnownMarketplaces.length;
+  if (count === 0) return "[] (complete lockdown)";
+  return `an allowlist of ${count} ${count === 1 ? "source" : "sources"}`;
 }
 
 export function selectOrg(state: ConsoleState, org: string): ConsoleState {
@@ -154,31 +175,36 @@ function registeredNote(registeredAs: string | null, enabled: readonly string[])
   return ` It is still registered as ${registeredAs}${plugins}: registration and enablement are not permission.`;
 }
 
-function explain(reason: DecisionReason, repo: string): string {
+function detailOf(reason: DecisionReason, repo: string): string {
   switch (reason) {
     case "no-policy":
-      return "Allowed. Nothing is published yet, so no policy restricts marketplace sources.";
+      return "Nothing is published yet, so no policy restricts marketplace sources.";
     case "listed":
-      return `Allowed. ${repo} is in strictKnownMarketplaces.`;
+      return `${repo} is in strictKnownMarketplaces.`;
     case "not-listed":
-      return `Refused. ${repo} is not in strictKnownMarketplaces.`;
+      return `${repo} is not in strictKnownMarketplaces.`;
     case "empty-array":
-      return "Refused. strictKnownMarketplaces is [], which is complete marketplace lockdown. Neither first-party repo is exempt.";
+      return "strictKnownMarketplaces is [], which is complete marketplace lockdown. Neither first-party repo is exempt.";
   }
+}
+
+const VERDICT_WORD: Readonly<Record<Verdict, string>> = { allowed: "Allowed", refused: "Refused" };
+
+function decision(
+  repo: string,
+  reason: DecisionReason,
+  registeredAs: string | null,
+  enabled: readonly string[],
+): Decision {
+  const verdict: Verdict = reason === "no-policy" || reason === "listed" ? "allowed" : "refused";
+  const note = verdict === "refused" ? registeredNote(registeredAs, enabled) : "";
+  const detail = detailOf(reason, repo) + note;
+  return { source: repo, verdict, reason, registeredAs, enabled, detail, explanation: `${VERDICT_WORD[verdict]}. ${detail}` };
 }
 
 /** Judge one source against a policy: `null` is "nothing published". The draft is not a parameter, so it cannot be consulted. */
 export function decideInstall(published: PublishedPolicy | null, repo: string): Decision {
-  if (!published) {
-    return {
-      source: repo,
-      verdict: "allowed",
-      reason: "no-policy",
-      registeredAs: null,
-      enabled: [],
-      explanation: explain("no-policy", repo),
-    };
-  }
+  if (!published) return decision(repo, "no-policy", null, []);
   const { settings } = published;
   const listed = settings.strictKnownMarketplaces.some((entry) => entry.repo === repo);
   const reason: DecisionReason = listed
@@ -187,15 +213,7 @@ export function decideInstall(published: PublishedPolicy | null, repo: string): 
       ? "empty-array"
       : "not-listed";
   const registeredAs = registrationOf(settings, repo);
-  const enabled = registeredAs ? enabledFrom(settings, registeredAs) : [];
-  return {
-    source: repo,
-    verdict: listed ? "allowed" : "refused",
-    reason,
-    registeredAs,
-    enabled,
-    explanation: explain(reason, repo) + (listed ? "" : registeredNote(registeredAs, enabled)),
-  };
+  return decision(repo, reason, registeredAs, registeredAs ? enabledFrom(settings, registeredAs) : []);
 }
 
 /** Try install: judge the picked source against the applied policy, and record the install only when it is allowed. */

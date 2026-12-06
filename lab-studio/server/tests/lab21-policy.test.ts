@@ -35,6 +35,7 @@ interface Decision {
   reason: "no-policy" | "listed" | "not-listed" | "empty-array";
   registeredAs: string | null;
   enabled: string[];
+  detail: string;
   explanation: string;
 }
 
@@ -61,6 +62,8 @@ interface PolicyModule {
   tryInstall: (state: State) => State;
   decideInstall: (published: State["published"], repo: string) => Decision;
   publishState: (state: State) => "none" | "current" | "stale";
+  allowlistText: (settings: Settings) => string;
+  appliedSummary: (state: State) => string;
 }
 
 interface FixtureModule {
@@ -250,6 +253,23 @@ describe("the draft is never what an install is judged by", () => {
     const lockdown = logic.publish(logic.totalLockdown(published())).published;
     expect(logic.decideInstall(lockdown, PLUGINS).explanation).toMatch(/^Refused\..*\[\].*lockdown/);
   });
+
+  it("decideInstall.detail.isTheExplanationWithoutItsVerdictWord", () => {
+    const lockdown = logic.publish(logic.totalLockdown(published())).published;
+    const decisions = [
+      logic.decideInstall(null, BLOCKED),
+      logic.decideInstall(published().published, INTERNAL),
+      logic.decideInstall(published().published, BLOCKED),
+      logic.decideInstall(lockdown, INTERNAL),
+    ];
+
+    for (const decision of decisions) {
+      const word = decision.verdict === "allowed" ? "Allowed" : "Refused";
+
+      expect(decision.explanation, decision.reason).toBe(`${word}. ${decision.detail}`);
+      expect(decision.detail, decision.reason).not.toMatch(/^(Allowed|Refused)/);
+    }
+  });
 });
 
 describe("the allowlist rows the learner edits", () => {
@@ -372,5 +392,45 @@ describe("the preview is the file Publish writes", () => {
 
     expect(logic.previewJson(state)).toBe(JSON.stringify(logic.draftSettings(state), null, 2));
     expect(JSON.parse(logic.previewJson(state)).strictKnownMarketplaces).toHaveLength(2);
+  });
+});
+
+describe("what the console says about the allowlist", () => {
+  it("allowlistText.putsEachEntryOnItsOwnLineAndParsesBackToTheDraftArray", () => {
+    const settings = logic.draftSettings(logic.removeAllowed(logic.initialConsole(), PLUGINS));
+    const shown = logic.allowlistText(settings);
+
+    expect(shown.split("\n")).toEqual([
+      "[",
+      `  { "source": "github", "repo": "${INTERNAL}" },`,
+      `  { "source": "github", "repo": "${AWESOME}" }`,
+      "]",
+    ]);
+    expect(JSON.parse(shown)).toEqual(settings.strictKnownMarketplaces);
+  });
+
+  it("allowlistText.anEmptyDraft.isTheEmptyArrayOnOneLine", () => {
+    expect(logic.allowlistText(logic.draftSettings(logic.totalLockdown(logic.initialConsole())))).toBe("[]");
+  });
+
+  it("appliedSummary.sayWhatTryInstallIsJudgedBy", () => {
+    const applied = published();
+
+    expect(logic.appliedSummary(logic.initialConsole())).toBe("nothing is published yet");
+    expect(logic.appliedSummary(applied)).toBe("an allowlist of 3 sources");
+    expect(logic.appliedSummary(logic.publish(logic.removeAllowed(applied, AWESOME)))).toBe("an allowlist of 2 sources");
+    expect(logic.appliedSummary(logic.publish(logic.removeAllowed(logic.totalLockdown(applied), INTERNAL)))).toBe("[] (complete lockdown)");
+  });
+
+  it("appliedSummary.followsThePublishedPolicyNotTheDraft", () => {
+    const edited = logic.totalLockdown(published());
+
+    expect(logic.appliedSummary(edited)).toBe("an allowlist of 3 sources");
+  });
+
+  it("appliedSummary.oneSourceIsSingular", () => {
+    const one = logic.publish(logic.removeAllowed(logic.removeAllowed(logic.initialConsole(), PLUGINS), AWESOME));
+
+    expect(logic.appliedSummary(one)).toBe("an allowlist of 1 source");
   });
 });

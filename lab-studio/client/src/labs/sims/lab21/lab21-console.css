@@ -1,0 +1,212 @@
+/* ───────── Lab 21: the managed-settings console. See lab21-base.css. ───────── */
+
+.l21-sim .l21-select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+}
+
+/* ── source org ─────────────────────────────────────────────────────────────── */
+
+.l21-sim fieldset.l21-org {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.l21-sim .l21-org legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.l21-sim .l21-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.l21-sim .l21-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+/* ── the three key panes ────────────────────────────────────────────────────── */
+
+.l21-sim .l21-panes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.l21-sim .l21-pane {
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+}
+
+.l21-sim .l21-pane.is-wide {
+  grid-column: 1 / -1;
+}
+
+.l21-sim .l21-pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+.l21-sim .l21-shape {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.l21-sim .l21-rows {
+  display: grid;
+  gap: 6px;
+  padding: 0 10px 10px;
+}
+
+.l21-sim .l21-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.l21-sim .l21-row code {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.l21-sim .l21-row .l21-btn {
+  margin-left: auto;
+}
+
+.l21-sim .l21-row.is-removed code {
+  text-decoration: line-through;
+}
+
+.l21-sim .l21-flag {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--l21-warn);
+}
+
+/* ── publish and try install ────────────────────────────────────────────────── */
+
+.l21-sim .l21-status {
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid #8794a1;
+  border-radius: 8px;
+}
+
+.l21-sim .l21-status.is-active {
+  border-left-color: var(--l21-ok);
+}
+
+.l21-sim .l21-status strong {
+  color: var(--ink);
+}
+
+.l21-sim .l21-status.is-active strong {
+  color: var(--l21-ok);
+}
+
+.l21-sim .l21-stale {
+  color: var(--l21-warn);
+  font-weight: 600;
+}
+
+.l21-sim .l21-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.l21-sim .l21-field > label {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.l21-sim .l21-result {
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid #8794a1;
+  border-radius: 8px;
+}
+
+.l21-sim .l21-result[data-verdict="allowed"] {
+  background: rgba(45, 164, 78, 0.1);
+  border-color: var(--l21-ok);
+}
+
+.l21-sim .l21-result[data-verdict="refused"] {
+  background: rgba(209, 69, 47, 0.08);
+  border-color: var(--l21-bad);
+}
+
+.l21-sim .l21-result[data-verdict="allowed"] .l21-verdict {
+  color: var(--l21-ok);
+}
+
+.l21-sim .l21-result[data-verdict="refused"] .l21-verdict {
+  color: var(--l21-bad);
+}
+
+.l21-sim .l21-verdict {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.l21-sim .l21-result p + p {
+  margin-top: 4px;
+}
+
+.l21-sim .l21-installs li {
+  margin: 2px 0;
+}
+
+.l21-sim .l21-aside {
+  color: var(--ink-soft);
+}
+
+@media (forced-colors: active) {
+  .l21-sim .l21-result,
+  .l21-sim .l21-status,
+  .l21-sim .l21-pane {
+    border-color: CanvasText;
+  }
+}
