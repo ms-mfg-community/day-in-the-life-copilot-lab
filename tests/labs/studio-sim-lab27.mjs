@@ -417,6 +417,22 @@ test('lab27.a1.4.resetRestoresThePassAndCompletesTheStepWithNoVerifyCallAndNoBen
   await shot(page, 'lab27-4-reset-restores-the-pass-and-completes-the-step.png');
 });
 
+test('lab27.a1.theReplayCompletesOfflineWithoutRequestingAnyResource', async () => {
+  const { page, bench } = await openReplay();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const requests = [];
+  page.on('request', (request) => requests.push(`${request.method()} ${request.url()}`));
+  page.on('websocket', (socket) => requests.push(`WebSocket ${socket.url()}`));
+  await context.setOffline(true);
+
+  await breakAndFix(page);
+  await liveSays(page, 'Step complete.');
+
+  assert.deepEqual(await progress(page), { [GRADERS]: true });
+  assert.deepEqual(requests, [], 'the replay must not even attempt a network request after the page has loaded');
+  bench.assertNoBenchCalls();
+});
+
 test('lab27.a1.4.theStepCompletesOnlyOnceAPassHasBeenBrokenAndRestoredWhicheverWayTheBreakIsUndone', async () => {
   const { page, bench } = await openReplay();
   const done = async () => (await progress(page))[GRADERS] === true;
