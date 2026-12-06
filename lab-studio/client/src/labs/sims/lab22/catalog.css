@@ -86,9 +86,8 @@
 /* ── the precedence strip ─────────────────────────────────────────────────── */
 
 .cat .cat-strip {
-  display: grid;
-  /* Each source is as wide as its own label, so "built-ins" is never broken, and shares out the rest of the row. */
-  grid-template-columns: repeat(4, minmax(max-content, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -96,8 +95,11 @@
   counter-reset: layer;
 }
 
+/* Each source is as wide as its own label, which is never broken, and shares out what is left of the row. A narrow column wraps the
+   sources onto more rows instead of squeezing them. */
 .cat .cat-strip li {
   display: grid;
+  flex: 1 1 auto;
   gap: 2px;
   padding: 6px 8px;
   counter-increment: layer;
@@ -105,6 +107,7 @@
   font-size: 12px;
   line-height: 1.35;
   color: var(--ink-soft);
+  white-space: nowrap;
   background: var(--paper-raise);
   border: 1.5px dotted #8794a1;
   border-radius: 8px;
@@ -131,12 +134,6 @@
 /* A source that exists but is never read: a dashed border, and the word "skipped". */
 .cat .cat-strip li[data-state="skipped"] {
   border: 1.5px dashed #8794a1;
-}
-
-@media (max-width: 520px) {
-  .cat .cat-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* ── the source in force and its file ─────────────────────────────────────── */
