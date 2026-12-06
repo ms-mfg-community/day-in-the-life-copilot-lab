@@ -477,6 +477,12 @@ test('lab24.a1.completingTheStepAtPhoneWidthKeepsTheCompletionChipInsideTheFrame
     bench.assertNoBenchCalls();
     await chip.scrollIntoViewIfNeeded();
     await shot(page, 'lab24-390px-completion-chip-fits-the-frame.png');
+
+    // A learner who comes back to the finished step meets the same chip the moment the page opens, with nothing done this visit.
+    await page.reload();
+    await chip.waitFor();
+    assert.deepEqual(await fit(), { sideways: 0, beyondTheFrame: [] }, 'the frame fits when the step opens already complete');
+    bench.assertNoBenchCalls();
   } finally {
     await phone.close();
   }
