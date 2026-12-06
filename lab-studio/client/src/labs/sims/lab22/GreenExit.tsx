@@ -29,7 +29,7 @@ const BLOCK_LABELS: Readonly<Record<InitBlock["id"], string>> = {
 
 function BlockView({ block }: { block: InitBlock }): JSX.Element {
   return (
-    <section className="cat-blk" data-block={block.id} aria-label={BLOCK_LABELS[block.id]}>
+    <div className="cat-blk" role="group" data-block={block.id} aria-label={BLOCK_LABELS[block.id]}>
       {block.heading ? (
         <div className="cat-heading" data-cat="heading">
           {block.heading}
@@ -42,7 +42,7 @@ function BlockView({ block }: { block: InitBlock }): JSX.Element {
           {block.verdict}
         </div>
       ) : null}
-    </section>
+    </div>
   );
 }
 

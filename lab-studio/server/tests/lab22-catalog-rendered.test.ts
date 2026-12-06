@@ -356,7 +356,8 @@ describe("the green-exit drill's markup", () => {
   });
 
   it("greenExit.theRepair.isNotRunSoItShowsNoExitCodeAndFetchesNothing", () => {
-    const repair = /<section[^>]*data-block="repair"[\s\S]*?<\/section>/.exec(greenHtml(3))?.[0] ?? "";
+    const html = greenHtml(3);
+    const repair = html.slice(html.indexOf('data-block="repair"'));
 
     expect(repair).not.toContain("data-exit");
     expect(plain(repair)).toContain("Nothing is fetched or installed");
