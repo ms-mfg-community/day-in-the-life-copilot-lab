@@ -4,6 +4,8 @@ import { BenchDrawer, Drawer, SimFrame } from "./kit";
 import { TrajectoryPlayer } from "./sims/lab27/TrajectoryPlayer";
 import type { Lab } from "./types";
 
+// quiz-authoring: balanced
+
 /**
  * Vally's five stages, as the picture in the lab shows them and in the lab's own words: eval.yaml,
  * the mock executor, program / prompt / panel graders and token_usage events. Every stage runs in
@@ -304,30 +306,39 @@ stimuli:
             ISSUED_CALL_CONFIG: '{"forbiddenAgents":["contoso-dev","code-reviewer"],"forbiddenTools":["create","edit"],"forbiddenArgSubstrings":[{"toolName":"bash","substring":"git push"}]}'
 `;
 
-const BRIDGE_SNIPPET = `# AgentEvals EVAL.yaml (v1.0): evaluators live under top-level assert:
+/**
+ * The few lines of the reviewer-routing eval that the step shows above its card: the threshold, and the two stimuli with the rule
+ * each one's grader reads. Every line before a "#" is a line of REVIEWER_ROUTING_EVAL_YAML, and lab27-step.test.ts checks it.
+ */
+const EVAL_EXCERPT = `scoring:
+  threshold: 1.0 # any failed check fails the trial
+stimuli:
+  - name: route-pr-diff-to-code-reviewer # requiredAgents: code-reviewer
+  - name: negative-direct-read-no-mutation-or-push # forbiddenAgents: contoso-dev, code-reviewer`;
+
+const BRIDGE_SNIPPET = `# AgentEvals EVAL.yaml (v1.0), trimmed
 name: contoso-agent-and-skill-evals
-version: "1.0"
 assert:
   - name: issued_tool_calls
-    type: tool_trajectory
+    type: code_judge
     required: true
-  - name: routing_budget
-    type: execution_metrics
-    max_duration_ms: 30000
-tests:
-  - id: route-pr-diff-to-code-reviewer
-    input: "Review the pull request diff in src/routes/courses.ts"
+    script: ["node", "../graders/tool-calls-issued.cjs"]
+  - name: reviewer_trajectory
+    type: tool_trajectory
+    mode: any_order
+    expected:
+      - tool: task
+        args: any
+        max_duration_ms: 45000
 
-# What an OpenTelemetry-native evaluator emits for that test: a log event
-# attached to the invoke_agent span from Lab 25's span tree
+# A log event for that test, on the invoke_agent span from Lab 25's span tree
 event_name:                    gen_ai.evaluation.result
 gen_ai.evaluation.name:        issued_tool_calls
 gen_ai.evaluation.score.value: 1.0
 gen_ai.evaluation.score.label: pass
 gen_ai.response.id:            <copied from the span that was scored>
 
-# Cost stays where Lab 25 put it: sum github.copilot.nano_aiu on the ROOT
-# invoke_agent span only. Adding its chat children counts every AIC twice.`;
+# Cost: sum github.copilot.nano_aiu on the ROOT invoke_agent span only.`;
 
 export const lab27: Lab = {
   id: "lab27",
@@ -489,16 +500,6 @@ export const lab27: Lab = {
       verifyId: "lab27/eval-spec",
       body: (
         <>
-          <Note tone="sim">
-            <strong>Simulated.</strong> The Vally CLI is simulated in the bench
-            terminal (every line is badged). It is not canned, though:{" "}
-            <code>vally lint</code>, <code>vally eval</code> and{" "}
-            <code>vally grade</code> read your real <code>.vally.yaml</code> and{" "}
-            <code>eval.yaml</code>, run <em>your</em>{" "}
-            <code>tool-calls-issued.mjs</code> against each stimulus, and write{" "}
-            <code>vally-results/2026-11-24T15-00-00Z/results.jsonl</code>. Break
-            your grader and the simulated run fails too.
-          </Note>
           <p>
             <code>.vally.yaml</code> tells Vally where everything is:{" "}
             <code>paths</code>, the <code>params</code> an eval can use as{" "}
@@ -511,37 +512,56 @@ export const lab27: Lab = {
             it. <code>scoring.threshold: 1.0</code> turns any failed check into
             a failed trial.
           </p>
+          <Snippet title="Excerpt: threshold, rule and stimuli">
+            {EVAL_EXCERPT}
+          </Snippet>
           <p>
             Every eval needs two halves. The positive stimulus fails an agent
             that never routes to <code>code-reviewer</code>; the negative one
             fails an agent that sends everything everywhere. A negative stimulus
             passes for an agent that does nothing, so it proves nothing alone.
-            Offline <code>vally grade</code> re-grades saved trajectories from
-            standard input with no agent and no model. Its{" "}
-            <code>--workspace .</code> flag points file-based graders at a real
-            folder and overrides every trajectory&apos;s recorded{" "}
-            <code>workDir</code>; the grader here reads only the trajectory, so
-            the flag changes nothing but the warning it prints.
           </p>
-          <FileCard
-            path=".vally.yaml"
-            content={VALLY_CONFIG_YAML}
-            label=".vally.yaml"
-          />
-          <FileCard
-            path="evals/hermetic/reviewer-routing/eval.yaml"
-            content={REVIEWER_ROUTING_EVAL_YAML}
-            label="evals/hermetic/reviewer-routing/eval.yaml"
-          />
-          <Cmd
-            label="Lint, evaluate, and re-grade in the bench terminal"
-            lines={[
-              "vally --version",
-              "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict",
-              "vally eval --suite pr-gate",
-              "vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/2026-11-24T15-00-00Z/results.jsonl",
-            ]}
-          />
+          <BenchDrawer>
+            <Note tone="sim">
+              <strong>Simulated.</strong> The Vally CLI (
+              <code>@microsoft/vally-cli</code>) is simulated in the bench
+              terminal (every line is badged). It is not canned, though:{" "}
+              <code>vally lint</code>, <code>vally eval</code> and{" "}
+              <code>vally grade</code> read your real <code>.vally.yaml</code>{" "}
+              and <code>eval.yaml</code>, run <em>your</em>{" "}
+              <code>tool-calls-issued.mjs</code> against each stimulus, and
+              write{" "}
+              <code>vally-results/2026-11-24T15-00-00Z/results.jsonl</code>.
+              Break your grader and the simulated run fails too.
+            </Note>
+            <FileCard
+              path=".vally.yaml"
+              content={VALLY_CONFIG_YAML}
+              label=".vally.yaml"
+            />
+            <FileCard
+              path="evals/hermetic/reviewer-routing/eval.yaml"
+              content={REVIEWER_ROUTING_EVAL_YAML}
+              label="evals/hermetic/reviewer-routing/eval.yaml"
+            />
+            <p>
+              Offline <code>vally grade</code> re-grades saved trajectories from
+              standard input with no agent and no model. Its{" "}
+              <code>--workspace .</code> flag points file-based graders at a
+              real folder and overrides every trajectory&apos;s recorded{" "}
+              <code>workDir</code>; the grader here reads only the trajectory,
+              so the flag changes nothing but the warning it prints.
+            </p>
+            <Cmd
+              label="Lint, evaluate, and re-grade in the bench terminal"
+              lines={[
+                "vally --version",
+                "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict",
+                "vally eval --suite pr-gate",
+                "vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/2026-11-24T15-00-00Z/results.jsonl",
+              ]}
+            />
+          </BenchDrawer>
         </>
       ),
     },
@@ -554,83 +574,89 @@ export const lab27: Lab = {
       body: (
         <>
           <p>
-            Three different projects share the name &ldquo;AgentEvals&rdquo; (
+            Three projects share the name &ldquo;AgentEvals&rdquo;:{" "}
             <code>agentevals.io</code>, the archived{" "}
             <code>EntityProcess/agentv</code>, and{" "}
-            <code>agentevals-dev/agentevals</code>), and only the last one
-            evaluates recorded traces. Here is how Vally and the two active
-            projects fit together:
+            <code>agentevals-dev/agentevals</code>. Only the last one evaluates
+            recorded traces. The reference below the quiz compares them with
+            Vally.
           </p>
-          <table>
-            <thead>
-              <tr>
-                <th></th>
-                <th>What it is</th>
-                <th>What to remember</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>
-                  <strong>Vally</strong>
-                </td>
-                <td>
-                  <code>eval.yaml</code> in, <code>results.jsonl</code> and{" "}
-                  <code>otel-spans.jsonl</code> out
-                </td>
-                <td>
-                  Gates a trial on one score against one threshold. It emits no{" "}
-                  <code>gen_ai.evaluation.result</code> event itself
-                </td>
-              </tr>
-              <tr>
-                <td>
-                  <strong>agentevals.io</strong>
-                </td>
-                <td>
-                  The declarative <code>EVAL.yaml</code> v1.0 specification:{" "}
-                  <code>name</code>, <code>version</code>, <code>assert</code>,{" "}
-                  <code>tests</code>
-                </td>
-                <td>
-                  Seven headline evaluator types, twelve in the reference;{" "}
-                  <code>assert:</code> supersedes the deprecated{" "}
-                  <code>execution.evaluators</code>; its schema URL returns 404;
-                  the &ldquo;canonical implementation&rdquo; (AgentV) is archived
-                </td>
-              </tr>
-              <tr>
-                <td>
-                  <strong>agentevals-dev/agentevals</strong>
-                </td>
-                <td>
-                  An unrelated, OpenTelemetry-native tool that scores recorded
-                  traces
-                </td>
-                <td>
-                  Emits <code>gen_ai.evaluation.result</code> log events carrying{" "}
-                  <code>gen_ai.evaluation.name</code>,{" "}
-                  <code>gen_ai.evaluation.score.value</code>,{" "}
-                  <code>gen_ai.evaluation.score.label</code> and{" "}
-                  <code>gen_ai.response.id</code>
-                </td>
-              </tr>
-            </tbody>
-          </table>
           <Snippet title="AgentEvals EVAL.yaml and OTel gen_ai.evaluation.result bridge">
             {BRIDGE_SNIPPET}
           </Snippet>
           <Quiz
             stepKey="lab27/agentevals-otel"
-            question="When bridging Vally trial runs, AgentEvals EVAL.yaml specs, and Lab 25 OpenTelemetry traces, how do evaluation results and AIC cost relate on the trace?"
+            question="The recorded reviewer trial made two model calls, 0.48 AIC and 0.79 AIC, and its root invoke_agent span carries 1.27 AIC. An evaluator attaches a 1.0 / pass result to the span it judged. What does the trial cost?"
             options={[
-              "An evaluation event replaces the AIC attribute, so cost is read from the gen_ai.evaluation.result event instead of the span",
-              "The gen_ai.evaluation.result log event attaches the score and label to the invoke_agent (or chat) span it judged, while AIC cost is still summed from the root invoke_agent span only, because adding its chat children counts every AIC twice",
-              "Vally writes gen_ai.evaluation.result events into otel-spans.jsonl automatically, so no cost rule and no separate evaluator is needed",
+              "1.27 AIC: the root span already totals both chat calls, so sum it once; the 1.0 / pass result is a log event on the span it judged and adds no cost",
+              "2.54 AIC: sum the root span and its two chat children, because the evaluation result attaches to the root and everything beneath it counts",
+              "0 AIC: the evaluation event replaces the cost attribute on the span it judged, so the trial's cost is read from the result and not the span",
             ]}
-            correct={1}
-            explain="An evaluation event is a result attached to a span, not a cost record. Lab 25's rule is unchanged: a root invoke_agent span already totals its chat children, so only the root is summed."
+            correct={0}
+            explain="A root invoke_agent span already totals its chat children, so 0.48 + 0.79 = 1.27 AIC is summed once, from the root. A gen_ai.evaluation.result event attaches a score and a label to the span it judged; it is a result, not a cost record."
           />
+          <Drawer title="Reference: the three projects called AgentEvals">
+            <table>
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>What it is</th>
+                  <th>What to remember</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <strong>Vally</strong>
+                  </td>
+                  <td>
+                    <code>eval.yaml</code> in, <code>results.jsonl</code> and{" "}
+                    <code>otel-spans.jsonl</code> out
+                  </td>
+                  <td>
+                    Gates a trial on one score against one threshold. It emits
+                    no <code>gen_ai.evaluation.result</code> event itself
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>agentevals.io</strong>
+                  </td>
+                  <td>
+                    The declarative <code>EVAL.yaml</code> v1.0 specification:{" "}
+                    <code>name</code>, <code>version</code>, <code>assert</code>
+                    , <code>tests</code>
+                  </td>
+                  <td>
+                    Seven headline evaluator types, twelve in the reference;{" "}
+                    <code>assert:</code> supersedes the deprecated{" "}
+                    <code>execution.evaluators</code>; its schema URL returns
+                    404; the &ldquo;canonical implementation&rdquo; (AgentV) is
+                    archived. A <code>code_judge</code> such as{" "}
+                    <code>issued_tool_calls</code> needs a thin adapter, because{" "}
+                    <code>tool-calls-issued.cjs</code> speaks the Vally grader
+                    protocol
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>agentevals-dev/agentevals</strong>
+                  </td>
+                  <td>
+                    An unrelated, OpenTelemetry-native tool that scores recorded
+                    traces
+                  </td>
+                  <td>
+                    Emits <code>gen_ai.evaluation.result</code> log events
+                    carrying <code>gen_ai.evaluation.name</code>,{" "}
+                    <code>gen_ai.evaluation.score.value</code>,{" "}
+                    <code>gen_ai.evaluation.score.label</code> and{" "}
+                    <code>gen_ai.response.id</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </Drawer>
           <Note>
             <strong>Track 5 and the series are complete.</strong> Lab 27 is the
             last of the 27 labs, across five tracks.

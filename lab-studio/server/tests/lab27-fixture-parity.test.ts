@@ -372,3 +372,64 @@ describe("toGraderResult ports the GraderResult normaliser of lib.cjs", () => {
     expect(port.toGraderResult(input)).toEqual(lib.toGraderResult(input));
   });
 });
+
+describe("the AgentEvals snippet of the bridge step follows the fixture's EVAL.yaml", () => {
+  interface Node {
+    children?: unknown;
+    title?: unknown;
+  }
+
+  const elementsOf = (value: unknown): Node[] => {
+    if (Array.isArray(value)) return value.flatMap(elementsOf);
+    if (value === null || typeof value !== "object") return [];
+    const props = (value as { props?: Node }).props;
+    return props ? [props, ...elementsOf(props.children)] : [];
+  };
+
+  let snippet: string;
+  let evalYaml: string;
+
+  beforeAll(async () => {
+    const curriculum = await vi.importActual<{ labs: { id: string; steps: { key: string; body: unknown }[] }[]; labIndexById: (id: string) => number }>(
+      resolve(here, "../../client/src/labs/index.ts"),
+    );
+    const step = curriculum.labs[curriculum.labIndexById("lab27")]?.steps.find((candidate) => candidate.key === "lab27/agentevals-otel");
+    snippet = String(elementsOf(step?.body).find((props) => props.title === "AgentEvals EVAL.yaml and OTel gen_ai.evaluation.result bridge")?.children);
+    evalYaml = readFileSync(resolve(fixtures, "evals/agentevals/EVAL.yaml"), "utf8").replace(/\r\n/g, "\n");
+  });
+
+  it("everyAssertNameAndTypeInTheSnippetIsAPairTheFixtureHas", () => {
+    const pairs = [...snippet.matchAll(/- name: (\w+)\n\s+type: (\w+)/g)].map((match) => [match[1], match[2]]);
+
+    expect(pairs).toEqual([
+      ["issued_tool_calls", "code_judge"],
+      ["reviewer_trajectory", "tool_trajectory"],
+    ]);
+    for (const [name, type] of pairs) expect(evalYaml, `${name} is a ${type}`).toMatch(new RegExp(`- name: ${name}\\n\\s+type: ${type}\\n`));
+  });
+
+  it("theScriptModeAndTrajectoryExpectationAreTheFixturesOwn", () => {
+    for (const line of [
+      'script: ["node", "../graders/tool-calls-issued.cjs"]',
+      "mode: any_order",
+      "- tool: task",
+      "args: any",
+      "max_duration_ms: 45000",
+    ]) {
+      expect(snippet, line).toContain(line);
+      expect(evalYaml, line).toContain(line);
+    }
+  });
+
+  it("theOtelEventNamesAreTheOnesTheFixtureHeaderListsForTheEmittedEvent", () => {
+    for (const key of ["gen_ai.evaluation.name", "gen_ai.evaluation.score.value", "gen_ai.evaluation.score.label", "gen_ai.response.id"]) {
+      expect(snippet, key).toContain(key);
+      expect(evalYaml, key).toContain(key);
+    }
+    expect(snippet).toContain("gen_ai.evaluation.result");
+  });
+
+  it("theSnippetNamesNoEvaluatorTheFixtureLacks", () => {
+    expect(snippet).not.toMatch(/routing_budget|execution_metrics/);
+  });
+});

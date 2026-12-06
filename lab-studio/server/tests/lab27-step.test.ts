@@ -340,15 +340,196 @@ describe("the replay player's markup, state by state", () => {
   });
 });
 
-describe("the other two steps keep their bindings", () => {
-  it("evalSpec.keepsItsVerifyIdAndHasNoSimCompletes", () => {
+describe("lab27/eval-spec leads with a short explanation and an excerpt, and keeps the bench in its one drawer", () => {
+  const cardOf = (path: string): string => String(elements(step(EVAL_SPEC).body).find((element) => element.props.path === path)?.props.content);
+  const snippet = (): ReactElement<Props> | undefined => elements(step(EVAL_SPEC).body).find((element) => element.props.title === "Excerpt: threshold, rule and stimuli");
+  const benchOf = (markup: string): string => /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+
+  it("step.keepsItsVerifyIdAndStillHasNoSimCompletes", () => {
     expect(step(EVAL_SPEC)).toMatchObject({ kind: "sim", verifyId: EVAL_SPEC });
     expect(step(EVAL_SPEC).simCompletes).toBeFalsy();
-    expect(step(EVAL_SPEC).quiz).toBeFalsy();
   });
 
-  it("bridge.isAReadingStepCompletedByItsQuiz", () => {
-    expect(step(BRIDGE)).toMatchObject({ kind: "read", quiz: true });
-    expect(step(BRIDGE).verifyId).toBeUndefined();
+  it("body.hasNoSimFrameBecauseItsSimulationIsReleaseB", () => {
+    expect(html(step(EVAL_SPEC).body)).not.toContain('<section class="sim-frame"');
+  });
+
+  it("body.isTheExplanationThenTheExcerptThenTheTwoHalvesThenTheBenchDrawer", () => {
+    const markup = html(step(EVAL_SPEC).body);
+    const at = (needle: string): number => markup.indexOf(needle);
+
+    expect(at("Excerpt: threshold, rule and stimuli")).toBeGreaterThan(at("tells Vally where everything is"));
+    expect(at("Every eval needs two halves")).toBeGreaterThan(at("Excerpt: threshold, rule and stimuli"));
+    expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Every eval needs two halves"));
+  });
+
+  it("excerpt.isThreeToFiveLinesTitledApartFromTheCardPaths", () => {
+    const lines = String(snippet()?.props.children).split("\n");
+
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    expect(lines.length).toBeLessThanOrEqual(5);
+    expect([".vally.yaml", "evals/hermetic/reviewer-routing/eval.yaml"]).not.toContain(snippet()?.props.title);
+  });
+
+  it("excerpt.everyLineBeforeANoteIsALineOfTheEvalSpecCard", () => {
+    const card = cardOf("evals/hermetic/reviewer-routing/eval.yaml");
+    const lines = String(snippet()?.props.children)
+      .split("\n")
+      .map((line) => line.replace(/ #.*$/, ""));
+
+    expect(lines.filter((line) => !card.split("\n").includes(line))).toEqual([]);
+  });
+
+  it("excerpt.showsTheThresholdTheRuleAndBothStimuli", () => {
+    const text = String(snippet()?.props.children);
+
+    expect(text).toContain("threshold: 1.0");
+    expect(text).toContain("requiredAgents: code-reviewer");
+    expect(text).toContain("route-pr-diff-to-code-reviewer");
+    expect(text).toContain("negative-direct-read-no-mutation-or-push");
+  });
+
+  it("bench.holdsTheTwoUnchangedFileCardsInOrderThenTheCmdAndIsTheOnlyDrawer", () => {
+    const markup = html(step(EVAL_SPEC).body);
+    const all = elements(step(EVAL_SPEC).body);
+    const cards = all.filter((element) => typeof element.props.path === "string");
+    const cmdAt = all.findIndex((element) => Array.isArray(element.props.lines));
+
+    expect(markup.match(/class="kit-drawer bench-drawer"/g)).toHaveLength(1);
+    expect(cards.map((card) => card.props.path)).toEqual([".vally.yaml", "evals/hermetic/reviewer-routing/eval.yaml"]);
+    expect(all.findIndex((element) => element.props.path === "evals/hermetic/reviewer-routing/eval.yaml")).toBeLessThan(cmdAt);
+    expect(all.filter((element) => Array.isArray(element.props.lines))).toHaveLength(1);
+    expect(benchOf(markup)).toContain("Run it ▸");
+    expect(markup.indexOf("Run it ▸")).toBeGreaterThan(markup.indexOf('class="kit-drawer bench-drawer"'));
+  });
+
+  it("bench.theCmdKeepsItsFourVallyLinesAndLabel", () => {
+    const cmd = elements(step(EVAL_SPEC).body).find((element) => Array.isArray(element.props.lines));
+
+    expect(cmd?.props.label).toBe("Lint, evaluate, and re-grade in the bench terminal");
+    expect(cmd?.props.lines).toEqual([
+      "vally --version",
+      "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict",
+      "vally eval --suite pr-gate",
+      "vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/2026-11-24T15-00-00Z/results.jsonl",
+    ]);
+  });
+
+  it.each([
+    [".vally.yaml", "ca9e15e0cf34fc7b170300473ca4a3ba09a47ed1c9daacccdf40ae2ce51b9e4b"],
+    ["evals/hermetic/reviewer-routing/eval.yaml", "de6545b8fa65dfde35f8bbd3e37f76fbce952c334b500d5a1bd0c21d2743c24b"],
+  ])("card.%s.keepsItsContentByteForByte", (path, digest) => {
+    // The cards feed the lab27/eval-spec verifier, so they never change. These are their SHA-256 at the base of Loop A.
+    expect(createHash("sha256").update(cardOf(path).replace(/\r\n/g, "\n")).digest("hex")).toBe(digest);
+  });
+
+  it("bench.theSimulatedNote.nameThePackageAsItIsInstalled", () => {
+    const note = /<div class="note sim-note">[\s\S]*?<\/div>/.exec(benchOf(html(step(EVAL_SPEC).body)))?.[0] ?? "";
+
+    expect(textOf(note)).toContain("@microsoft/vally-cli");
+    expect(html(step(EVAL_SPEC).body).match(/<div class="note sim-note">/g)).toHaveLength(1);
+  });
+
+  it("body.visibleWords.stayWithinTheBudgetWithRoomForTheManualsOwnWords", () => {
+    // The Manual adds about 40 words (the eyebrow, the title and the Verify card); the target is about 250.
+    expect(visibleWords(html(step(EVAL_SPEC).body))).toBeLessThanOrEqual(200);
+  });
+});
+
+describe("lab27/agentevals-otel follows the fixture and asks a question the learner can predict", () => {
+  const bridge = (): Step => step(BRIDGE);
+  const snippet = (): string =>
+    String(elements(bridge().body).find((element) => element.props.title === "AgentEvals EVAL.yaml and OTel gen_ai.evaluation.result bridge")?.props.children);
+  const quiz = (): ReactElement<Props> | undefined => elements(bridge().body).find((element) => element.props.stepKey === BRIDGE);
+
+  it("step.isAReadingStepCompletedByItsQuizAndHasNoVerifyId", () => {
+    expect(bridge()).toMatchObject({ kind: "read", quiz: true });
+    expect(bridge().verifyId).toBeUndefined();
+    expect(bridge().simCompletes).toBeFalsy();
+  });
+
+  it("snippet.theIssuedCallCheckIsACodeJudgeAndTheTrajectoryCheckIsReviewerTrajectory", () => {
+    expect(snippet()).toMatch(/- name: issued_tool_calls\s+type: code_judge/);
+    expect(snippet()).toMatch(/- name: reviewer_trajectory\s+type: tool_trajectory/);
+  });
+
+  it("snippet.neverCallsTheIssuedCallCheckATrajectoryEvaluator", () => {
+    expect(snippet()).not.toMatch(/- name: issued_tool_calls\s+type: tool_trajectory/);
+  });
+
+  it("snippet.keepsTheOtelEventAndTheRootOnlyCostReminder", () => {
+    expect(snippet()).toContain("event_name:                    gen_ai.evaluation.result");
+    expect(snippet()).toContain("gen_ai.evaluation.score.label: pass");
+    expect(snippet()).toContain("sum github.copilot.nano_aiu on the ROOT invoke_agent span only");
+  });
+
+  it("body.keepsTheThreeProjectTableInAReferenceDrawerWithTheAdapterCaveat", () => {
+    const markup = html(bridge().body);
+    const drawer = /<details class="kit-drawer"><summary>Reference: the three projects called AgentEvals<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+
+    expect(textOf(drawer)).toContain("agentevals-dev/agentevals");
+    expect(textOf(drawer)).toContain("needs a thin adapter");
+    expect(markup.indexOf("Reference: the three projects called AgentEvals")).toBeGreaterThan(markup.indexOf('<div class="quiz">'));
+  });
+
+  it("quiz.predictsTheRootCostOfTheRecordedTrialFromItsNumbers", () => {
+    const question = String(quiz()?.props.question);
+
+    expect(question).toContain("0.48 AIC and 0.79 AIC");
+    expect(question).toContain("1.27 AIC");
+    expect(question).toMatch(/What does the trial cost\?$/);
+  });
+
+  it("quiz.theRightAnswerIsNotTheSecondOptionAndSaysTheRootIsSummedOnceAndAddsNoCost", () => {
+    const options = quiz()?.props.options as string[];
+
+    expect(quiz()?.props.correct).toBe(0);
+    expect(options[0]).toMatch(/^1\.27 AIC: .*sum it once.* adds no cost$/);
+  });
+
+  it("quiz.theWrongAnswersArePlausibleSoTheyAreDoubleCountedAndReplacedCost", () => {
+    const options = quiz()?.props.options as string[];
+
+    expect(options[1]).toMatch(/^2\.54 AIC: /);
+    expect(options[2]).toMatch(/^0 AIC: .*replaces the cost attribute/);
+  });
+
+  it("quiz.optionLengthsAreBalancedSoLengthIsNoClue", () => {
+    const options = quiz()?.props.options as string[];
+    const longestWrong = Math.max(...options.slice(1).map((option) => option.length));
+
+    expect(options[0]?.length).toBeLessThanOrEqual(longestWrong * 1.15);
+  });
+
+  it("quiz.explainsThatAnEvaluationEventIsAResultNotACostRecord", () => {
+    expect(String(quiz()?.props.explain)).toContain("it is a result, not a cost record");
+  });
+
+  it("source.enrollsTheLabInTheQuizAuthoringLint", () => {
+    expect(readFileSync(resolve(client, "labs/lab27.tsx"), "utf8")).toMatch(/^\/\/ quiz-authoring: balanced$/m);
+  });
+
+  it("body.visibleWords.stayNearTheBudgetWithTheReferenceInADrawer", () => {
+    // The Manual adds about 40 words (the eyebrow and the title); the target of about 250 is held to what this step writes.
+    expect(visibleWords(html(bridge().body))).toBeLessThanOrEqual(280);
+  });
+});
+
+describe("the studio names the Vally package as the lab installs it", () => {
+  const sources = (): { file: string; text: string }[] =>
+    ["labs/lab27.tsx", "labs/sims/lab27/fixture.ts", "labs/sims/lab27/replay-view.ts", "labs/sims/lab27/PlayerParts.tsx"].map((file) => ({
+      file,
+      text: readFileSync(resolve(client, file), "utf8"),
+    }));
+
+  it("lab27.neverWritesTheBarePackageNameTheFixtureCommentUses", () => {
+    // labs/lab27.md installs @microsoft/vally-cli; the fixture's .vally.yaml comment says @microsoft/vally, which is not the install.
+    const offending = sources().filter(({ text }) => /@microsoft\/vally(?!-cli)/.test(text)).map(({ file }) => file);
+
+    expect(offending).toEqual([]);
+  });
+
+  it("lab27.namesTheInstallPackageAtLeastOnce", () => {
+    expect(sources().some(({ text }) => text.includes("@microsoft/vally-cli"))).toBe(true);
   });
 });
