@@ -140,7 +140,7 @@
   color: var(--tp-dim);
 }
 
-.tp .tp-steps {
+.tp .tp-stepper {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -154,7 +154,7 @@
 
 /* The step buttons live in the dark head, so they are light-on-dark: an outline, a mono label and the same dashed look when a step
    cannot be taken. They stay at least 24 px tall, the smallest target WCAG 2.2 allows. */
-.tp .tp-button.tp-nudge {
+.tp .tp-button.tp-step {
   min-height: 24px;
   padding: 1px 8px;
   font-family: var(--mono);
@@ -166,17 +166,17 @@
   border-radius: 6px;
 }
 
-.tp .tp-button.tp-nudge:hover {
+.tp .tp-button.tp-step:hover {
   border-color: var(--phos);
 }
 
-.tp .tp-button.tp-nudge[aria-disabled="true"] {
+.tp .tp-button.tp-step[aria-disabled="true"] {
   color: var(--tp-dim);
   background: transparent;
   border-style: dashed;
 }
 
-.tp .tp-button.tp-nudge:focus-visible {
+.tp .tp-button.tp-step:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 1px;
 }

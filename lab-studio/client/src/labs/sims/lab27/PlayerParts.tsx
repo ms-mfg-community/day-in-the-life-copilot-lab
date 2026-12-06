@@ -94,7 +94,7 @@ function StepButton({ label, available, onPress }: { label: string; available: b
   return (
     <button
       type="button"
-      className="tp-button tp-nudge"
+      className="tp-button tp-step"
       aria-disabled={available ? undefined : true}
       onClick={() => {
         if (available) onPress();
@@ -129,7 +129,7 @@ export function Stage({ view, act }: { view: ReplayView; act: Act }): JSX.Elemen
     >
       <div className="tp-head">
         <span>events.jsonl, trimmed</span>
-        <span className="tp-steps">
+        <span className="tp-stepper">
           <StepButton label="Step back" available={view.canBack} onPress={() => act(BACK)} />
           <span className="tp-pos" data-tp="position">
             {view.position}
