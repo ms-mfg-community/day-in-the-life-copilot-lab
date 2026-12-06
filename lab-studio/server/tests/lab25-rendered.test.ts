@@ -262,6 +262,66 @@ describe("step 2 is the console, then the quiz", () => {
   });
 });
 
+/**
+ * The reference drawer in a narrow column. At 390 by 844 the studio leaves the manual about 190 px and the drawer's content about
+ * 104 px, and a plain table of unbreakable names is 338 px wide whatever the column is, so it used to push the whole manual sideways
+ * (scrollWidth 381 against clientWidth 190). The drawer now sits in one wrapper the stylesheet answers to: its table stacks into
+ * cards in a narrow container, and a long key breaks rather than overflow. studio-sim-lab25.mjs (A1.19) measures the result in a browser.
+ */
+describe("the reference drawer fits a narrow column", () => {
+  const drawer = (): string => {
+    const html = htmlOf(kql.body);
+    return html.slice(html.lastIndexOf('<details class="kit-drawer">', html.indexOf("Reference: record sources and guards")));
+  };
+  const table = (): string => /<table\b[\s\S]*?<\/table>/.exec(drawer())?.[0] ?? "";
+  const stylesheet = (): string => readFileSync(join(SIMS, "record-sources.css"), "utf8").replace(/\r\n/g, "\n");
+
+  it("reference.theWholeDrawer.sitsInOneWrapperThatEverythingInItAnswersTo", () => {
+    const wrapper = /<div class="qref"[^>]*>([\s\S]*)<\/div><\/details>$/.exec(drawer())?.[1] ?? "";
+
+    expect(["<p>", "<table", 'class="note warn"'].filter((part) => !wrapper.includes(part))).toEqual([]);
+  });
+
+  it("reference.theTable.isATableWithItsRolesWrittenOutBecauseTheNarrowLayoutChangesItsDisplay", () => {
+    expect([(table().match(/<table(?![^>]*role="table")/g) ?? []).length, (table().match(/<tr(?![^>]*role="row")/g) ?? []).length, (table().match(/<t(?:head|body)(?![^>]*role="rowgroup")/g) ?? []).length]).toEqual([0, 0, 0]);
+  });
+
+  it("reference.theHeaderRow.namesTheThreeColumns", () => {
+    expect([...table().matchAll(/<th scope="col" role="columnheader">([^<]*)<\/th>/g)].map((match) => match[1])).toEqual(["Table", "Source", "What it answers"]);
+  });
+
+  it("reference.everyCell.carriesTheNameOfItsColumnForTheStackedLayout", () => {
+    const labels = [...table().matchAll(/<td\b[^>]*data-label="([^"]*)"/g)].map((match) => match[1]);
+
+    expect(labels).toEqual(Array.from({ length: 4 }, () => ["Source", "What it answers"]).flat());
+    expect((table().match(/<td(?![^>]*data-label=)/g) ?? []).length).toBe(0);
+  });
+
+  it("reference.theFourTableNames.areTheRowHeadersWhichTheStackedCardsUseAsTheirTitles", () => {
+    expect([...table().matchAll(/<th scope="row" role="rowheader"><code>([^<]*)<\/code><\/th>/g)].map((match) => match[1])).toEqual([
+      "CopilotSpans_CL",
+      "SdlcStageEvents_CL",
+      "SdlcStepLog_CL",
+      "SdlcApprovals_CL",
+    ]);
+  });
+
+  it("reference.theKeyExample.canBreakAtItsSlashesBeforeItBreaksInsideAName", () => {
+    expect(drawer()).toContain("&lt;feature&gt;/<wbr/>&lt;stage&gt;/<wbr/>&lt;task&gt;/<wbr/>&lt;run&gt;");
+  });
+
+  it("reference.theStylesheet.stacksTheTableInANarrowContainerAndBreaksALongKeyInsteadOfOverflowing", () => {
+    const css = stylesheet();
+    const narrow = /@container \(max-width: \d+px\) \{([\s\S]*?)\n\}/.exec(css)?.[1];
+
+    expect(css).toMatch(/\.qref \{[^}]*container-type:\s*inline-size/);
+    expect(css).toMatch(/\.qref > :not\(\.qref-grid\) \{[^}]*overflow-wrap:\s*anywhere/);
+    expect(narrow).toMatch(/\.qref-grid td \{[^}]*display:\s*block/);
+    expect(narrow).toMatch(/\.qref-grid td::before \{[^}]*content:\s*attr\(data-label\)/);
+    expect(narrow).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+});
+
 describe("the console before anything is run", () => {
   it("console.thePresets.areTheFourInTheOrderTheSpecNamesWithTheFirstPressed", () => {
     expect(buttons(consoleMarkup).filter((b) => b.pressed !== undefined).map((b) => [b.text, b.pressed])).toEqual([
