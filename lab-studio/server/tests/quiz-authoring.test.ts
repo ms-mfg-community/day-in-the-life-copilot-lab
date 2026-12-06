@@ -370,8 +370,8 @@ describe("quiz-authoring lint: enrolment is the marker comment on a line of its 
     ["the marker inside a block comment", `${blockMention}\nexport const x = 1;\n`, false],
     ["the marker inside a JSX block comment", `export const x = <div>{/*\n${MARKER}\n*/}</div>;\n`, false],
     ["the marker inside a template literal", `const s = \`\n${MARKER}\n\`;\n`, false],
-    ["Lab 21 under a comment that mentions it", `${mention}\n${read("lab21.tsx")}`, false],
-    ["Lab 21 under a block comment containing the marker", `${blockMention}\n${read("lab21.tsx")}`, false],
+    ["Lab 10 under a comment that mentions it", `${mention}\n${read("lab10.tsx")}`, false],
+    ["Lab 10 under a block comment containing the marker", `${blockMention}\n${read("lab10.tsx")}`, false],
   ])("%s enrols: %s", (_name, source, enrols) => {
     expect(isEnrolled(source)).toBe(enrols);
   });

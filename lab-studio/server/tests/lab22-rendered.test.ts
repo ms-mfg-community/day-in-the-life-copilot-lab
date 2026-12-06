@@ -29,7 +29,7 @@ interface LabsModule {
   labs: { id: string; steps: Step[] }[];
 }
 interface KitModule {
-  TRACK5_FIGURES: { lab22: { src: string; title: string; description: string } };
+  TRACK5_FIGURES: { lab22: { src: string; stillSrc: string; title: string; description: string } };
 }
 
 let preset: Step;
@@ -162,7 +162,7 @@ describe("the figure", () => {
   it("figure.theStep.usesTheLab22CaptureWithEnlargeAndATextDescription", () => {
     const html = htmlOf(preset.body);
 
-    expect([html.includes(kit.TRACK5_FIGURES.lab22.src), html.includes("Enlarge ⤢"), html.includes("Text description")]).toEqual([
+    expect([html.includes(kit.TRACK5_FIGURES.lab22.stillSrc), html.includes("Enlarge ⤢"), html.includes("Text description")]).toEqual([
       true,
       true,
       true,

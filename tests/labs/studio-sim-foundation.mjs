@@ -13,6 +13,7 @@ import path from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkStartupTree } from './helpers/studio-sim-startup-checks.mjs';
+import { contrastOf } from './helpers/contrast.mjs';
 import { launchBrowser, openStep, progress, resetSandbox, shot, startStudio, watchBench } from './helpers/studio-sim.mjs';
 
 let studio;
@@ -427,4 +428,88 @@ test('cmdGuard.browser.aSessionThatWillNotStartSendsNothingMoreAndTheNoticeStays
   await page.waitForTimeout(500);
   assert.deepEqual(bench.terminalLines(), ['copilot'], 'only the failed start went out: no slash line was typed into the shell');
   assert.equal(await notice.count(), 1, 'the notice stays, so the learner can try again');
+});
+
+// ── the Figure opens still, in the built studio ──────────────────────────────────────────────────────────────────────────
+// kit.spec.ts drives every behaviour of Figure on the kit's own test page. This is the one check on the built studio, where
+// Vite hashes the file names: both bundled copies are served, the figure opens on the still one, and Play animation swaps the
+// animated one in. Lab 22's first step holds a Figure. Nothing here reaches the bench, so it also runs against a hosted studio.
+
+const STILL_COPY = /lab22-speckit-org-catalog-still-[\w-]+\.svg$/;
+const ANIMATED_COPY = /lab22-speckit-org-catalog-(?!still-)[\w-]+\.svg$/;
+
+/** Wait until the figure's image has finished loading a file whose name matches `pattern`. */
+const figureShows = (page, pattern) => page.waitForFunction(({ source }) => {
+  const image = document.querySelector('figure.kit-figure > img');
+  return Boolean(image && image.complete && image.naturalWidth === 1600 && new RegExp(source).test(image.currentSrc));
+}, { source: pattern.source });
+
+test('figure.builtStudio.opensOnTheStillCopyAndPlayAnimationSwapsInTheAnimatedOne', async () => {
+  const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
+  const image = page.locator('figure.kit-figure > img');
+  const play = page.getByRole('button', { name: 'Play animation', exact: true });
+  const pause = page.getByRole('button', { name: 'Pause animation', exact: true });
+
+  await figureShows(page, STILL_COPY);
+  assert.match(await image.getAttribute('src'), STILL_COPY, 'the figure opens on its still copy');
+  assert.equal(await play.getAttribute('aria-pressed'), null, 'the label is the state, so there is no aria-pressed');
+  await shot(page, 'kit-hotfix-figure-still.png');
+
+  await play.click();
+  await figureShows(page, ANIMATED_COPY);
+  assert.match(await image.getAttribute('src'), ANIMATED_COPY, 'Play animation swaps in the animated file');
+  assert.equal(await pause.getAttribute('aria-pressed'), null, 'the button now reads Pause animation, still with no aria-pressed');
+
+  await pause.click();
+  await figureShows(page, STILL_COPY);
+  await play.waitFor();
+  assert.equal(await pause.count(), 0, 'Pause animation puts the still copy back, and the button reads Play animation again');
+});
+
+test('figure.builtStudio.underReducedMotionItStaysStillAndTheToggleGivesWayToANote', async () => {
+  const reduced = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+  try {
+    const page = await openStep(reduced, studio.base, { lab: 22, stepIdx: 0 });
+    const note = page.locator('figure.kit-figure .kit-figure-motion-note');
+    await note.waitFor();
+
+    assert.equal(await note.innerText(), 'Reduced motion is on, so the figure stays still.');
+    assert.equal(await page.getByRole('button', { name: /^(Play|Pause) animation$/ }).count(), 0, 'there is no toggle to press');
+    await figureShows(page, STILL_COPY);
+    assert.match(await page.locator('figure.kit-figure > img').getAttribute('src'), STILL_COPY);
+    await shot(page, 'kit-hotfix-figure-reduced-motion.png');
+  } finally {
+    await reduced.close();
+  }
+});
+
+// ── the amber "simulated" badge meets AA contrast, as rendered ───────────────────────────────────────────────────────────
+// Lab 22's first step is a simulated one, so its eyebrow carries the badge on the manual's own background, and its simulation
+// frame carries one on a raised card. Each is measured as the browser drew it: the computed text colour against its computed
+// background, composited over every ancestor's background up to the first opaque one (the badge's own is see-through).
+// The arithmetic is helpers/contrast.mjs, unit-tested in lab-studio/server/tests/kit-contrast.test.ts.
+
+const AA_SMALL_TEXT = 4.5;
+
+test('badgeSim.asRendered.theEyebrowBadgeAndTheSimulationFramesBadgeBothMeetAA', async () => {
+  const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
+  assert.equal(await page.locator('.manual .eyebrow .badge.sim').count(), 1, 'the eyebrow carries the simulated badge');
+  assert.ok(await page.locator('.manual .sim-frame .badge.sim').count() >= 1, 'and so does the simulation frame');
+
+  const badges = await page.locator('.badge.sim').evaluateAll((elements) => elements.map((element) => {
+    const layers = [];
+    for (let node = element; node; node = node.parentElement) {
+      const { backgroundColor } = getComputedStyle(node);
+      layers.push(backgroundColor);
+      if (/^rgb\(/.test(backgroundColor)) break; // opaque: nothing behind it shows
+    }
+    return { where: element.parentElement.className || element.parentElement.tagName, text: element.textContent.trim(), color: getComputedStyle(element).color, layers };
+  }));
+
+  assert.ok(badges.length >= 2, `measured ${badges.length} badge(s)`);
+  for (const { where, text, color, layers } of badges) {
+    const ratio = contrastOf(color, layers);
+    assert.ok(ratio >= AA_SMALL_TEXT, `the "${text}" badge in .${where} is ${ratio.toFixed(2)}:1 (${color} over ${layers.join(' over ')}); AA needs ${AA_SMALL_TEXT}`);
+  }
+  await shot(page, 'kit-hotfix-badge-sim.png');
 });
