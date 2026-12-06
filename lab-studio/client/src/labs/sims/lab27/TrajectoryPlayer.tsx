@@ -1,7 +1,7 @@
 import { useReducer } from "react";
 import { useSim } from "../../kit";
 import { announcementFor } from "./announce";
-import { Chain, CaseChoice, Controls, Rules, Stage, Verdict, type Act } from "./PlayerParts";
+import { Chain, CaseChoice, Controls, Rules, Stage, TrialNote, Verdict, type Act } from "./PlayerParts";
 import { initialReplay, replayReducer, type ReplayState } from "./replay-state";
 import { viewOf } from "./replay-view";
 import "./player.css";
@@ -10,17 +10,22 @@ import "./player-board.css";
 /**
  * The state and the view of the player, apart from the frame it sits in, so a test can render any state to markup.
  * It decides nothing: the state is the pure reducer in ./replay-state, everything it says is ./replay-view.
+ *
+ * The order is the exercise first: what is playing, the events (with their step buttons), the two what-ifs, the verdict and the
+ * match chain, which is what has to be on a laptop's first screen (lab27.a1 in studio-sim-lab27.mjs measures it at 1366x768 and
+ * 1440x900). The rule board and the choice of another trial follow, since neither is needed to watch a verdict flip.
  */
 export function PlayerView({ state, act }: { state: ReplayState; act: Act }): JSX.Element {
   const view = viewOf(state);
   return (
     <div className="tp">
-      <CaseChoice state={state} act={act} />
+      <TrialNote state={state} />
       <Stage view={view} act={act} />
-      <Controls state={state} view={view} act={act} />
+      <Controls state={state} act={act} />
       <Verdict verdict={view.verdict} />
       <Chain chain={view.chain} />
       <Rules rules={view.rules} />
+      <CaseChoice state={state} act={act} />
     </div>
   );
 }

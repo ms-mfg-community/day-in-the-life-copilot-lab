@@ -191,34 +191,69 @@ test('lab27.a1.theStepOpensOnTheReplayAnAmberSimulationThatCompletesTheStepAndNo
   await shot(page, 'lab27-opening-the-replay.png');
 });
 
-test('lab27.a1.theEventsTheControlsAndTheVerdictAreInTheFirstViewportAndTheReplayComesBeforeTheDiagram', async (t) => {
-  const laptop = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  try {
-    const { page } = await openReplay(laptop);
-    const geometry = await page.evaluate(() => {
+test('lab27.a1.theReplayComesBeforeThePipelineDiagram', async () => {
+  const { page } = await openReplay();
+
+  const order = await page.evaluate(() => Boolean(document.querySelector('section.sim-frame').compareDocumentPosition(document.querySelector('figure.idg')) & Node.DOCUMENT_POSITION_FOLLOWING));
+
+  assert.equal(order, true, 'the replay comes before the pipeline diagram');
+});
+
+test('lab27.a1.theWholeExerciseFromDispatchToVerdictFitsTheFirstViewportOfALaptopWithoutScrolling', async (t) => {
+  // The learner steps to the dispatch, cuts the trial, makes the grader require completion and resets: at 1366x768 and 1440x900 the
+  // events, the controls, the verdict (its PASS or FAIL headline and its score) and the match chain are all on screen in every
+  // one of those states, and the manual was never scrolled to get them there.
+  const geometry = (page) =>
+    page.evaluate(() => {
       const rect = (selector) => {
         const box = document.querySelector(selector).getBoundingClientRect();
         return { top: Math.round(box.top), bottom: Math.round(box.bottom) };
       };
-      const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
       return {
         viewport: window.innerHeight,
+        scrolled: document.querySelector('.manual').scrollTop,
         events: rect('[data-tp="events"]'),
         controls: rect('.tp-controls'),
         verdict: rect('[data-tp="verdict"]'),
         chain: rect('[data-tp="chain"]'),
-        replayThenDiagram: follows(document.querySelector('section.sim-frame'), document.querySelector('figure.idg')),
       };
     });
-    t.diagnostic(`1440x900: events ${geometry.events.top}-${geometry.events.bottom}, controls to ${geometry.controls.bottom}, verdict ${geometry.verdict.top}-${geometry.verdict.bottom}, chain from ${geometry.chain.top}`);
 
-    assert.ok(geometry.events.top >= 0 && geometry.events.bottom <= geometry.viewport, 'the events are on screen whole');
-    assert.ok(geometry.controls.bottom <= geometry.viewport, 'the controls are on screen');
-    assert.ok(geometry.verdict.top + 40 <= geometry.viewport, 'the verdict is on screen, so the flip can be watched without scrolling');
-    assert.ok(geometry.chain.top < geometry.viewport, 'the match chain begins on screen');
-    assert.equal(geometry.replayThenDiagram, true, 'the replay comes before the pipeline diagram');
-  } finally {
-    await laptop.close();
+  for (const viewport of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
+    const laptop = await browser.newContext({ viewport });
+    try {
+      const { page, bench } = await openReplay(laptop);
+      // The web font changes how wide the manual is, so wait for it: the learner sees the page with it.
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const size = `${viewport.width}x${viewport.height}`;
+      const check = async (state) => {
+        const found = await geometry(page);
+        t.diagnostic(`${size}, ${state}: events to ${found.events.bottom}, controls to ${found.controls.bottom}, verdict to ${found.verdict.bottom}, chain to ${found.chain.bottom} of ${found.viewport}`);
+        assert.equal(found.scrolled, 0, `${size}, ${state}: nothing was scrolled`);
+        for (const part of ['events', 'controls', 'verdict', 'chain']) {
+          assert.ok(found[part].top >= 0 && found[part].bottom <= found.viewport, `${size}, ${state}: the ${part} are on screen whole (${found[part].top} to ${found[part].bottom} of ${found.viewport})`);
+        }
+      };
+
+      await check('start');
+      await deliver(page, DISPATCH - 1);
+      await page.keyboard.press('Enter');
+      assert.equal(await position(page), `${DISPATCH} / ${RECORDED_EVENTS}`);
+      await check('at the dispatch');
+      await button(page, 'Cut before result').click();
+      assert.equal((await verdict(page)).headline, 'PASS');
+      await check('cut, passing');
+      await button(page, 'Require completion').click();
+      assert.equal((await verdict(page)).headline, 'FAIL');
+      await check('cut and require, failing');
+      await button(page, 'Reset').click();
+      assert.equal((await verdict(page)).headline, 'PASS');
+      await check('reset, passing again');
+      bench.assertNoBenchCalls();
+      await shot(page, `lab27-first-viewport-${size}.png`);
+    } finally {
+      await laptop.close();
+    }
   }
 });
 

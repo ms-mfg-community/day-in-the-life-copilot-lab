@@ -359,16 +359,7 @@ export const lab27: Lab = {
               wider than the frame's head and the frame scrolls sideways once the step is complete. tp-frame only scopes the fix in
               sims/lab27/player.css; drop it and that rule when the kit's chip wraps by itself. */}
           <div className="tp-frame">
-            <SimFrame
-              title="Replay one recorded trial"
-              completesStep="lab27/graders"
-              intro={
-                <>
-                  Step through a trial, then break the rule and watch the
-                  verdict.
-                </>
-              }
-            >
+            <SimFrame title="Replay one recorded trial" completesStep="lab27/graders">
               <TrajectoryPlayer />
             </SimFrame>
           </div>

@@ -1,5 +1,5 @@
 import { useId, type KeyboardEvent } from "react";
-import { CASES } from "./fixture";
+import { CASES, caseById } from "./fixture";
 import type { ReplayAction, ReplayState } from "./replay-state";
 import type { ChainView, LinkView, ReplayView, RowView, RuleView, VerdictView } from "./replay-view";
 
@@ -8,6 +8,9 @@ import type { ChainView, LinkView, ReplayView, RowView, RuleView, VerdictView } 
  * ./replay-view, which decide everything. Every control is a real button (a toggle carries aria-pressed, and a step that cannot be
  * taken says so with aria-disabled and stays focusable), the trial is chosen with native radios, and every state is a word
  * beside its mark, so colour is never the only signal. Nothing here reads the window or the document while rendering.
+ *
+ * TrajectoryPlayer lays them out so that the exercise (the events, the controls, the verdict and the match chain) is in the first
+ * viewport of a laptop, and what only chooses another trial comes last.
  */
 
 export type Act = (action: ReplayAction) => void;
@@ -33,7 +36,6 @@ const LINK_WORD: Readonly<Record<LinkView["state"], string>> = { lit: "holds", d
 /** Which trial to replay: the recorded one, or one of the Studio's own cases. Native radios, so the arrow keys move between them. */
 export function CaseChoice({ state, act }: { state: ReplayState; act: Act }): JSX.Element {
   const name = useId();
-  const trial = CASES.find((candidate) => candidate.id === state.caseId) ?? CASES[0];
   return (
     <fieldset className="tp-cases" aria-label="Trial to replay">
       <div className="tp-case-row">
@@ -50,9 +52,13 @@ export function CaseChoice({ state, act }: { state: ReplayState; act: Act }): JS
           </label>
         ))}
       </div>
-      <p className="tp-note">{trial?.note}</p>
     </fieldset>
   );
+}
+
+/** What is playing, in a line: the fixture's own trial, or a case the Studio wrote. */
+export function TrialNote({ state }: { state: ReplayState }): JSX.Element {
+  return <p className="tp-note">{caseById(state.caseId).note}</p>;
 }
 
 /** The line of an event, with the piece the rule matched on picked out. */
@@ -83,9 +89,26 @@ function EventRow({ row }: { row: RowView }): JSX.Element {
   );
 }
 
+/** A step that cannot be taken stays focusable and says so, as the pipeline diagram's Previous and Next do. */
+function StepButton({ label, available, onPress }: { label: string; available: boolean; onPress: () => void }): JSX.Element {
+  return (
+    <button
+      type="button"
+      className="tp-button tp-nudge"
+      aria-disabled={available ? undefined : true}
+      onClick={() => {
+        if (available) onPress();
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
 /**
  * The events as an events.jsonl view, one JSON line each. The list is one stop in the Tab order: with it focused, the arrow keys,
- * Enter and Space deliver the next event or take one back, and Home and End jump to the start and the end of the trial.
+ * Enter and Space deliver the next event or take one back, and Home and End jump to the start and the end of the trial. The two
+ * step buttons and the position sit in its head, so stepping and watching the events happen in one strip.
  */
 export function Stage({ view, act }: { view: ReplayView; act: Act }): JSX.Element {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -106,8 +129,12 @@ export function Stage({ view, act }: { view: ReplayView; act: Act }): JSX.Elemen
     >
       <div className="tp-head">
         <span>events.jsonl, trimmed</span>
-        <span className="tp-pos" data-tp="position">
-          {view.position}
+        <span className="tp-steps">
+          <StepButton label="Step back" available={view.canBack} onPress={() => act(BACK)} />
+          <span className="tp-pos" data-tp="position">
+            {view.position}
+          </span>
+          <StepButton label="Step forward" available={view.canStep} onPress={() => act(STEP)} />
         </span>
       </div>
       <ol className="tp-events">
@@ -119,22 +146,6 @@ export function Stage({ view, act }: { view: ReplayView; act: Act }): JSX.Elemen
   );
 }
 
-/** A step that cannot be taken stays focusable and says so, as the pipeline diagram's Previous and Next do. */
-function StepButton({ label, available, onPress }: { label: string; available: boolean; onPress: () => void }): JSX.Element {
-  return (
-    <button
-      type="button"
-      className="tp-button"
-      aria-disabled={available ? undefined : true}
-      onClick={() => {
-        if (available) onPress();
-      }}
-    >
-      {label}
-    </button>
-  );
-}
-
 function Toggle({ label, pressed, onPress }: { label: string; pressed: boolean; onPress: () => void }): JSX.Element {
   return (
     <button type="button" className="tp-button" aria-pressed={pressed} onClick={onPress}>
@@ -143,11 +154,10 @@ function Toggle({ label, pressed, onPress }: { label: string; pressed: boolean; 
   );
 }
 
-export function Controls({ state, view, act }: { state: ReplayState; view: ReplayView; act: Act }): JSX.Element {
+/** The two what-ifs and Reset: one row, under the events they change. */
+export function Controls({ state, act }: { state: ReplayState; act: Act }): JSX.Element {
   return (
-    <div className="tp-controls" role="group" aria-label="Replay controls">
-      <StepButton label="Step back" available={view.canBack} onPress={() => act(BACK)} />
-      <StepButton label="Step forward" available={view.canStep} onPress={() => act(STEP)} />
+    <div className="tp-controls" role="group" aria-label="What-ifs and reset">
       <Toggle label="Cut before result" pressed={state.cut} onPress={() => act({ type: "cut" })} />
       <Toggle label="Require completion" pressed={state.requireCompletion} onPress={() => act({ type: "require" })} />
       <button type="button" className="tp-button tp-reset" onClick={() => act(RESET)}>

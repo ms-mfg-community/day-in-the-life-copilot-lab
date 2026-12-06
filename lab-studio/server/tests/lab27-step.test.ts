@@ -366,6 +366,29 @@ describe("the replay player's markup, state by state", () => {
     expect(markup).toContain("Studio case: skill activation");
   });
 
+  it("layout.isTheExerciseFirstThenTheRuleBoardAndTheChoiceOfAnotherTrial", () => {
+    // The events, the controls, the verdict and the match chain have to share a laptop's first screen (the browser test measures
+    // it), so what only chooses another trial or lists every rule comes after them.
+    const markup = render(machine.initialReplay);
+    const order = ['class="tp-note"', 'class="tp-stage"', 'class="tp-controls"', 'class="tp-verdict', 'data-tp="chain"', 'class="tp-rules"', 'class="tp-cases"'].map((needle) => markup.indexOf(needle));
+
+    expect(order.every((position) => position >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("layout.putsTheStepButtonsAndThePositionInTheHeadOfTheEventsSoTheControlsAreOneRow", () => {
+    const markup = render(machine.initialReplay);
+    const head = textOf(/<div class="tp-head">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "");
+    const controls = /<div class="tp-controls"[^>]*>([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
+
+    expect(head).toBe("events.jsonl, trimmed Step back 0 / 8 Step forward");
+    expect([...controls.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1])).toEqual(["Cut before result", "Require completion", "Reset"]);
+  });
+
+  it("layout.theFrameHasNoIntroLineSoTheEventsStartRightUnderItsTitle", () => {
+    expect(html(step(GRADERS).body)).not.toContain("sim-intro");
+  });
+
   it("everyStateRendersWithoutTheBrowser", () => {
     expect(["document" in globalThis, "window" in globalThis]).toEqual([false, false]);
     expect(() => render(stateAfter({ type: "case", id: "skill" }, { type: "to", at: "end" }, { type: "cut" }))).not.toThrow();

@@ -1,7 +1,8 @@
 /* ───────── Lab 27 replay player, second half: the chain, the rules and the verdict ─────────
-   player.css holds the base, the trial chooser, the events and the controls; this file holds what sits under them. The rules
+   player.css holds the base, the events, the controls and the trial chooser; this file holds what sits under them. The rules
    are the same ones: every selector sits under .tp, colour is never the only signal (each state is a word as well as a line
-   style), and nothing animates. TrajectoryPlayer.tsx imports both files. */
+   style), and nothing animates. The pieces are small because the verdict and the chain share the first screen with the events.
+   TrajectoryPlayer.tsx imports both files. */
 
 .tp .tp-chain {
   display: flex;
@@ -21,7 +22,7 @@
   min-width: 0;
   max-width: 100%;
   margin: 0;
-  padding: 3px 8px;
+  padding: 1px 7px;
   color: var(--ink);
   background: var(--paper-raise);
   border: 1.5px solid #8794a1;
@@ -84,7 +85,8 @@
   color: var(--tp-bad);
 }
 
-.tp .tp-caption {
+.manual .tp .tp-caption {
+  margin-top: 3px;
   color: var(--ink-soft);
 }
 
@@ -161,11 +163,15 @@
 
 .tp .tp-verdict {
   min-width: 0;
-  padding: 6px 12px;
+  padding: 4px 10px;
   background: var(--paper);
   border: 1px solid var(--paper-edge);
   border-left: 4px dotted #8794a1;
   border-radius: 0 8px 8px 0;
+}
+
+.tp .tp-verdict p + p {
+  margin-top: 2px;
 }
 
 .tp .tp-verdict.is-pass {
@@ -178,12 +184,13 @@
   border-left: 4px dashed var(--tp-bad);
 }
 
-.tp .tp-outcome {
+.manual .tp .tp-outcome {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 10px;
   font-size: 15px;
+  line-height: 1.3;
 }
 
 .tp .tp-headline {
@@ -199,8 +206,15 @@
   color: var(--tp-bad);
 }
 
+/* The grader's own evidence line can be long (a pass lists every check it made), so it is a size smaller than the sentence under it. */
+.manual .tp .tp-evidence {
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
 .tp .tp-evidence code {
   padding: 0;
   background: none;
   color: var(--ink-soft);
+  font-size: inherit;
 }
