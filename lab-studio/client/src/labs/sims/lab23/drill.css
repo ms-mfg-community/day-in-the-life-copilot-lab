@@ -15,9 +15,13 @@
   margin: 0 0 14px;
 }
 
-/* The runner tab's own instruction, set above the runner the way the drill's sits above the drill. */
-.manual .wfr.wfr-prompt {
+/* The runner tab's own instruction, set above the runner the way the drill's sits above the drill (same type as the runner's). */
+.manual p.wfr-prompt {
   margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
 }
 
 .manual .wfr-tab {
