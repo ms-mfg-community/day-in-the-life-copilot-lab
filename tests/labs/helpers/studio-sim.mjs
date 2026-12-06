@@ -37,6 +37,8 @@ const require = createRequire(import.meta.url);
 const READY_TIMEOUT_MS = 90_000;
 /** The requests that mean "this went to the bench": its terminal, its verifier, its sandbox and its Copilot session. */
 const BENCH_PATH = /\/api\/(?:terminal|verify|copilot|sandbox\/)/;
+/** The read-only listing the studio makes by itself as it opens, to fill its Files panel. */
+const isTreeRead = (request) => request.method() === 'GET' && new URL(request.url()).pathname.endsWith('/api/sandbox/tree');
 
 async function availablePort() {
   const reservation = createServer();
@@ -150,15 +152,45 @@ export async function launchBrowser() {
 }
 
 /**
+ * Resolves once the studio's own start-up read of its sandbox tree has finished, answered or failed. Start listening before
+ * the page navigates, so the read cannot be missed.
+ */
+function startUpReadSettled(page) {
+  return new Promise((resolve) => {
+    const settled = (request) => {
+      if (!isTreeRead(request)) return;
+      page.off('requestfinished', settled);
+      page.off('requestfailed', settled);
+      resolve();
+    };
+    page.on('requestfinished', settled);
+    page.on('requestfailed', settled);
+  });
+}
+
+/** `promise`, or a rejection carrying `message` when it has not settled within `ms`. The timer never outlives the wait. */
+async function within(promise, ms, message) {
+  const timer = new AbortController();
+  try {
+    return await Promise.race([promise, delay(ms, undefined, { signal: timer.signal }).then(() => { throw new Error(message); })]);
+  } finally {
+    timer.abort();
+  }
+}
+
+/**
  * A new page in `context`, already on lab number `lab` (1 to 27), step index `stepIdx` (0 is the first step).
  * The place is written to localStorage by an init script before the page loads, so the studio opens straight onto the
  * step, signed out. The seed is applied once per page: a reload keeps wherever the learner went next.
- * `timeout` (milliseconds) is how long to wait for the step heading before saying the step does not exist.
+ * It returns once the step is on screen and the studio has finished reading its sandbox tree, which it does once as it
+ * opens, so a `watchBench(page)` made after this sees only what the learner and the simulation do.
+ * `timeout` (milliseconds) is how long to wait for each: the step heading, then that read.
  */
 export async function openStep(context, base, { lab, stepIdx, timeout = 15_000 }) {
   assert.ok(Number.isInteger(lab) && lab >= 1, `lab is a lab number such as 22, not ${lab}`);
   assert.ok(Number.isInteger(stepIdx) && stepIdx >= 0, `stepIdx is a zero-based step index, not ${stepIdx}`);
   const page = await context.newPage();
+  const startUpRead = startUpReadSettled(page);
   await page.addInitScript((location) => {
     if (sessionStorage.getItem('lab-studio-sim-seeded')) return;
     sessionStorage.setItem('lab-studio-sim-seeded', '1');
@@ -170,6 +202,7 @@ export async function openStep(context, base, { lab, stepIdx, timeout = 15_000 }
   } catch (error) {
     throw new Error(`Lab ${lab} step ${stepIdx} did not render a step heading. Is that lab and step index real? ${error.message}`);
   }
+  await within(startUpRead, timeout, `Lab ${lab} step ${stepIdx} rendered, but the studio did not finish reading its sandbox tree within ${timeout} ms.`);
   return page;
 }
 
@@ -183,18 +216,23 @@ function bodyOf(request) {
 
 /**
  * Record every request the page makes to the bench: `/api/terminal`, `/api/verify`, `/api/sandbox/` and `/api/copilot`.
- * `calls` is the live list, each `{ method, path, body, boot }`. `boot` marks the one request the studio makes by
- * itself as it opens, the read-only `GET /api/sandbox/tree` that fills its Files panel, so it is recorded but is not
- * the simulation's doing. `terminalLines()` is each terminal line sent, in order. `assertNoBenchCalls()` fails if
- * anything but that boot read reached the bench, which proves a simulation stayed in the browser.
+ * `calls` is the live list, each `{ method, path, body, boot }`. `boot` marks the one request the studio makes by itself
+ * each time it opens: the `GET /api/sandbox/tree` that fills its Files panel, the first after a new document loads in
+ * the main frame. It is recorded but is not the simulation's doing; any other tree read, such as a Files panel
+ * refreshed after a click, is. Attach the watcher after `openStep`, which waits out the first such read; a reload with
+ * the watcher attached brings its own. `terminalLines()` is each terminal line sent, in order. `assertNoBenchCalls()`
+ * fails if anything but a boot read reached the bench, which proves a simulation stayed in the browser.
  */
 export function watchBench(page) {
   const calls = [];
+  let opening = false;
   page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) opening = true;
     const { pathname } = new URL(request.url());
     if (!BENCH_PATH.test(pathname)) return;
-    const method = request.method();
-    calls.push({ method, path: pathname, body: bodyOf(request), boot: method === 'GET' && pathname.endsWith('/api/sandbox/tree') });
+    const boot = opening && isTreeRead(request);
+    if (boot) opening = false;
+    calls.push({ method: request.method(), path: pathname, body: bodyOf(request), boot });
   });
   return {
     calls,

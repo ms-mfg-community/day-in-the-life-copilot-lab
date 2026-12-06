@@ -10,6 +10,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { launchBrowser, openStep, progress, resetSandbox, shot, startStudio, watchBench } from './helpers/studio-sim.mjs';
 
 let studio;
@@ -108,6 +109,61 @@ test('watchBench.aTerminalLineIsRecordedAndAssertNoBenchCallsRefusesIt', async (
   assert.deepEqual(bench.terminalLines(), ['help']);
   assert.deepEqual(bench.calls.at(-1).body, { line: 'help', mode: 'shell' });
   assert.throws(() => bench.assertNoBenchCalls(), /reached the bench/);
+});
+
+/** Wait for the next answer to a read of the sandbox tree, so a test knows the page's own read has landed. */
+const nextTreeAnswer = (page) => page.waitForResponse((response) => response.url().endsWith('/api/sandbox/tree'));
+const readTreeFromThePage = (page) => page.evaluate(async () => { await fetch('/api/sandbox/tree'); });
+
+test('openStep.returnsOnlyOnceTheStudiosOwnStartUpReadHasBeenAnswered', async (t) => {
+  if (benchOnly(t)) return;
+  const answered = [];
+  await context.route('**/api/sandbox/tree', async (route) => {
+    await delay(800);
+    answered.push(route.request().method());
+    await route.continue();
+  });
+
+  const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
+
+  assert.deepEqual(answered, ['GET'], 'the step is on screen well before the read is answered, and openStep waits for it');
+  const bench = watchBench(page);
+  await delay(300);
+  assert.deepEqual(bench.calls, [], 'nothing the studio did while opening is left to record');
+});
+
+test('watchBench.aLaterReadOfTheSandboxTreeIsTheSimulationsAndAssertNoBenchCallsRefusesIt', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
+  const bench = watchBench(page);
+  bench.assertNoBenchCalls();
+
+  const answered = nextTreeAnswer(page);
+  await readTreeFromThePage(page);
+  await answered;
+
+  assert.deepEqual(bench.calls.map(({ method, path, boot }) => ({ method, path, boot })), [
+    { method: 'GET', path: '/api/sandbox/tree', boot: false },
+  ]);
+  assert.throws(() => bench.assertNoBenchCalls(), /GET \/api\/sandbox\/tree/);
+});
+
+test('watchBench.aReloadsOwnStartUpReadIsBootAndAnotherReadAfterItIsNot', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
+  const bench = watchBench(page);
+
+  const reopened = nextTreeAnswer(page);
+  await page.reload();
+  await reopened;
+  assert.deepEqual(bench.calls.map((call) => call.boot), [true], 'the reloaded studio reads its tree as it opens');
+  bench.assertNoBenchCalls();
+
+  const answered = nextTreeAnswer(page);
+  await readTreeFromThePage(page);
+  await answered;
+  assert.deepEqual(bench.calls.map((call) => call.boot), [true, false]);
+  assert.throws(() => bench.assertNoBenchCalls(), /GET \/api\/sandbox\/tree/);
 });
 
 test('resetSandbox.aHostedStudioIsNeverResetAndNothingIsSentToIt', async () => {
