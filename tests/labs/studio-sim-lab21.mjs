@@ -451,6 +451,11 @@ test('lab21.A2.theAnimationToggleIsOperatedFromTheKeyboardAlone', async () => {
   bench.assertNoBenchCalls();
 });
 
+/** Wait until the dialog's own fade-in, which runs only when motion is allowed, has finished, so a capture is not of the dialog sliding into place. */
+const dialogSettled = (page) => page.locator('dialog.kit-dialog[open]').evaluate((dialog) => Promise.all(
+  dialog.getAnimations({ subtree: true }).filter((animation) => animation.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished),
+));
+
 test('lab21.A2.enlargeShowsWhatTheFigureShowsSoItIsStillUnlessTheLearnerTurnedTheAnimationOn', async () => {
   const page = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
   const bench = watchBench(page);
@@ -459,6 +464,7 @@ test('lab21.A2.enlargeShowsWhatTheFigureShowsSoItIsStillUnlessTheLearnerTurnedTh
 
   await enlarge.click();
   await page.locator('dialog.kit-dialog[open]').waitFor();
+  await dialogSettled(page);
   await imageLoaded(dialogImage(page));
   await assertStill(page, dialogImage(page), 'in the enlarged view, which the learner opened but did not ask to animate');
   await page.keyboard.press('Escape');
@@ -467,6 +473,7 @@ test('lab21.A2.enlargeShowsWhatTheFigureShowsSoItIsStillUnlessTheLearnerTurnedTh
   await animateToggle(page).click();
   await enlarge.click();
   await page.locator('dialog.kit-dialog[open]').waitFor();
+  await dialogSettled(page);
   await imageLoaded(dialogImage(page));
   await assertMoving(page, dialogImage(page), 'in the enlarged view after the learner turned the animation on');
   await page.keyboard.press('Escape');
