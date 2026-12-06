@@ -410,13 +410,68 @@ describe("the milestone moves along: seen the pass, caused a fail, restored the 
     expect(run({ type: "case", id: "profile" }, { type: "to", at: "end" }, REQUIRE_COMPLETION, CUT, RESET).milestone).toBe("start");
   });
 
-  it("aFailThatTheLearnerDidNotCauseIsNotCountedEvenAfterAPass", () => {
+  it("aFailThatTheLearnerDidNotCauseIsNotCountedEvenAfterAPassOnAnotherTrial", () => {
     const profile = run({ type: "to", at: "end" }, { type: "case", id: "profile" }, { type: "to", at: "end" });
 
-    expect([machine.verdictOf(profile)?.passed, profile.milestone]).toEqual([false, "saw-pass"]);
+    expect([machine.verdictOf(profile)?.passed, profile.milestone]).toEqual([false, "start"]);
   });
 
   it("theSkillCaseCanBeBrokenAndRestoredToo", () => {
     expect(run({ type: "case", id: "skill" }, { type: "to", at: "end" }, CUT, REQUIRE_COMPLETION, RESET).milestone).toBe("restored");
+  });
+});
+
+describe("the path to restored is walked on one trial", () => {
+  // Choosing another trial drops both what-ifs, so a break made on the last trial is gone without the learner having put it right.
+  // The pass seen, the fail caused and the pass put back are three things that happen to the same trial, or the step is not done.
+  const END: Action = { type: "to", at: "end" };
+  const TO_RECORDED: Action = { type: "case", id: "recorded" };
+  const TO_SKILL: Action = { type: "case", id: "skill" };
+  const TO_PROFILE: Action = { type: "case", id: "profile" };
+  const BROKEN_RECORDED_TRIAL: Action[] = [END, CUT, REQUIRE_COMPLETION];
+
+  it("aBrokenTrialLeftForAnotherOneIsNotRestoredByThatOnesPass", () => {
+    const skill = run(...BROKEN_RECORDED_TRIAL, TO_SKILL, END);
+
+    expect([machine.verdictOf(skill)?.passed, skill.milestone]).toEqual([true, "saw-pass"]);
+  });
+
+  it("leavingATrialStartsThePathOverAtOnceNotWhenThePassComes", () => {
+    expect(run(...BROKEN_RECORDED_TRIAL, TO_SKILL).milestone).toBe("start");
+  });
+
+  it("comingBackToTheTrialThatWasBrokenDoesNotRestoreItEither", () => {
+    const back = run(...BROKEN_RECORDED_TRIAL, TO_SKILL, TO_RECORDED, END);
+
+    expect([machine.verdictOf(back)?.passed, back.milestone]).toEqual([true, "saw-pass"]);
+  });
+
+  it("aBrokenTrialLeftForTheProfileReadIsNotRestoredEither", () => {
+    expect(run(...BROKEN_RECORDED_TRIAL, TO_PROFILE, END, RESET).milestone).toBe("start");
+  });
+
+  it("aPassSeenOnAnotherTrialIsNotThisTrialsPass", () => {
+    // Without ever seeing the skill trial pass, break it and put it back: only the recorded trial's pass was seen.
+    const skill = run(END, TO_SKILL, REQUIRE_COMPLETION, CUT, RESET);
+
+    expect([machine.verdictOf(skill)?.passed, skill.milestone]).toEqual([true, "saw-pass"]);
+  });
+
+  it("theWholePathWalkedOnTheSecondTrialStillFinishesTheStep", () => {
+    expect(run(...BROKEN_RECORDED_TRIAL, TO_SKILL, END, CUT, REQUIRE_COMPLETION, RESET).milestone).toBe("restored");
+  });
+
+  it("theWholePathWalkedAfterComingBackToTheRecordedTrialStillFinishesTheStep", () => {
+    expect(run(...BROKEN_RECORDED_TRIAL, TO_SKILL, TO_RECORDED, END, CUT, REQUIRE_COMPLETION, RESET).milestone).toBe("restored");
+  });
+
+  it("aFinishedPathStaysFinishedWhicheverTrialIsChosenNext", () => {
+    expect(run(...TO_THE_DISPATCH, CUT, REQUIRE_COMPLETION, RESET, TO_SKILL).milestone).toBe("restored");
+  });
+
+  it("choosingTheTrialAlreadyOnTheScreenKeepsThePath", () => {
+    const broken = run(...BROKEN_RECORDED_TRIAL);
+
+    expect(machine.replayReducer(broken, TO_RECORDED)).toBe(broken);
   });
 });

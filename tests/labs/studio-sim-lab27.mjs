@@ -433,6 +433,47 @@ test('lab27.a1.theReplayCompletesOfflineWithoutRequestingAnyResource', async () 
   bench.assertNoBenchCalls();
 });
 
+test('lab27.a1.4.leavingABrokenTrialForAnotherOneDoesNotLetThatOnesPassCompleteTheStep', async () => {
+  const { page, bench } = await openReplay();
+  const done = async () => (await progress(page))[GRADERS] === true;
+
+  // See the recorded trial pass, break it so that it fails, and leave it, unrepaired, for the skill case.
+  await events(page).focus();
+  await page.keyboard.press('End');
+  assert.equal((await verdict(page)).headline, 'PASS');
+  await button(page, 'Cut before result').click();
+  await button(page, 'Require completion').click();
+  assert.equal((await verdict(page)).headline, 'FAIL');
+  await sim(page).getByRole('radio', { name: 'Studio case: skill activation' }).check();
+  await events(page).focus();
+  await page.keyboard.press('End');
+
+  // The skill trial passes by itself, but it is not the trial that was broken and nothing was put back.
+  assert.equal((await verdict(page)).headline, 'PASS');
+  assert.equal(await done(), false, "another trial's pass is not the recorded trial restored");
+  assert.deepEqual(await progress(page), {});
+  assert.equal(await sim(page).locator('.sim-chip').count(), 0, 'the frame does not say the step is complete');
+  assert.match(await page.locator('.verify-card').first().innerText(), /Finish the simulation above/);
+
+  // Back on the recorded trial the break is gone, because choosing a trial drops it, but it was never put right: its pass is its first.
+  await sim(page).getByRole('radio', { name: 'Recorded trial' }).check();
+  await events(page).focus();
+  await page.keyboard.press('End');
+  assert.equal((await verdict(page)).headline, 'PASS');
+  assert.equal(await done(), false, 'coming back to the broken trial is not restoring it either');
+
+  // Only the whole path on one trial finishes the step.
+  await button(page, 'Cut before result').click();
+  await button(page, 'Require completion').click();
+  assert.equal((await verdict(page)).headline, 'FAIL');
+  assert.equal(await done(), false);
+  await button(page, 'Reset').click();
+  assert.equal(await done(), true);
+  assert.equal(bench.calls.filter((call) => call.path.endsWith('/api/verify')).length, 0, 'no /api/verify call completed it');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab27-4-a-broken-trial-left-unrepaired-does-not-complete-the-step.png');
+});
+
 test('lab27.a1.4.theStepCompletesOnlyOnceAPassHasBeenBrokenAndRestoredWhicheverWayTheBreakIsUndone', async () => {
   const { page, bench } = await openReplay();
   const done = async () => (await progress(page))[GRADERS] === true;

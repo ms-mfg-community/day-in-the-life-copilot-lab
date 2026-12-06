@@ -9,7 +9,8 @@ import { cutIndex, deliveredEvents, isBroken, judge, STOCK, type Variant } from 
  * when nothing more can arrive.
  *
  * It also keeps the one fact the step's completion needs: whether the learner has seen the trial pass, then caused a fail, then
- * restored the pass. `milestone` moves along that path and never back.
+ * restored the pass. `milestone` moves along that path on one trial: choosing another trial drops both what-ifs, so it starts the
+ * path over (a break the learner never put right must not be "restored" by another trial's pass), and once restored it stays so.
  */
 
 export type Milestone = "start" | "saw-pass" | "saw-fail" | "restored";
@@ -74,6 +75,13 @@ function restored(state: ReplayState): ReplayState {
   return { ...plain, delivered: totalOf(plain) };
 }
 
+/**
+ * Choosing another trial drops both what-ifs, so a break the learner had made is gone without their having put it right. The path
+ * (the pass seen, the fail caused, the pass put back) is walked on one trial, so it starts over on the next. Only a finished path
+ * stays finished.
+ */
+const leaving = (milestone: Milestone): Milestone => (milestone === "restored" ? milestone : "start");
+
 function same(a: ReplayState, b: ReplayState): boolean {
   return a.caseId === b.caseId && a.delivered === b.delivered && a.cut === b.cut && a.requireCompletion === b.requireCompletion;
 }
@@ -85,7 +93,9 @@ function apply(state: ReplayState, action: ReplayAction): ReplayState {
     case "to":
       return { ...state, delivered: action.at === "start" ? 0 : totalOf(state) };
     case "case":
-      return action.id === state.caseId ? state : { ...state, caseId: action.id, delivered: 0, cut: false, requireCompletion: false };
+      return action.id === state.caseId
+        ? state
+        : { ...state, caseId: action.id, delivered: 0, cut: false, requireCompletion: false, milestone: leaving(state.milestone) };
     case "cut":
       return toggleCut(state);
     case "require":
@@ -110,5 +120,5 @@ function nextMilestone(previous: Milestone, state: ReplayState): Milestone {
 export function replayReducer(state: ReplayState, action: ReplayAction): ReplayState {
   const next = apply(state, action);
   if (same(state, next)) return state;
-  return { ...next, milestone: nextMilestone(state.milestone, next) };
+  return { ...next, milestone: nextMilestone(next.milestone, next) };
 }
