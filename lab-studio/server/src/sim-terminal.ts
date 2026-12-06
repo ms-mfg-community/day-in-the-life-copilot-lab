@@ -2644,12 +2644,6 @@ const TASK_LINE = /^- \[[ xX]\] (T\d{3,})\b/;
 const TASK_FENCE = /^(\s*)```yaml task-prompt\s*$/;
 const CORRELATION_KEY =
   /^\d{3}-[a-z0-9-]+\/[a-z-]+\/(?:-|T\d{3,})\/[0-9a-f]{8}$/;
-/**
- * QA's rejection of T014 produces this rework task (see the route output). It
- * supersedes T014 and inherits its agent and tier, so `--dispatch T016` resolves
- * through T014's prompt when the file carries no T016 block of its own.
- */
-const REWORK_TASK = { id: "T016", supersedes: "T014" };
 
 const isTier = (value: string | undefined): value is TaskTier =>
   TASK_TIERS.some((tier) => tier === value);
@@ -2809,7 +2803,13 @@ function taskPromptProblems(yaml: string): string[] {
   return problems;
 }
 
-/** The `{agent, tier, model, fallback_model, execution}` line `--dispatch` prints. */
+/**
+ * The `{agent, tier, model, fallback_model, execution}` line `--dispatch`
+ * prints. It resolves the task block with the requested id and no other, as
+ * validate-tasks.mjs does (`tasks.find((t) => t.id === pick)`, then
+ * `no task <pick>`): a superseding task such as T016 is a task of its own, with
+ * its own agent, tier and fallback, never answered by the task it supersedes.
+ */
 function dispatchTask(
   prompts: TaskPrompt[],
   id: string | undefined,
@@ -2819,11 +2819,7 @@ function dispatchTask(
       "validate-tasks.mjs: --dispatch needs a task id, for example --dispatch T014",
     );
   }
-  const prompt =
-    prompts.find((p) => p.id === id) ??
-    (id === REWORK_TASK.id
-      ? prompts.find((p) => p.id === REWORK_TASK.supersedes)
-      : undefined);
+  const prompt = prompts.find((p) => p.id === id);
   if (!prompt) {
     return simError(
       `validate-tasks.mjs: no task ${id} (the file has ${prompts.map((p) => p.id).join(", ")})`,
@@ -2978,42 +2974,52 @@ function presetResolve(name: string | undefined): TermResult {
       ),
     );
   }
-  if (name === "plan-template") {
-    if (!fileExists(PRESET_PLAN_TEMPLATE)) {
-      return simError(
-        `plan-template: ${PRESET_PLAN_TEMPLATE} not found. Insert it from the step card first.`,
-      );
-    }
-    if (!readText(PRESET_PLAN_TEMPLATE).includes("{CORE_TEMPLATE}")) {
-      return simResult(
-        simText(
-          `Warning: composition error: Wrap strategy in '${PRESET_LABEL}' is missing the {CORE_TEMPLATE} placeholder.`,
-          "error",
-        ),
-        simText(
-          "The wrapper must contain {CORE_TEMPLATE} to indicate where the lower-priority content should be inserted.",
-          "error",
-        ),
-        simText(
-          "Warning: composition cannot produce output (no base layer with 'replace' strategy)",
-          "error",
-        ),
-        simText(
-          `Put {CORE_TEMPLATE} back in ${PRESET_PLAN_TEMPLATE} (once), then resolve again.`,
-          "dim",
-        ),
-      );
-    }
-    return simResult(
-      simText(
-        `plan-template: composition chain (top layer from: ${PRESET_LABEL}, strategy: wrap)`,
-      ),
-      simText("1. [base] core → .specify/templates/plan-template.md"),
-      simText(`2. [wrap] ${PRESET_LABEL} → ${PRESET_PLAN_TEMPLATE}`),
-    );
-  }
+  if (name === "plan-template") return resolvePlanTemplate();
   return simError(
     `Error: template '${name}' not found. preset resolve takes a template name (spec-template, plan-template), not a preset id.`,
+  );
+}
+
+/** What `preset resolve plan-template` prints for its composition chain: a header, then each contributing layer, base first. */
+const planChainHeader = (): TermBlock =>
+  simText(
+    `plan-template: composition chain (top layer from: ${PRESET_LABEL}, strategy: wrap)`,
+  );
+const planChainLayers = (): TermBlock[] => [
+  simText("1. [base] core → .specify/templates/plan-template.md"),
+  simText(`2. [wrap] ${PRESET_LABEL} → ${PRESET_PLAN_TEMPLATE}`),
+];
+
+function resolvePlanTemplate(): TermResult {
+  if (!fileExists(PRESET_PLAN_TEMPLATE)) {
+    return simError(
+      `plan-template: ${PRESET_PLAN_TEMPLATE} not found. Insert it from the step card first.`,
+    );
+  }
+  if (readText(PRESET_PLAN_TEMPLATE).includes("{CORE_TEMPLATE}")) {
+    return simResult(planChainHeader(), ...planChainLayers());
+  }
+  // A wrap that lost its token still lists its chain: the chain is built from the strategies, not from the placeholder. The
+  // command warns above the chain that there is no output, so a learner has to read the warnings and not the chain.
+  return simResult(
+    planChainHeader(),
+    simText(
+      `Warning: composition error: Wrap strategy in '${PRESET_LABEL}' is missing the {CORE_TEMPLATE} placeholder.`,
+      "error",
+    ),
+    simText(
+      "The wrapper must contain {CORE_TEMPLATE} to indicate where the lower-priority content should be inserted.",
+      "error",
+    ),
+    simText(
+      "Warning: composition cannot produce output (no base layer with 'replace' strategy)",
+      "error",
+    ),
+    ...planChainLayers(),
+    simText(
+      `Put {CORE_TEMPLATE} back in ${PRESET_PLAN_TEMPLATE} (once), then resolve again.`,
+      "dim",
+    ),
   );
 }
 
@@ -3070,6 +3076,61 @@ function presetAdd(args: string[]): TermResult {
   );
 }
 
+/** The directory the lab validates, as a learner types it from the project, a direct child of the repository root. */
+const BUNDLE_FIXTURE = "../labs/fixtures/lab22/contoso-sdd-bundle";
+const BUNDLE_ID = "contoso-sdd";
+/** Where `pwd` says the project is: the directory `validate` looks in when it is given no --path. */
+const PROJECT_DIR = "~/labs/contoso-university";
+/**
+ * The references in bundle.yml that the lab's scenario cannot resolve yet: the extension is built in Lab 23 and the workflow in
+ * Lab 24. The preset is not here because §22.4 installed it, and a reference is satisfied once its component is installed.
+ */
+const BUNDLE_UNRESOLVED = [
+  { kind: "extension", id: "contoso-review", version: "1.0.0" },
+  { kind: "workflow", id: "contoso-sdlc", version: "1.0.0" },
+] as const;
+
+/** `--path <dir>` or `--path=<dir>`: its value, "" when the flag has none, undefined when it is absent. */
+function bundlePathOption(args: string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg.startsWith("--path=")) return arg.slice("--path=".length);
+    if (arg === "--path") {
+      const next = args[i + 1];
+      return next === undefined || next.startsWith("--") ? "" : next;
+    }
+  }
+  return undefined;
+}
+
+/** The fixture bundle is a known alias: no other path is read, so nothing outside the sandbox ever is. */
+const isBundleFixture = (path: string): boolean =>
+  path
+    .replace(/\\/g, "/")
+    .replace(/\/+$/, "")
+    .replace(/\/bundle\.yml$/, "") === BUNDLE_FIXTURE;
+
+/** `--offline` checks the manifest's structure and says what it did not check, in notices that are not errors. */
+const bundleValidOffline = (): TermResult =>
+  simResult(
+    ...BUNDLE_UNRESOLVED.map((ref) =>
+      simText(
+        `! Could not verify ${ref.kind} '${ref.id}' offline (not bundled or installed); re-run validate online to check catalogs.`,
+      ),
+    ),
+    simText(`✓ ${BUNDLE_ID} is well-formed and valid.`, "success"),
+  );
+
+/** Online, every reference must resolve, and the two that Labs 23 and 24 build do not exist yet. */
+const bundleInvalidOnline = (): TermResult =>
+  simError(
+    "Manifest is invalid:",
+    ...BUNDLE_UNRESOLVED.map(
+      (ref) =>
+        `  - Unresolved reference ${ref.kind}:${ref.id}@${ref.version}: ${ref.kind} '${ref.id}' is not bundled, installed, or present in any active catalog.`,
+    ),
+  );
+
 function specifyBundle(args: string[]): TermResult {
   if (args[0] !== "validate") {
     return simResult(
@@ -3079,9 +3140,16 @@ function specifyBundle(args: string[]): TermResult {
       ),
     );
   }
-  return simResult(
-    simText("✓ contoso-sdd is well-formed and valid.", "success"),
-  );
+  const options = args.slice(1);
+  const given = bundlePathOption(options);
+  if (given === "") return simError("Error: Option '--path' requires an argument.");
+  if (given === undefined || !isBundleFixture(given)) {
+    // Without --path it looks in the project, where there is no bundle.yml; a path that is not the fixture has none either.
+    const dir = (given ?? PROJECT_DIR).replace(/\/+$/, "");
+    const manifest = dir.endsWith(".yml") ? dir : `${dir}/bundle.yml`;
+    return simError(`Error: No bundle.yml found at '${manifest}'.`);
+  }
+  return options.includes("--offline") ? bundleValidOffline() : bundleInvalidOnline();
 }
 
 // Lab 23: the overlaid speckit workflow, its paused run and the rework loop
@@ -3121,25 +3189,17 @@ type RunState = Record<string, unknown>;
 
 export interface OverlayCheck {
   problems: string[];
-  /** The only complaint is an `on_reject` value real Spec Kit defers to `workflow run`. */
-  deferredToRun: boolean;
 }
 
+const noOverlayProblem = (): string =>
+  `Error: no overlay found for workflow '${WORKFLOW_ID}'. Insert ${OVERLAY_FILE} from the step card first; it lives under the extended workflow's id.`;
+
 /**
- * What is wrong with the learner's overlay (nothing when it is sound).
- * `specify workflow resolve` and `run` both judge the file with this, and so does the
- * lab23/overlay verifier, so the three can never disagree about the same overlay.
+ * What is wrong with the overlay's structure: its `extends` and every anchor. This is all `specify workflow resolve`
+ * judges. Real Spec Kit passes `overlay add` and `resolve` for a bad `on_reject` and fails it only at `run`
+ * (labs/lab23.md section 23.8, caveat 5), so the bench's resolve checks the anchors and leaves the gate policy to run.
  */
-export function checkOverlay(): OverlayCheck {
-  if (!fileExists(OVERLAY_FILE)) {
-    return {
-      problems: [
-        `Error: no overlay found for workflow '${WORKFLOW_ID}'. Insert ${OVERLAY_FILE} from the step card first; it lives under the extended workflow's id.`,
-      ],
-      deferredToRun: false,
-    };
-  }
-  const yml = readText(OVERLAY_FILE);
+function overlayAnchorProblems(yml: string): string[] {
   const problems: string[] = [];
   if (!/^extends:\s*speckit\s*(?:#.*)?$/m.test(yml)) {
     problems.push(
@@ -3169,23 +3229,91 @@ export function checkOverlay(): OverlayCheck {
       `Error: overlay '${OVERLAY_ID}' must anchor its stages on base steps: 'insert_before: specify' for epic and review-epic, 'insert_after: implement' for qa-review and review-qa.`,
     );
   }
-  const structural = problems.length;
-  const onReject = [...yml.matchAll(/^\s*on_reject:\s*([\w-]+)/gm)].map(
-    (m) => m[1] ?? "",
-  );
+  return problems;
+}
+
+/**
+ * A YAML scalar as written after its key: any trailing `# comment` dropped and one pair of matching quotes taken off, so
+ * `"rework"`, `'rework'` and `rework` are one value, as they are to YAML itself.
+ */
+function yamlScalar(raw: string): string {
+  const text = raw.replace(/(?:^|\s)#.*$/, "").trim();
+  return /^(["'])(.*)\1$/.exec(text)?.[2] ?? text;
+}
+
+/**
+ * Every `on_reject:` value in the overlay, in file order. The key itself may be quoted or have a space before its colon,
+ * and an empty inline value falls through to the next more-indented non-comment line, as in block-style YAML.
+ * Any value outside the allowed scalars is returned as written so `overlayPolicyProblems` judges it rather than skipping it.
+ * Like the anchors check, it reads block-style lines, one key to a line, as the overlay card writes them: an `on_reject`
+ * inside a one-line `{ ... }` mapping is not seen.
+ */
+function onRejectValues(yml: string): string[] {
+  const lines = yml.split(/\r?\n/);
+  const values: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = /^([ \t]*)(?:"on_reject"|'on_reject'|on_reject)[ \t]*:[ \t]*(.*)$/.exec(lines[i] ?? "");
+    if (!match) continue;
+    const raw = (match[2] ?? "").replace(/(?:^|\s)#.*$/, "").trim();
+    if (raw !== "") {
+      values.push(yamlScalar(match[2] ?? ""));
+      continue;
+    }
+    const keyIndent = (match[1] ?? "").length;
+    let wrapped = "";
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const next = lines[j] ?? "";
+      if (/^[ \t]*(?:#.*)?$/.test(next)) continue;
+      const valMatch = /^([ \t]*)(.*)$/.exec(next);
+      if (valMatch && (valMatch[1] ?? "").length > keyIndent) {
+        wrapped = yamlScalar(valMatch[2] ?? "");
+      }
+      break;
+    }
+    values.push(wrapped);
+  }
+  return values;
+}
+
+/**
+ * What is wrong with the gate policy: an `on_reject` value real Spec Kit refuses at `run`, or, because the bench's run parks
+ * on a gate, no `retry` anywhere. `specify workflow run` and the lab23/overlay verifier judge this; resolve does not.
+ */
+function overlayPolicyProblems(yml: string): string[] {
+  const onReject = onRejectValues(yml);
   const invalid = [
     ...new Set(onReject.filter((v) => !ON_REJECT_VALUES.includes(v))),
   ];
   if (invalid.length > 0) {
-    problems.push(
+    return [
       `Error: overlay '${OVERLAY_ID}': 'on_reject' must be 'abort', 'skip', or 'retry' (found '${invalid.join("', '")}').`,
-    );
-  } else if (!onReject.includes("retry")) {
-    problems.push(
-      `Error: overlay '${OVERLAY_ID}': set 'on_reject: retry' on the gates so a rejection pauses the run on the gate instead of aborting it.`,
-    );
+    ];
   }
-  return { problems, deferredToRun: structural === 0 && invalid.length > 0 };
+  return onReject.includes("retry")
+    ? []
+    : [
+        `Error: overlay '${OVERLAY_ID}': set 'on_reject: retry' on the gates so a rejection pauses the run on the gate instead of aborting it.`,
+      ];
+}
+
+/**
+ * What is wrong with the learner's overlay (nothing when it is sound): its anchors and its gate policy.
+ * `specify workflow run` judges the file with all of it, and so does the lab23/overlay verifier, so the two can
+ * never disagree about the same overlay. `specify workflow resolve` judges the anchors only.
+ */
+export function checkOverlay(): OverlayCheck {
+  if (!fileExists(OVERLAY_FILE)) return { problems: [noOverlayProblem()] };
+  const yml = readText(OVERLAY_FILE);
+  return {
+    problems: [...overlayAnchorProblems(yml), ...overlayPolicyProblems(yml)],
+  };
+}
+
+/** What `specify workflow resolve` finds wrong with the overlay: a missing file, or the anchors. */
+function resolveProblems(): string[] {
+  return fileExists(OVERLAY_FILE)
+    ? overlayAnchorProblems(readText(OVERLAY_FILE))
+    : [noOverlayProblem()];
 }
 
 function describeRun(run: RunState): string {
@@ -3258,24 +3386,19 @@ function workflowIdProblem(
 function workflowResolve(id: string | undefined): TermResult {
   const unknownWorkflow = workflowIdProblem(id, "resolve");
   if (unknownWorkflow) return unknownWorkflow;
-  const { problems, deferredToRun } = checkOverlay();
-  if (problems.length > 0) {
-    return simResult(
-      ...problems.map((p) => simText(p, "error")),
-      ...(deferredToRun
-        ? [
-            simText(
-              "Heads-up: real Spec Kit passes this at 'specify workflow resolve' and fails it only at 'specify workflow run' (Lab 23, caveat 5). Lab Studio checks it at both so you see it early.",
-              "dim",
-            ),
-          ]
-        : []),
-    );
-  }
+  const problems = resolveProblems();
+  if (problems.length > 0) return simError(...problems);
+  const placed = WORKFLOW_STEPS.filter(
+    ([, source]) => source === OVERLAY_SOURCE,
+  ).length;
   return simResult(
     simText("Step attribution:", "accent"),
     ...WORKFLOW_STEPS.map(([step, source]) =>
       simText(`  • ${step}: ${source}`),
+    ),
+    simText(
+      `✓ Resolved ${WORKFLOW_ID}: ${WORKFLOW_STEPS.length} steps, ${placed} from ${OVERLAY_SOURCE}.`,
+      "success",
     ),
   );
 }
@@ -3344,14 +3467,21 @@ function workflowResume(id: string | undefined): TermResult {
   }
   const gate =
     typeof run.current_step_id === "string" ? run.current_step_id : "review-qa";
-  writeWorkspaceFile(
-    runStateFile(id),
-    `${JSON.stringify({ ...run, status: "completed" }, null, 2)}\n`,
-  );
+  // The gate runs again. The bench has no interactive terminal, so a gate returns PAUSED instead of prompting
+  // (labs/lab23.md section 23.7), and the run is written back exactly as it was: still paused on the same gate.
+  // Answering a gate is the browser runner's job; the bench never approves one, and has no flag that could.
+  const paused = { ...run, status: "paused" };
+  writeWorkspaceFile(runStateFile(id), `${JSON.stringify(paused, null, 2)}\n`);
   return simResult(
+    simText(`Resuming run ${id} at gate ${gate} …`, "dim"),
     simText(
-      `✓ Resumed run ${id} at gate ${gate} → approved. Workflow completed.`,
-      "success",
+      `Gate ${gate} ran again. With no interactive terminal it returned PAUSED instead of prompting.`,
+      "accent",
+    ),
+    simText(describeRun(paused), "accent"),
+    simText(
+      "No gate was answered. The browser runner in this lab is where a gate is answered.",
+      "dim",
     ),
   );
 }

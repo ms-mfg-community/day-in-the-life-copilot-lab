@@ -1,4 +1,6 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
+import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
+import { Composition } from "./sims/lab22/Composition";
 import type { Lab } from "./types";
 
 const PRESET_YML = `preset:
@@ -42,71 +44,96 @@ export const lab22: Lab = {
   steps: [
     {
       key: "lab22/preset",
-      title: "The resolution stack and composition strategies",
-      kind: "mixed",
+      title: "Resolve, break and repair a preset",
+      kind: "sim",
       verifyId: "lab22/preset",
+      simCompletes: true,
       body: (
         <>
           <Note>
             <strong>Privilege and admin boundary.</strong> Authoring a preset,
             resolving it, and validating a bundle offline need no admin rights.
-            Here they run in the bench, and the command output is simulated and
-            tagged SIM. The catalog is the part that needs an admin in
-            production: a GitHub organization admin or platform owner publishes
-            the central <code>contoso/spec-kit-catalog</code> repository, hosts
-            the signed release archives behind{" "}
+            Here they run in a browser simulation, and again on the optional
+            bench, where the command output is simulated and tagged SIM. The
+            catalog is the part that needs an admin in production: a GitHub
+            organization admin or platform owner publishes the central{" "}
+            <code>contoso/spec-kit-catalog</code> repository, hosts the signed
+            release archives behind{" "}
             <code>specify preset add --from &lt;url&gt;</code>, and sets the
             org-wide <code>SPECKIT_PRESET_CATALOG_URL</code> policy on managed
             runners and developer workstations.
           </Note>
-          <p>
-            Forking Spec Kit to customize templates turns every upstream release
-            into a merge conflict. Instead, Spec Kit resolves each template{" "}
-            <strong>independently</strong> through a four-layer stack (highest
-            precedence first):
-          </p>
-          <Snippet title="template resolution order (lower priority number wins)">{`1. .specify/templates/overrides/   (project-local overrides)
+          <Figure
+            figure={TRACK5_FIGURES.lab22}
+            caption="The lab's capture: the four-layer resolution stack, catalog governance, and bundle validation. This step uses the first."
+          />
+          <SimFrame
+            title="Composition explorer"
+            completesStep="lab22/preset"
+            intro="Switch layers to see which one wins, then break the plan wrapper and repair it."
+          >
+            <Composition />
+          </SimFrame>
+          <Drawer title="Reference: the four layers and the four strategies">
+            <p>
+              Forking Spec Kit to customize templates turns every upstream
+              release into a merge conflict. Instead, Spec Kit resolves each
+              template <strong>independently</strong> through a four-layer stack
+              (highest precedence first):
+            </p>
+            <Snippet title="template resolution order (lower priority number wins)">{`1. .specify/templates/overrides/   (project-local overrides)
 2. .specify/presets/<id>/          (installed presets — default priority 10, lower wins)
 3. .specify/extensions/<id>/       (installed extensions)
 4. .specify/templates/             (Spec Kit core)`}</Snippet>
-          <p>
-            A preset can <code>replace</code>, <code>prepend</code>,{" "}
-            <code>append</code>, or <code>wrap</code> core templates without
-            forking core. A <code>wrap</code> template must include the literal{" "}
-            <code>{"{CORE_TEMPLATE}"}</code> placeholder (scripts use{" "}
-            <code>$CORE_SCRIPT</code>). Author the Contoso preset manifest and
-            its wrapped plan template:
-          </p>
-          <FileCard
-            path=".specify/presets/contoso-sdd/preset.yml"
-            content={PRESET_YML}
-            label=".specify/presets/contoso-sdd/preset.yml"
-          />
-          <FileCard
-            path=".specify/presets/contoso-sdd/templates/plan-template.md"
-            content={PLAN_WRAP_TEMPLATE}
-            label=".specify/presets/contoso-sdd/templates/plan-template.md"
-          />
-          <p>
-            With both files in place, ask the questions this lab keeps coming
-            back to. <code>preset list</code> shows the preset,{" "}
-            <code>preset resolve plan-template</code> shows the wrap chain with
-            core underneath and your wrapper on top,{" "}
-            <code>preset catalog list</code> shows what developers can install
-            versus only discover, and <code>bundle validate</code> checks the
-            bundle offline. Then delete <code>{"{CORE_TEMPLATE}"}</code> from
-            the plan template and resolve again. Spec Kit warns that the wrap
-            cannot produce output. Insert the card again to restore it.
-          </p>
-          <Cmd
-            label="Resolve the template stack and inspect catalog governance"
-            lines={[
-              "specify preset list",
-              "specify preset resolve plan-template",
-              "specify preset catalog list",
-              "specify bundle validate --path ../labs/fixtures/lab22/contoso-sdd-bundle --offline",
-            ]}
-          />
+            <p>
+              A preset can <code>replace</code>, <code>prepend</code>,{" "}
+              <code>append</code>, or <code>wrap</code> core templates without
+              forking core. A <code>wrap</code> template must include the
+              literal <code>{"{CORE_TEMPLATE}"}</code> placeholder (scripts use{" "}
+              <code>$CORE_SCRIPT</code>). A preset is a default, not
+              enforcement: layer 1 outranks it, so a check in CI should read{" "}
+              <code>top layer from:</code> for each template the preset ships.
+            </p>
+          </Drawer>
+          <BenchDrawer>
+            <p>
+              The same checks on the signed-in bench, where every command prints
+              SIM-tagged output. Author the Contoso preset manifest and its
+              wrapped plan template with the two cards, then run the commands:
+              they list the preset, resolve the plan template, list the
+              catalogs, and validate the bundle offline, which prints two
+              notices before the valid line. To break the wrap, delete{" "}
+              <code>{"{CORE_TEMPLATE}"}</code> from the saved plan template and
+              run them again: the chain stays, and the warnings print with it.
+              Insert the card again to restore it.
+            </p>
+            <p>
+              Verify, below the step, is a two-file check: both files are saved,
+              the manifest declares <code>wrap</code> and <code>append</code>,
+              and the wrapper still holds <code>{"{CORE_TEMPLATE}"}</code>. It
+              resolves nothing and never reads the composed output, so read the
+              resolve warnings yourself.
+            </p>
+            <FileCard
+              path=".specify/presets/contoso-sdd/preset.yml"
+              content={PRESET_YML}
+              label=".specify/presets/contoso-sdd/preset.yml"
+            />
+            <FileCard
+              path=".specify/presets/contoso-sdd/templates/plan-template.md"
+              content={PLAN_WRAP_TEMPLATE}
+              label=".specify/presets/contoso-sdd/templates/plan-template.md"
+            />
+            <Cmd
+              label="Resolve the template stack and inspect catalog governance"
+              lines={[
+                "specify preset list",
+                "specify preset resolve plan-template",
+                "specify preset catalog list",
+                "specify bundle validate --path ../labs/fixtures/lab22/contoso-sdd-bundle --offline",
+              ]}
+            />
+          </BenchDrawer>
         </>
       ),
     },
