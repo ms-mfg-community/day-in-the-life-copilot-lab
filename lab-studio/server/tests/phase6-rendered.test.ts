@@ -24,6 +24,9 @@ import { formatLabRange } from "../../client/src/labs/tracks.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const client = resolve(here, "../../client/src");
+// These two tests replay every Track 5 card and command through the real bench and verifier: about 4 s alone,
+// but past the suite's 30 s limit when five worktrees run their gates at once on one machine.
+const HEAVY_REPLAY_TIMEOUT_MS = 180_000;
 const NUMERIC_IDS = Array.from(
   { length: 27 },
   (_, index) => `lab${String(index + 1).padStart(2, "0")}`,
@@ -275,7 +278,7 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
     }
   });
 
-  it("agentsMd.insertedCard.persistsOperationalNotesAndPassesTheRealVerifier", () => {
+  it("agentsMd.insertedCard.persistsOperationalNotesAndPassesTheRealVerifier", { timeout: HEAVY_REPLAY_TIMEOUT_MS }, () => {
     resetSandbox();
     expect(runVerify("lab02/agents-md").pass).toBe(false);
     const content = card("lab02/agents-md", "AGENTS.md");
@@ -727,7 +730,7 @@ describe("Phase 6 Track 5 labs that run in the bench terminal", () => {
     }
   });
 
-  it("track5Labs.cmdLines.needTheirCardsThenRunCleanlyAndLeaveTheVerifierGreen", () => {
+  it("track5Labs.cmdLines.needTheirCardsThenRunCleanlyAndLeaveTheVerifierGreen", { timeout: HEAVY_REPLAY_TIMEOUT_MS }, () => {
     for (const c of TRACK5_INTERACTIVE) {
       resetSandbox();
       if (c.readsCards) {
