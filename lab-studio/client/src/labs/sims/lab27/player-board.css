@@ -4,6 +4,18 @@
    style), and nothing animates. The pieces are small because the verdict and the chain share the first screen with the events.
    TrajectoryPlayer.tsx imports both files. */
 
+.tp .tp-controls-wrap {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.manual .tp .tp-cue {
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--ink-soft);
+}
+
 .tp .tp-chain {
   display: flex;
   flex-wrap: wrap;

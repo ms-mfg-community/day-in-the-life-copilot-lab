@@ -299,18 +299,6 @@
 
 /* ── controls ─────────────────────────────────────────────────────────────── */
 
-.tp .tp-controls-wrap {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.manual .tp .tp-cue {
-  font-size: 12px;
-  line-height: 1.25;
-  color: var(--ink-soft);
-}
-
 .tp .tp-controls {
   display: flex;
   flex-wrap: wrap;
