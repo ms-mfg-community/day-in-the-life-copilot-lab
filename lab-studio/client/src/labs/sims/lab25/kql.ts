@@ -99,6 +99,8 @@ export interface Preset {
   readonly blurb: string;
   /** The function in lib/queries.mjs that mirrors it, as the file's `mirror:` header names it. */
   readonly mirror: string;
+  /** The offline command that prints the same rows, after `node labs/fixtures/lab25/lab25.mjs`. */
+  readonly cli: string;
   readonly kql: string;
 }
 
@@ -109,6 +111,7 @@ export const PRESETS: readonly Preset[] = [
     file: "cost-double-count.kql",
     blurb: "Root-only AIC next to the naive sum of every span.",
     mirror: "costDoubleCount",
+    cli: "query cost-double-count",
     kql: COST_DOUBLE_COUNT_KQL,
   },
   {
@@ -116,6 +119,7 @@ export const PRESETS: readonly Preset[] = [
     file: "provenance.kql",
     blurb: "One feature's history from durable records only.",
     mirror: "provenance",
+    cli: "provenance 001-enrollment-cap",
     kql: PROVENANCE_KQL,
   },
   {
@@ -123,6 +127,7 @@ export const PRESETS: readonly Preset[] = [
     file: "reject-rate.kql",
     blurb: "Reject rate per gate per window, from the approvals of record.",
     mirror: "rejectRate",
+    cli: "query reject-rate",
     kql: REJECT_RATE_KQL,
   },
   {
@@ -130,6 +135,7 @@ export const PRESETS: readonly Preset[] = [
     file: "cost-per-task.kql",
     blurb: "AIC per task: p50, p95 and max per window, root spans only.",
     mirror: "costPerTask",
+    cli: "query cost-per-task",
     kql: COST_PER_TASK_KQL,
   },
 ];

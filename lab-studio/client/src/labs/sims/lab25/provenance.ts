@@ -131,7 +131,13 @@ export function shortKey(key: string): string {
 }
 
 /** `09-02 06:27`: the month, day and minute of an ISO time, read off the text, so no time zone can move it. All times are UTC. */
-export const whenOf = (time: string): string => `${time.slice(5, 10)} ${time.slice(11, 16)}`;
+export const whenOf = (time: string): string => `${dayOf(time)} ${clockOf(time)}`;
+
+/** `09-02`: the month and day of an ISO time. */
+export const dayOf = (time: string): string => time.slice(5, 10);
+
+/** `06:27`: the hour and minute of an ISO time. */
+export const clockOf = (time: string): string => time.slice(11, 16);
 
 /** Every key the rows carry, in the order each first appears. */
 export function keysOf(rows: readonly ProvenanceRow[]): string[] {

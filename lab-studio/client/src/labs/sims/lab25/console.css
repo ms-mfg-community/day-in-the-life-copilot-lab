@@ -1,0 +1,394 @@
+/* ───────── Lab 25 KQL preset console (client/src/labs/sims/lab25) ─────────
+   Paper cards inside the SimFrame, in the studio's own colours. Colour is never the only signal: a pressed choice is a filled button
+   with a dot in front of it, a highlighted record has a thick bar down its side as well as a tint, a row the dashboard does not sum
+   is struck through and carries a dash where the others carry a tick, and every tag is words. Nothing here moves, so there is
+   nothing for prefers-reduced-motion to switch off.
+   Every rule is scoped under .qc and out-ranks the manual's own `.manual p`, `.manual th` and `.manual code`, which style tables,
+   prose and code at a lower specificity than two classes. Nothing is uppercased: what a learner reads is what the page says.
+   Variables come from styles.css. */
+
+.qc {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--ink);
+  /* A narrow column breaks a long key or a SHA rather than overflow. It is inherited, and it lets flex items shrink. */
+  overflow-wrap: anywhere;
+}
+
+.qc * {
+  min-width: 0;
+}
+
+/* ── choices and the one action ───────────────────────────────────────────── */
+
+.qc .qc-set {
+  display: grid;
+  gap: 6px;
+}
+
+.qc .qc-label,
+.qc .qc-h {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.qc .qc-h {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.qc .qc-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qc .qc-choice,
+.qc .qc-run {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.qc .qc-choice:hover,
+.qc .qc-run:hover {
+  border-color: var(--live-deep);
+}
+
+.qc .qc-choice:focus-visible,
+.qc .qc-run:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+/* A pressed choice: a filled button and a dot, so the state is a shape as well as a colour. */
+.qc .qc-choice[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.qc .qc-choice[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.qc .qc-run {
+  justify-self: start;
+  min-height: 36px;
+  padding: 6px 18px;
+  color: #fff;
+  background: var(--live-deep);
+  border-color: var(--live-deep);
+}
+
+.qc .qc-run:hover {
+  background: #174c9c;
+  border-color: #174c9c;
+}
+
+.qc .qc-toggle {
+  display: flex;
+}
+
+.qc .qc-hint,
+.qc .qc-foot {
+  display: block;
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.qc .qc-blurb,
+.qc .qc-why,
+.qc .qc-empty {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.qc .qc-empty {
+  padding: 10px 12px;
+  border: 1px dashed #8794a1;
+  border-radius: 6px;
+  color: var(--ink);
+}
+
+/* The KQL is the file, so its lines wrap at the column and are never clipped or scrolled sideways. */
+.qc .qc-kql {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 6px;
+}
+
+/* ── the results ─────────────────────────────────────────────────────────── */
+
+.qc .qc-results {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+}
+
+.qc .qc-view {
+  display: grid;
+  gap: 10px;
+}
+
+.qc .qc-grid {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.qc .qc-grid th,
+.qc .qc-grid td {
+  padding: 5px 8px 5px 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  vertical-align: top;
+  color: var(--ink);
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+.qc .qc-grid thead th {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ink-soft);
+  border-bottom: 2px solid var(--paper-edge);
+}
+
+.qc .qc-grid tbody th,
+.qc .qc-grid tfoot th {
+  font-weight: 650;
+}
+
+.qc .qc-grid tfoot td,
+.qc .qc-grid tfoot th {
+  border-bottom: 0;
+  border-top: 2px solid var(--paper-edge);
+  font-weight: 650;
+}
+
+/* The gate Casey decides: bold, with a bar on its side, in both windows. */
+.qc .qc-grid tr[data-focus="true"] > * {
+  font-weight: 700;
+  background: var(--live-soft);
+}
+
+.qc .qc-grid tr[data-focus="true"] > :first-child {
+  box-shadow: inset 4px 0 0 var(--live-deep);
+  padding-left: 8px;
+}
+
+.qc .qc-mark {
+  display: inline-block;
+  width: 1.5em;
+  font-weight: 700;
+}
+
+.qc .qc-n {
+  display: inline-block;
+  min-width: 3.4em;
+  margin-right: 6px;
+}
+
+.qc .qc-aic {
+  font-weight: 650;
+}
+
+/* A row the dashboard does not sum: struck through and dimmed, and its mark is a dash instead of a tick. */
+.qc .qc-breakdown tr[data-counted="none"] .qc-struck {
+  text-decoration: line-through;
+}
+
+.qc .qc-breakdown tr[data-counted="none"] > * {
+  color: var(--ink-muted);
+}
+
+/* ── the provenance timeline ─────────────────────────────────────────────── */
+
+.qc .qc-days {
+  display: grid;
+  gap: 10px;
+}
+
+.qc .qc-day {
+  display: grid;
+  gap: 4px;
+}
+
+.qc .qc-day-label {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+.qc .qc-timeline {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--paper-edge);
+}
+
+.qc .qc-row {
+  display: grid;
+  grid-template-columns: 3.4em 1fr;
+  gap: 8px;
+  padding: 7px 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  border-bottom: 1px solid var(--paper-edge);
+  border-left: 4px solid transparent;
+}
+
+/* The records of the highlighted key: a thick bar and a tint, and aria-current for a screen reader. */
+.qc .qc-row[data-selected="true"] {
+  background: var(--live-soft);
+  border-left-color: var(--live-deep);
+}
+
+.qc .qc-row[data-selected="true"] .qc-detail {
+  font-weight: 700;
+}
+
+.qc .qc-when {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.qc .qc-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.qc .qc-kind {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+/* A sessions row with no key has nothing to join on: dashed where a joined row is solid. */
+.qc .qc-row[data-joined="false"] .qc-kind {
+  padding: 0 6px;
+  color: #7a5806;
+  border: 1px dashed #b8860f;
+  border-radius: 4px;
+}
+
+.qc .qc-key {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.qc .qc-detail {
+  font-weight: 600;
+}
+
+.qc .qc-meta {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.qc .qc-sha {
+  font-size: 11.5px;
+}
+
+.qc .qc-tag {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1px solid #8794a1;
+  border-radius: 99px;
+}
+
+/* A tick or a cross in front of a check, drawn here so the words carry the meaning and a screen reader is not read a glyph. */
+.qc .qc-tag[data-ok="true"]::before {
+  content: "✓ ";
+  content: "✓ " / "";
+}
+
+.qc .qc-tag[data-ok="false"]::before {
+  content: "✗ ";
+  content: "✗ " / "";
+}
+
+.qc .qc-evidence {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--paper-raise);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid var(--live-deep);
+  border-radius: 0 8px 8px 0;
+}
+
+.qc .qc-evidence p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.qc .qc-key-full {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+@media (forced-colors: active) {
+  .qc .qc-choice[aria-pressed="true"] {
+    border-width: 3px;
+  }
+
+  .qc .qc-row[data-selected="true"] {
+    border-left-width: 6px;
+  }
+}
