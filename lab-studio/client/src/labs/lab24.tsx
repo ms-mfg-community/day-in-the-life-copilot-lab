@@ -160,36 +160,29 @@ export const lab24: Lab = {
       body: (
         <>
           <p>
-            Because Spec Kit&apos;s <code>.specify/workflows/runs/</code> and{" "}
-            <code>.specify/feature.json</code> are machine-local, stages append
-            committed JSONL events to{" "}
-            <code>stage-events/&lt;feature&gt;.jsonl</code>. Pushing a stage
-            event triggers <code>.github/workflows/sdlc-funnel.md</code>:
+            Committed JSONL events in{" "}
+            <code>stage-events/&lt;feature&gt;.jsonl</code> drive{" "}
+            <code>.github/workflows/sdlc-funnel.md</code> because Spec Kit&apos;s
+            local runs stay on disk:
           </p>
-          <Snippet title="the deterministic funnel sandwich">{`1. Pre-agent step (route.mjs) → computes route.json from roles.json + CODEOWNERS
-2. Agent job                  → drafts 2-3 prose sentences + copies route.json targets
-3. Safe-outputs guard step    → re-runs route.mjs --check; aborts if agent changed any assignee, reviewer, status, or key`}</Snippet>
+          <Snippet title="the deterministic funnel sandwich">{`1. Pre-agent (route.mjs) → computes route.json from roles.json + CODEOWNERS
+2. Agent job             → drafts prose + copies route.json targets
+3. Guard step            → runs route.mjs --check; aborts on any changed field`}</Snippet>
           <Note>
-            <strong>Approvals of record &amp; rework:</strong> Spec Kit gates do
-            not record who approved a stage. Durable approvals live in PR
-            reviews or comments carrying{" "}
-            <code>&lt;!-- contoso-approval {"{...}"} --&gt;</code> where the
-            GitHub author matches the gate owner in <code>roles.json</code>.
-            When QA rejects <code>T014</code>, it classifies the rejection as{" "}
-            <code>implementation</code> (routes to developer via a new task{" "}
-            <code>T016</code> with <code>supersedes: T014</code>) or{" "}
-            <code>spec-scope</code> (escalates to <code>review-spec</code> /{" "}
-            <code>review-plan</code> owner before QA resumes). Always re-run{" "}
-            <code>qa-review</code> in a fresh session before{" "}
-            <code>specify workflow resume</code>, cap rework at 2 rounds, and on
-            an optional live repository run install <code>contoso-sdlc</code>{" "}
-            (with its extension and presets) at the repository root using
-            root-relative <code>manifest</code> and <code>registry</code>{" "}
-            inputs.
+            <strong>Approvals of record:</strong> Spec Kit gates record no
+            approver. Durable decision records live in PR reviews or comments
+            carrying <code>&lt;!-- contoso-approval {"{...}"} --&gt;</code>,
+            where GitHub metadata beats marker claims. Two checks must pass: the
+            GitHub author matches both the named <code>approver</code> and the{" "}
+            <code>roles.json</code> gate owner (<code>casey-qa</code> for{" "}
+            <code>review-qa</code>), and a PR review&apos;s state matches{" "}
+            <code>verdict</code> (<code>APPROVED</code> for{" "}
+            <code>approve</code>, <code>CHANGES_REQUESTED</code> for{" "}
+            <code>reject</code>).
           </Note>
           <Quiz
             stepKey="lab24/funnel"
-            question="In Lab 24's approvals-of-record check, dana-dev posts a comment with a contoso-approval marker naming casey-qa as approver for review-qa, and casey-qa posts an APPROVED PR review whose marker says verdict: reject. How many valid approvals count?"
+            question="In Lab 24's approvals-of-record check, dana-dev posts a comment with a contoso-approval marker naming casey-qa as approver for review-qa, and casey-qa posts an APPROVED PR review whose marker says verdict: reject. How many valid decision records do these two attempts produce?"
             options={[
               "Both count: each marker is valid JSON in an HTML comment, which is all the check requires",
               "Only casey-qa's review counts: casey-qa owns the review-qa gate and posted it personally",
@@ -198,6 +191,21 @@ export const lab24: Lab = {
             correct={2}
             explain="approvals.mjs rejects forged authors (dana-dev != casey-qa) and state mismatches (APPROVED review carrying a reject marker). Platform metadata (author, review state, timestamp) always wins over claims inside the comment body."
           />
+          <Drawer title="Reference: rework branches and live repository setup">
+            <p>
+              When QA rejects <code>T014</code>, it classifies the rejection as{" "}
+              <code>implementation</code> (routes to developer via a new task{" "}
+              <code>T016</code> with <code>supersedes: T014</code>) or{" "}
+              <code>spec-scope</code> (escalates to <code>review-spec</code> /{" "}
+              <code>review-plan</code> owner before QA resumes). Always re-run{" "}
+              <code>qa-review</code> in a fresh session before{" "}
+              <code>specify workflow resume</code>, cap rework at 2 rounds, and
+              on an optional live repository run install{" "}
+              <code>contoso-sdlc</code> (with its extension and presets) at the
+              repository root using root-relative <code>manifest</code> and{" "}
+              <code>registry</code> inputs.
+            </p>
+          </Drawer>
         </>
       ),
     },

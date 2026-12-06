@@ -250,16 +250,43 @@ describe("the kit's completion chip may wrap inside Lab 24's frame", () => {
   });
 });
 
-describe("lab24/funnel is untouched apart from a balanced quiz", () => {
+describe("lab24/funnel teaches both approval checks before its quiz", () => {
   it("step.stillAReadingStepCompletedByItsQuiz", () => {
     expect(step("lab24/funnel")).toMatchObject({ kind: "read", quiz: true });
     expect(step("lab24/funnel").verifyId).toBeUndefined();
     expect(step("lab24/funnel").simCompletes).toBeFalsy();
   });
 
-  it("quiz.theRightAnswerIsNotTheSecondOption", () => {
+  it("body.teachesBothAuthorAndReviewStateChecksAndCaseysGateOwnershipBeforeTheQuiz", () => {
+    const markup = html(step("lab24/funnel").body);
+    const quizAt = markup.indexOf('<div class="quiz"');
+    const beforeQuiz = quizAt === -1 ? markup : markup.slice(0, quizAt);
+
+    expect(quizAt).toBeGreaterThan(0);
+    expect(beforeQuiz).toContain("<code>review-qa</code>");
+    expect(beforeQuiz).toContain("<code>casey-qa</code>");
+    expect(beforeQuiz).toContain("<code>APPROVED</code>");
+    expect(beforeQuiz).toContain("<code>CHANGES_REQUESTED</code>");
+    expect(beforeQuiz).toContain("<code>verdict</code>");
+  });
+
+  it("body.keepsReworkAndLiveSetupInAReferenceDrawerSoVisibleWordsStayUnderBudget", () => {
+    const markup = html(step("lab24/funnel").body);
+    const drawer =
+      /<details class="kit-drawer"><summary>Reference: rework branches and live repository setup<\/summary>([\s\S]*?)<\/details>/.exec(
+        markup,
+      )?.[1] ?? "";
+
+    expect(drawer).toContain("supersedes: T014");
+    expect(drawer).toContain("spec-scope");
+    expect(drawer).toContain("specify workflow resume");
+    expect(visibleWords(markup)).toBeLessThanOrEqual(230);
+  });
+
+  it("quiz.asksForValidDecisionRecordsAndTheRightAnswerIsNotTheSecondOption", () => {
     const quiz = elements(step("lab24/funnel").body).find((element) => element.props.stepKey === "lab24/funnel");
 
+    expect(quiz?.props.question).toContain("valid decision records");
     expect(quiz?.props.correct).toBe(2);
     expect((quiz?.props.options as string[] | undefined)?.[2]).toMatch(/^Zero:/);
   });
