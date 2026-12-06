@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { Children, Fragment, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { initialScene, reduce, type Action, type Scene } from "../../client/src/labs/sims/lab22/scene.js";
 
 /**
  * Lab 22's first step as the manual renders it: what it holds, in what order, the copy that tells a learner the truth about the
@@ -273,6 +274,61 @@ describe("the explorer's markup", () => {
 
   it("explorer.theRepairedMessage.isNotShownBeforeTheDrillIsDone", () => {
     expect(explorer.includes("Repaired")).toBe(false);
+  });
+});
+
+describe("the drill panel when nothing shows the break", () => {
+  type Panel = (props: { scene: Scene; onAct: (action: Action) => void }) => JSX.Element;
+  let panel: (scene: Scene) => string;
+
+  beforeAll(async () => {
+    const { DrillPanel } = await vi.importActual<{ DrillPanel: Panel }>(resolve(client, "labs/sims/lab22/DrillPanel.tsx"));
+    panel = (scene) => renderToStaticMarkup(createElement(DrillPanel, { scene, onAct: () => undefined }));
+  });
+
+  const PRESET: Action = { type: "toggle", layer: "preset" };
+  const OVERRIDE: Action = { type: "toggle", layer: "override" };
+  const EDIT: Action = { type: "edit-source" };
+  const RESTORE: Action = { type: "restore-source" };
+  const REINSTALL: Action = { type: "reinstall" };
+  const play = (...actions: readonly Action[]): Scene => actions.reduce(reduce, initialScene);
+  const HINT = "The installed wrapper is broken, but plan-template is not reading it.";
+
+  it.each<[string, Action]>([
+    ["thePresetSwitchedOff", PRESET],
+    ["aProjectOverrideOn", OVERRIDE],
+  ])("hint.%s.explainsWhyTheBrokenReinstallShowsNothingAndWhatToSwitch", (_name, hide) => {
+    const text = plain(panel(play(hide, EDIT, REINSTALL)));
+
+    expect(text).toContain(
+      `${HINT} Switch Fixture preset on, and Project override off, for plan-template to see the break.`,
+    );
+  });
+
+  it("hint.theFirstView.hasNone", () => {
+    expect(panel(initialScene)).not.toContain('data-comp="drill-hidden"');
+  });
+
+  it("hint.aSourceEditAlone.hasNoneBecauseTheInstalledCopyIsStillGood", () => {
+    expect(panel(play(PRESET, EDIT))).not.toContain('data-comp="drill-hidden"');
+  });
+
+  it("hint.aBreakOnScreen.hasNoneBecauseTheWarningsSayItAll", () => {
+    expect(panel(play(EDIT, REINSTALL))).not.toContain('data-comp="drill-hidden"');
+  });
+
+  it("hint.onceTheWrapperIsRepaired.hasNone", () => {
+    expect(panel(play(PRESET, EDIT, REINSTALL, RESTORE, REINSTALL))).not.toContain('data-comp="drill-hidden"');
+  });
+
+  it("hint.onceTheLayerIsSwitchedBack.hasNone", () => {
+    expect(panel(play(PRESET, EDIT, REINSTALL, PRESET))).not.toContain('data-comp="drill-hidden"');
+  });
+
+  it("hint.theMarkup.followsTheDrillMovesSoThePressedButtonDoesNotShift", () => {
+    const html = panel(play(PRESET, EDIT, REINSTALL));
+
+    expect(html.indexOf('data-comp="drill-hidden"')).toBeGreaterThan(html.lastIndexOf("</button>"));
   });
 });
 

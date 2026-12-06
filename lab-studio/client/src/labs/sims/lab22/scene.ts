@@ -200,6 +200,17 @@ export function drillStage(scene: Scene): 0 | 1 | 2 | 3 | 4 {
   return scene.sawBrokenInstall ? 4 : 0;
 }
 
+/**
+ * The installed wrapper has lost its token and nothing on screen shows it, because plan-template does not read it: the fixture
+ * preset is off for plan-template, or a project override sits above it. It does not depend on which template is in view, as
+ * the drill is always on screen.
+ */
+export const breakHidden = (scene: Scene): boolean =>
+  !scene.installedHasToken && resolveLayers(PLAN, layersFor(scene, PLAN)).warnings.length === 0;
+
+/** Why a broken wrapper changed nothing, and what to switch, for the drill panel and for a screen reader. */
+export const HIDDEN_BREAK_NOTE = `The installed wrapper is broken, but plan-template is not reading it. Switch ${LAYER_LABELS.preset} on, and ${LAYER_LABELS.override} off, for plan-template to see the break.`;
+
 // ── what a screen reader is told ───────────────────────────────────────────────
 
 function outcome(resolution: Resolution): string {
@@ -231,7 +242,11 @@ function actionNote(prev: Scene, next: Scene, action: Action): string {
   }
 }
 
-/** The sentence announced after a move: what was done, then what the template now resolves to. */
+/**
+ * The sentence announced after a move: what was done, what the template now resolves to, and, the moment a broken wrapper
+ * becomes one nothing reads, why the result shows no break.
+ */
 export function announcement(prev: Scene, next: Scene, action: Action): string {
-  return `${actionNote(prev, next, action)} ${outcome(resolveScene(next))}`.trim();
+  const hidden = breakHidden(next) && !breakHidden(prev) ? HIDDEN_BREAK_NOTE : "";
+  return `${actionNote(prev, next, action)} ${outcome(resolveScene(next))} ${hidden}`.trim();
 }

@@ -1,10 +1,19 @@
 import { CORE_TOKEN, PRESET, PRESET_TEMPLATES } from "./fixture.js";
-import { DRILL_STEPS, cycleComplete, drillStage, type Action, type Scene } from "./scene.js";
+import {
+  DRILL_STEPS,
+  HIDDEN_BREAK_NOTE,
+  breakHidden,
+  cycleComplete,
+  drillStage,
+  type Action,
+  type Scene,
+} from "./scene.js";
 
 /**
  * The failure drill. Spec Kit copies a preset into the project when it is installed, and resolves from that copy, so editing
  * the fixture does nothing until the preset is reinstalled. Two files are shown, each with the state of its {CORE_TEMPLATE},
- * and the three moves: edit the source, restore it, reinstall.
+ * and the three moves: edit the source, restore it, reinstall. When the installed wrapper is broken but plan-template does not
+ * read it (the preset off, or an override on top), one line says why the result shows no break.
  */
 
 const PLAN_FILE = PRESET_TEMPLATES["plan-template"].file;
@@ -91,6 +100,11 @@ export function DrillPanel({ scene, onAct }: { scene: Scene; onAct: (action: Act
           Reinstall
         </button>
       </div>
+      {breakHidden(scene) ? (
+        <span className="comp-hint" data-comp="drill-hidden">
+          {HIDDEN_BREAK_NOTE}
+        </span>
+      ) : null}
       <Progress scene={scene} />
       {cycleComplete(scene) ? (
         <span className="comp-done" data-comp="drill-done">

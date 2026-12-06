@@ -23,6 +23,7 @@ import {
 import {
   DRILL_STEPS,
   announcement,
+  breakHidden,
   cycleComplete,
   drillStage,
   initialScene,
@@ -477,6 +478,44 @@ describe("the drill when nothing reads the wrapper", () => {
   it("drill.anExtensionOnPlanTemplate.doesNotHideTheBreakSoTheCycleStillFinishes", () => {
     expect(cycleComplete(play(EXTENSION, EDIT, REINSTALL, RESTORE, REINSTALL))).toBe(true);
   });
+
+  describe("breakHidden: the installed wrapper is broken and nothing on screen shows it", () => {
+    it("breakHidden.theFirstView.isFalse", () => {
+      expect(breakHidden(initialScene)).toBe(false);
+    });
+
+    it.each(hiders)("breakHidden.%s.isTrueAfterTheBrokenReinstall", (_name, hide) => {
+      expect(breakHidden(play(hide, EDIT, REINSTALL))).toBe(true);
+    });
+
+    it.each(hiders)("breakHidden.%s.isFalseWhileOnlyTheSourceIsEditedBecauseTheInstalledCopyIsGood", (_name, hide) => {
+      expect(breakHidden(play(hide, EDIT))).toBe(false);
+    });
+
+    it("breakHidden.aBreakOnScreen.isFalse", () => {
+      expect(breakHidden(play(EDIT, REINSTALL))).toBe(false);
+    });
+
+    it.each(hiders)("breakHidden.%s.isFalseOnceTheLayerIsSwitchedBackAndTheBreakShows", (_name, hide) => {
+      expect(breakHidden(play(hide, EDIT, REINSTALL, hide))).toBe(false);
+    });
+
+    it.each(hiders)("breakHidden.%s.isFalseOnceTheWrapperIsRepaired", (_name, hide) => {
+      expect(breakHidden(play(hide, EDIT, REINSTALL, RESTORE, REINSTALL))).toBe(false);
+    });
+
+    it("breakHidden.aHiddenBreak.staysHiddenWhileAnotherTemplateIsInView", () => {
+      const scene = play(PRESET, EDIT, REINSTALL, { type: "select", template: "tasks-template" });
+
+      expect(breakHidden(scene)).toBe(true);
+    });
+
+    it("breakHidden.aBreakOnScreen.staysNotHiddenWhileAnotherTemplateIsInView", () => {
+      const scene = play(EDIT, REINSTALL, { type: "select", template: "spec-template" });
+
+      expect(breakHidden(scene)).toBe(false);
+    });
+  });
 });
 
 describe("announcement", () => {
@@ -520,6 +559,36 @@ describe("announcement", () => {
     const scene = play({ type: "select", template: "tasks-template" });
 
     expect(next(scene, { type: "strategy", strategy: "prepend" })).toContain("prepended before the base");
+  });
+
+  it("announcement.aBrokenReinstallNothingReads.saysWhyNothingChangedAndWhatToSwitch", () => {
+    const message = next(play({ type: "toggle", layer: "preset" }, EDIT), REINSTALL);
+
+    expect(message).toContain(
+      "The installed wrapper is broken, but plan-template is not reading it. Switch Fixture preset on, and Project override off, for plan-template to see the break.",
+    );
+  });
+
+  it("announcement.aLayerSwitchedOffOverABrokenInstall.saysTheWrapperIsNowHidden", () => {
+    const message = next(play(EDIT, REINSTALL), { type: "toggle", layer: "preset" });
+
+    expect(message).toContain("The installed wrapper is broken, but plan-template is not reading it.");
+  });
+
+  it("announcement.aBrokenReinstallOnScreen.doesNotSayItIsHidden", () => {
+    expect(next(play(EDIT), REINSTALL)).not.toContain("is not reading it");
+  });
+
+  it("announcement.aMoveWhileTheBreakIsStillHidden.doesNotSayItAgain", () => {
+    const hidden = play({ type: "toggle", layer: "preset" }, EDIT, REINSTALL);
+
+    expect(next(hidden, RESTORE)).not.toContain("is not reading it");
+  });
+
+  it("announcement.switchingTheLayerBackOverAHiddenBreak.readsTheWarningsNotTheHiddenNote", () => {
+    const hidden = play({ type: "toggle", layer: "preset" }, EDIT, REINSTALL);
+
+    expect(next(hidden, { type: "toggle", layer: "preset" })).toContain("2 warnings, and the composed preview is empty");
   });
 });
 
