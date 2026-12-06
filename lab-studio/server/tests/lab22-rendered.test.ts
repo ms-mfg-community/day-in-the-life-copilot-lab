@@ -200,6 +200,82 @@ describe("what the bench copy tells a learner", () => {
   });
 });
 
+describe("the explorer's markup", () => {
+  let explorer: string;
+
+  beforeAll(async () => {
+    const { Composition } = await vi.importActual<{ Composition: () => JSX.Element }>(
+      resolve(client, "labs/sims/lab22/Composition.tsx"),
+    );
+    explorer = renderToStaticMarkup(createElement(Composition));
+  });
+
+  /** Every button of the explorer: its text and its aria-pressed, in document order. */
+  const buttons = (): { text: string; pressed: string | undefined }[] =>
+    [...explorer.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map((match) => ({
+      text: plain(match[2] ?? ""),
+      pressed: /aria-pressed="(true|false)"/.exec(match[1] ?? "")?.[1],
+    }));
+
+  it("explorer.theFirstView.putsPlanTemplateAndTheFixturePresetOn", () => {
+    expect(buttons().filter((b) => b.pressed === "true").map((b) => b.text)).toEqual(["plan-template", "Fixture preset"]);
+  });
+
+  it("explorer.theChoices.areTheTemplatesTheLayersAndNoStrategyYet", () => {
+    expect(buttons().filter((b) => b.pressed !== undefined).map((b) => b.text)).toEqual([
+      "spec-template",
+      "plan-template",
+      "tasks-template",
+      "Fixture preset",
+      "Illustrative extension",
+      "Project override",
+    ]);
+  });
+
+  it("explorer.theDrillMoves.areThreePlainButtonsThatAreNotToggles", () => {
+    expect(buttons().filter((b) => b.pressed === undefined).map((b) => b.text)).toEqual([
+      "Edit source wrapper",
+      "Restore source wrapper",
+      "Reinstall",
+    ]);
+  });
+
+  it("explorer.everyButton.isATypeButtonSoItNeverSubmitsAForm", () => {
+    const all = [...explorer.matchAll(/<button\b([^>]*)>/g)].map((match) => match[1] ?? "");
+
+    expect(all.filter((attrs) => !/type="button"/.test(attrs))).toEqual([]);
+  });
+
+  it("explorer.eachGroupOfChoices.isLabelledByAnElementThatExists", () => {
+    const groups = [...explorer.matchAll(/<div[^>]*role="group"[^>]*>/g)].map((match) => match[0]);
+    const unlabelled = groups.filter((group) => {
+      const id = /aria-labelledby="([^"]+)"/.exec(group)?.[1];
+      const label = /aria-label="[^"]+"/.test(group);
+      return !label && !(id && explorer.includes(`id="${id}"`));
+    });
+
+    expect({ groups: groups.length, unlabelled }).toEqual({ groups: 3, unlabelled: [] });
+  });
+
+  it("explorer.theDrillProgress.marksTheNextStepAsCurrent", () => {
+    expect(explorer.match(/<li data-state="next" aria-current="step">([^<]*)</)?.[1]).toBe("Edit the source wrapper");
+  });
+
+  it("explorer.theResult.hasTheSeparatePiecesTheAcceptanceTestsReadByName", () => {
+    expect(
+      ["top-layer", "chain", "preview", "order", "drill", "drill-steps"].filter((hook) => !explorer.includes(`data-comp="${hook}"`)),
+    ).toEqual([]);
+  });
+
+  it("explorer.theFirstView.hasNoWarningsAndAComposedPreview", () => {
+    expect([explorer.includes('data-comp="warnings"'), explorer.includes('data-state="composed"')]).toEqual([false, true]);
+  });
+
+  it("explorer.theRepairedMessage.isNotShownBeforeTheDrillIsDone", () => {
+    expect(explorer.includes("Repaired")).toBe(false);
+  });
+});
+
 describe("the step leads with the interaction", () => {
   it("words.outsideTheDrawersAndThePrivilegeNote.stayWithinTheBudget", () => {
     const words = wordCount(visibleText(htmlOf(preset.body)));
