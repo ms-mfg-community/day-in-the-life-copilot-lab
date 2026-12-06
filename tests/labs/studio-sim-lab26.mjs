@@ -605,7 +605,7 @@ const visibleWords = (page) =>
     return { total, rows, chrome: total - rows };
   });
 
-test('lab26.a1.theStepStaysWithinTheWordBudgetAtTheStartAndWithTheInspectorOpen', async () => {
+test('lab26.a1.theStepStaysWithinTheWordBudgetAtTheStartAndWithTheInspectorOpen', async (t) => {
   const { page } = await openBoard();
   const counts = { start: await visibleWords(page) };
 
@@ -617,7 +617,7 @@ test('lab26.a1.theStepStaysWithinTheWordBudgetAtTheStartAndWithTheInspectorOpen'
   await button(page, 'Inspect #999').click();
   counts.hostileInspector = await visibleWords(page);
 
-  console.log(`lab26 visible words: ${JSON.stringify(counts)}`);
+  t.diagnostic(`lab26 visible words: ${JSON.stringify(counts)}`);
   assert.ok(counts.start.total >= 100, `the count is real: ${counts.start.total} words at the start`);
   // What the step itself says, with the board's rows set aside, stays lean in every state; the whole step is within the budget
   // at the start and after a filter, and with an inspector open, which the learner asked for, it has room for the inspector.

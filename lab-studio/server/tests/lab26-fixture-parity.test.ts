@@ -71,11 +71,11 @@ function filtersFor(board: BoardFixture): Filter[] {
 }
 
 describe("the bundled fixtures are the fixture files", () => {
-  it.each(FIXTURES)("fixture.$name.isItsJsonFileValueForValue", ({ file, board }) => {
+  it.each(FIXTURES)("fixture[$name].isItsJsonFileValueForValue", ({ file, board }) => {
     expect(board).toEqual(readJson(resolve(extension, file)));
   });
 
-  it.each(FIXTURES)("fixture.$name.isWhatTheRealLoaderReturnsPlusItsFixtureMode", async ({ file, board }) => {
+  it.each(FIXTURES)("fixture[$name].isWhatTheRealLoaderReturnsPlusItsFixtureMode", async ({ file, board }) => {
     const loaded = await real.loadFixtureBoard(resolve(extension, file));
 
     expect(loaded).toEqual({ mode: "fixture", ...board });
@@ -83,7 +83,7 @@ describe("the bundled fixtures are the fixture files", () => {
 });
 
 describe("the port makes the same decisions as lib/board.mjs", () => {
-  it.each(FIXTURES)("computeReadiness.$name.isTheRealReadinessEntryForEntry", ({ board }) => {
+  it.each(FIXTURES)("computeReadiness[$name].isTheRealReadinessEntryForEntry", ({ board }) => {
     expect(computeReadiness(board)).toEqual(real.computeReadiness(board));
   });
 
@@ -105,7 +105,7 @@ describe("the port makes the same decisions as lib/board.mjs", () => {
     expect(computeReadiness(board)).toEqual(real.computeReadiness(board));
   });
 
-  it.each(FIXTURES)("filterByLabel.$name.everyLabelAndSomeThatAreNot.isTheRealSubset", ({ board }) => {
+  it.each(FIXTURES)("filterByLabel[$name].everyLabelAndSomeThatAreNot.isTheRealSubset", ({ board }) => {
     const labels = [...labelsOf(board), ...labelsOf(board).map((label) => label.toUpperCase()), "", "no-such-label"];
 
     for (const label of labels) {
@@ -166,7 +166,7 @@ describe("the port encodes the way lib/render.mjs does", () => {
     }
   });
 
-  it.each(FIXTURES)("escapeHtml.$name.everyTitleLabelAndNameOnTheBoard.isTheRealEncoding", ({ board }) => {
+  it.each(FIXTURES)("escapeHtml[$name].everyTitleLabelAndNameOnTheBoard.isTheRealEncoding", ({ board }) => {
     const texts = textsOf(board);
 
     expect(texts.length).toBeGreaterThan(3);
@@ -201,7 +201,7 @@ describe("the rows are the rows renderBoard prints", () => {
       token: "tok",
     });
 
-  it.each(FIXTURES)("rowsOf.$name.everyFilter.isTheRealRendererRowForRow", ({ board }) => {
+  it.each(FIXTURES)("rowsOf[$name].everyFilter.isTheRealRendererRowForRow", ({ board }) => {
     for (const filter of filtersFor(board)) {
       const ours = rowsOf(board, filter);
       const html = render(board, ours.map((row) => row.issue));
@@ -221,7 +221,7 @@ describe("the rows are the rows renderBoard prints", () => {
     }
   });
 
-  it.each(FIXTURES)("rowsOf.$name.labelFilter.picksTheIssuesTheRealCanvasActionReturns", ({ board }) => {
+  it.each(FIXTURES)("rowsOf[$name].labelFilter.picksTheIssuesTheRealCanvasActionReturns", ({ board }) => {
     for (const label of labelsOf(board)) {
       const ours = rowsOf(board, { kind: "label", label }).map((row) => row.issue.number);
 
