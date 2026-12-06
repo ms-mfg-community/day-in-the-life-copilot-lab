@@ -1,0 +1,91 @@
+/* ───────── Lab 25 reference drawer (client/src/labs/sims/lab25/RecordSources.tsx) ─────────
+   The four record sources, the shared key and the guards, in step 2's closed drawer. The manual is narrower than the window: at 390 px it
+   is about 190 px wide and about 104 px of that is inside a drawer, while the table of four unbreakable names is 338 px wide whatever the
+   column is. So the wrapper is a size container. Its table stacks into cards under 400 px of container, and what is not the table breaks a
+   long key at its slashes, or anywhere, rather than push the manual sideways. Above 400 px the table is the manual's own table.
+   Same rules as console.css: every rule is scoped under .qref and out-ranks the manual's `.manual th`, `.manual td` and `.manual code`,
+   nothing is uppercased by this file, and nothing moves. Variables come from styles.css. */
+
+.qref {
+  min-width: 0;
+  /* The table answers to the width of this box, not the window's: the manual column is narrower than the window. */
+  container-type: inline-size;
+}
+
+/* The key example, the guards and every code in them break a long string at the edge of the column instead of overflowing it. */
+.qref > :not(.qref-grid) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A table name is a row header, which the manual would set as a small uppercase column title. It is the first cell of its row, as it was. */
+.qref .qref-grid tbody th {
+  padding: 7px 10px 7px 0;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  vertical-align: top;
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+/* ── a narrow column ─────────────────────────────────────────────────────────
+   Below 400 px of container the three columns have no room, so each row becomes a card: the table's name on top, then each cell under the
+   name of its column. The names are drawn from data-label, so a screen reader is not read them twice, and the header row is clipped, not
+   hidden: the table roles in the markup keep it for a screen reader. */
+
+@container (max-width: 400px) {
+  .qref .qref-grid,
+  .qref .qref-grid thead,
+  .qref .qref-grid tbody,
+  .qref .qref-grid tr,
+  .qref .qref-grid th,
+  .qref .qref-grid td {
+    display: block;
+  }
+
+  .qref .qref-grid {
+    margin: 10px 0;
+    overflow-wrap: anywhere;
+  }
+
+  .qref .qref-grid thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    border: 0;
+  }
+
+  .qref .qref-grid tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--paper-edge);
+  }
+
+  .qref .qref-grid tbody th,
+  .qref .qref-grid td {
+    padding: 1px 0;
+    border: 0;
+  }
+
+  .qref .qref-grid tbody th {
+    font-weight: 650;
+    color: var(--ink);
+  }
+
+  .qref .qref-grid td::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+}

@@ -2,6 +2,7 @@ import { FileCard, Note, Quiz, SpanTreeDiagram } from "./content";
 import type { SpanSpec, UnitSpec } from "./diagram-logic";
 import { Drawer, SimFrame } from "./kit";
 import { QueryConsole } from "./sims/lab25/QueryConsole";
+import { RecordSources } from "./sims/lab25/RecordSources";
 import type { Lab } from "./types";
 
 // quiz-authoring: balanced
@@ -158,71 +159,19 @@ export const lab25: Lab = {
             explain="The approval of record proves it: review-qa, reject, casey-qa, on the SHA of a recorded qa-review.md. A sessions row is usage and holds no verdict, and paused is logged for a reject and for a plain pause."
           />
           <Drawer title="Reference: record sources and guards">
-            <p>
-              Spans measure activity and cost, not SDLC outcomes. Lab 25
-              ingests four custom Log Analytics tables. Spans, stage events and
-              approvals carry the shared <code>correlation_key</code> (
-              <code>&lt;feature&gt;/&lt;stage&gt;/&lt;task&gt;/&lt;run&gt;</code>
-              ); the step log carries only its <code>RunId</code>. The
-              provenance query is a union grouped by that key, not a four-way
-              join.
-            </p>
-            <table>
-              <thead>
-                <tr>
-                  <th>Table</th>
-                  <th>Source</th>
-                  <th>What it answers</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>
-                    <code>CopilotSpans_CL</code>
-                  </td>
-                  <td>Copilot OTel exporter</td>
-                  <td>
-                    Root-only AIC per task, model usage, tool error rates
-                  </td>
-                </tr>
-                <tr>
-                  <td>
-                    <code>SdlcStageEvents_CL</code>
-                  </td>
-                  <td>
-                    <code>stage-events/*.jsonl</code>
-                  </td>
-                  <td>Stage transitions, rework counts, artifact blob SHAs</td>
-                </tr>
-                <tr>
-                  <td>
-                    <code>SdlcStepLog_CL</code>
-                  </td>
-                  <td>
-                    Spec Kit <code>log.jsonl</code>
-                  </td>
-                  <td>Dwell time per step attempt (p50)</td>
-                </tr>
-                <tr>
-                  <td>
-                    <code>SdlcApprovals_CL</code>
-                  </td>
-                  <td>Authentic PR reviews/comments</td>
-                  <td>True QA reject rate and spec-scope escalations</td>
-                </tr>
-              </tbody>
-            </table>
-            <Note tone="warn">
-              <strong>Three statistical &amp; operational guards:</strong> (1)
-              any window with fewer than 5 observations is flagged{" "}
-              <code>insufficient-sample</code> rather than declared an
-              improvement; (2) Azure Monitor rewrites{" "}
-              <code>TimeGenerated</code> older than 2 days on ingestion, so
-              replay historical fixtures with <code>--restamp</code>; (3)
-              telemetry strings (tool names, paths) are untrusted input and
-              must be redacted against a safe identifier pattern before
-              reaching the improvement workflow prompt.
-            </Note>
+            <RecordSources>
+              <Note tone="warn">
+                <strong>Three statistical &amp; operational guards:</strong> (1)
+                any window with fewer than 5 observations is flagged{" "}
+                <code>insufficient-sample</code> rather than declared an
+                improvement; (2) Azure Monitor rewrites{" "}
+                <code>TimeGenerated</code> older than 2 days on ingestion, so
+                replay historical fixtures with <code>--restamp</code>; (3)
+                telemetry strings (tool names, paths) are untrusted input and
+                must be redacted against a safe identifier pattern before
+                reaching the improvement workflow prompt.
+              </Note>
+            </RecordSources>
           </Drawer>
         </>
       ),
