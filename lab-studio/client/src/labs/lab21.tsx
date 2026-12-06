@@ -161,7 +161,7 @@ export const lab21: Lab = {
         <>
           <SimFrame
             title="AI Controls: managed settings"
-            intro="Publish, try internal vs unreviewed, remove one before and after publishing, then test []. Last, flip SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0 below."
+            intro="Publish, try internal vs unreviewed, remove one before and after publishing, then test []. Last, flip the Spec Kit launch toggle below."
           >
             <PolicyConsole />
             <LaunchPreview />

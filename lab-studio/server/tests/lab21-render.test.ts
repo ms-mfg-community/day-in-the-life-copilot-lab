@@ -297,7 +297,16 @@ describe("the lockdown step is the console, then the quiz", () => {
     expect(intro).toContain("unreviewed");
     expect(intro).toContain("before and after publishing");
     expect(intro).toContain("[]");
-    expect(intro).toContain("SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0");
+    expect(intro).toContain("Spec Kit launch toggle");
+  });
+
+  it("lockdown.theIntroCarriesNoUnbreakableTokenThatWouldWidenTheNarrowManual", () => {
+    // The intro is a plain string, so it cannot wrap a long word. At 390 px the manual column is about 190 px wide, and
+    // SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0 in it made the whole manual scroll sideways. The toggle's own button carries that name.
+    const intro = String((elements(lockdown.body).find((element) => nameOf(element) === "SimFrame")?.props as { intro?: string }).intro ?? "");
+
+    expect(intro).not.toContain("SPECKIT_COPILOT_ALLOW_ALL_TOOLS");
+    for (const word of intro.split(/\s+/)) expect(word.length, `"${word}" cannot wrap`).toBeLessThanOrEqual(20);
   });
 
   it("lockdown.theConsoleComesFirstThenTheQuiz", () => {

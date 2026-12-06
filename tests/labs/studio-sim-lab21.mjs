@@ -1253,6 +1253,7 @@ for (const [label, size] of [['454px-column', { width: 654, height: 900 }], ['39
     try {
       const page = await openStep(narrow, studio.base, { lab: 21, stepIdx: LOCKDOWN });
       if (label === '454px-column') assert.ok(Math.abs((await page.locator('.manual').evaluate((el) => el.clientWidth)) - 454) <= 2, 'this window gives the ~454 px manual column');
+      assert.deepEqual(await overflow(page), { sticking: [], manualScrollsSideways: false }, 'the console step as it opens, before any control is touched');
       await publishButton(page).click();
       await lockdownButton(page).click();
       await publishButton(page).click();
@@ -1264,6 +1265,7 @@ for (const [label, size] of [['454px-column', { width: 654, height: 900 }], ['39
       await shot(page, `lab21-width-${label}-console.png`);
 
       const bundle = await openStep(narrow, studio.base, { lab: 21, stepIdx: BUNDLE });
+      assert.deepEqual(await overflow(bundle), { sticking: [], manualScrollsSideways: false }, 'the bundle step as it opens, before any control is touched');
       await walkButton(bundle, 'Matches no skill').click();
       await walkNode(bundle, 'skill').click();
       await qaButton(bundle, 'Run evidence').click();
