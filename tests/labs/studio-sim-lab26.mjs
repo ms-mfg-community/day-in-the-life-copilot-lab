@@ -181,7 +181,7 @@ test('lab26.a1.3.theAgenticWorkflowsLabelShowsIssue53Only_andItStaysReadyAlthoug
   assert.equal(await summaryOf(page), 'Label agentic-workflows: 1 of 10 issues');
   assert.equal(
     squash(await sim(page).locator('[data-brd="hidden-dependency"]').innerText()),
-    '#53 is ready although #52 is hidden by this filter: readiness is computed on all 10 issues first.',
+    '#53 is ready because #52 is closed (hidden here, not absent) — readiness runs on all 10 issues first.',
   );
   assert.deepEqual(await pressedNames(page), ['EPIC-001 board', 'agentic-workflows'], 'the label is the one filter, so no state button reads as pressed');
   bench.assertNoBenchCalls();
@@ -221,13 +221,28 @@ for (const way of ['Click', 'Space', 'Enter']) {
   });
 }
 
-test('lab26.a1.theOpenFilterAlsoHidesIssue52_andSaysWhy', async () => {
+test('lab26.a1.theOpenFilterAlsoHidesIssue52_andExplainsDirectlyBelowTheSummary', async () => {
   const { page, bench } = await openBoard();
 
   await button(page, 'Open').click();
 
   assert.equal(await sim(page).locator('[data-brd-row="52"]').count(), 0, '#52 is closed, so Open hides it');
-  assert.match(await sim(page).locator('[data-brd="hidden-dependency"]').innerText(), /#53 is ready although #52 is hidden/);
+  assert.match(
+    await sim(page).locator('[data-brd="hidden-dependency"]').innerText(),
+    /#53 is ready because #52 is closed \(hidden here, not absent\)/,
+  );
+  const order = await sim(page).evaluate((frame) => {
+    const summary = frame.querySelector('[data-brd="summary"]');
+    const note = frame.querySelector('[data-brd="hidden-dependency"]');
+    const rows = frame.querySelector('[data-brd="rows"]');
+    const before = (a, b) => Boolean(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
+    return { summaryThenNote: before(summary, note), noteThenRows: before(note, rows) };
+  });
+  assert.deepEqual(
+    order,
+    { summaryThenNote: true, noteThenRows: true },
+    'the readiness explanation sits directly under the summary count, above the rows',
+  );
   await button(page, 'Closed').click();
   assert.equal(await sim(page).locator('[data-brd="hidden-dependency"]').count(), 0, 'Closed hides nothing a ready row needs');
   bench.assertNoBenchCalls();
@@ -386,7 +401,7 @@ test('lab26.a1.theStepCompletesOnlyAfterOpenClosedAndTheHostileRow_andResetKeeps
   assert.deepEqual(await progress(page), {}, 'Open alone does not complete it');
   await button(page, 'Closed').click();
   assert.deepEqual(await progress(page), {}, 'Open and Closed do not complete it');
-  assert.match(await sim(page).locator('[data-brd="todo"]').innerText(), /Applied Open[\s\S]*Applied Closed[\s\S]*Inspect #999 on the adversarial board/);
+  assert.match(await sim(page).locator('[data-brd="todo"]').innerText(), /Applied Open[\s\S]*Applied Closed[\s\S]*Adversarial: inspect #999/);
   await button(page, 'Adversarial board').click();
   assert.deepEqual(await progress(page), {}, 'loading the adversarial board does not complete it');
   assert.match(await card.innerText(), /Finish the simulation above/);
@@ -457,7 +472,7 @@ test('lab26.a1.aFilterNeverCompletesItAndInspectingAnotherRowDoesNotCountForTheH
   await button(page, 'Inspect #59').click();
 
   assert.deepEqual(await progress(page), {}, 'inspecting benign rows does not complete the step');
-  assert.match(await sim(page).locator('[data-brd="todo"]').innerText(), /Inspect #999 on the adversarial board/);
+  assert.match(await sim(page).locator('[data-brd="todo"]').innerText(), /Adversarial: inspect #999/);
   bench.assertNoBenchCalls();
 });
 
@@ -720,6 +735,30 @@ const trustBodyText = (page) =>
   });
 
 const TRUST = 'lab26/trust';
+
+test('lab26.a4.trustTeachesSaveVsPublishAndTheTokenBeforeTheQuiz_andStaysUnder250Words', async (t) => {
+  const page = await openStep(context, studio.base, { lab: 26, stepIdx: 1 });
+  watchDialogs(page);
+  const bench = watchBench(page);
+
+  const words = await visibleWords(page);
+  t.diagnostic(`lab26/trust visible words: ${JSON.stringify(words)}`);
+  assert.ok(words.total <= 250, `trust step opens at ${words.total} visible words, over 250`);
+
+  const intro = squash(await page.locator('.manual-inner p').first().innerText());
+  assert.match(intro, /enterprise-sdlc-workbench/);
+  assert.match(intro, /per-instance capability token/);
+  assert.match(intro, /reversible local draft/);
+  assert.match(intro, /separate external GitHub write/);
+  assert.equal(/Every canvas extension in this repository/.test(intro), false);
+
+  const drawer = page.locator('details.kit-drawer', { hasText: 'Reference: five workbench security invariants' });
+  assert.equal(await drawer.count(), 1);
+  assert.equal(await drawer.getAttribute('open'), null, 'invariants drawer starts closed');
+  await drawer.locator('summary').click();
+  assert.match(await drawer.innerText(), /five canvas security invariants/);
+  bench.assertNoBenchCalls();
+});
 
 test('lab26.a4.beforeACorrectAnswerNoCompletionTextIsVisible_afterOneTheHandOffToLab27Is', async () => {
   const page = await openStep(context, studio.base, { lab: 26, stepIdx: 1 });

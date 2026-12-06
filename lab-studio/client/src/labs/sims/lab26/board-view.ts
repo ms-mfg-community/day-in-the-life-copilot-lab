@@ -173,10 +173,10 @@ export function encodedLine(report: EscapeReport): string {
 function todoOf(state: BoardState): TodoItem[] {
   const { seen } = state;
   return [
-    { text: seen.open ? "Applied Open" : "Apply Open", done: seen.open },
-    { text: seen.closed ? "Applied Closed" : "Apply Closed", done: seen.closed },
+    { text: seen.open ? "Applied Open" : "Apply Open (EPIC-001)", done: seen.open },
+    { text: seen.closed ? "Applied Closed" : "Apply Closed (EPIC-001)", done: seen.closed },
     {
-      text: seen.hostile ? `Inspected #${HOSTILE_ISSUE}` : `Inspect #${HOSTILE_ISSUE} on the adversarial board`,
+      text: seen.hostile ? `Inspected #${HOSTILE_ISSUE}` : `Adversarial: inspect #${HOSTILE_ISSUE}`,
       done: seen.hostile,
     },
   ];
@@ -185,7 +185,7 @@ function todoOf(state: BoardState): TodoItem[] {
 function noteOf(board: BoardFixture, rows: readonly Row[]): string | null {
   const hidden = hiddenDependency(board, rows);
   return hidden
-    ? `#${hidden.ready} is ready although #${hidden.hidden} is hidden by this filter: readiness is computed on all ${board.issues.length} issues first.`
+    ? `#${hidden.ready} is ready because #${hidden.hidden} is closed (hidden here, not absent) — readiness runs on all ${board.issues.length} issues first.`
     : null;
 }
 

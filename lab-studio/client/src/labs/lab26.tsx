@@ -43,15 +43,13 @@ export const lab26: Lab = {
       body: (
         <>
           <Note>
-            <strong>Privilege and admin boundary.</strong> The board below is a
-            simulation in your browser, so it needs no sign-in, no admin rights
-            and no <code>gh</code> calls. The optional filter you can write and
-            check on the bench also runs locally with no admin rights, against
-            frozen fixtures. Loading the extension in a real Copilot CLI or App
-            session needs an enterprise or organization admin to allow
-            project-scoped extensions. Live mode (<code>dryRun: false</code> on
-            dispatch, or <code>publish</code>) needs repository write permission
-            and an authenticated <code>gh</code>.
+            <strong>Privilege and admin boundary.</strong> This browser board
+            needs no sign-in, admin rights or <code>gh</code> calls; the
+            optional bench filter also runs locally against frozen fixtures.
+            Loading the extension in a real session needs org or enterprise
+            policy allowing project-scoped extensions, and live mode (
+            <code>dryRun: false</code> or <code>publish</code>) needs repository
+            write permission and an authenticated <code>gh</code>.
           </Note>
           <Figure
             figure={TRACK5_FIGURES.lab26}
@@ -166,14 +164,20 @@ export const lab26: Lab = {
       body: (
         <>
           <p>
-            Every canvas extension in this repository enforces five security
-            invariants between the rendered HTML iframe and the extension host:
+            In <code>enterprise-sdlc-workbench</code>, the canvas iframe is
+            read-only: the extension host runs every action and checks a
+            per-instance capability token to confirm the request came from the
+            open panel. In <code>release-composer</code>,{" "}
+            <code>save_draft</code> updates a reversible local draft file, while{" "}
+            <code>publish</code> is a separate external GitHub write.
           </p>
-          <Snippet title="five canvas security invariants">{`1. Read-only iframe: all gh / dotnet calls run in the extension host, never in the page
+          <Drawer title="Reference: five workbench security invariants">
+            <Snippet title="five canvas security invariants">{`1. Read-only iframe: all gh / dotnet calls run in the extension host, never in the page
 2. Capability token: mutating actions (dispatch, save_draft, publish) require window.CAPABILITY_TOKEN
 3. Escape untrusted text: issue titles and labels pass through escapeHtml() before rendering
 4. Dry-run by default: dispatch defaults to dryRun: true and uses an idempotent marker comment
 5. Explicit mode badge: Fixture vs. Live mode is visibly labeled with capturedAt provenance`}</Snippet>
+          </Drawer>
           <Quiz
             stepKey="lab26/trust"
             question="Why does the release-composer canvas expose save_draft and publish as two separate actions, and require a capability token on both?"

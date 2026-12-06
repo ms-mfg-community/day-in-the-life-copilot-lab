@@ -423,9 +423,9 @@ describe("the board at the start, as the step renders it", () => {
     expect(todo).toContain("To finish this step");
     expect(todo.match(/data-done="false"/g)).toHaveLength(3);
     expect(todo).not.toContain('data-done="true"');
-    expect(todo).toContain("Apply Open");
-    expect(todo).toContain("Apply Closed");
-    expect(todo).toContain("Inspect #999 on the adversarial board");
+    expect(todo).toContain("Apply Open (EPIC-001)");
+    expect(todo).toContain("Apply Closed (EPIC-001)");
+    expect(todo).toContain("Adversarial: inspect #999");
   });
 
   it("bundledLine.saysTheHelpersAreTheBundledExampleNotTheLearnersWorkspaceCode_andThatOpenAndClosedAreTheFilterTheShippedBoardLacks", () => {
@@ -682,6 +682,18 @@ describe("lab26/trust hands the learner on only once the quiz is answered", () =
     const source = readFileSync(resolve(client, "labs/lab26.tsx"), "utf8");
 
     expect(source.split(/\r?\n/)).toContain("// quiz-authoring: balanced");
+  });
+
+  it("body.teachesSaveVsPublishAndTheCapabilityTokenBeforeTheQuiz_scopedToThisWorkbench", () => {
+    const markup = html(step(TRUST).body);
+    const beforeQuiz = markup.slice(0, markup.indexOf('<div class="quiz">'));
+
+    expect(beforeQuiz).not.toContain("Every canvas extension in this repository");
+    expect(beforeQuiz).toContain("enterprise-sdlc-workbench");
+    expect(beforeQuiz).toContain("reversible local draft");
+    expect(beforeQuiz).toContain("separate external GitHub write");
+    expect(beforeQuiz).toContain("per-instance capability token");
+    expect(beforeQuiz).toContain('<details class="kit-drawer"><summary>Reference: five workbench security invariants</summary>');
   });
 
   it("body.keepsTheFiveInvariantsAboveTheQuiz", () => {

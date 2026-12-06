@@ -36,12 +36,12 @@ export function Board(): JSX.Element {
       <p className="brd-summary" data-brd="summary">
         {view.summary}
       </p>
-      <RowList view={view} act={act} />
       {view.note ? (
         <p className="brd-aside" data-brd="hidden-dependency">
           {view.note}
         </p>
       ) : null}
+      <RowList view={view} act={act} />
       <p className="brd-bundled" data-brd="bundled">
         computeReadiness, filterByLabel and escapeHtml are the bundled example, not your workspace code. Open and Closed
         are filterByState, which the shipped board lacks until you add it.

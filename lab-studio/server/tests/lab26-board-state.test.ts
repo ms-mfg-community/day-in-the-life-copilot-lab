@@ -101,9 +101,9 @@ describe("the board at the start", () => {
     expect(view.note).toBeNull();
     expect(view.inspector).toBeNull();
     expect(view.todo).toEqual([
-      { text: "Apply Open", done: false },
-      { text: "Apply Closed", done: false },
-      { text: "Inspect #999 on the adversarial board", done: false },
+      { text: "Apply Open (EPIC-001)", done: false },
+      { text: "Apply Closed (EPIC-001)", done: false },
+      { text: "Adversarial: inspect #999", done: false },
     ]);
   });
 
@@ -259,14 +259,14 @@ describe("the All button", () => {
 });
 
 describe("the note about a hidden dependency", () => {
-  it("open.saysThat53IsReadyAlthough52IsHiddenBecauseReadinessIsComputedOnAllTenFirst", () => {
+  it("open.saysThat53IsReadyBecause52IsClosedAndNotAbsentAndReadinessRunsOnAllTenFirst", () => {
     expect(viewOf(run(filter(OPEN))).note).toBe(
-      "#53 is ready although #52 is hidden by this filter: readiness is computed on all 10 issues first.",
+      "#53 is ready because #52 is closed (hidden here, not absent) — readiness runs on all 10 issues first.",
     );
   });
 
   it("theLabel.saysTheSame", () => {
-    expect(viewOf(run(filter(label("agentic-workflows")))).note).toContain("#53 is ready although #52 is hidden");
+    expect(viewOf(run(filter(label("agentic-workflows")))).note).toContain("#53 is ready because #52 is closed (hidden here, not absent)");
   });
 
   it.each([["all", ALL], ["closed", CLOSED]])("%s.hasNoNote", (_name, to) => {
@@ -452,8 +452,8 @@ describe("completing the step", () => {
 
     expect(todo(run(filter(OPEN)))).toEqual([
       ["Applied Open", true],
-      ["Apply Closed", false],
-      ["Inspect #999 on the adversarial board", false],
+      ["Apply Closed (EPIC-001)", false],
+      ["Adversarial: inspect #999", false],
     ]);
     expect(todo(finish(filter(OPEN), filter(CLOSED)))).toEqual([
       ["Applied Open", true],
