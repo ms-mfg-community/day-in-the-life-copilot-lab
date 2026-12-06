@@ -1,13 +1,15 @@
 // The simulation kit's test page, served by tests/labs/helpers/kit-app-browser.ts as a virtual entry inside
 // lab-studio/client, so that react, zustand and the kit resolve to the app's own copies. Pick a fixture with
-// ?fixture=sim|flow|figure|bench. Nothing here is shipped: no lab uses the kit yet, so this is where its
+// ?fixture=sim|unbound|manual|flow|figure|bench. Nothing here is shipped: no lab uses the kit yet, so this is where its
 // components are mounted for a real browser. Fixtures hold only what a test needs to drive; the components'
 // behaviour is the kit's own.
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { BenchDrawer, Drawer, Figure, FlowStepper, SimFrame, TRACK5_FIGURES, useSim } from '/src/labs/kit/index.ts';
 import { Cmd, FileCard } from '/src/labs/content.tsx';
-import { SimDoneCard, VerifyCard } from '/src/components/Manual.tsx';
+import { labs } from '/src/labs/index.ts';
+import { useStudio } from '/src/store.ts';
+import { Manual, SimDoneCard, VerifyCard } from '/src/components/Manual.tsx';
 import '/src/styles.css';
 
 /** A child with state of its own and one button for each thing useSim offers. */
@@ -44,6 +46,22 @@ function SimFixture() {
       <VerifyCard verifyId="lab99/sim" stepKey="lab99/sim" optional />
     </>
   );
+}
+
+/** Give the real Manual a simulated version of an existing Verify step, in this test page only. */
+function seedManualFixture() {
+  const labIdx = 20;
+  const lab = labs[labIdx];
+  const [step, ...later] = lab.steps;
+  labs[labIdx] = {
+    ...lab,
+    steps: [{
+      ...step,
+      simCompletes: true,
+      body: <SimFrame title="Manual fixture" completesStep={step.key}><Counter /></SimFrame>,
+    }, ...later],
+  };
+  useStudio.getState().navigate({ labIdx, stepIdx: 0 });
 }
 
 /** A step's practice cards tucked into the bench drawer, and a plain drawer holding a reference table. */
@@ -139,6 +157,8 @@ function FlowFixture() {
 
 const FIXTURES = {
   sim: SimFixture,
+  unbound: () => <SimFrame title="Unbound fixture"><Counter /></SimFrame>,
+  manual: Manual,
   bench: BenchFixture,
   figure: FigureFixture,
   flow: FlowFixture,
@@ -147,4 +167,5 @@ const FIXTURES = {
 const name = new URL(location.href).searchParams.get('fixture') ?? 'sim';
 const Fixture = FIXTURES[name];
 if (!Fixture) throw new Error(`No kit fixture named ${name}`);
+if (name === 'manual') seedManualFixture();
 createRoot(document.getElementById('qa-root')).render(<Fixture />);
