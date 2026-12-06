@@ -364,26 +364,49 @@ test('cmdGuard.browser.aSessionThatWillNotExitSendsNothingMoreAndTheNoticeStaysS
   await notice.waitFor();
   const exit = notice.getByRole('button', { name: 'Exit the session and run ▸', exact: true });
 
-  // The connection drops as the session is asked to exit. The terminal says so.
+  // The connection drops as the session is asked to exit. The terminal says so, focus stays on retry, and the notice says nothing ran.
+  const contrast = await exit.evaluate((button) => {
+    const parse = (rgb) => rgb.match(/\d+/g).map(Number).slice(0, 3);
+    const lum = ([r, g, b]) => {
+      const ch = [r, g, b].map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+    };
+    const cs = getComputedStyle(button);
+    const l1 = lum(parse(cs.color));
+    const l2 = lum(parse(cs.backgroundColor));
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+  assert.ok(contrast >= 4.5, `Cmd recovery button contrast must meet AA (>= 4.5), got ${contrast.toFixed(2)}`);
+
   const letExitThrough = await failLine(page, '/exit');
-  await exit.click();
+  await exit.focus();
+  await page.keyboard.press('Enter');
   await page.locator('.terminal .term-line.error').first().waitFor();
   await page.waitForTimeout(500); // a card that carried on would have sent its two lines by now
   assert.deepEqual(bench.terminalLines(), ['copilot', '/exit'], 'only the failed /exit went out: no shell line became a prompt');
   assert.equal(await notice.count(), 1, 'the notice stays, so the learner can try again');
+  assert.match(await notice.innerText(), /Could not switch modes — nothing from this card ran\./);
+  assert.match(await card.locator('.cmd-live').textContent(), /Could not switch modes — nothing from this card ran\./);
+  assert.equal(await exit.evaluate((el) => document.activeElement === el), true, 'keyboard focus stays on retry after failure');
   assert.equal(await page.locator('.term-input-row.copilot').count(), 1, 'the session is still open');
-  assert.equal(await exit.isEnabled(), true, 'and its button is ready again');
+  assert.equal(await exit.getAttribute('aria-disabled'), null, 'and its button is ready again');
   await shot(page, 'F7-cmd-guard-exit-failed.png');
 
-  // Once the connection is back, the same button exits, then runs both lines in the shell.
+  // Once the connection is back, pressing Enter exits, runs both lines in the shell, and returns focus to the card.
   await letExitThrough();
   const read = page.waitForResponse((response) =>
     response.url().endsWith('/api/terminal') && response.request().postData()?.includes('cat .github/agents/planner.agent.md'));
-  await exit.click();
+  await page.keyboard.press('Enter');
   await read;
   assert.deepEqual(bench.terminalLines(), ['copilot', '/exit', '/exit', 'ls .github/agents', 'cat .github/agents/planner.agent.md']);
   assert.deepEqual(terminalModes(bench), ['shell', 'copilot', 'copilot', 'shell', 'shell']);
   assert.equal(await notice.count(), 0, 'the notice goes once the card can run');
+  const runBtn = card.getByRole('button', { name: 'Run it ▸', exact: true });
+  await page.waitForFunction((el) => document.activeElement === el, await runBtn.elementHandle());
+  assert.match(await card.locator('.cmd-live').textContent(), /Switched mode and ran the card\./);
 });
 
 test('cmdGuard.browser.aSessionThatWillNotStartSendsNothingMoreAndTheNoticeStaysSoTheLearnerCanTryAgain', async (t) => {

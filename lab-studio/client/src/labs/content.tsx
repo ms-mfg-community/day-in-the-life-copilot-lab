@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   insertFile,
   openWorkspaceFile,
@@ -6,7 +6,7 @@ import {
   runSequence,
 } from "../controller";
 import { useStudio } from "../store";
-import { CmdNotice, type CmdRefusal } from "./kit/CmdNotice";
+import { CmdNotice, SWITCH_FAILED_TEXT, type CmdRefusal } from "./kit/CmdNotice";
 import { planCmdRun, runAfterSwitch } from "./kit/cmd-plan";
 
 /** Building blocks the lab manuals are written with. */
@@ -61,23 +61,48 @@ export function Cmd({
   const busy = useStudio((s) => s.termBusy || s.copilotBusy);
   const mode = useStudio((s) => s.termMode);
   const setBenchTab = useStudio((s) => s.setBenchTab);
+  const runBtnRef = useRef<HTMLButtonElement>(null);
+  const confirmBtnRef = useRef<HTMLButtonElement>(null);
   const [refused, setRefused] = useState<CmdRefusal | null>(null);
+  const [switchFailed, setSwitchFailed] = useState(false);
+  const [statusMsg, setStatusMsg] = useState("");
   const plan = planCmdRun(lines, mode, Boolean(restart));
   // The notice belongs to the click that was refused: once the terminal is in a mode this card runs in, it goes.
   useEffect(() => {
-    if (plan.kind === "run") setRefused(null);
+    if (plan.kind === "run") {
+      setRefused(null);
+      setSwitchFailed(false);
+    }
   }, [plan.kind]);
   // The notice's button switches the terminal's mode and runs the card, unless the switch did not take: see runAfterSwitch.
   const confirm = (kind: CmdRefusal): void => {
+    if (busy) return;
     setBenchTab("terminal");
+    setSwitchFailed(false);
     void runAfterSwitch(kind === "needs-shell" ? "/exit" : "copilot", lines, {
       run: runSequence,
       mode: () => useStudio.getState().termMode,
+    }).then((ran) => {
+      if (ran) {
+        setSwitchFailed(false);
+        setStatusMsg("Switched mode and ran the card.");
+        requestAnimationFrame(() => runBtnRef.current?.focus());
+      } else {
+        setSwitchFailed(true);
+        setStatusMsg(SWITCH_FAILED_TEXT);
+        requestAnimationFrame(() => confirmBtnRef.current?.focus());
+      }
     });
   };
   const run = (): void => {
     if (plan.kind !== "run") {
       setRefused(plan.kind);
+      setSwitchFailed(false);
+      setStatusMsg(
+        plan.kind === "needs-shell"
+          ? "Not sent: you're inside a Copilot session. Use Exit the session and run to switch first."
+          : "Not sent: this card runs inside a Copilot session. Use Start a session and run to switch first.",
+      );
       return;
     }
     setBenchTab("terminal");
@@ -101,13 +126,22 @@ export function Cmd({
           .join("\n")}
       </pre>
       <div className="card-actions">
-        <button className="action run" disabled={busy} onClick={run}>
+        <button ref={runBtnRef} className="action run" disabled={busy} onClick={run}>
           Run it ▸
         </button>
       </div>
       {refused !== null && plan.kind === refused ? (
-        <CmdNotice kind={refused} busy={busy} onConfirm={() => confirm(refused)} />
+        <CmdNotice
+          kind={refused}
+          busy={busy}
+          failed={switchFailed}
+          confirmRef={confirmBtnRef}
+          onConfirm={() => confirm(refused)}
+        />
       ) : null}
+      <div className="cmd-live" role="status" aria-live="polite" aria-atomic="true">
+        {statusMsg}
+      </div>
     </div>
   );
 }

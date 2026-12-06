@@ -22,6 +22,7 @@ interface CmdProps {
 interface NoticeProps {
   kind: "needs-shell" | "needs-session";
   busy: boolean;
+  failed?: boolean;
   onConfirm: () => void;
 }
 
@@ -37,18 +38,18 @@ describe("the Cmd card and its notice", () => {
   });
 
   const card = (props: CmdProps): string => renderToStaticMarkup(createElement(Cmd, props));
-  const notice = (kind: NoticeProps["kind"], busy = false): string =>
-    renderToStaticMarkup(createElement(CmdNotice, { kind, busy, onConfirm: () => undefined }));
+  const notice = (kind: NoticeProps["kind"], busy = false, failed = false): string =>
+    renderToStaticMarkup(createElement(CmdNotice, { kind, busy, failed, onConfirm: () => undefined }));
 
-  it("cmd.beforeAnyClick.rendersExactlyAsItDidBeforeTheGuard", () => {
+  it("cmd.beforeAnyClick.rendersExactlyAsItDidBeforeTheGuardWithPersistentStatusRegion", () => {
     expect(card({ lines: ["node enterprise-harness-bundle/scripts/install.mjs"] })).toBe(
-      '<div class="snippet"><div class="snippet-head"><span>terminal</span></div><pre>$ node enterprise-harness-bundle/scripts/install.mjs</pre><div class="card-actions"><button class="action run">Run it ▸</button></div></div>',
+      '<div class="snippet"><div class="snippet-head"><span>terminal</span></div><pre>$ node enterprise-harness-bundle/scripts/install.mjs</pre><div class="card-actions"><button class="action run">Run it ▸</button></div><div class="cmd-live" role="status" aria-live="polite" aria-atomic="true"></div></div>',
     );
   });
 
   it("cmd.aLabelAndARestart.renderTheSameHeadAsBefore", () => {
     expect(card({ lines: ["copilot", "/extensions", "/exit"], label: "Inspect it", restart: true })).toBe(
-      '<div class="snippet"><div class="snippet-head"><span>Inspect it</span><span>restarts the session — /new if one is running</span></div><pre>$ copilot\ncopilot&gt; /extensions\ncopilot&gt; /exit</pre><div class="card-actions"><button class="action run">Run it ▸</button></div></div>',
+      '<div class="snippet"><div class="snippet-head"><span>Inspect it</span><span>restarts the session — /new if one is running</span></div><pre>$ copilot\ncopilot&gt; /extensions\ncopilot&gt; /exit</pre><div class="card-actions"><button class="action run">Run it ▸</button></div><div class="cmd-live" role="status" aria-live="polite" aria-atomic="true"></div></div>',
     );
   });
 
@@ -68,8 +69,18 @@ describe("the Cmd card and its notice", () => {
     );
   });
 
-  it("notice.whileTheTerminalIsBusy.disablesItsButton", () => {
-    expect(notice("needs-shell", true)).toContain('class="action run" disabled=""');
+  it("notice.afterAFailedSwitch.explainsThatNothingRanAndKeepsTheRetryButton", () => {
+    const html = notice("needs-shell", false, true);
+
+    expect(html).toContain("Could not switch modes — nothing from this card ran. Check the terminal and try again.");
+    expect(html).toContain(">Exit the session and run ▸</button>");
+  });
+
+  it("notice.whileTheTerminalIsBusy.usesAriaDisabledSoKeyboardFocusIsKept", () => {
+    const html = notice("needs-shell", true);
+
+    expect(html).toContain('class="action run" aria-disabled="true"');
+    expect(html).not.toContain(' disabled=""');
   });
 
   it("notice.theButtons.neverUseAnExactLabelOfCmdItself", () => {
