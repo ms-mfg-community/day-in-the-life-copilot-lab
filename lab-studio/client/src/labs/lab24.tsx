@@ -74,18 +74,23 @@ export const lab24: Lab = {
               </>
             }
           />
-          <SimFrame
-            title="Push a stage event, guard the hand-off"
-            completesStep="lab24/task-prompt"
-            intro={
-              <>
-                <strong>The tasks are ready. Who knows to review them?</strong>{" "}
-                Push a stage event, then tamper with the hand-off.
-              </>
-            }
-          >
-            <Funnel />
-          </SimFrame>
+          {/* ghcp-was-here: kit bug. SimFrame's completion chip is white-space: nowrap, so on a 390 px phone "✓ Step complete" is
+              wider than the frame's head and the frame scrolls sideways once the step is complete. fun-frame only scopes the fix
+              in sims/lab24/funnel.css; drop it and that rule when the kit's chip wraps by itself. */}
+          <div className="fun-frame">
+            <SimFrame
+              title="Push a stage event, guard the hand-off"
+              completesStep="lab24/task-prompt"
+              intro={
+                <>
+                  <strong>The tasks are ready. Who knows to review them?</strong>{" "}
+                  Push a stage event, then tamper with the hand-off.
+                </>
+              }
+            >
+              <Funnel />
+            </SimFrame>
+          </div>
           <Drawer title="Reference: the task-as-prompt contract">
             <p>
               To dispatch implementation tasks to agents without mid-session

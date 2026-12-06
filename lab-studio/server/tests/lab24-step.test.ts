@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Children, Fragment, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
@@ -218,6 +219,34 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
   it("body.visibleWordsOutsideDrawersAndThePrivilegeNote.stayUnderTheBudgetWithRoomForTheCompletionCards", () => {
     // The Manual adds a completion card and the optional Verify card (about 17 words) under the body; the target is about 250.
     expect(visibleWords(html(step(TASK_PROMPT).body))).toBeLessThanOrEqual(230);
+  });
+});
+
+describe("the kit's completion chip may wrap inside Lab 24's frame", () => {
+  // ghcp-was-here: kit bug. SimFrame's .sim-chip is white-space: nowrap, so "✓ Step complete" is wider than the frame's head in the
+  // 190 px manual column of a 390 px phone and the frame scrolls sideways once the step is complete. A stylesheet cannot be laid
+  // out here, so this checks the pair the workaround is made of (the wrapper and the rule scoped to it); the browser test in
+  // tests/labs/studio-sim-lab24.mjs measures that the frame fits.
+  const rulesTouchingTheChip = (): { selector: string; declarations: string }[] => {
+    const css = readFileSync(resolve(client, "labs/sims/lab24/funnel.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map((match) => ({ selector: (match[1] ?? "").trim(), declarations: match[2] ?? "" }))
+      .filter((rule) => rule.selector.includes("sim-chip"));
+  };
+
+  it("body.theSimFrame.sitsDirectlyInsideTheWrapperTheChipRuleIsScopedTo", () => {
+    expect(html(step(TASK_PROMPT).body)).toContain('<div class="fun-frame"><section class="sim-frame"');
+  });
+
+  it("css.theChipRule.letsTheChipWrapAndBreakAnywhere", () => {
+    const [rule] = rulesTouchingTheChip();
+
+    expect(rule?.declarations).toMatch(/white-space:\s*normal/);
+    expect(rule?.declarations).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+
+  it("css.theChipRule.reachesOnlyTheChipInsideLab24sOwnWrapperAndNeverAnotherLabsFrame", () => {
+    expect(rulesTouchingTheChip().map((rule) => rule.selector)).toEqual([".manual .fun-frame .sim-chip"]);
   });
 });
 

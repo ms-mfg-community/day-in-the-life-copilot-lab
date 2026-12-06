@@ -445,6 +445,43 @@ test('lab24.a1.theFunnelFitsTheManualColumnAndAPhoneWithNoHorizontalScroll', asy
   }
 });
 
+test('lab24.a1.completingTheStepAtPhoneWidthKeepsTheCompletionChipInsideTheFrame', async () => {
+  // Completing the step puts the kit's "✓ Step complete" chip in the frame's head. At 390 px the studio leaves the manual about
+  // 190 px, so that head is about 108 px wide, and a chip that does not wrap stuck out of the frame and made it scroll sideways.
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  try {
+    const page = await openStep(phone, studio.base, { lab: 24, stepIdx: 0 });
+    const bench = watchBench(page);
+    const fit = () =>
+      sim(page).evaluate((frame) => {
+        const edge = frame.getBoundingClientRect().right;
+        return {
+          sideways: frame.scrollWidth - frame.clientWidth,
+          beyondTheFrame: [...frame.querySelectorAll('*')]
+            .filter((element) => element.getBoundingClientRect().right > edge + 0.5)
+            .map((element) => `${element.tagName}.${element.className}`),
+        };
+      });
+    assert.deepEqual(await fit(), { sideways: 0, beyondTheFrame: [] }, 'the frame fits before the step is complete');
+
+    await button(page, 'Push signal').click();
+    await button(page, 'Change the assignee').click();
+    await button(page, 'Run the guard').click();
+    await button(page, 'Restore the computed proposal').click();
+    await liveSays(page, 'Step complete.');
+    assert.equal((await progress(page))[TASK_PROMPT], true);
+
+    const chip = sim(page).locator('.sim-chip');
+    assert.equal(squash(await chip.textContent()), '✓ Step complete', 'the chip is there, whole, and says so');
+    assert.deepEqual(await fit(), { sideways: 0, beyondTheFrame: [] }, 'the frame still fits with the chip in its head');
+    bench.assertNoBenchCalls();
+    await chip.scrollIntoViewIfNeeded();
+    await shot(page, 'lab24-390px-completion-chip-fits-the-frame.png');
+  } finally {
+    await phone.close();
+  }
+});
+
 test('lab24.a1.theStepStaysWithinAboutTwoHundredFiftyVisibleWordsInEveryState', async () => {
   const { page } = await openFunnel();
   const counts = { start: await visibleWords(page) };

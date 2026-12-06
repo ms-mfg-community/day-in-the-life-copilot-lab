@@ -311,6 +311,19 @@
   border-left-color: var(--fun-ok);
 }
 
+/* ── the kit's completion chip ────────────────────────────────────────────────
+   ghcp-was-here: kit bug. SimFrame's ".sim-chip" is white-space: nowrap, so "✓ Step complete" is about 132 px wide whatever room the
+   frame's head has. At 390 px the studio leaves the manual about 190 px and the head about 108 px, so the chip stuck out of the
+   frame by about 9 px and the frame scrolled sideways the moment the step was complete. Inside this lab's frame (lab24.tsx
+   wraps it in .fun-frame) the chip may wrap instead. It is one line wherever it fits, so wide columns look as they did. Drop this
+   rule and the wrapper when the kit's chip wraps by itself. */
+
+.manual .fun-frame .sim-chip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 /* On a phone the studio leaves the manual about 190 px beside its rail, so the nodes give up their indent and their padding. */
 @media (max-width: 640px) {
   .fun .fun-body {
