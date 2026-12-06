@@ -187,18 +187,15 @@ export const resolveScene = (scene: Scene): Resolution => resolveLayers(scene.te
 /** The drill is done once the learner has been shown the broken wrap and a reinstall has since put a good wrapper back. */
 export const cycleComplete = (scene: Scene): boolean => scene.sawBrokenInstall && scene.installedHasToken;
 
-export const DRILL_STEPS = ["Edit the source wrapper", "Reinstall", "Restore the token", "Reinstall"] as const;
+export const DRILL_STEPS = [
+  "Edit the source wrapper",
+  "Reinstall",
+  "Inspect the result, then restore the token",
+  "Reinstall",
+] as const;
 
-/**
- * How far along the drill the files are: 0 when both copies are good and no break has been seen, 1 once the source is edited,
- * 2 once a reinstall has copied the edit in, 3 once the source is restored, 4 once a second reinstall has put it right. It is
- * the next step to do, so it equals DRILL_STEPS.length when there is none.
- */
-export function drillStage(scene: Scene): 0 | 1 | 2 | 3 | 4 {
-  if (!scene.installedHasToken) return scene.sourceHasToken ? 3 : 2;
-  if (!scene.sourceHasToken) return 1;
-  return scene.sawBrokenInstall ? 4 : 0;
-}
+export const SHOW_BREAK_STEP = "Show the break (Fixture preset on, Project override off)";
+export const BROKEN_RESULT_SUMMARY = "Same chain. Two warnings. No composed output.";
 
 /**
  * The installed wrapper has lost its token and nothing on screen shows it, because plan-template does not read it: the fixture
@@ -207,6 +204,34 @@ export function drillStage(scene: Scene): 0 | 1 | 2 | 3 | 4 {
  */
 export const breakHidden = (scene: Scene): boolean =>
   !scene.installedHasToken && resolveLayers(PLAN, layersFor(scene, PLAN)).warnings.length === 0;
+
+/** The installed wrapper is broken and plan-template is actively reading it, so the two warnings and empty preview apply. */
+export const breakShown = (scene: Scene): boolean => !scene.installedHasToken && !breakHidden(scene);
+
+/** True while an unseen broken install is masked by layer switches, so the next action must reveal it before restoring. */
+const needsUnmask = (scene: Scene): boolean => breakHidden(scene) && !scene.sawBrokenInstall;
+
+/**
+ * How far along the drill the files are: 0 when both copies are good and no break has been seen, 1 once the source is edited,
+ * 2 once a reinstall has copied the edit in (or while an unseen break is masked by layer switches), 3 once the source is
+ * restored after the break is visible, 4 once a second reinstall has put it right. It is the next step to do, so it equals
+ * DRILL_STEPS.length when there is none.
+ */
+export function drillStage(scene: Scene): 0 | 1 | 2 | 3 | 4 {
+  if (!scene.installedHasToken) {
+    if (needsUnmask(scene)) return 2;
+    return scene.sourceHasToken ? 3 : 2;
+  }
+  if (!scene.sourceHasToken) return 1;
+  return scene.sawBrokenInstall ? 4 : 0;
+}
+
+/** The four checklist labels for the current scene: while an unseen break is masked, step 3 asks to show it instead of restoring. */
+export function drillLabels(scene: Scene): readonly [string, string, string, string] {
+  return needsUnmask(scene)
+    ? [DRILL_STEPS[0], DRILL_STEPS[1], SHOW_BREAK_STEP, DRILL_STEPS[3]]
+    : DRILL_STEPS;
+}
 
 /** Why a broken wrapper changed nothing, and what to switch, for the drill panel and for a screen reader. */
 export const HIDDEN_BREAK_NOTE = `The installed wrapper is broken, but plan-template is not reading it. Switch ${LAYER_LABELS.preset} on, and ${LAYER_LABELS.override} off, for plan-template to see the break.`;

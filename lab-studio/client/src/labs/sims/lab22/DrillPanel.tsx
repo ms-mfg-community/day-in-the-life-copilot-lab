@@ -1,9 +1,11 @@
 import { CORE_TOKEN, PRESET, PRESET_TEMPLATES } from "./fixture.js";
 import {
-  DRILL_STEPS,
+  BROKEN_RESULT_SUMMARY,
   HIDDEN_BREAK_NOTE,
   breakHidden,
+  breakShown,
   cycleComplete,
+  drillLabels,
   drillStage,
   type Action,
   type Scene,
@@ -45,9 +47,10 @@ function FileRow({
 
 function Progress({ scene }: { scene: Scene }): JSX.Element {
   const stage = drillStage(scene);
+  const labels = drillLabels(scene);
   return (
     <ol className="comp-steps" aria-label="Drill progress" data-comp="drill-steps">
-      {DRILL_STEPS.map((label, i) => {
+      {labels.map((label, i) => {
         const state = i < stage ? "done" : i === stage ? "next" : "todo";
         return (
           <li key={i} data-state={state} aria-current={state === "next" ? "step" : undefined}>
@@ -60,7 +63,15 @@ function Progress({ scene }: { scene: Scene }): JSX.Element {
   );
 }
 
-export function DrillPanel({ scene, onAct }: { scene: Scene; onAct: (action: Action) => void }): JSX.Element {
+export function DrillPanel({
+  scene,
+  onAct,
+  onInspectResult,
+}: {
+  scene: Scene;
+  onAct: (action: Action) => void;
+  onInspectResult?: () => void;
+}): JSX.Element {
   return (
     <section className="comp-drill" aria-label="Wrapper drill" data-comp="drill">
       <h3 className="comp-h">Wrapper drill</h3>
@@ -100,6 +111,16 @@ export function DrillPanel({ scene, onAct }: { scene: Scene; onAct: (action: Act
           Reinstall
         </button>
       </div>
+      {breakShown(scene) ? (
+        <div className="comp-broken-cue" data-comp="drill-broken">
+          <span>{BROKEN_RESULT_SUMMARY}</span>
+          {onInspectResult ? (
+            <button type="button" className="comp-jump" onClick={onInspectResult}>
+              Inspect result ↑
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {breakHidden(scene) ? (
         <span className="comp-hint" data-comp="drill-hidden">
           {HIDDEN_BREAK_NOTE}

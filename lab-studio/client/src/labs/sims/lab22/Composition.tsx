@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSim } from "../../kit";
 import { Controls } from "./Controls.js";
 import { DrillPanel } from "./DrillPanel.js";
@@ -15,6 +15,7 @@ import "./composition.css";
 export function Composition(): JSX.Element {
   const { announce, complete } = useSim();
   const [scene, setScene] = useState<Scene>(initialScene);
+  const resultRef = useRef<HTMLElement>(null);
 
   const act = (action: Action): void => {
     const next = reduce(scene, action);
@@ -23,11 +24,17 @@ export function Composition(): JSX.Element {
     if (!cycleComplete(scene) && cycleComplete(next)) complete();
   };
 
+  const inspectResult = (): void => {
+    if (scene.template !== "plan-template") act({ type: "select", template: "plan-template" });
+    resultRef.current?.scrollIntoView({ block: "start" });
+    resultRef.current?.focus();
+  };
+
   return (
     <div className="comp" data-comp="explorer">
       <Controls scene={scene} onAct={act} />
-      <ResultPanel resolution={resolveScene(scene)} />
-      <DrillPanel scene={scene} onAct={act} />
+      <ResultPanel resolution={resolveScene(scene)} panelRef={resultRef} />
+      <DrillPanel scene={scene} onAct={act} onInspectResult={inspectResult} />
     </div>
   );
 }

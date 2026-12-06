@@ -21,10 +21,14 @@ import {
   type Layer,
 } from "../../client/src/labs/sims/lab22/resolve.js";
 import {
+  BROKEN_RESULT_SUMMARY,
   DRILL_STEPS,
+  SHOW_BREAK_STEP,
   announcement,
   breakHidden,
+  breakShown,
   cycleComplete,
+  drillLabels,
   drillStage,
   initialScene,
   layersFor,
@@ -514,6 +518,62 @@ describe("the drill when nothing reads the wrapper", () => {
       const scene = play(EDIT, REINSTALL, { type: "select", template: "spec-template" });
 
       expect(breakHidden(scene)).toBe(false);
+    });
+  });
+
+  describe("breakShown and drillLabels: consistent cues when broken or masked", () => {
+    it("breakShown.isTrueOnlyWhenTheInstalledWrapperIsBrokenAndReadable", () => {
+      expect([
+        breakShown(initialScene),
+        breakShown(play(EDIT)),
+        breakShown(play(EDIT, REINSTALL)),
+        breakShown(play(EDIT, REINSTALL, RESTORE)),
+        breakShown(play(EDIT, REINSTALL, RESTORE, REINSTALL)),
+        breakShown(play(PRESET, EDIT, REINSTALL)),
+        breakShown(play(OVERRIDE, EDIT, REINSTALL)),
+        breakShown(play(PRESET, EDIT, REINSTALL, PRESET)),
+      ]).toEqual([false, false, true, true, false, false, false, true]);
+    });
+
+    it("brokenResultSummary.namesTheChainWarningsAndEmptyOutput", () => {
+      expect(BROKEN_RESULT_SUMMARY).toBe("Same chain. Two warnings. No composed output.");
+    });
+
+    it.each(hiders)("drillLabels.%s.replacesRestoreCueWithShowTheBreakWhileMasked", (_name, hide) => {
+      const masked = play(hide, EDIT, REINSTALL);
+
+      expect({ stage: drillStage(masked), next: drillLabels(masked).at(drillStage(masked)) }).toEqual({
+        stage: 2,
+        next: SHOW_BREAK_STEP,
+      });
+    });
+
+    it.each(hiders)("drillLabels.%s.staysOnShowTheBreakEvenIfSourceIsRestoredWhileStillMasked", (_name, hide) => {
+      const restoredWhileMasked = play(hide, EDIT, REINSTALL, RESTORE);
+
+      expect({
+        stage: drillStage(restoredWhileMasked),
+        next: drillLabels(restoredWhileMasked).at(drillStage(restoredWhileMasked)),
+      }).toEqual({
+        stage: 2,
+        next: SHOW_BREAK_STEP,
+      });
+    });
+
+    it.each(hiders)("drillLabels.%s.returnsToNormalStepsOnceTheBreakIsShown", (_name, hide) => {
+      const revealed = play(hide, EDIT, REINSTALL, hide);
+      const revealedAfterRestore = play(hide, EDIT, REINSTALL, RESTORE, hide);
+
+      expect({
+        revealed: { stage: drillStage(revealed), next: drillLabels(revealed).at(drillStage(revealed)) },
+        revealedAfterRestore: {
+          stage: drillStage(revealedAfterRestore),
+          next: drillLabels(revealedAfterRestore).at(drillStage(revealedAfterRestore)),
+        },
+      }).toEqual({
+        revealed: { stage: 2, next: DRILL_STEPS[2] },
+        revealedAfterRestore: { stage: 3, next: DRILL_STEPS[3] },
+      });
     });
   });
 });

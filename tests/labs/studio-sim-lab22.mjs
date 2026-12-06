@@ -513,6 +513,65 @@ test('A1.16 removing one of two masking layers does not show the broken wrap or 
   bench.assertNoBenchCalls();
 });
 
+test('A1.17 at the ~454 px column the broken drill shows an inline summary and Inspect result scrolls the warnings into view', async () => {
+  await context.close();
+  context = await browser.newContext({ viewport: { width: 1240, height: 680 } });
+  const page = await open();
+  const bench = watchBench(page);
+
+  await page.locator('[data-comp="drill"]').scrollIntoViewIfNeeded();
+  await button(page, 'Edit source wrapper').click();
+  await button(page, 'Reinstall').click();
+
+  const cue = page.locator('[data-comp="drill-broken"]');
+  assert.equal(await cue.count(), 1, 'inline summary appears in the drill right below Reinstall');
+  assert.match(await cue.innerText(), /Same chain\. Two warnings\. No composed output\./);
+  assert.equal(
+    await page.locator('[data-comp="drill-steps"] li[aria-current="step"]').innerText(),
+    'Inspect the result, then restore the token',
+  );
+  await shot(page, 'lab22-A1-17-broken-cue-in-drill.png');
+
+  await button(page, 'Inspect result ↑').click();
+  const resultBox = await page.locator('[data-comp="result"]').boundingBox();
+  assert.ok(resultBox && resultBox.y >= 0 && resultBox.y < 400, `result panel scrolled into view (y=${resultBox?.y})`);
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute('data-comp')),
+    'result',
+    'Inspect result moves focus to the result panel',
+  );
+  const running = await page.evaluate(() =>
+    document.getAnimations().filter((animation) => animation.effect?.target?.closest?.('.sim-frame')).length);
+  assert.equal(running, 0, 'Inspect result triggers no animation');
+  await shot(page, 'lab22-A1-17-inspect-result-focused.png');
+  bench.assertNoBenchCalls();
+});
+
+test('A1.18 when a broken wrap is masked, the checklist highlights Show the break instead of Restore the token', async () => {
+  for (const { control, slug } of HIDING_LAYERS) {
+    const page = await open();
+    const bench = watchBench(page);
+    await button(page, control).click();
+    await button(page, 'Edit source wrapper').click();
+    await button(page, 'Reinstall').click();
+
+    const current = page.locator('[data-comp="drill-steps"] li[aria-current="step"]');
+    assert.equal(await current.innerText(), 'Show the break (Fixture preset on, Project override off)');
+    assert.equal(await page.locator('[data-comp="drill-broken"]').count(), 0);
+    await shot(page, `lab22-A1-18-${slug}-masked-checklist.png`);
+
+    // Even if the learner restores the source while still masked, the checklist keeps pointing to Show the break.
+    await button(page, 'Restore source wrapper').click();
+    assert.equal(await current.innerText(), 'Show the break (Fixture preset on, Project override off)');
+
+    // Once the masking layer is toggled so the break appears, the inline summary shows and Reinstall becomes next.
+    await button(page, control).click();
+    assert.equal(await page.locator('[data-comp="drill-broken"]').count(), 1);
+    assert.equal(await current.innerText(), 'Reinstall');
+    bench.assertNoBenchCalls();
+  }
+});
+
 // ── A2: the animated figure ───────────────────────────────────────────────────
 
 test('A2.1 the figure sits after the privilege note, names its panels, and Enlarge, Esc and the text description work', async () => {

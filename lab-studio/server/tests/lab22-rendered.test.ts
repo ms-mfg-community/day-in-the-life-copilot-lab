@@ -278,12 +278,13 @@ describe("the explorer's markup", () => {
 });
 
 describe("the drill panel when nothing shows the break", () => {
-  type Panel = (props: { scene: Scene; onAct: (action: Action) => void }) => JSX.Element;
-  let panel: (scene: Scene) => string;
+  type Panel = (props: { scene: Scene; onAct: (action: Action) => void; onInspectResult?: () => void }) => JSX.Element;
+  let panel: (scene: Scene, onInspectResult?: () => void) => string;
 
   beforeAll(async () => {
     const { DrillPanel } = await vi.importActual<{ DrillPanel: Panel }>(resolve(client, "labs/sims/lab22/DrillPanel.tsx"));
-    panel = (scene) => renderToStaticMarkup(createElement(DrillPanel, { scene, onAct: () => undefined }));
+    panel = (scene, onInspectResult) =>
+      renderToStaticMarkup(createElement(DrillPanel, { scene, onAct: () => undefined, onInspectResult }));
   });
 
   const PRESET: Action = { type: "toggle", layer: "preset" };
@@ -298,11 +299,28 @@ describe("the drill panel when nothing shows the break", () => {
     ["thePresetSwitchedOff", PRESET],
     ["aProjectOverrideOn", OVERRIDE],
   ])("hint.%s.explainsWhyTheBrokenReinstallShowsNothingAndWhatToSwitch", (_name, hide) => {
-    const text = plain(panel(play(hide, EDIT, REINSTALL)));
+    const html = panel(play(hide, EDIT, REINSTALL), () => undefined);
+    const text = plain(html);
 
     expect(text).toContain(
       `${HINT} Switch Fixture preset on, and Project override off, for plan-template to see the break.`,
     );
+    expect(html.match(/<li data-state="next" aria-current="step">([^<]*)</)?.[1]).toBe(
+      "Show the break (Fixture preset on, Project override off)",
+    );
+    expect(html).not.toContain('data-comp="drill-broken"');
+  });
+
+  it("brokenCue.whenTheBreakIsVisible.showsTheInlineSummaryAndInspectJump", () => {
+    const html = panel(play(EDIT, REINSTALL), () => undefined);
+
+    expect(html).toContain('data-comp="drill-broken"');
+    expect(plain(html)).toContain("Same chain. Two warnings. No composed output.");
+    expect(plain(html)).toContain("Inspect result ↑");
+    expect(html.match(/<li data-state="next" aria-current="step">([^<]*)</)?.[1]).toBe(
+      "Inspect the result, then restore the token",
+    );
+    expect(html).not.toContain('data-comp="drill-hidden"');
   });
 
   it("hint.theFirstView.hasNone", () => {

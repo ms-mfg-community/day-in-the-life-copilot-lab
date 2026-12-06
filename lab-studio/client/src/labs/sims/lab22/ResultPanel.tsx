@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { CORE_TOKEN } from "./fixture.js";
 import { orderOf, visibleLines, type ChainEntry, type Resolution, type Segment } from "./resolve.js";
 
@@ -55,9 +56,21 @@ function Preview({ segments }: { segments: readonly Segment[] | null }): JSX.Ele
   );
 }
 
-export function ResultPanel({ resolution }: { resolution: Resolution }): JSX.Element {
+export function ResultPanel({
+  resolution,
+  panelRef,
+}: {
+  resolution: Resolution;
+  panelRef?: Ref<HTMLElement>;
+}): JSX.Element {
   return (
-    <section className="comp-result" aria-label={`Resolution of ${resolution.template}`} data-comp="result">
+    <section
+      ref={panelRef}
+      tabIndex={-1}
+      className="comp-result"
+      aria-label={`Resolution of ${resolution.template}`}
+      data-comp="result"
+    >
       <p className="comp-top" data-comp="top-layer">
         top layer from: <strong>{resolution.topSource}</strong>
       </p>
