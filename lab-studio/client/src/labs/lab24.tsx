@@ -220,10 +220,10 @@ export const lab24: Lab = {
               <code>review-plan</code> owner before QA resumes). Always re-run{" "}
               <code>qa-review</code> in a fresh session before{" "}
               <code>specify workflow resume</code>, cap rework at 2 rounds, and
-              on an optional live repository run install{" "}
-              <code>contoso-sdlc</code> (with its extension and presets) at the
-              repository root using root-relative <code>manifest</code> and{" "}
-              <code>registry</code> inputs.
+              on an optional live repository run install <code>contoso-sdlc</code>{" "}
+              (with its extension and presets) at the repository root using
+              root-relative <code>manifest</code> and <code>registry</code>{" "}
+              inputs.
             </p>
           </Drawer>
         </>
