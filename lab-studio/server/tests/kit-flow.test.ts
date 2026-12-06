@@ -30,10 +30,11 @@ interface State {
   selected: string | null;
   values: Record<string, string>;
   playing: boolean;
+  lastWalked: string | null;
 }
 
 type Action =
-  | { type: "select"; id: string }
+  | { type: "select"; id: string; order?: readonly string[] }
   | { type: "step"; delta: 1 | -1; order: readonly string[] }
   | { type: "set"; toggle: string; value: string }
   | { type: "play"; order: readonly string[] }
@@ -46,6 +47,7 @@ interface FlowLogic {
   resolveOrder: (nodes: readonly Node[], order: readonly string[] | undefined) => string[];
   initialValues: (toggles: readonly { id: string; choices: readonly { value: string }[]; initial?: string }[]) => Record<string, string>;
   initialFlowState: (toggles: readonly { id: string; choices: readonly { value: string }[]; initial?: string }[]) => State;
+  returnWalkTarget: (order: readonly string[], lastWalked: string | null) => string | undefined;
   flowReducer: (state: State, action: Action) => State;
   nodeStatus: (node: Node, outcome: Outcome | undefined) => { tag: string; tone: string | undefined };
   listedNodes: (nodes: readonly Node[], order: readonly string[]) => Node[];
@@ -103,6 +105,7 @@ describe("flow-logic", () => {
         selected: null,
         values: { policy: "list", prompt: "miss", bare: "" },
         playing: false,
+        lastWalked: null,
       });
     });
   });
@@ -258,6 +261,19 @@ describe("flow-logic", () => {
       expect(logic.edgesFrom(edges, "a").map((edge) => edge.to)).toEqual(["b", "d"]);
       expect(logic.edgesFrom(edges, "d")).toEqual([]);
     });
+
+    it("returnWalkTarget.returnsLastWalkedInOrderElseFirstWalkedStep", () => {
+      const partial = ["a", "b"];
+      const walked = run(fresh(), { type: "step", delta: 1, order: partial }, { type: "step", delta: 1, order: partial });
+      const offBranch = run(walked, { type: "select", id: "c", order: partial });
+
+      expect(offBranch.selected).toBe("c");
+      expect(offBranch.lastWalked).toBe("b");
+      expect(logic.returnWalkTarget(partial, offBranch.lastWalked)).toBe("b");
+      expect(logic.returnWalkTarget(partial, null)).toBe("a");
+      expect(logic.returnWalkTarget(partial, "c")).toBe("a");
+      expect(logic.returnWalkTarget([], null)).toBeUndefined();
+    });
   });
 });
 
@@ -342,7 +358,14 @@ describe("FlowStepper, rendered without a browser", () => {
 
     expect(html.match(/role="status" aria-live="polite" aria-atomic="true"/g)).toHaveLength(2);
     expect(html).toContain("Select a step, or press Next to walk the flow.");
-    expect(html).toContain('<strong>Outcome</strong> <span>Install allowed.</span>');
+    expect(html).toContain('<strong>Predicted outcome (current choices)</strong> <span>Install allowed.</span>');
+  });
+
+  it("render.theOperatingCue.appearsBeforeTheNodeList", () => {
+    const html = stepper();
+
+    expect(html.indexOf('class="flow-hint"')).toBeGreaterThan(-1);
+    expect(html.indexOf('class="flow-hint"')).toBeLessThan(html.indexOf('class="flow-nodes"'));
   });
 
   it("render.theWhatIfToggles.areLabelledGroupsWithOneButtonPressed", () => {

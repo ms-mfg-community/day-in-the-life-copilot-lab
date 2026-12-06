@@ -5,6 +5,7 @@ import {
   edgesFrom,
   listedNodes,
   nodeStatus,
+  returnWalkTarget,
   tabStopId,
   type FlowAction,
   type FlowEdge,
@@ -164,6 +165,7 @@ function Nodes({
   nodes,
   all,
   edges,
+  order,
   state,
   outcome,
   inspectorId,
@@ -172,6 +174,7 @@ function Nodes({
   nodes: readonly FlowNode[];
   all: readonly FlowNode[];
   edges: readonly FlowEdge[];
+  order: readonly string[];
   state: FlowState;
   outcome: FlowOutcome | undefined;
   inspectorId: string;
@@ -181,6 +184,9 @@ function Nodes({
   const stop = tabStopId(nodes, focused, state.selected);
   return (
     <div role="group" aria-label="Steps in order" data-flow-group="vertical">
+      <p className="flow-hint">
+        Use Up/Down arrows to move between steps, Enter or Space to inspect, or Prev and Next to walk in order.
+      </p>
       <ol className="flow-nodes">
         {nodes.map((node) => (
           <li key={node.id} className="flow-item">
@@ -190,7 +196,7 @@ function Nodes({
               selected={state.selected === node.id}
               tabStop={node.id === stop}
               inspectorId={inspectorId}
-              onSelect={() => dispatch({ type: "select", id: node.id })}
+              onSelect={() => dispatch({ type: "select", id: node.id, order })}
               onFocus={() => setFocused(node.id)}
             />
             <Connectors edges={edgesFrom(edges, node.id)} nodes={all} />
@@ -211,6 +217,8 @@ function Walk({
   dispatch: (action: FlowAction) => void;
 }): JSX.Element {
   const at = state.selected === null ? -1 : order.indexOf(state.selected);
+  const offWalk = state.selected !== null && at < 0;
+  const returnTarget = offWalk ? returnWalkTarget(order, state.lastWalked) : undefined;
   const canPrev = canStep(order, state.selected, -1);
   const canNext = canStep(order, state.selected, 1);
   // aria-disabled, not disabled: a button that cannot step stays where the keyboard left focus.
@@ -222,10 +230,21 @@ function Walk({
       <button type="button" className="flow-step flow-prev" aria-disabled={!canPrev} onClick={step(-1, canPrev)}>
         Prev
       </button>
-      <span className="flow-badge">{stepBadge(at < 0 ? null : at, order.length)}</span>
+      <span className="flow-badge">
+        {offWalk ? `Branch · outside ${order.length}-step walk` : stepBadge(at < 0 ? null : at, order.length)}
+      </span>
       <button type="button" className="flow-step flow-next" aria-disabled={!canNext} onClick={step(1, canNext)}>
         Next
       </button>
+      {returnTarget ? (
+        <button
+          type="button"
+          className="flow-return"
+          onClick={() => dispatch({ type: "select", id: returnTarget, order })}
+        >
+          Return to walk
+        </button>
+      ) : null}
       <button
         type="button"
         className="flow-play"
@@ -243,19 +262,43 @@ function Walk({
 function Inspector({
   id,
   node,
-  status,
+  outcome,
+  offWalk,
 }: {
   id: string;
   node: FlowNode | undefined;
-  status: string;
+  outcome: FlowOutcome | undefined;
+  offWalk: boolean;
 }): JSX.Element {
+  const override = node ? outcome?.nodes?.[node.id] : undefined;
   return (
     <div className="flow-inspector" id={id} role="status" aria-live="polite" aria-atomic="true">
       {node ? (
         <>
           <div className="flow-inspector-title">{node.title ?? node.label}</div>
-          {status ? <p className="flow-status">Status: {status}</p> : null}
-          <div className="flow-inspector-detail">{node.detail}</div>
+          {override ? (
+            <p className="flow-status">
+              For current choices: <span aria-hidden="true">{TONE_GLYPH[override.tone]} </span>
+              {override.tag}
+            </p>
+          ) : node.tag ? (
+            <p className="flow-status">Role: {node.tag}</p>
+          ) : null}
+          {offWalk ? (
+            <p className="flow-branch-note">
+              Outside the main walk — use Return to walk to resume Prev and Next.
+            </p>
+          ) : null}
+          <div className="flow-inspector-detail">
+            {override ? (
+              <>
+                <span className="flow-detail-label">Normal role: </span>
+                {node.detail}
+              </>
+            ) : (
+              node.detail
+            )}
+          </div>
         </>
       ) : (
         <p>Select a step, or press Next to walk the flow.</p>
@@ -300,6 +343,7 @@ export function FlowView(props: FlowViewProps): JSX.Element {
   const inspectorId = useId();
   const listed = listedNodes(nodes, order);
   const selected = nodes.find((node) => node.id === state.selected);
+  const offWalk = state.selected !== null && !order.includes(state.selected);
   return (
     <figure
       className={`flow${props.enlarged ? " is-enlarged" : ""}`}
@@ -315,12 +359,21 @@ export function FlowView(props: FlowViewProps): JSX.Element {
         <Toggles toggles={toggles} state={state} dispatch={dispatch} />
         {outcome ? (
           <div className="flow-outcome" role="status" aria-live="polite" aria-atomic="true">
-            <strong>Outcome</strong> <span>{outcome.text}</span>
+            <strong>Predicted outcome (current choices)</strong> <span>{outcome.text}</span>
           </div>
         ) : null}
-        <Nodes nodes={listed} all={nodes} edges={edges} state={state} outcome={outcome} inspectorId={inspectorId} dispatch={dispatch} />
+        <Nodes
+          nodes={listed}
+          all={nodes}
+          edges={edges}
+          order={order}
+          state={state}
+          outcome={outcome}
+          inspectorId={inspectorId}
+          dispatch={dispatch}
+        />
         <Walk order={order} state={state} dispatch={dispatch} />
-        <Inspector id={inspectorId} node={selected} status={selected ? nodeStatus(selected, outcome).tag : ""} />
+        <Inspector id={inspectorId} node={selected} outcome={outcome} offWalk={offWalk} />
         {props.enlarged ? null : <TextVersion nodes={listed} />}
       </div>
     </figure>

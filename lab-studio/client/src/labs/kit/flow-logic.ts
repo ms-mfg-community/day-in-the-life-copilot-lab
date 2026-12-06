@@ -72,10 +72,12 @@ export interface FlowState {
   selected: string | null;
   values: FlowValues;
   playing: boolean;
+  /** Last walked node inside `order`, so inspecting an off-walk branch can offer a one-click return. */
+  lastWalked: string | null;
 }
 
 export type FlowAction =
-  | { type: "select"; id: string }
+  | { type: "select"; id: string; order?: readonly string[] }
   | { type: "step"; delta: 1 | -1; order: readonly string[] }
   | { type: "set"; toggle: string; value: string }
   | { type: "play"; order: readonly string[] }
@@ -102,7 +104,15 @@ export function initialValues(toggles: readonly FlowToggle[]): FlowValues {
 }
 
 export function initialFlowState(toggles: readonly FlowToggle[]): FlowState {
-  return { selected: null, values: initialValues(toggles), playing: false };
+  return { selected: null, values: initialValues(toggles), playing: false, lastWalked: null };
+}
+
+/** Where "Return to walk" lands from an off-walk branch: the last walked step, else the start of `order`. */
+export function returnWalkTarget(
+  order: readonly string[],
+  lastWalked: string | null,
+): string | undefined {
+  return lastWalked !== null && order.includes(lastWalked) ? lastWalked : order[0];
 }
 
 /**
@@ -111,26 +121,35 @@ export function initialFlowState(toggles: readonly FlowToggle[]): FlowState {
  */
 export function flowReducer(state: FlowState, action: FlowAction): FlowState {
   switch (action.type) {
-    case "select":
-      return { ...state, selected: toggleSelection(state.selected, action.id), playing: false };
-    case "step":
-      return {
-        ...state,
-        selected: stepSelection(action.order, state.selected, action.delta),
-        playing: false,
-      };
+    case "select": {
+      const selected = toggleSelection(state.selected, action.id);
+      const lastWalked =
+        selected !== null && action.order?.includes(selected) ? selected : state.lastWalked;
+      return { ...state, selected, playing: false, lastWalked };
+    }
+    case "step": {
+      const selected = stepSelection(action.order, state.selected, action.delta);
+      const lastWalked =
+        selected !== null && action.order.includes(selected) ? selected : state.lastWalked;
+      return { ...state, selected, playing: false, lastWalked };
+    }
     case "set":
       return { ...state, values: { ...state.values, [action.toggle]: action.value } };
     case "play": {
       const first = action.order[0];
       if (first === undefined) return state;
       const restart = state.selected === null || !canStep(action.order, state.selected, 1);
-      return { ...state, selected: restart ? first : state.selected, playing: true };
+      const selected = restart ? first : state.selected;
+      const lastWalked =
+        selected !== null && action.order.includes(selected) ? selected : state.lastWalked;
+      return { ...state, selected, playing: true, lastWalked };
     }
     case "tick": {
       if (!state.playing) return state;
       const selected = stepSelection(action.order, state.selected, 1);
-      return { ...state, selected, playing: canStep(action.order, selected, 1) };
+      const lastWalked =
+        selected !== null && action.order.includes(selected) ? selected : state.lastWalked;
+      return { ...state, selected, playing: canStep(action.order, selected, 1), lastWalked };
     }
     case "pause":
       return { ...state, playing: false };

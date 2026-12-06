@@ -75,7 +75,9 @@ describe('SimFrame', () => {
 
     expect(await frame.locator('.badge.sim').textContent()).toBe('simulated');
     expect(await frame.getByRole('button', { name: 'Reset ↺', exact: true }).count()).toBe(1);
-    expect(await frame.locator('.sim-foot').textContent()).toBe('Simulated in your browser — nothing is installed, sent to GitHub or saved.');
+    expect(await frame.locator('.sim-foot').textContent()).toBe(
+      'Simulated in your browser — nothing is installed or sent to GitHub; only step progress is saved in this browser.',
+    );
     expect(await frame.locator('.sim-intro').textContent()).toBe('Add to the count, then finish.');
     expect(await frame.locator('.sim-chip').count()).toBe(0);
     await shot('SimFrame-fresh.png');
@@ -141,7 +143,9 @@ describe('SimFrame', () => {
     expect(await progress()).toEqual({ 'lab99/sim': true });
     expect(await page.locator('.sim-chip').count(), 'progress, and so the chip, survive a Reset').toBe(1);
     // "Step complete." was still waiting to be read when Reset spoke, so the region reads them together.
-    await page.waitForFunction(() => document.querySelector('.sim-live')?.textContent?.endsWith('Simulation reset.'));
+    await page.waitForFunction(() =>
+      document.querySelector('.sim-live')?.textContent?.endsWith('Simulation reset. Step progress kept.'),
+    );
   });
 
   it('can be reset from the keyboard alone', async () => {
@@ -482,14 +486,20 @@ describe('Figure and its Enlarge dialog', () => {
     expect(await dialogInsideViewport()).toBe(true);
   });
 
-  it('has no horizontal overflow at 390x844, with the figure closed or enlarged', async () => {
+  it('has no horizontal overflow at 390x844, with the figure closed, text description open, or enlarged', async () => {
     await open('figure', NARROW);
     await imageLoaded();
     expect(await overflowOf(['html', '.manual', 'figure.kit-figure'])).toEqual([]);
     await shot('Figure-closed-390x844.png', page.locator('figure.kit-figure'));
 
+    await page.locator('details.kit-figure-desc summary').click();
+    expect(await overflowOf(['html', '.manual', 'figure.kit-figure', 'details.kit-figure-desc', 'details.kit-figure-desc p'])).toEqual([]);
+
     await parts().enlarge.click();
     await parts().dialog.waitFor();
+    expect(await parts().dialog.locator('.kit-zoom-hint').textContent()).toBe(
+      'For labels, choose 100%, then scroll the image.',
+    );
     expect(await overflowOf(['dialog.kit-dialog'])).toEqual([]);
     expect(await dialogInsideViewport()).toBe(true);
     await shot('Figure-enlarged-390x844.png');
@@ -546,7 +556,7 @@ describe('FlowStepper', () => {
     expect(await selectedIds()).toEqual(['match']);
     expect(await inspector.locator('.flow-inspector-title').textContent()).toBe('Match a skill to the prompt');
     expect(await inspector.textContent()).toContain('qa-review is revealed only when the prompt matches its description.');
-    expect(await inspector.locator('.flow-status').textContent()).toBe('Status: matched');
+    expect(await inspector.locator('.flow-status').textContent()).toBe('For current choices: ✓ matched');
     expect(await badge()).toBe('Step 2 of 5');
     expect(await node('match').getAttribute('aria-controls')).toBe(await inspector.getAttribute('id'));
 
@@ -654,7 +664,8 @@ describe('FlowStepper', () => {
       nodes.filter((element) => (element.querySelector('.flow-tag')?.textContent?.replace(/[✓✕!i]/g, '').trim() ?? '') === '').length);
     expect(untagged, 'a tint without a word would be colour alone').toBe(0);
     await node('dispatch').click();
-    expect(await flow().locator('.flow-inspector .flow-status').textContent()).toBe('Status: skipped');
+    expect(await flow().locator('.flow-inspector .flow-status').textContent()).toBe('For current choices: ! skipped');
+    expect(await flow().locator('.flow-inspector .flow-inspector-detail').textContent()).toContain('Normal role:');
     await shot('FlowStepper-whatif-1440x1000.png');
   });
 
@@ -845,12 +856,15 @@ describe('FlowStepper: Play, reduced motion and Enlarge', () => {
     expect(await dialogInsideViewport()).toBe(true);
   });
 
-  it('has no horizontal overflow at 390x844, the stepper in the page or enlarged', async () => {
+  it('has no horizontal overflow at 390x844, the stepper in the page, text version open, or enlarged', async () => {
     await open('flow', { width: 390, height: 844 });
     await flow().locator('[data-flow-node="dispatch"]').click();
     await flow().locator('[data-flow-toggle="policy"][data-flow-choice="empty"]').click();
     expect(await overflowOf(['html', '.manual', 'figure.flow[data-flow-view="page"]'])).toEqual([]);
     await shot('FlowStepper-390x844.png', flowRoot());
+
+    await flow().locator('details.flow-text summary').click();
+    expect(await overflowOf(['html', '.manual', 'figure.flow[data-flow-view="page"]', 'details.flow-text'])).toEqual([]);
 
     await head().getByRole('button', { name: 'Enlarge ⤢', exact: true }).click();
     await page.getByRole('dialog').waitFor();
