@@ -62,22 +62,17 @@ export const lab26: Lab = {
               </>
             }
           />
-          {/* ghcp-was-here: kit bug. SimFrame's completion chip is white-space: nowrap, so on a 390 px phone "✓ Step complete" is
-              wider than the frame's head and the frame scrolls sideways once the step is complete. brd-frame only scopes the fix in
-              sims/lab26/board.css; drop it and that rule when the kit's chip wraps by itself. */}
-          <div className="brd-frame">
-            <SimFrame
-              title="The sdlc-board canvas"
-              completesStep="lab26/canvas"
-              intro={
-                <>
-                  <strong>Filter the board, then feed it a hostile title.</strong>
-                </>
-              }
-            >
-              <Board />
-            </SimFrame>
-          </div>
+          <SimFrame
+            title="The sdlc-board canvas"
+            completesStep="lab26/canvas"
+            intro={
+              <>
+                <strong>Filter the board, then feed it a hostile title.</strong>
+              </>
+            }
+          >
+            <Board />
+          </SimFrame>
           <Drawer title="Reference: canvases, modes and policy">
             <p>
               Lab 26 brings the enterprise harness onto an operator surface via

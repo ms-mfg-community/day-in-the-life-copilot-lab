@@ -614,31 +614,12 @@ describe("the simulation's source never turns a string into markup and never rea
   });
 });
 
-describe("the kit's completion chip may wrap inside Lab 26's frame", () => {
-  // ghcp-was-here: kit bug. SimFrame's .sim-chip is white-space: nowrap, so "✓ Step complete" is wider than the frame's head in the
-  // 190 px manual column of a 390 px phone and the frame scrolls sideways once the step is complete. A stylesheet cannot be laid
-  // out here, so this checks the pair the workaround is made of (the wrapper and the rule scoped to it); the browser test in
-  // tests/labs/studio-sim-lab26.mjs measures that the frame fits.
-  const rulesTouchingTheChip = (): { selector: string; declarations: string }[] => {
-    const css = readFileSync(resolve(sims, "board.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-      .map((match) => ({ selector: (match[1] ?? "").trim(), declarations: match[2] ?? "" }))
-      .filter((rule) => rule.selector.includes("sim-chip"));
-  };
+describe("the board stylesheet leaves the kit's completion chip to the kit", () => {
+  it("css.carriesNoLocalSimChipOverride", () => {
+    const css = readFileSync(resolve(sims, "board.css"), "utf8");
 
-  it("body.theSimFrame.sitsDirectlyInsideTheWrapperTheChipRuleIsScopedTo", () => {
-    expect(html(step(CANVAS).body)).toContain('<div class="brd-frame"><section class="sim-frame"');
-  });
-
-  it("css.theChipRule.letsTheChipWrapAndBreakAnywhere", () => {
-    const [rule] = rulesTouchingTheChip();
-
-    expect(rule?.declarations).toMatch(/white-space:\s*normal/);
-    expect(rule?.declarations).toMatch(/overflow-wrap:\s*anywhere/);
-  });
-
-  it("css.theChipRule.reachesOnlyTheChipInsideLab26sOwnWrapperAndNeverAnotherLabsFrame", () => {
-    expect(rulesTouchingTheChip().map((rule) => rule.selector)).toEqual([".manual .brd-frame .sim-chip"]);
+    expect(css).not.toContain("sim-chip");
+    expect(html(step(CANVAS).body)).not.toContain("brd-frame");
   });
 });
 
