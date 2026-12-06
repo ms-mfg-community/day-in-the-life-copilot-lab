@@ -3174,18 +3174,37 @@ function yamlScalar(raw: string): string {
 }
 
 /**
- * Every `on_reject:` value in the overlay, in file order. The key itself may be quoted or have a space before its colon.
- * A value this cannot make sense of (a list, say) is still returned as written, never skipped: a line that is not read is
- * a line that is not judged, and that is how a quoted `rework` once got through `run` and the verifier.
+ * Every `on_reject:` value in the overlay, in file order. The key itself may be quoted or have a space before its colon,
+ * and an empty inline value falls through to the next more-indented non-comment line, as in block-style YAML.
+ * Any value outside the allowed scalars is returned as written so `overlayPolicyProblems` judges it rather than skipping it.
  * Like the anchors check, it reads block-style lines, one key to a line, as the overlay card writes them: an `on_reject`
  * inside a one-line `{ ... }` mapping is not seen.
  */
 function onRejectValues(yml: string): string[] {
-  return [
-    ...yml.matchAll(
-      /^[ \t]*(?:"on_reject"|'on_reject'|on_reject)[ \t]*:[ \t]*(.*)$/gm,
-    ),
-  ].map((m) => yamlScalar(m[1] ?? ""));
+  const lines = yml.split(/\r?\n/);
+  const values: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = /^([ \t]*)(?:"on_reject"|'on_reject'|on_reject)[ \t]*:[ \t]*(.*)$/.exec(lines[i] ?? "");
+    if (!match) continue;
+    const raw = (match[2] ?? "").replace(/(?:^|\s)#.*$/, "").trim();
+    if (raw !== "") {
+      values.push(yamlScalar(match[2] ?? ""));
+      continue;
+    }
+    const keyIndent = (match[1] ?? "").length;
+    let wrapped = "";
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const next = lines[j] ?? "";
+      if (/^[ \t]*(?:#.*)?$/.test(next)) continue;
+      const valMatch = /^([ \t]*)(.*)$/.exec(next);
+      if (valMatch && (valMatch[1] ?? "").length > keyIndent) {
+        wrapped = yamlScalar(valMatch[2] ?? "");
+      }
+      break;
+    }
+    values.push(wrapped);
+  }
+  return values;
 }
 
 /**

@@ -230,10 +230,14 @@ describe("a quoted or spaced on_reject is the same gate policy as a bare one", (
     ["double quotes", reviewQaOnly('on_reject: "rework"'), "rework"],
     ["single quotes", reviewQaOnly("on_reject: 'rework'"), "rework"],
     ["double quotes and a trailing comment", reviewQaOnly('on_reject: "rework" # sent back'), "rework"],
+    ["whitespace inside a quoted retry", reviewQaOnly('on_reject: " retry "'), " retry "],
     ["a quoted key", reviewQaOnly('"on_reject": rework'), "rework"],
     ["a space before the colon", reviewQaOnly("on_reject : rework"), "rework"],
     ["double quotes and Windows line endings", crlf(reviewQaOnly('on_reject: "rework"')), "rework"],
     ["a list instead of one word", reviewQaOnly("on_reject: [retry]"), "[retry]"],
+    ["a wrapped indented rework on the next line", reviewQaOnly("on_reject:\n        rework"), "rework"],
+    ["a wrapped quoted rework on the next line", reviewQaOnly('on_reject:\n        "rework"'), "rework"],
+    ["an empty on_reject followed by a sibling key", reviewQaOnly("on_reject:"), ""],
   ];
 
   it.each(REFUSED)("refused.%s.resolvePassesRunRefusesAndWritesNoRunStateAndVerifyFails", (_name, yml, found) => {
@@ -260,6 +264,8 @@ describe("a quoted or spaced on_reject is the same gate policy as a bare one", (
     ["a space before the colon", everyGate("on_reject : retry")],
     ["double quotes and Windows line endings", crlf(everyGate('on_reject: "retry"'))],
     ["bare words and Windows line endings", crlf(OVERLAY_YML)],
+    ["a wrapped indented retry on the next line", reviewQaOnly("on_reject:\n        retry")],
+    ["a wrapped quoted retry with comments", reviewQaOnly('on_reject: # policy\n        # wrapped\n        "retry" # parks')],
   ];
 
   it.each(ACCEPTED)("accepted.%s.runParksTheRunAndVerifyPasses", (_name, yml) => {
