@@ -52,7 +52,7 @@ export interface ConsoleState {
   readonly trySource: string;
   /** The last Try install, cleared whenever the policy changes under it. */
   readonly attempt: Decision | null;
-  /** Every allowed Try install, in order. A refused one is never here. */
+  /** Every allowed Try install since the last Publish, in order. A refused one is never here. */
   readonly installs: readonly string[];
 }
 
@@ -137,12 +137,16 @@ export function pickSource(state: ConsoleState, repo: string): ConsoleState {
   return { ...state, trySource: repo };
 }
 
-/** Publish and apply: the draft becomes the applied policy, in the selected org. The last attempt no longer describes it, so it goes. */
+/**
+ * Publish and apply: the draft becomes the applied policy, in the selected org. It is a new policy, so the last attempt and the
+ * install log start over: a refusal under it then visibly adds nothing, instead of sitting beside an install made before it existed.
+ */
 export function publish(state: ConsoleState): ConsoleState {
   return {
     ...state,
     published: { org: state.org, path: publishPath(state.org), settings: draftSettings(state) },
     attempt: null,
+    installs: [],
   };
 }
 

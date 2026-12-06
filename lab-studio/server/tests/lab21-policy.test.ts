@@ -149,10 +149,13 @@ describe("Publish applies the draft to the selected source org", () => {
     expect(logic.publish(afterTry).attempt).toBeNull();
   });
 
-  it("publish.keepsWhatWasAlreadyInstalled", () => {
-    const afterInstall = tried(logic.initialConsole(), INTERNAL);
+  it("publish.startsTheInstallLogOverSoARefusalUnderTheNewPolicyVisiblyAddsNothing", () => {
+    const afterInstall = tried(logic.initialConsole(), BLOCKED);
+    expect(afterInstall.installs, "allowed before any policy, and recorded").toEqual([BLOCKED]);
 
-    expect(logic.publish(afterInstall).installs).toEqual([INTERNAL]);
+    const applied = logic.publish(afterInstall);
+    expect(applied.installs).toEqual([]);
+    expect(tried(applied, BLOCKED).installs, "refused now, and nothing is recorded").toEqual([]);
   });
 });
 

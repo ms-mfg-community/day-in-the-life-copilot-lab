@@ -57,7 +57,7 @@ export function InstallTry({ state, onPick, onTry }: InstallTryProps): JSX.Eleme
       {state.attempt ? <Result attempt={state.attempt} /> : null}
       <div className="l21-installs">
         <p>
-          <strong>Simulated installs:</strong> {state.installs.length === 0 ? "none yet" : state.installs.length}
+          <strong>Simulated installs since the last publish:</strong> {state.installs.length === 0 ? "none yet" : state.installs.length}
         </p>
         {state.installs.length > 0 ? (
           <ul aria-label="Simulated installs">
