@@ -370,10 +370,13 @@ const figureImage = (page) => page.locator('figure.kit-figure > img');
 const animateToggle = (page) => page.getByRole('button', { name: 'Animate the figure', exact: true });
 const dialogImage = (page) => page.locator('dialog.kit-dialog[open] .kit-viewport img');
 
-/** Wait until `locator`'s image has finished loading whatever its src is now. */
-const imageLoaded = (locator) => locator.evaluate((image) => (image.complete && image.naturalWidth > 0
-  ? true
-  : new Promise((resolve) => { image.addEventListener('load', () => resolve(true), { once: true }); })));
+/** Wait until `locator`'s image has finished loading whatever its src is now, and two frames more so what it shows has been painted. */
+async function imageLoaded(locator) {
+  await locator.evaluate((image) => (image.complete && image.naturalWidth > 0
+    ? true
+    : new Promise((resolve) => { image.addEventListener('load', () => resolve(true), { once: true }); })));
+  await locator.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+}
 
 /** Captures of `locator` taken `gaps` milliseconds apart, the first one straight away. */
 async function captures(page, locator, gaps) {
