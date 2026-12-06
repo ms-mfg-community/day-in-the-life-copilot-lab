@@ -1094,3 +1094,542 @@ test('lab24.b2.10.theFirstStepStillOpensWithinTheWordTargetAndTheEditorFrameHasA
   }
   assert.ok(counts.funnelRejected <= FIRST_STEP_FUNNEL_PEAK_BUDGET, `the first step, funnel rejected, shows ${counts.funnelRejected} words, over ${FIRST_STEP_FUNNEL_PEAK_BUDGET}`);
 });
+
+// ── B1: the approvals timeline and the rework decision, the second step ──────
+
+const DANA_MARKER = 9002;
+const CASEY_APPROVED = 7003;
+const CASEY_REJECT = 7004;
+const ISSUE_ITEMS = ['9001'];
+const PR_ITEMS = ['7001', '9003', '7002', '9002', '7003', '7004'];
+/** The five decisions of record, by the number the count gives them, and the two markers that are not. */
+const RECORD_NUMBER = { 9001: 1, 7001: 2, 9003: 3, 7002: 4, 7004: 5 };
+const AUTHOR_MISMATCH = 'Author mismatch approver casey-qa is not the author dana-dev. No record.';
+const STATE_MISMATCH = 'Verdict/state mismatch review state APPROVED contradicts reject. No record.';
+const FIVE_RECORDS = [
+  'review-epic approve, avery-pm, comment',
+  'review-spec approve, blake-lead, pr-review',
+  'review-plan approve, blake-lead, comment',
+  'review-tasks approve, blake-lead, pr-review',
+  'review-qa reject, casey-qa, pr-review',
+];
+
+async function openQa() {
+  const page = await openStep(context, studio.base, { lab: 24, stepIdx: 1 });
+  return { page, bench: watchBench(page) };
+}
+
+const itemRow = (page, id) => page.locator(`[data-apv-item="${id}"]`);
+const verdictOf = async (page, id) => withoutMark(await itemRow(page, id).locator('[data-apv="verdict"]').innerText());
+const recordsOnFile = async (page) => squash(await page.locator('[data-apv="records"]').innerText());
+const rwk = (page, name) => sim(page).locator(`[data-rwk="${name}"]`);
+const alternatives = (page) => rwk(page, 'alternatives');
+const counted = async (page) => squash(await rwk(page, 'counted').innerText());
+
+/** A `dl` of labelled values as { label: value }. */
+async function fieldsOf(list) {
+  const rows = list.locator(':scope > div');
+  const fields = {};
+  for (let at = 0; at < (await rows.count()); at += 1) {
+    fields[squash(await rows.nth(at).locator('dt').innerText())] = squash(await rows.nth(at).locator('dd').innerText());
+  }
+  return fields;
+}
+
+/** Everything the timeline says about each of its seven items and about what is on file: what must not depend on how the count was reached. */
+async function timelineSnapshot(page) {
+  const verdicts = {};
+  for (const id of [...ISSUE_ITEMS, ...PR_ITEMS]) {
+    verdicts[id] = (await itemRow(page, id).locator('[data-apv="verdict"]').count()) === 1 ? await verdictOf(page, id) : null;
+  }
+  return {
+    verdicts,
+    figures: squash(await page.locator('[data-apv="on-file"] .apv-figures').innerText()),
+    // textContent, so a closed "Records on file" drawer and an open one read the same.
+    records: (await page.locator('[data-apv="list"] li').allTextContents()).map(squash),
+  };
+}
+
+test('lab24.b1.theStepOpensWithTheTimelineByIssueAndPrOldestFirstAndGithubMetadataIsReadOnlyText', async () => {
+  const { page, bench } = await openQa();
+
+  assert.equal(await page.locator('.manual h1').innerText(), 'Count the real QA decision, then supersede T014');
+  assert.match(await page.locator('.manual .eyebrow').innerText(), /simulated/i, 'the step is badged as a simulation');
+  assert.equal(await page.locator('section.sim-frame').count(), 1);
+  assert.match(await sim(page).locator('.badge.sim').innerText(), /simulated/i);
+  assert.match(await sim(page).innerText(), /Whose rejection counts, and what happens to T014\?/);
+  assert.match(await sim(page).locator('.sim-foot').innerText(), /Simulated in your browser/);
+  assert.equal(await page.locator('.verify-card').count(), 0, 'a quiz step has no Verify card and no completion card before its quiz');
+
+  const groups = await page.locator('[data-apv-group]').evaluateAll((groupNodes) =>
+    groupNodes.map((group) => ({
+      heading: group.getAttribute('data-apv-group'),
+      items: [...group.querySelectorAll('[data-apv-item]')].map((item) => item.getAttribute('data-apv-item')),
+      times: [...group.querySelectorAll('time')].map((time) => time.getAttribute('datetime')),
+    })),
+  );
+  assert.deepEqual(groups.map(({ heading, items }) => ({ heading, items })), [
+    { heading: 'Issue #101', items: ISSUE_ITEMS },
+    { heading: 'PR #42', items: PR_ITEMS },
+  ]);
+  for (const { heading, times } of groups) assert.deepEqual(times, [...times].sort(), `${heading} is oldest first`);
+
+  // Platform metadata is read-only text: nothing in it can be edited, clicked or followed, and the group says so.
+  assert.equal(await page.locator('.apv-meta[aria-label="GitHub metadata, read-only"]').count(), 7);
+  assert.equal(await page.locator('.apv-meta input, .apv-meta textarea, .apv-meta select, .apv-meta button, .apv-meta a, .apv-meta [contenteditable]').count(), 0);
+  assert.match(squash(await itemRow(page, DANA_MARKER).locator('.apv-meta').innerText()), /dana-dev comment 2026-05-06T16:25:00Z/);
+  assert.match(squash(await itemRow(page, CASEY_APPROVED).locator('.apv-meta').innerText()), /casey-qa review APPROVED 2026-05-07T11:07:02Z/);
+  assert.match(squash(await itemRow(page, CASEY_REJECT).locator('.apv-meta').innerText()), /casey-qa review CHANGES_REQUESTED 2026-05-07T11:08:15Z/);
+
+  // Nothing has been tried or counted, and the rework half is there with nothing run.
+  assert.equal(await recordsOnFile(page), '0');
+  assert.equal(await page.locator('[data-apv="verdict"]').count(), 0);
+  assert.equal(await rwk(page, 'again').count() + (await rwk(page, 'supersede').count()), 0);
+  assert.equal(await button(page, 'Project T014 again').getAttribute('aria-pressed'), 'false');
+  assert.equal(await button(page, 'Add and validate T016').getAttribute('aria-pressed'), 'false');
+  assert.equal(await alternatives(page).getAttribute('open'), null, 'the alternatives start closed');
+  assert.match(squash(await rwk(page, 'scenario').innerText()), /^QA rejected T014: capacity 2, two enrolled, and T014 accepted a third \(FR-002\)\.$/);
+  assert.deepEqual(await progress(page), {});
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b1-opening-the-approvals-timeline.png');
+});
+
+test('lab24.b1.theMarkerBodyOpensSeparatelyForEachRowAndDanasClaimsADifferentApproverThanGithubSays', async () => {
+  const { page, bench } = await openQa();
+  const dana = itemRow(page, DANA_MARKER);
+
+  assert.equal(await page.locator('details.apv-marker').count(), 7, 'one marker-body drawer per row');
+  assert.equal(await page.locator('details.apv-marker[open]').count(), 0);
+  assert.equal(await dana.locator('[data-apv="body"]').isVisible(), false);
+
+  await dana.locator('details.apv-marker > summary').click();
+
+  assert.equal(await page.locator('details.apv-marker[open]').count(), 1, 'only that row opened');
+  const body = await dana.locator('[data-apv="body"]').innerText();
+  assert.match(body, /<!-- contoso-approval /);
+  assert.match(body, /"approver":\s*"casey-qa"/, "the marker claims casey-qa");
+  assert.match(squash(await dana.locator('.apv-meta').innerText()), /^🔒 dana-dev comment /, 'GitHub says dana-dev wrote it');
+  assert.equal(await page.locator('[data-apv="verdict"]').count(), 0, 'reading a marker is not trying it');
+  assert.equal(await recordsOnFile(page), '0');
+
+  // The platform metadata of a review is outside the body, and the body of the rejecting review claims the verdict GitHub contradicts.
+  await itemRow(page, CASEY_APPROVED).locator('details.apv-marker > summary').click();
+  assert.match(await itemRow(page, CASEY_APPROVED).locator('[data-apv="body"]').innerText(), /"verdict":\s*"reject"/);
+  assert.match(squash(await itemRow(page, CASEY_APPROVED).locator('.apv-meta').innerText()), /APPROVED/);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b1-marker-body-opens-apart-from-the-metadata.png');
+});
+
+test('lab24.b1.1.tryDanasMarkerGivesAnAuthorMismatchAndAddsNoRecord', async () => {
+  const { page, bench } = await openQa();
+  const metaBefore = squash(await itemRow(page, DANA_MARKER).locator('.apv-meta').innerText());
+
+  await button(page, "Try Dana's marker").click();
+
+  assert.equal(await verdictOf(page, DANA_MARKER), AUTHOR_MISMATCH);
+  assert.equal(await itemRow(page, DANA_MARKER).getAttribute('class'), 'apv-row is-bad');
+  assert.equal(await itemRow(page, CASEY_APPROVED).locator('[data-apv="verdict"]').count(), 0, 'only the marker that was tried is judged');
+  assert.equal(await recordsOnFile(page), '0', 'no record was added');
+  assert.equal(await page.locator('[data-apv="on-file"].is-ok').count(), 0);
+  assert.equal(squash(await itemRow(page, DANA_MARKER).locator('.apv-meta').innerText()), metaBefore, "the marker's claim never rewrites who GitHub says wrote it");
+  await liveSays(page, 'is not counted. Author mismatch: approver casey-qa is not the author dana-dev. No record added.');
+  assert.deepEqual(await progress(page), {});
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b1-1-try-danas-marker-author-mismatch.png');
+});
+
+test('lab24.b1.2.tryCaseysApprovedReviewGivesAVerdictStateMismatchAndAddsNoRecord', async () => {
+  const { page, bench } = await openQa();
+
+  await button(page, "Try Casey's APPROVED review").click();
+
+  assert.equal(await verdictOf(page, CASEY_APPROVED), STATE_MISMATCH);
+  assert.equal(await itemRow(page, CASEY_APPROVED).getAttribute('class'), 'apv-row is-bad');
+  assert.equal(await itemRow(page, DANA_MARKER).locator('[data-apv="verdict"]').count(), 0);
+  assert.equal(await itemRow(page, CASEY_REJECT).locator('[data-apv="verdict"]').count(), 0, "her later, matching review is not what was tried");
+  assert.equal(await recordsOnFile(page), '0', 'no record was added');
+  await liveSays(page, 'is not counted. Verdict/state mismatch: review state APPROVED contradicts reject. No record added.');
+
+  // Trying both leaves the count where it was, and trying one again says so again rather than going quiet.
+  await button(page, "Try Dana's marker").click();
+  assert.equal(await recordsOnFile(page), '0');
+  assert.equal(await verdictOf(page, DANA_MARKER), AUTHOR_MISMATCH);
+  assert.equal(await verdictOf(page, CASEY_APPROVED), STATE_MISMATCH);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b1-2-try-caseys-approved-review-verdict-state-mismatch.png');
+});
+
+test('lab24.b1.3.countingTheCompleteSeedGivesFiveRecordsTwoInvalidFourOneZeroRoundOneOfTwo', async () => {
+  const { page, bench } = await openQa();
+  await button(page, "Try Dana's marker").click();
+  await button(page, "Try Casey's APPROVED review").click();
+  assert.equal(await recordsOnFile(page), '0', 'neither try added a record');
+
+  await button(page, 'Count the complete seed').click();
+
+  assert.equal(await recordsOnFile(page), '5');
+  assert.equal(squash(await page.locator('[data-apv="invalid"]').innerText()), '2 invalid');
+  assert.equal(squash(await page.locator('[data-apv="counts"]').innerText()), '4/1/0');
+  assert.equal(squash(await page.locator('[data-apv="round"]').innerText()), '1 of 2');
+  assert.equal(
+    withoutMark(await page.locator('[data-apv="on-file"] .apv-figures').innerText()),
+    'Records of record: 5 · 2 invalid · approve/reject/escalated 4/1/0 · round 1 of 2',
+  );
+  for (const [id, at] of Object.entries(RECORD_NUMBER)) {
+    assert.equal(await verdictOf(page, id), `Record ${at}`, `item ${id}`);
+    assert.equal(await itemRow(page, id).getAttribute('class'), 'apv-row is-ok', `item ${id}`);
+  }
+  assert.equal(await verdictOf(page, DANA_MARKER), AUTHOR_MISMATCH);
+  assert.equal(await verdictOf(page, CASEY_APPROVED), STATE_MISMATCH);
+  await liveSays(page, 'Counted the complete seed: 5 records, 2 invalid. Approve 4, reject 1, escalated 0. Rework round 1 of 2.');
+
+  // The five records are on file, in a drawer of their own.
+  const drawer = page.locator('[data-apv="on-file"] details');
+  assert.equal(await drawer.getAttribute('open'), null);
+  await drawer.locator('summary').click();
+  assert.deepEqual((await drawer.locator('[data-apv="list"] li').allInnerTexts()).map(squash), FIVE_RECORDS);
+  const first = await timelineSnapshot(page);
+
+  // The same count reached without trying anything first says exactly the same.
+  await button(page, 'Reset ↺').click();
+  assert.equal(await recordsOnFile(page), '0');
+  await button(page, 'Count the complete seed').click();
+  assert.deepEqual(await timelineSnapshot(page), first, 'the count does not depend on what was tried first');
+  assert.deepEqual(first.records, FIVE_RECORDS);
+  assert.deepEqual(await progress(page), {}, 'counting is not what completes a quiz step');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b1-3-count-five-records-two-invalid-4-1-0-round-1-of-2.png');
+});
+
+test('lab24.b1.4.projectT014AgainCreatesNothingWhetherTheOldIssueIsOpenOrClosed', async () => {
+  const { page, bench } = await openQa();
+
+  await button(page, 'Project T014 again').click();
+
+  const again = rwk(page, 'again');
+  assert.equal(await button(page, 'Project T014 again').getAttribute('aria-pressed'), 'true');
+  assert.match(squash(await again.innerText()), /^✕ Project T014 again creates nothing\./);
+  assert.equal(squash(await again.locator('[data-rwk-issue="open"]').innerText()), 'Its issue is open: T014 is skipped, 0 created.');
+  assert.equal(squash(await again.locator('[data-rwk-issue="closed"]').innerText()), 'Its issue is closed: T014 is skipped, 0 created.');
+  assert.match(await again.innerText(), /taskstoissues skips an id already in an issue title\./);
+  assert.equal(await rwk(page, 'supersede').count(), 0, 'no task to validate yet');
+  assert.equal(await sim(page).getByRole('button', { name: 'Resume only', exact: true }).count(), 0, 'nothing to go on from');
+  await liveSays(page, 'Project T014 again creates nothing: T014 is in an issue title, open or closed, so it is skipped.');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b1-4-project-t014-again-creates-nothing.png');
+});
+
+test('lab24.b1.5.addAndValidateT016StagesDanaCopilotCliReworkOnPr42AndTheOldIssueIsClosedAndLinked', async () => {
+  const { page, bench } = await openQa();
+
+  await button(page, 'Add and validate T016').click();
+
+  const added = rwk(page, 'supersede');
+  assert.equal(await button(page, 'Add and validate T016').getAttribute('aria-pressed'), 'true');
+  assert.equal(withoutMark(await rwk(page, 'validator').innerText()), 'T016 passes the validator: it supersedes T014.');
+  assert.deepEqual((await added.locator('.rwk-issues li').allInnerTexts()).map(squash), [
+    'T014: Create the capacity rule closed, title unchanged',
+    'T016: Fix the boundary new, links the T014 issue with Supersedes',
+  ]);
+  assert.equal(squash(await rwk(page, 'key').innerText()), '001-enrollment-cap/rework/T016/3f9a2c1e');
+  assert.match(
+    squash(await added.locator('[data-rwk="prompt"]').innerText()),
+    /context specs\/001-enrollment-cap\/qa-review\.md carries QA's finding constraint Change the comparison only\. Do not touch the tests to make them pass\./,
+  );
+  assert.match(await added.locator('.rwk-head').innerText(), /Staged preview, nothing applied/);
+  assert.deepEqual(await fieldsOf(added.locator('[data-rwk="preview"]')), {
+    Target: 'PR #42',
+    'Notify / work surface': 'Dana (dana-dev) · Copilot CLI',
+    Reviewers: 'Blake (blake-lead), Dana (dana-dev)',
+    'Project status': 'Rework',
+  });
+  await liveSays(page, 'T016 passes the validator and supersedes T014. One issue created, T014\'s issue closed. Staged preview, nothing applied: PR #42, Dana, Copilot CLI, Rework.');
+  assert.equal(await rwk(page, 'again').count(), 0, 'the other choice is not shown beside this one');
+
+  // The two choices are alternatives: going back shows the dead end again and puts T016 away.
+  await button(page, 'Project T014 again').click();
+  assert.equal(await rwk(page, 'supersede').count(), 0);
+  assert.equal(await rwk(page, 'again').count(), 1);
+  await button(page, 'Add and validate T016').click();
+  assert.equal(await rwk(page, 'supersede').count(), 1);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b1-5-add-and-validate-t016-dana-copilot-cli-rework-pr-42.png');
+});
+
+test('lab24.b1.6.resumeOnlyAsksTheGateAgainAndDoesNotRunQa', async () => {
+  const { page, bench } = await openQa();
+  await button(page, 'Add and validate T016').click();
+
+  await button(page, 'Resume only').click();
+
+  const next = rwk(page, 'next');
+  assert.equal(await next.getAttribute('data-rwk-next'), 'resume');
+  assert.equal(await button(page, 'Resume only').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button(page, 'Start fresh QA').getAttribute('aria-pressed'), 'false');
+  assert.match(squash(await next.innerText()), /^Resume only asks the gate again; does not run QA\. review-qa asks again with no new verdict on file, so the rejection stands: round 1 of 2\.$/);
+  assert.equal(await next.locator('[data-rwk="reads"]').count(), 0, 'resume reads nothing: it does not run QA');
+  await liveSays(page, 'Resume only asks the gate again; does not run QA. The rejection stands: round 1 of 2.');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b1-6-resume-only-asks-the-gate-again-does-not-run-qa.png');
+});
+
+test('lab24.b1.7.startFreshQaReadsTheSpecTheDiffAndTasksMdNotTheSummaryTheChatOrThePrDescription', async () => {
+  const { page, bench } = await openQa();
+  await button(page, 'Add and validate T016').click();
+  await button(page, 'Resume only').click();
+
+  await button(page, 'Start fresh QA').click();
+
+  const next = rwk(page, 'next');
+  assert.equal(await next.count(), 1, 'one next move at a time');
+  assert.equal(await next.getAttribute('data-rwk-next'), 'qa');
+  assert.equal(await button(page, 'Start fresh QA').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button(page, 'Resume only').getAttribute('aria-pressed'), 'false');
+  assert.match(await next.innerText(), /Start fresh QA: a new process, not this chat\./);
+  assert.equal(
+    squash(await next.locator('[data-rwk="reads"]').innerText()),
+    "Reads: specs/001-enrollment-cap/spec.md, the PR #42 diff, specs/001-enrollment-cap/tasks.md. Does not read: the implementer's summary, the chat transcript, the PR description.",
+  );
+  assert.match(await next.innerText(), /Then record its verdict, post the approval of record and resume\./);
+  await liveSays(page, "Fresh QA reads the spec, the diff and tasks.md, not the implementer's summary or the chat.");
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b1-7-start-fresh-qa-what-it-reads.png');
+});
+
+test('lab24.b1.8.aSpecScopeRejectionEscalatesToBlakeAndAnImplementationOneGoesToDana', async () => {
+  const { page, bench } = await openQa();
+  const handoff = async () => squash(await rwk(page, 'handoff').innerText());
+
+  assert.equal(await alternatives(page).getAttribute('open'), null);
+  await alternatives(page).locator('summary').click();
+  assert.equal(await button(page, 'implementation').getAttribute('aria-pressed'), 'true');
+  assert.equal(await handoff(), 'PR #42 → Dana / Rework Dana reworks it under a new task; QA resumes after.');
+
+  await button(page, 'spec-scope').click();
+
+  assert.equal(await button(page, 'spec-scope').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button(page, 'implementation').getAttribute('aria-pressed'), 'false');
+  assert.equal(await handoff(), 'PR #42 → Blake / Spec re-review escalated_to @blake-lead. Blake re-reviews the change on the PR before QA resumes.');
+  await liveSays(page, 'Classified as spec-scope. PR #42 → Blake / Spec re-review. Blake re-reviews the change on the PR before QA resumes.');
+  await button(page, 'implementation').click();
+  assert.equal(await handoff(), 'PR #42 → Dana / Rework Dana reworks it under a new task; QA resumes after.');
+  bench.assertNoBenchCalls();
+  await button(page, 'spec-scope').click();
+  await shot(page, 'lab24-b1-8-spec-scope-escalates-to-blake.png');
+});
+
+test('lab24.b1.9.aDuplicateRejectDoesNotUseUpRoundTwoButADistinctOneReachesTheCap', async () => {
+  const { page, bench } = await openQa();
+  await alternatives(page).locator('summary').click();
+  assert.equal(await counted(page), '✓ 5 records, 1 QA rejection, round 1 of 2.', 'the seeded state: one rejection, round one');
+
+  await button(page, 'Post a duplicate reject').click();
+
+  assert.equal(await button(page, 'Post a duplicate reject').getAttribute('aria-pressed'), 'true');
+  assert.equal(await counted(page), '✓ 5 records, 1 QA rejection, round 1 of 2. The same decision posted twice is one record.');
+  await liveSays(page, 'Posted a duplicate reject. 5 records, 1 QA rejection, round 1 of 2. The same decision posted twice is one record.');
+  await shot(page, 'lab24-b1-9-duplicate-reject-does-not-use-round-two.png');
+
+  await button(page, 'Post a distinct second reject').click();
+
+  assert.equal(
+    await counted(page),
+    "✕ 6 records, 2 QA rejections, round 2 of 2. Cap reached. T016's stop rule: Round 2 of 2. If QA rejects again, escalate to the review-spec owner.",
+  );
+  assert.match(await alternatives(page).innerText(), /The fixture holds one QA rejection, so this second review is illustrative and its blob SHA is made up\./);
+  await shot(page, 'lab24-b1-9-distinct-reject-reaches-the-cap.png');
+
+  // Taking the posts back puts the counts back, one at a time.
+  await button(page, 'Post a distinct second reject').click();
+  assert.equal(await counted(page), '✓ 5 records, 1 QA rejection, round 1 of 2. The same decision posted twice is one record.');
+  await button(page, 'Post a duplicate reject').click();
+  assert.equal(await counted(page), '✓ 5 records, 1 QA rejection, round 1 of 2.');
+  bench.assertNoBenchCalls();
+});
+
+test('lab24.b1.10.theQuizPredictsTheRepeatedRejectAndOnlyTheRightAnswerCompletesTheStep', async () => {
+  const { page, bench } = await openQa();
+  const radios = page.locator('.quiz input[type=radio]');
+  const check = page.getByRole('button', { name: 'Check answer ▸', exact: true });
+
+  assert.match(await page.locator('.quiz .quiz-q').innerText(), /^Predict: casey-qa posts the same CHANGES_REQUESTED review again, marker unchanged\. What does the count show\?/);
+  assert.equal(await radios.count(), 3);
+  assert.deepEqual(await progress(page), {});
+
+  // A learner can try it first: post the repeat in the alternatives and read what the count says.
+  await alternatives(page).locator('summary').click();
+  await button(page, 'Post a duplicate reject').click();
+  assert.match(await counted(page), /^✓ 5 records, 1 QA rejection, round 1 of 2\./);
+
+  // The distractor that a repeat is dropped but still uses a round is wrong.
+  await radios.nth(1).check();
+  await check.click();
+  await page.locator('.quiz-result.no').waitFor();
+  assert.equal(await page.locator('.quiz-result.ok').count(), 0);
+  assert.deepEqual(await progress(page), {});
+
+  await radios.nth(2).check();
+  await check.click();
+  await page.locator('.quiz-result.ok').waitFor();
+  const feedback = squash(await page.locator('.quiz-result.ok').innerText());
+  assert.match(feedback, /counts the same decision once/);
+  assert.match(feedback, /round 2 stays unused/);
+  assert.deepEqual(await progress(page), { [FUNNEL_STEP]: true });
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b1-10-quiz-answered-a-repeat-counts-once.png');
+});
+
+test('lab24.b1.11.theQuizIsBalancedAndTheLegacySecondOptionIsNotTheAnswer', async () => {
+  const { page } = await openQa();
+  const lengths = await page.locator('.quiz label span').evaluateAll((spans) => spans.map((span) => span.textContent.length));
+
+  assert.equal(lengths.length, 3);
+  const right = lengths[2];
+  const longestWrong = Math.max(lengths[0], lengths[1]);
+  assert.ok(right * 100 <= longestWrong * 115, `the right option is ${right} characters and the longest wrong one ${longestWrong}`);
+  await page.locator('.quiz input[type=radio]').nth(1).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  await page.locator('.quiz-result.no').waitFor();
+  assert.equal(await page.locator('.quiz-result.ok').count(), 0);
+  assert.deepEqual(await progress(page), {});
+});
+
+test('lab24.b1.12.theWholeStepWorksByKeyboardAloneWithReducedMotion', async () => {
+  await context.close();
+  context = await browser.newContext({ viewport: TALL, reducedMotion: 'reduce' });
+  const { page, bench } = await openQa();
+  assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
+  await button(page, 'Reset ↺').focus();
+
+  await tabTo(page, button(page, "Try Dana's marker"));
+  await page.keyboard.press('Enter');
+  assert.equal(await verdictOf(page, DANA_MARKER), AUTHOR_MISMATCH);
+  await tabTo(page, button(page, "Try Casey's APPROVED review"));
+  await page.keyboard.press('Space');
+  assert.equal(await verdictOf(page, CASEY_APPROVED), STATE_MISMATCH);
+  await tabTo(page, button(page, 'Count the complete seed'));
+  await page.keyboard.press('Enter');
+  assert.equal(await recordsOnFile(page), '5');
+
+  // A marker body is reachable and opens with the keyboard.
+  const body = itemRow(page, DANA_MARKER).locator('details.apv-marker > summary');
+  await tabTo(page, body);
+  await page.keyboard.press('Enter');
+  assert.match(await itemRow(page, DANA_MARKER).locator('[data-apv="body"]').innerText(), /contoso-approval/);
+
+  await tabTo(page, button(page, 'Project T014 again'));
+  await page.keyboard.press('Enter');
+  assert.equal(await rwk(page, 'again').count(), 1);
+  await tabTo(page, button(page, 'Add and validate T016'));
+  await page.keyboard.press('Space');
+  assert.equal(await rwk(page, 'supersede').count(), 1);
+  await tabTo(page, button(page, 'Resume only'));
+  await page.keyboard.press('Enter');
+  assert.equal(await rwk(page, 'next').getAttribute('data-rwk-next'), 'resume');
+  await tabTo(page, button(page, 'Start fresh QA'));
+  await page.keyboard.press('Space');
+  assert.equal(await rwk(page, 'next').getAttribute('data-rwk-next'), 'qa');
+
+  await tabTo(page, alternatives(page).locator('summary'));
+  await page.keyboard.press('Enter');
+  await tabTo(page, button(page, 'spec-scope'));
+  await page.keyboard.press('Enter');
+  assert.match(await rwk(page, 'handoff').innerText(), /Spec re-review/);
+  await tabTo(page, button(page, 'Post a duplicate reject'));
+  await page.keyboard.press('Enter');
+  assert.match(await counted(page), /^✓ 5 records, 1 QA rejection, round 1 of 2\./);
+  await tabTo(page, button(page, 'Post a distinct second reject'));
+  await page.keyboard.press('Space');
+  assert.match(await counted(page), /Cap reached/);
+
+  assert.equal(await page.evaluate(() => document.getAnimations().length), 0, 'nothing animates under reduced motion');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab24-b1-12-keyboard-with-reduced-motion.png');
+});
+
+test('lab24.b1.13.resetStartsTheSimulationOverAndLeavesTheQuizAndItsProgressAlone', async () => {
+  const { page, bench } = await openQa();
+  await button(page, "Try Dana's marker").click();
+  await button(page, 'Count the complete seed').click();
+  await button(page, 'Add and validate T016').click();
+  await button(page, 'Start fresh QA').click();
+  await alternatives(page).locator('summary').click();
+  await button(page, 'spec-scope').click();
+  await button(page, 'Post a distinct second reject').click();
+  await page.locator('.quiz input[type=radio]').nth(2).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  await page.locator('.quiz-result.ok').waitFor();
+  assert.deepEqual(await progress(page), { [FUNNEL_STEP]: true });
+
+  await button(page, 'Reset ↺').click();
+
+  assert.equal(await recordsOnFile(page), '0');
+  assert.equal(await page.locator('[data-apv="verdict"]').count(), 0);
+  assert.equal(await page.locator('[data-apv="invalid"]').count(), 0);
+  assert.equal(await rwk(page, 'again').count() + (await rwk(page, 'supersede').count()), 0);
+  assert.equal(await button(page, 'Add and validate T016').getAttribute('aria-pressed'), 'false');
+  assert.equal(await alternatives(page).getAttribute('open'), null);
+  assert.equal(await button(page, 'implementation').count(), 0, 'the closed alternatives do not offer their controls');
+  assert.deepEqual(await progress(page), { [FUNNEL_STEP]: true }, 'Reset keeps what the learner has completed');
+  await liveSays(page, 'Simulation reset.');
+  bench.assertNoBenchCalls();
+});
+
+test('lab24.b1.14.theSimulationFitsTheManualColumnAndAPhoneWithNoHorizontalScrollInItsFullestState', async () => {
+  for (const viewport of [TALL, PHONE]) {
+    const wide = await browser.newContext({ viewport });
+    try {
+      const page = await openStep(wide, studio.base, { lab: 24, stepIdx: 1 });
+      await button(page, "Try Dana's marker").click();
+      await button(page, "Try Casey's APPROVED review").click();
+      await button(page, 'Count the complete seed').click();
+      for (const summary of await page.locator('details.apv-marker > summary').all()) await summary.click();
+      await page.locator('[data-apv="on-file"] details > summary').click();
+      await button(page, 'Add and validate T016').click();
+      await button(page, 'Start fresh QA').click();
+      await alternatives(page).locator('summary').click();
+      await button(page, 'spec-scope').click();
+      await button(page, 'Post a distinct second reject').click();
+      assert.deepEqual(await fitOf(page, 0), FITS, `${viewport.width}px wide, everything open`);
+      await shot(page, `lab24-b1-no-horizontal-overflow-${viewport.width}.png`);
+    } finally {
+      await wide.close();
+    }
+  }
+});
+
+/** What the second step may show once the learner has asked: the main path, then every drawer and branch as well. */
+const SECOND_STEP_MAIN_PATH_BUDGET = 400;
+const SECOND_STEP_EVERYTHING_BUDGET = 490;
+
+test('lab24.b1.15.theSecondStepOpensWithinTheWordTargetAndEveryLaterStateIsHeldToABudgetThatNamesWhatItAdds', async (t) => {
+  const { page } = await openQa();
+  const counts = { start: await strictWords(page) };
+
+  await button(page, "Try Dana's marker").click();
+  await button(page, "Try Casey's APPROVED review").click();
+  counts.bothTries = await strictWords(page);
+  await button(page, 'Count the complete seed').click();
+  counts.counted = await strictWords(page);
+  await button(page, 'Project T014 again').click();
+  counts.projectAgain = await strictWords(page);
+  await button(page, 'Add and validate T016').click();
+  counts.t016 = await strictWords(page);
+  await button(page, 'Resume only').click();
+  counts.resumeOnly = await strictWords(page);
+  await button(page, 'Start fresh QA').click();
+  counts.freshQa = await strictWords(page);
+  await alternatives(page).locator('summary').click();
+  await button(page, 'spec-scope').click();
+  await button(page, 'Post a duplicate reject').click();
+  await button(page, 'Post a distinct second reject').click();
+  counts.everythingOpen = await strictWords(page);
+
+  t.diagnostic(`lab24 second step, visible words by the strict count: ${JSON.stringify(counts)}`);
+  assert.ok(counts.start >= 100, `the count is real: ${counts.start} words at the start`);
+  assert.ok(counts.start <= WORD_TARGET, `the second step opens at ${counts.start} visible words, over about ${WORD_TARGET}`);
+  for (const state of ['bothTries', 'counted', 'projectAgain', 't016', 'resumeOnly', 'freshQa']) {
+    assert.ok(counts[state] <= SECOND_STEP_MAIN_PATH_BUDGET, `${state}: ${counts[state]} visible words, over ${SECOND_STEP_MAIN_PATH_BUDGET}`);
+  }
+  assert.ok(counts.everythingOpen <= SECOND_STEP_EVERYTHING_BUDGET, `everythingOpen: ${counts.everythingOpen} visible words, over ${SECOND_STEP_EVERYTHING_BUDGET}`);
+});
