@@ -625,10 +625,26 @@ describe('Figure: still until the learner plays it', () => {
     await enlarge().click();
     await dialog().waitFor();
     await loaded(IN_DIALOG, ANIMATED);
+    // "At once" means the very render that shows the note already has the still copy, in the figure and in the dialog: record
+    // both the moment the note first appears, so a figure that only stills itself a moment later is caught.
+    await page.evaluate(() => {
+      const figure = document.querySelector('figure.kit-figure') as HTMLElement;
+      new MutationObserver((_records, observer) => {
+        if (!figure.querySelector('.kit-figure-motion-note')) return;
+        (window as any).__whenNoteAppeared = {
+          figure: figure.querySelector(':scope > img')?.getAttribute('src'),
+          dialog: figure.querySelector('.kit-viewport img')?.getAttribute('src'),
+        };
+        observer.disconnect();
+      }).observe(figure, { childList: true, subtree: true, attributes: true });
+    });
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
     await loaded(IN_DIALOG, STILL);
+    const seen = await page.evaluate(() => (window as any).__whenNoteAppeared);
+    expect(seen.figure, 'the figure was already still in the render that showed the note').toMatch(STILL);
+    expect(seen.dialog, 'and so was the open dialog').toMatch(STILL);
     expect(await dialog().evaluate((element: HTMLDialogElement) => element.open), 'the dialog stays open').toBe(true);
     expect(await showsSrc(IN_PAGE), 'the figure behind it is still too').toMatch(STILL);
     expect(await note().textContent()).toBe(REDUCED_NOTE);
