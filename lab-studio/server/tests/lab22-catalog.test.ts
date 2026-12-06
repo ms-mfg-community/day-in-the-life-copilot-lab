@@ -217,11 +217,17 @@ describe("search on a stack of catalogs", () => {
     expect(CONTOSO_APPROVED.reachable).toBe(false);
   });
 
-  it("searchStack.anIdTwoCatalogsShare.belongsToTheLowerPriorityNumber", () => {
-    const winner = catalog({ name: "first", priority: 1, installAllowed: true, sampleIds: ["shared"] });
-    const loser = catalog({ name: "second", priority: 2, installAllowed: false, sampleIds: ["shared"] });
+  it("a duplicate ID uses the higher-precedence catalog's policy for search and install in either input order", () => {
+    const preferred = catalog({ name: "preferred", priority: 1, installAllowed: false, sampleIds: [SAMPLE_ID] });
+    const fallback = catalog({ name: "fallback", priority: 2, sampleIds: [SAMPLE_ID] });
 
-    expect(searchStack([loser, winner], "shared")).toEqual([{ id: "shared", catalog: "first", installAllowed: true }]);
+    for (const stack of [[preferred, fallback], [fallback, preferred]]) {
+      const before = stack.map(({ name }) => name);
+
+      expect(searchStack(stack, SAMPLE_ID)).toEqual([{ id: SAMPLE_ID, catalog: "preferred", installAllowed: false }]);
+      expect(installFromStack(stack, SAMPLE_ID)).toEqual({ kind: "refused", id: SAMPLE_ID, catalog: "preferred" });
+      expect(stack.map(({ name }) => name)).toEqual(before);
+    }
   });
 });
 
