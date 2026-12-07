@@ -17,17 +17,21 @@ import "./rework.css";
  * Simulated: the rules are the lab's, the hand-off is the funnel's own router, and nothing is created, closed, posted or saved anywhere. It
  * runs inside a SimFrame, which owns the live region and Reset.
  */
-export function Rework(): JSX.Element {
+export function Rework({ counted = true }: { counted?: boolean } = {}): JSX.Element {
   const { announce } = useSim();
   const [state, dispatch] = useReducer(reworkReducer, initialRework);
 
   /** Apply an action and say what it did; an action that changes nothing is neither applied nor said. */
   const act = (action: ReworkAction): void => {
+    if (!counted && action.type === "choose") {
+      announce("Count the complete seed above first to establish Casey's valid QA rejection.");
+      return;
+    }
     const next = reworkReducer(state, action);
     if (next === state) return;
     dispatch(action);
     announce(messageFor(action, next));
   };
 
-  return <ReworkBody state={state} act={act} />;
+  return <ReworkBody state={state} act={act} counted={counted} />;
 }

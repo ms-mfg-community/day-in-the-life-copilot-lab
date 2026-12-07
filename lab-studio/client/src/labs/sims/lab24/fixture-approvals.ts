@@ -42,6 +42,9 @@ export const DANA_MARKER_ID = 9002;
 /** Casey's first review. Its marker says reject, but she pressed Approve, so the platform's state is APPROVED. */
 export const CASEY_APPROVED_REVIEW_ID = 7003;
 
+/** Casey's authentic QA rejection: CHANGES_REQUESTED, matching her reject marker. */
+export const CASEY_REJECT_REVIEW_ID = 7004;
+
 const COMMENTS: readonly IssueComment[] = [
   {
     id: 9001,
@@ -104,7 +107,7 @@ const REVIEWS: readonly PrReview[] = [
     html_url: `${REPO}/pull/42#pullrequestreview-7003`,
   },
   {
-    id: 7004,
+    id: CASEY_REJECT_REVIEW_ID,
     user: user("casey-qa"),
     state: "CHANGES_REQUESTED",
     submitted_at: "2026-05-07T11:08:15Z",

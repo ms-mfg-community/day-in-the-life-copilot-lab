@@ -68,24 +68,27 @@ function Supersede({ view, next, act }: { view: SupersedeView; next: NextView | 
           </li>
         ))}
       </ul>
-      <dl className="rwk-fields" data-rwk="prompt">
-        <div>
-          <dt>key</dt>
-          <dd>
-            <code data-rwk="key">{view.key}</code>
-          </dd>
-        </div>
-        <div>
-          <dt>context</dt>
-          <dd>
-            <code>{view.context}</code> carries QA&apos;s finding
-          </dd>
-        </div>
-        <div>
-          <dt>constraint</dt>
-          <dd>{view.constraint}</dd>
-        </div>
-      </dl>
+      <details className="l24-more" data-rwk="prompt-drawer">
+        <summary>T016 task prompt: rework/T016</summary>
+        <dl className="rwk-fields" data-rwk="prompt">
+          <div>
+            <dt>key</dt>
+            <dd>
+              <code data-rwk="key">{view.key}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>context</dt>
+            <dd>
+              <code>{view.context}</code> carries QA&apos;s finding
+            </dd>
+          </div>
+          <div>
+            <dt>constraint</dt>
+            <dd>{view.constraint}</dd>
+          </div>
+        </dl>
+      </details>
       <p className="rwk-head">
         <span className="l24-tag">Staged preview, nothing applied</span>
       </p>
@@ -107,6 +110,9 @@ function Supersede({ view, next, act }: { view: SupersedeView; next: NextView | 
           <dd>{view.preview.status}</dd>
         </div>
       </dl>
+      <p className="l24-soft" data-rwk="after-fix">
+        Assume Dana applied T016 on PR #42:
+      </p>
       <div className="l24-actions" role="group" aria-label="Go on from T016">
         <button type="button" className="l24-btn" aria-pressed={state("resume")} onClick={() => act({ type: "next", next: "resume" })}>
           Resume only
@@ -175,23 +181,35 @@ function Alternatives({ view, act }: { view: AlternativesView; act: Act }): JSX.
 }
 
 /** The whole rework simulation for one state: the scenario, the two choices, what the choice shows, and the alternatives. */
-export function ReworkBody({ state, act }: { state: ReworkState; act: Act }): JSX.Element {
+export function ReworkBody({ state, act, counted = true }: { state: ReworkState; act: Act; counted?: boolean }): JSX.Element {
   const view = viewOf(state);
   return (
     <div className="l24 rwk" role="group" aria-label="Rework">
       <p className="rwk-scenario" data-rwk="scenario">
-        {view.scenario}
+        {counted ? view.scenario : "Count the timeline above first to establish Casey's valid QA rejection."}
       </p>
       <div className="l24-actions" role="group" aria-label="What to do about T014">
-        <button type="button" className="l24-btn" aria-pressed={state.choice === "again"} onClick={() => act({ type: "choose", choice: "again" })}>
+        <button
+          type="button"
+          className="l24-btn"
+          aria-pressed={state.choice === "again"}
+          aria-disabled={!counted ? true : undefined}
+          onClick={() => act({ type: "choose", choice: "again" })}
+        >
           Project T014 again
         </button>
-        <button type="button" className="l24-btn" aria-pressed={state.choice === "new"} onClick={() => act({ type: "choose", choice: "new" })}>
+        <button
+          type="button"
+          className="l24-btn"
+          aria-pressed={state.choice === "new"}
+          aria-disabled={!counted ? true : undefined}
+          onClick={() => act({ type: "choose", choice: "new" })}
+        >
           Add and validate T016
         </button>
       </div>
-      {view.again === undefined ? null : <Again view={view.again} />}
-      {view.supersede === undefined ? null : <Supersede view={view.supersede} next={view.next} act={act} />}
+      {counted && view.again !== undefined ? <Again view={view.again} /> : null}
+      {counted && view.supersede !== undefined ? <Supersede view={view.supersede} next={view.next} act={act} /> : null}
       <Alternatives view={view.alternatives} act={act} />
     </div>
   );

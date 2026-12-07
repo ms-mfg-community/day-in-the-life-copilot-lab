@@ -41,11 +41,12 @@ const DANA = 9002;
 const CASEY_APPROVED = 7003;
 
 describe("the timeline before anything is tried", () => {
-  it("groups.areTheEpicsIssueAndThePullRequestEachHeadedAndLabelledOldestFirst", () => {
+  it("groups.areTheEpicsIssueAndThePullRequestWithEarlierApprovalsInAClosedDisclosureAndQaRowsVisible", () => {
     const markup = render(initial);
 
+    expect(markup).toContain('<details class="l24-more apv-earlier" data-apv="earlier"><summary>Earlier approvals: Issue #101 &amp; PR #42 (4)</summary>');
     expect(markup).toContain('<p class="apv-heading" role="heading" aria-level="3">Issue #101</p>');
-    expect(markup).toContain('<p class="apv-heading" role="heading" aria-level="3">PR #42</p>');
+    expect(markup).toContain('<p class="apv-heading" role="heading" aria-level="3">PR #42 · review-qa</p>');
     expect(markup).toContain('<ol class="apv-rows" aria-label="Issue #101, oldest first">');
     expect(markup).toContain('<ol class="apv-rows" aria-label="PR #42, oldest first">');
     expect([...markup.matchAll(/data-apv-item="(\d+)"/g)].map((match) => match[1])).toEqual(["9001", "7001", "9003", "7002", "9002", "7003", "7004"]);
@@ -84,17 +85,28 @@ describe("the timeline before anything is tried", () => {
     expect(dana).not.toContain("apv-verdict");
   });
 
+  it("controls.eachTryButtonSitsInItsOwnRowAndCountSitsBesideTheTallyOnFile", () => {
+    const markup = render(initial);
+
+    expect(row(markup, DANA)).toContain(">Try Dana&#x27;s marker</button>");
+    expect(row(markup, CASEY_APPROVED)).toContain(">Try Casey&#x27;s APPROVED review</button>");
+    expect(row(markup, 7004)).not.toContain("<button");
+    const onFile = /<div class="l24-result" data-apv="on-file">[\s\S]*<\/div>$/.exec(markup)?.[0] ?? "";
+    expect(onFile).toContain(">Count the complete seed</button>");
+    expect(onFile).toContain('Records of record: <strong data-apv="records">0</strong>');
+  });
+
   it("rule.teachesBothChecksAndWhoSetsTheMetadata", () => {
     const rule = /<p class="apv-rule">([\s\S]*?)<\/p>/.exec(render(initial))?.[1] ?? "";
 
-    expect(rule).toContain("GitHub sets the author, state and time.");
-    expect(rule).toContain("its author is the approver it names and the gate&#x27;s owner");
-    expect(rule).toContain("a review&#x27;s state agrees with its verdict");
-    expect(rule).toContain("The same decision posted twice counts once.");
+    expect(rule).toContain("GitHub sets author, state and time.");
+    expect(rule).toContain("author matches approver and gate owner");
+    expect(rule).toContain("review state matches verdict");
+    expect(rule).toContain("Repeats count once.");
   });
 
   it("onFile.saysZeroRecordsOfRecordAndNothingElse", () => {
-    const onFile = /<div class="l24-result" data-apv="on-file">[\s\S]*?<\/div>/.exec(render(initial))?.[0] ?? "";
+    const onFile = /<div class="l24-result" data-apv="on-file">[\s\S]*<\/div>$/.exec(render(initial))?.[0] ?? "";
 
     expect(onFile).toContain('Records of record: <strong data-apv="records">0</strong>');
     expect(render(initial)).not.toContain('data-apv="list"');
@@ -173,13 +185,27 @@ describe("after counting the complete seed", () => {
     expect(row(markup, CASEY_APPROVED)).toContain("Verdict/state mismatch");
   });
 
-  it("theEpicsIssueCommentIsStillInItsOwnGroupAndThePrReviewsAreInThePrGroup", () => {
+  it("onFile.identifiesRecord5AsTheOneValidQaRejectionSoReworkConnectsToIt", () => {
+    const onFile = /<div class="l24-result is-ok" data-apv="on-file">[\s\S]*?<\/ol><\/details><\/div>/.exec(counted())?.[0] ?? "";
+
+    expect(onFile).toContain('data-apv="qa-decision"');
+    expect(onFile).toContain("Record 5 (<code>casey-qa</code>, <code>CHANGES_REQUESTED</code>) is the one valid QA rejection");
+  });
+
+  it("theEpicsIssueCommentIsStillInItsOwnGroupAndThePrReviewsAreInThePrGroups", () => {
     const markup = counted();
     const issue = /data-apv-group="Issue #101">([\s\S]*?)<\/ol><\/div>/.exec(markup)?.[1] ?? "";
-    const pull = /data-apv-group="PR #42">([\s\S]*?)<\/ol><\/div>/.exec(markup)?.[1] ?? "";
+    const pullGroups = [...markup.matchAll(/data-apv-group="PR #42">([\s\S]*?)<\/ol><\/div>/g)].map((match) => match[1] ?? "");
 
     expect([...issue.matchAll(/data-apv-item="(\d+)"/g)].map((match) => match[1])).toEqual(["9001"]);
-    expect([...pull.matchAll(/data-apv-item="(\d+)"/g)].map((match) => match[1])).toEqual(["7001", "9003", "7002", "9002", "7003", "7004"]);
+    expect(pullGroups.flatMap((group) => [...group.matchAll(/data-apv-item="(\d+)"/g)].map((match) => match[1]))).toEqual([
+      "7001",
+      "9003",
+      "7002",
+      "9002",
+      "7003",
+      "7004",
+    ]);
   });
 });
 

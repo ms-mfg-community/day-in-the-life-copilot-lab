@@ -86,11 +86,43 @@
   color: var(--ink);
 }
 
+.manual .apv .apv-row-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 8px;
+  margin-top: 4px;
+  min-width: 0;
+}
+
 .manual .apv details.apv-marker {
-  margin: 4px 0 0;
+  flex: 1 1 8em;
+  min-width: 0;
+  margin: 0;
+}
+
+.manual .apv .apv-try {
+  flex: 0 1 auto;
+}
+
+.manual .apv .apv-earlier-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-bottom: 6px;
+  min-width: 0;
 }
 
 .manual .apv details.apv-more {
+  margin: 6px 0 0;
+}
+
+.manual .apv .apv-qa-link {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+}
+
+.manual .apv .apv-figures {
   margin: 6px 0 0;
 }
 
@@ -119,8 +151,4 @@
   background: transparent;
   padding: 0;
   font-weight: 600;
-}
-
-.manual .apv .apv-figures {
-  margin: 0;
 }

@@ -1,19 +1,28 @@
 import type { ApprovalsAction, ApprovalsState } from "./approvals-state";
 import { viewOf, type ApprovalsView, type GroupView, type RowView } from "./approvals-view";
-import { CASEY_APPROVED_REVIEW_ID, DANA_MARKER_ID } from "./fixture-approvals";
+import { CASEY_APPROVED_REVIEW_ID, CASEY_REJECT_REVIEW_ID, DANA_MARKER_ID } from "./fixture-approvals";
 
 /**
- * What the approvals timeline draws: the rule it teaches, the three buttons, the two groups of rows, and what is on file. Each is a plain
- * function of the view in ./approvals-view, which decides everything. A row shows only what GitHub says about it, as text with nothing in it
- * to edit, and keeps the marker body in its own closed drawer; every verdict is a word beside a mark, so colour is never the only signal.
+ * What the approvals timeline draws: the rule it teaches, the earlier gate approvals folded into a disclosure, the three PR #42
+ * QA-gate rows with each Try button beside its own row, and the Count trigger beside the tally on file. Each is a plain function of
+ * the view in ./approvals-view, which decides everything. A row shows only what GitHub says about it, as text with nothing in it to
+ * edit, and keeps the marker body in its own closed drawer; every verdict is a word beside a mark, so colour is never the only signal.
  * Nothing here reads the window or the document while rendering.
  */
 
 type Act = (action: ApprovalsAction) => void;
 
-/** A row of the timeline: GitHub's metadata, the marker body apart from it, and, once asked, why it counted or did not. */
-function Row({ row }: { row: RowView }): JSX.Element {
+const QA_ROW_IDS = new Set<number>([DANA_MARKER_ID, CASEY_APPROVED_REVIEW_ID, CASEY_REJECT_REVIEW_ID]);
+
+const TRY_LABELS: Readonly<Record<number, string>> = {
+  [DANA_MARKER_ID]: "Try Dana's marker",
+  [CASEY_APPROVED_REVIEW_ID]: "Try Casey's APPROVED review",
+};
+
+/** A row of the timeline: GitHub's metadata, the marker body (and optional Try button) apart from it, and its verdict. */
+function Row({ row, act }: { row: RowView; act: Act }): JSX.Element {
   const verdict = row.verdict;
+  const tryLabel = TRY_LABELS[row.id];
   return (
     <li className={verdict ? `apv-row is-${verdict.tone}` : "apv-row"} data-apv-item={row.id}>
       <div className="apv-meta" role="group" aria-label="GitHub metadata, read-only">
@@ -25,12 +34,19 @@ function Row({ row }: { row: RowView }): JSX.Element {
           {row.at}
         </time>
       </div>
-      <details className="l24-more apv-marker">
-        <summary>Marker body</summary>
-        <pre className="l24-pre" data-apv="body">
-          {row.body}
-        </pre>
-      </details>
+      <div className="apv-row-tools">
+        <details className="l24-more apv-marker">
+          <summary>Marker body</summary>
+          <pre className="l24-pre" data-apv="body">
+            {row.body}
+          </pre>
+        </details>
+        {tryLabel === undefined ? null : (
+          <button type="button" className="l24-btn apv-try" onClick={() => act({ type: "try", id: row.id })}>
+            {tryLabel}
+          </button>
+        )}
+      </div>
       {verdict === undefined ? null : (
         <p className="apv-verdict" data-apv="verdict">
           <span className={`l24-tag is-${verdict.tone}`}>
@@ -44,27 +60,35 @@ function Row({ row }: { row: RowView }): JSX.Element {
   );
 }
 
-function Group({ group }: { group: GroupView }): JSX.Element {
+function Group({ group, act, label }: { group: GroupView; act: Act; label?: string }): JSX.Element {
   return (
     <div className="apv-group" data-apv-group={group.heading}>
       <p className="apv-heading" role="heading" aria-level={3}>
-        {group.heading}
+        {label ?? group.heading}
       </p>
       <ol className="apv-rows" aria-label={`${group.heading}, oldest first`}>
         {group.rows.map((row) => (
-          <Row key={row.id} row={row} />
+          <Row key={row.id} row={row} act={act} />
         ))}
       </ol>
     </div>
   );
 }
 
-/** What is on file: nothing until the seed is counted, then the counter's own summary and the records themselves. */
-function OnFile({ view }: { view: ApprovalsView }): JSX.Element {
+/** The Count trigger right beside what is on file, so clicking Count updates the tally in view without scrolling. */
+function OnFile({ view, act }: { view: ApprovalsView; act: Act }): JSX.Element {
   const summary = view.summary;
+  const trigger = (
+    <div className="l24-actions">
+      <button type="button" className="l24-btn l24-primary" onClick={() => act({ type: "count" })}>
+        Count the complete seed
+      </button>
+    </div>
+  );
   if (!summary) {
     return (
       <div className="l24-result" data-apv="on-file">
+        {trigger}
         <p className="apv-figures">
           Records of record: <strong data-apv="records">{view.recordsOnFile}</strong>
         </p>
@@ -73,6 +97,7 @@ function OnFile({ view }: { view: ApprovalsView }): JSX.Element {
   }
   return (
     <div className="l24-result is-ok" data-apv="on-file">
+      {trigger}
       <p className="apv-figures">
         <span className="l24-tag">✓ Records of record:</span> <strong data-apv="records">{summary.records}</strong> ·{" "}
         <span data-apv="invalid">{summary.invalid} invalid</span> · approve/reject/escalated{" "}
@@ -80,6 +105,9 @@ function OnFile({ view }: { view: ApprovalsView }): JSX.Element {
           {summary.approve}/{summary.reject}/{summary.escalated}
         </span>{" "}
         · round <span data-apv="round">{summary.round}</span>
+      </p>
+      <p className="apv-qa-link" data-apv="qa-decision">
+        Record 5 (<code>casey-qa</code>, <code>CHANGES_REQUESTED</code>) is the one valid QA rejection — rework starts from it.
       </p>
       <details className="l24-more apv-more">
         <summary>Records on file</summary>
@@ -95,30 +123,33 @@ function OnFile({ view }: { view: ApprovalsView }): JSX.Element {
   );
 }
 
-/** The whole timeline for one state: the rule, the three buttons, the two groups, and what is on file. */
+/** The whole timeline for one state: the rule, earlier non-QA approvals in a disclosure, the three QA rows, and Count + tally. */
 export function ApprovalsBody({ state, act }: { state: ApprovalsState; act: Act }): JSX.Element {
   const view = viewOf(state);
+  const earlierGroups: GroupView[] = view.groups
+    .map((group) => ({ heading: group.heading, rows: group.rows.filter((row) => !QA_ROW_IDS.has(row.id)) }))
+    .filter((group) => group.rows.length > 0);
+  const qaGroup: GroupView = {
+    heading: "PR #42",
+    rows: view.groups.flatMap((group) => group.rows).filter((row) => QA_ROW_IDS.has(row.id)),
+  };
+  const earlierCount = earlierGroups.reduce((sum, group) => sum + group.rows.length, 0);
   return (
     <div className="l24 apv" role="group" aria-label="Approvals timeline">
       <p className="apv-rule">
-        GitHub sets the author, state and time. A marker counts only if its author is the approver it names and the gate&apos;s owner, and a
-        review&apos;s state agrees with its verdict. The same decision posted twice counts once.
+        GitHub sets author, state and time. A marker counts only when author matches approver and gate owner, and review state matches
+        verdict. Repeats count once.
       </p>
-      <div className="l24-actions" role="group" aria-label="Try the two attempts, then count">
-        <button type="button" className="l24-btn" onClick={() => act({ type: "try", id: DANA_MARKER_ID })}>
-          Try Dana&apos;s marker
-        </button>
-        <button type="button" className="l24-btn" onClick={() => act({ type: "try", id: CASEY_APPROVED_REVIEW_ID })}>
-          Try Casey&apos;s APPROVED review
-        </button>
-        <button type="button" className="l24-btn l24-primary" onClick={() => act({ type: "count" })}>
-          Count the complete seed
-        </button>
-      </div>
-      {view.groups.map((group) => (
-        <Group key={group.heading} group={group} />
-      ))}
-      <OnFile view={view} />
+      <details className="l24-more apv-earlier" data-apv="earlier">
+        <summary>Earlier approvals: Issue #101 &amp; PR #42 ({earlierCount})</summary>
+        <div className="apv-earlier-body">
+          {earlierGroups.map((group) => (
+            <Group key={group.heading} group={group} act={act} />
+          ))}
+        </div>
+      </details>
+      <Group group={qaGroup} act={act} label="PR #42 · review-qa" />
+      <OnFile view={view} act={act} />
     </div>
   );
 }

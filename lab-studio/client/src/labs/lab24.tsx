@@ -1,8 +1,7 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
 import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
-import { Approvals } from "./sims/lab24/Approvals";
 import { Funnel } from "./sims/lab24/Funnel";
-import { Rework } from "./sims/lab24/Rework";
+import { QaDecisionFlow } from "./sims/lab24/QaDecisionFlow";
 import { TaskEditor } from "./sims/lab24/TaskEditor";
 import type { Lab } from "./types";
 
@@ -71,9 +70,8 @@ export const lab24: Lab = {
             figure={TRACK5_FIGURES.lab24}
             caption={
               <>
-                Recorded from the real lab. It labels the rework task{" "}
-                <code>implement/T016</code>; the fixtures use{" "}
-                <code>rework/T016</code>.
+                Recorded capture: labels <code>implement/T016</code>; the
+                fixtures use <code>rework/T016</code>.
               </>
             }
           />
@@ -87,7 +85,7 @@ export const lab24: Lab = {
               intro={
                 <>
                   <strong>The tasks are ready. Who knows to review them?</strong>{" "}
-                  Push a stage event, then tamper with the hand-off.
+                  Push an event, then tamper.
                 </>
               }
             >
@@ -98,7 +96,10 @@ export const lab24: Lab = {
             title="Break and repair T014's task prompt"
             intro={
               <>
-                Simulated subset of <code>validate-tasks.mjs</code>.
+                Simulated subset of <code>validate-tasks.mjs</code>. T014 writes{" "}
+                <code>canEnroll</code> (course capacity): add a 4th owned file,
+                try <code>course.ts</code> or a model name, then repair before
+                Step 2.
               </>
             }
           >
@@ -176,8 +177,7 @@ export const lab24: Lab = {
             title="Approvals, then rework T014"
             intro={<strong>Whose rejection counts, and what happens to T014?</strong>}
           >
-            <Approvals />
-            <Rework />
+            <QaDecisionFlow />
           </SimFrame>
           <Quiz
             stepKey="lab24/funnel"

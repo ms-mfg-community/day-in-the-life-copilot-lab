@@ -764,7 +764,7 @@ const repairIn = (field) => field.getByRole('button', { name: 'Repair', exact: t
 const errorsIn = async (field) => (await field.locator('[data-ted="error"]').allInnerTexts()).map(withoutMark);
 const takeOn = (page, file) => editorButton(page, file).click();
 const ownedCount = async (page) => squash(await ownedField(page).locator('[data-ted="count"]').innerText());
-const dispatchShown = (page) => editorFrame(page).locator('[data-ted="dispatch"]').innerText();
+const dispatchShown = async (page) => squash(await editorFrame(page).locator('[data-ted="dispatch"]').textContent());
 const blockedCount = (page) => editorFrame(page).locator('[data-ted="blocked"]').count();
 const editorPreviewCount = (page) => editorFrame(page).locator('[data-ted="preview"]').count();
 const drawerOf = (page, title) => editorFrame(page).locator('details', { hasText: title });
@@ -786,6 +786,7 @@ test('lab24.b2.theEditorIsAnAmberSimulatedSubsetBelowTheFunnelAndStartsWithTheBe
   assert.match(await frame.locator('.badge.sim').innerText(), /simulated/i);
   assert.match(await frame.innerText(), /Break and repair T014's task prompt/);
   assert.match(await frame.innerText(), /Simulated subset of validate-tasks\.mjs\./);
+  assert.match(await frame.innerText(), /canEnroll.*add a 4th owned file.*repair before Step 2/s);
   assert.match(await frame.locator('.sim-foot').innerText(), /Simulated in your browser/);
   const funnelFirst = await page.evaluate(() => {
     const [first, second] = document.querySelectorAll('section.sim-frame');
@@ -796,6 +797,7 @@ test('lab24.b2.theEditorIsAnAmberSimulatedSubsetBelowTheFunnelAndStartsWithTheBe
   assert.equal(await blockedCount(page), 0);
   assert.equal(squash(await frame.locator('.ted-caption').innerText()), '✓ Registry-resolved dispatch preview. Nothing ran.');
   assert.equal(squash(await frame.locator('[data-ted="resolution"]').innerText()), 'tier standard → claude-sonnet-5, fallback_tier premium → claude-opus-5');
+  assert.equal(await drawerOf(page, 'Dispatch JSON').getAttribute('open'), null, 'raw dispatch JSON starts in a closed disclosure');
   assert.equal(await dispatchShown(page), HEALTHY_DISPATCH);
   assert.equal(await ownedCount(page), '1 of 3 allowed');
   assert.match(await ownedField(page).locator('[data-ted="locked"]').innerText(), /src\/services\/enrollment-cap\.ts/);
@@ -826,7 +828,7 @@ test('lab24.b2.1.aFourthOwnedFileIsRejectedOnThatFieldAloneAndBlocksThePreview',
   assert.equal(await editorPreviewCount(page), 0);
   assert.equal(await frame.locator('[data-ted="dispatch"]').count(), 0, 'no dispatch while the task is rejected');
   assert.equal(await drawerOf(page, 'Plain-language prompt').count(), 0, 'a rejected task gets no plain-language prompt');
-  assert.match(squash(await frame.locator('[data-ted="blocked"]').innerText()), /^✕ Preview blocked\. The validator rejects this task, so it gets no prompt and no dispatch\./);
+  assert.match(squash(await frame.locator('[data-ted="blocked"]').innerText()), /^✕ Preview blocked\. Fix every fault above before moving on, or Reset\./);
   const pointsAt = await ownedField(page).getAttribute('aria-describedby');
   assert.ok(pointsAt, 'the field points at its own error');
   assert.equal(withoutMark(await page.evaluate((id) => document.getElementById(id)?.textContent ?? '', pointsAt)), SIZING);
@@ -967,13 +969,17 @@ test('lab24.b2.5.resetRestoresTheExactHealthyDispatchAfterEveryBreakAtOnceAndLea
   bench.assertNoBenchCalls();
 });
 
-test('lab24.b2.6.theYamlAndThePlainLanguagePromptAreClosedDrawersThatFollowTheEdits', async () => {
+test('lab24.b2.6.theDispatchYamlAndPlainLanguagePromptAreClosedDrawersThatFollowTheEdits', async () => {
   const { page, bench } = await openFunnel();
+  const dispatchDrawer = drawerOf(page, 'Dispatch JSON');
   const yaml = drawerOf(page, 'Generated YAML');
   const prompt = drawerOf(page, 'Plain-language prompt');
 
+  assert.equal(await dispatchDrawer.getAttribute('open'), null, 'the dispatch JSON starts closed');
   assert.equal(await yaml.getAttribute('open'), null, 'the YAML starts closed');
   assert.equal(await prompt.getAttribute('open'), null, 'the prompt starts closed');
+  await dispatchDrawer.locator('summary').click();
+  assert.equal(await dispatchDrawer.locator('[data-ted="dispatch"]').innerText(), HEALTHY_DISPATCH);
   await yaml.locator('summary').click();
   const shown = await yaml.locator('[data-ted="yaml"]').innerText();
   assert.match(shown, /^objective: /m);
@@ -1085,12 +1091,24 @@ test('lab24.b2.9.theEditorFitsTheManualColumnAndAPhoneWithNoHorizontalScroll', a
 
 /** The common rule's target for a step's own writing, outside drawers and the privilege note. */
 const WORD_TARGET = 250;
-/** What the editor frame alone may hold in any state its two fields can reach (85 at most, with two errors showing), drawers closed. */
-const EDITOR_FRAME_BUDGET = 90;
-/** The funnel's own states are Loop A's, and with the editor's opening frame beneath them the first step peaks here. */
-const FIRST_STEP_FUNNEL_PEAK_BUDGET = 365;
+/** What the editor frame alone may hold in any state its two fields can reach, drawers closed. */
+const EDITOR_FRAME_BUDGET = 115;
+/** The whole first step with combined errors across both simulations (rework replay + both fields tampered + all editor faults). */
+const FIRST_STEP_COMBINED_BUDGET = 410;
 
-test('lab24.b2.10.theFirstStepStillOpensWithinTheWordTargetAndTheEditorFrameHasABudgetOfItsOwn', async (t) => {
+test('lab24.b2.completingTheFunnelHandsOffToTheTaskEditorBelow', async () => {
+  const { page, bench } = await openFunnel();
+
+  await button(page, 'Push signal').click();
+  await button(page, 'Change the assignee').click();
+  await button(page, 'Run the guard').click();
+  await button(page, 'Restore the computed proposal').click();
+
+  assert.equal(squash(await sim(page).locator('[data-fun="handoff"]').innerText()), 'Next below: break and repair T014 before Step 2.');
+  bench.assertNoBenchCalls();
+});
+
+test('lab24.b2.10.theFirstStepOpensWithinTheWordTargetAndMeasuresWholeStepCombinedErrors', async (t) => {
   const { page } = await openFunnel();
   const counts = { start: await strictWords(page), editorHealthy: await strictWords(page, 1) };
 
@@ -1098,24 +1116,30 @@ test('lab24.b2.10.theFirstStepStillOpensWithinTheWordTargetAndTheEditorFrameHasA
   counts.editorFourthFile = await strictWords(page, 1);
   await takeOn(page, FILE.entity);
   counts.editorFourthAndProtected = await strictWords(page, 1);
-  await repairIn(ownedField(page)).click();
   await tierInput(page).fill('claude-sonnet-5');
-  counts.editorModelInTier = await strictWords(page, 1);
-  await editorButton(page, 'Reset ↺').click();
-  counts.editorHealthyAgain = await strictWords(page, 1);
-  // The funnel at its fullest, with the editor at rest beneath it.
+  counts.editorCombined = await strictWords(page, 1);
+  counts.stepEditorCombined = await strictWords(page);
+
+  // Measure the whole first step when BOTH simulations show their fullest error states simultaneously.
   await pushStage(page, 'rework', { together: true });
   await button(page, 'Change the assignee').click();
+  await button(page, 'Change the status').click();
   await button(page, 'Run the guard').click();
-  counts.funnelRejected = await strictWords(page);
+  counts.stepFunnelAndEditorCombined = await strictWords(page);
+
+  await editorButton(page, 'Reset ↺').click();
+  counts.editorHealthyAgain = await strictWords(page, 1);
 
   t.diagnostic(`lab24 first step, visible words by the strict count: ${JSON.stringify(counts)}`);
   assert.ok(counts.start >= 100, `the count is real: ${counts.start} words at the start`);
   assert.ok(counts.start <= WORD_TARGET, `the first step opens at ${counts.start} visible words, over about ${WORD_TARGET}`);
-  for (const state of ['editorHealthy', 'editorFourthFile', 'editorFourthAndProtected', 'editorModelInTier', 'editorHealthyAgain']) {
+  for (const state of ['editorHealthy', 'editorFourthFile', 'editorFourthAndProtected', 'editorCombined', 'editorHealthyAgain']) {
     assert.ok(counts[state] <= EDITOR_FRAME_BUDGET, `${state}: the editor frame holds ${counts[state]} words, over ${EDITOR_FRAME_BUDGET}`);
   }
-  assert.ok(counts.funnelRejected <= FIRST_STEP_FUNNEL_PEAK_BUDGET, `the first step, funnel rejected, shows ${counts.funnelRejected} words, over ${FIRST_STEP_FUNNEL_PEAK_BUDGET}`);
+  assert.ok(
+    counts.stepFunnelAndEditorCombined <= FIRST_STEP_COMBINED_BUDGET,
+    `stepFunnelAndEditorCombined: ${counts.stepFunnelAndEditorCombined} visible words, over ${FIRST_STEP_COMBINED_BUDGET}`,
+  );
 });
 
 // ── B1: the approvals timeline and the rework decision, the second step ──────
@@ -1143,11 +1167,25 @@ async function openQa() {
 }
 
 const itemRow = (page, id) => page.locator(`[data-apv-item="${id}"]`);
-const verdictOf = async (page, id) => withoutMark(await itemRow(page, id).locator('[data-apv="verdict"]').innerText());
+const verdictOf = async (page, id) => withoutMark(await itemRow(page, id).locator('[data-apv="verdict"]').textContent());
 const recordsOnFile = async (page) => squash(await page.locator('[data-apv="records"]').innerText());
+const earlierDrawer = (page) => page.locator('[data-apv="earlier"]');
 const rwk = (page, name) => sim(page).locator(`[data-rwk="${name}"]`);
 const alternatives = (page) => rwk(page, 'alternatives');
 const counted = async (page) => squash(await rwk(page, 'counted').innerText());
+
+/** Confirm a result is visible inside the current viewport without any extra scroll. */
+async function assertInViewport(locator, label) {
+  const rect = await locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom, height: box.height, vh: window.innerHeight };
+  });
+  assert.ok(rect.height > 0, `${label}: visible height > 0 (${JSON.stringify(rect)})`);
+  assert.ok(
+    rect.top >= 0 && rect.bottom <= rect.vh,
+    `${label}: must be in view without a separate scroll (${JSON.stringify(rect)})`,
+  );
+}
 
 /** A `dl` of labelled values as { label: value }. */
 async function fieldsOf(list) {
@@ -1184,6 +1222,7 @@ test('lab24.b1.theStepOpensWithTheTimelineByIssueAndPrOldestFirstAndGithubMetada
   assert.match(await sim(page).locator('.sim-foot').innerText(), /Simulated in your browser/);
   assert.equal(await page.locator('.verify-card').count(), 0, 'a quiz step has no Verify card and no completion card before its quiz');
 
+  assert.equal(await earlierDrawer(page).getAttribute('open'), null, 'earlier non-QA approvals start folded in a disclosure');
   const groups = await page.locator('[data-apv-group]').evaluateAll((groupNodes) =>
     groupNodes.map((group) => ({
       heading: group.getAttribute('data-apv-group'),
@@ -1193,7 +1232,8 @@ test('lab24.b1.theStepOpensWithTheTimelineByIssueAndPrOldestFirstAndGithubMetada
   );
   assert.deepEqual(groups.map(({ heading, items }) => ({ heading, items })), [
     { heading: 'Issue #101', items: ISSUE_ITEMS },
-    { heading: 'PR #42', items: PR_ITEMS },
+    { heading: 'PR #42', items: ['7001', '9003', '7002'] },
+    { heading: 'PR #42', items: ['9002', '7003', '7004'] },
   ]);
   for (const { heading, times } of groups) assert.deepEqual(times, [...times].sort(), `${heading} is oldest first`);
 
@@ -1204,14 +1244,16 @@ test('lab24.b1.theStepOpensWithTheTimelineByIssueAndPrOldestFirstAndGithubMetada
   assert.match(squash(await itemRow(page, CASEY_APPROVED).locator('.apv-meta').innerText()), /casey-qa review APPROVED 2026-05-07T11:07:02Z/);
   assert.match(squash(await itemRow(page, CASEY_REJECT).locator('.apv-meta').innerText()), /casey-qa review CHANGES_REQUESTED 2026-05-07T11:08:15Z/);
 
-  // Nothing has been tried or counted, and the rework half is there with nothing run.
+  // Nothing has been tried or counted, and the rework half waits for Count to establish Casey's QA rejection.
   assert.equal(await recordsOnFile(page), '0');
   assert.equal(await page.locator('[data-apv="verdict"]').count(), 0);
   assert.equal(await rwk(page, 'again').count() + (await rwk(page, 'supersede').count()), 0);
   assert.equal(await button(page, 'Project T014 again').getAttribute('aria-pressed'), 'false');
   assert.equal(await button(page, 'Add and validate T016').getAttribute('aria-pressed'), 'false');
+  assert.equal(await button(page, 'Project T014 again').getAttribute('aria-disabled'), 'true');
+  assert.equal(await button(page, 'Add and validate T016').getAttribute('aria-disabled'), 'true');
   assert.equal(await alternatives(page).getAttribute('open'), null, 'the alternatives start closed');
-  assert.match(squash(await rwk(page, 'scenario').innerText()), /^QA rejected T014: capacity 2, two enrolled, and T014 accepted a third \(FR-002\)\.$/);
+  assert.match(squash(await rwk(page, 'scenario').innerText()), /^Count the timeline above first to establish Casey's valid QA rejection\.$/);
   assert.deepEqual(await progress(page), {});
   bench.assertNoBenchCalls();
   await shot(page, 'lab24-b1-opening-the-approvals-timeline.png');
@@ -1249,6 +1291,7 @@ test('lab24.b1.1.tryDanasMarkerGivesAnAuthorMismatchAndAddsNoRecord', async () =
 
   await button(page, "Try Dana's marker").click();
 
+  await assertInViewport(itemRow(page, DANA_MARKER).locator('[data-apv="verdict"]'), "Dana's verdict");
   assert.equal(await verdictOf(page, DANA_MARKER), AUTHOR_MISMATCH);
   assert.equal(await itemRow(page, DANA_MARKER).getAttribute('class'), 'apv-row is-bad');
   assert.equal(await itemRow(page, CASEY_APPROVED).locator('[data-apv="verdict"]').count(), 0, 'only the marker that was tried is judged');
@@ -1266,6 +1309,7 @@ test('lab24.b1.2.tryCaseysApprovedReviewGivesAVerdictStateMismatchAndAddsNoRecor
 
   await button(page, "Try Casey's APPROVED review").click();
 
+  await assertInViewport(itemRow(page, CASEY_APPROVED).locator('[data-apv="verdict"]'), "Casey's APPROVED verdict");
   assert.equal(await verdictOf(page, CASEY_APPROVED), STATE_MISMATCH);
   assert.equal(await itemRow(page, CASEY_APPROVED).getAttribute('class'), 'apv-row is-bad');
   assert.equal(await itemRow(page, DANA_MARKER).locator('[data-apv="verdict"]').count(), 0);
@@ -1290,6 +1334,8 @@ test('lab24.b1.3.countingTheCompleteSeedGivesFiveRecordsTwoInvalidFourOneZeroRou
 
   await button(page, 'Count the complete seed').click();
 
+  await assertInViewport(page.locator('[data-apv="on-file"] .apv-figures'), 'Count tally on file');
+  await assertInViewport(page.locator('[data-apv="qa-decision"]'), 'Record 5 QA rejection link');
   assert.equal(await recordsOnFile(page), '5');
   assert.equal(squash(await page.locator('[data-apv="invalid"]').innerText()), '2 invalid');
   assert.equal(squash(await page.locator('[data-apv="counts"]').innerText()), '4/1/0');
@@ -1297,6 +1343,10 @@ test('lab24.b1.3.countingTheCompleteSeedGivesFiveRecordsTwoInvalidFourOneZeroRou
   assert.equal(
     withoutMark(await page.locator('[data-apv="on-file"] .apv-figures').innerText()),
     'Records of record: 5 · 2 invalid · approve/reject/escalated 4/1/0 · round 1 of 2',
+  );
+  assert.match(
+    squash(await page.locator('[data-apv="qa-decision"]').innerText()),
+    /Record 5 \(casey-qa, CHANGES_REQUESTED\) is the one valid QA rejection/,
   );
   for (const [id, at] of Object.entries(RECORD_NUMBER)) {
     assert.equal(await verdictOf(page, id), `Record ${at}`, `item ${id}`);
@@ -1341,8 +1391,33 @@ test('lab24.b1.tryingEitherInvalidMarkerAfterCountingPreservesTheDecisionsOnFile
   bench.assertNoBenchCalls();
 });
 
+test('lab24.b1.reworkWaitsForCountAndConnectsRecord5ToT016AndFreshQa', async () => {
+  const { page, bench } = await openQa();
+
+  // Before Count, the learner cannot act on an unestablished rejection while Records of record is 0.
+  assert.equal(await recordsOnFile(page), '0');
+  await button(page, 'Add and validate T016').click({ force: true });
+  assert.equal(await rwk(page, 'supersede').count(), 0, 'cannot add T016 before counting');
+  await liveSays(page, "Count the complete seed above first to establish Casey's valid QA rejection.");
+  await button(page, 'Project T014 again').click({ force: true });
+  assert.equal(await rwk(page, 'again').count(), 0, 'cannot project T014 again before counting');
+
+  // Counting establishes Record 5 and unlocks rework directly from it.
+  await button(page, 'Count the complete seed').click();
+  assert.equal(await button(page, 'Project T014 again').getAttribute('aria-disabled'), null);
+  assert.equal(await button(page, 'Add and validate T016').getAttribute('aria-disabled'), null);
+  assert.match(
+    squash(await rwk(page, 'scenario').innerText()),
+    /^Record 5 \(casey-qa, CHANGES_REQUESTED\) rejected T014: capacity 2, two enrolled, and T014 accepted a third \(FR-002\)\.$/,
+  );
+  await button(page, 'Add and validate T016').click();
+  assert.equal(squash(await rwk(page, 'after-fix').innerText()), 'Assume Dana applied T016 on PR #42:');
+  bench.assertNoBenchCalls();
+});
+
 test('lab24.b1.4.projectT014AgainCreatesNothingWhetherTheOldIssueIsOpenOrClosed', async () => {
   const { page, bench } = await openQa();
+  await button(page, 'Count the complete seed').click();
 
   await button(page, 'Project T014 again').click();
 
@@ -1361,6 +1436,7 @@ test('lab24.b1.4.projectT014AgainCreatesNothingWhetherTheOldIssueIsOpenOrClosed'
 
 test('lab24.b1.5.addAndValidateT016StagesDanaCopilotCliReworkOnPr42AndTheOldIssueIsClosedAndLinked', async () => {
   const { page, bench } = await openQa();
+  await button(page, 'Count the complete seed').click();
 
   await button(page, 'Add and validate T016').click();
 
@@ -1371,6 +1447,10 @@ test('lab24.b1.5.addAndValidateT016StagesDanaCopilotCliReworkOnPr42AndTheOldIssu
     'T014: Create the capacity rule closed, title unchanged',
     'T016: Fix the boundary new, links the T014 issue with Supersedes',
   ]);
+  const promptDrawer = rwk(page, 'prompt-drawer');
+  assert.equal(await promptDrawer.getAttribute('open'), null, 'raw T016 prompt details sit in a closed disclosure');
+  assert.equal(squash(await promptDrawer.locator('summary').innerText()), 'T016 task prompt: rework/T016');
+  await promptDrawer.locator('summary').click();
   assert.equal(squash(await rwk(page, 'key').innerText()), '001-enrollment-cap/rework/T016/3f9a2c1e');
   assert.match(
     squash(await added.locator('[data-rwk="prompt"]').innerText()),
@@ -1398,6 +1478,7 @@ test('lab24.b1.5.addAndValidateT016StagesDanaCopilotCliReworkOnPr42AndTheOldIssu
 
 test('lab24.b1.6.resumeOnlyAsksTheGateAgainAndDoesNotRunQa', async () => {
   const { page, bench } = await openQa();
+  await button(page, 'Count the complete seed').click();
   await button(page, 'Add and validate T016').click();
 
   await button(page, 'Resume only').click();
@@ -1415,6 +1496,7 @@ test('lab24.b1.6.resumeOnlyAsksTheGateAgainAndDoesNotRunQa', async () => {
 
 test('lab24.b1.7.startFreshQaReadsTheSpecTheDiffAndTasksMdNotTheSummaryTheChatOrThePrDescription', async () => {
   const { page, bench } = await openQa();
+  await button(page, 'Count the complete seed').click();
   await button(page, 'Add and validate T016').click();
   await button(page, 'Resume only').click();
 
@@ -1425,7 +1507,7 @@ test('lab24.b1.7.startFreshQaReadsTheSpecTheDiffAndTasksMdNotTheSummaryTheChatOr
   assert.equal(await next.getAttribute('data-rwk-next'), 'qa');
   assert.equal(await button(page, 'Start fresh QA').getAttribute('aria-pressed'), 'true');
   assert.equal(await button(page, 'Resume only').getAttribute('aria-pressed'), 'false');
-  assert.match(await next.innerText(), /Start fresh QA: a new process, not this chat\./);
+  assert.match(await next.innerText(), /Start fresh QA \(after Dana applies T016\): a new process, not this chat\./);
   assert.equal(
     squash(await next.locator('[data-rwk="reads"]').innerText()),
     "Reads: specs/001-enrollment-cap/spec.md, the PR #42 diff, specs/001-enrollment-cap/tasks.md. Does not read: the implementer's summary, the chat transcript, the PR description.",
@@ -1541,6 +1623,12 @@ test('lab24.b1.12.theWholeStepWorksByKeyboardAloneWithReducedMotion', async () =
   assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
   await button(page, 'Reset ↺').focus();
 
+  // A marker body and its Try button sit together in Dana's row, then Casey's, then Count beside the tally.
+  const body = itemRow(page, DANA_MARKER).locator('details.apv-marker > summary');
+  await tabTo(page, body);
+  await page.keyboard.press('Enter');
+  assert.match(await itemRow(page, DANA_MARKER).locator('[data-apv="body"]').innerText(), /contoso-approval/);
+
   await tabTo(page, button(page, "Try Dana's marker"));
   await page.keyboard.press('Enter');
   assert.equal(await verdictOf(page, DANA_MARKER), AUTHOR_MISMATCH);
@@ -1550,12 +1638,6 @@ test('lab24.b1.12.theWholeStepWorksByKeyboardAloneWithReducedMotion', async () =
   await tabTo(page, button(page, 'Count the complete seed'));
   await page.keyboard.press('Enter');
   assert.equal(await recordsOnFile(page), '5');
-
-  // A marker body is reachable and opens with the keyboard.
-  const body = itemRow(page, DANA_MARKER).locator('details.apv-marker > summary');
-  await tabTo(page, body);
-  await page.keyboard.press('Enter');
-  assert.match(await itemRow(page, DANA_MARKER).locator('[data-apv="body"]').innerText(), /contoso-approval/);
 
   await tabTo(page, button(page, 'Project T014 again'));
   await page.keyboard.press('Enter');
@@ -1608,6 +1690,7 @@ test('lab24.b1.13.resetStartsTheSimulationOverAndLeavesTheQuizAndItsProgressAlon
   assert.equal(await page.locator('[data-apv="invalid"]').count(), 0);
   assert.equal(await rwk(page, 'again').count() + (await rwk(page, 'supersede').count()), 0);
   assert.equal(await button(page, 'Add and validate T016').getAttribute('aria-pressed'), 'false');
+  assert.equal(await button(page, 'Add and validate T016').getAttribute('aria-disabled'), 'true');
   assert.equal(await alternatives(page).getAttribute('open'), null);
   assert.equal(await button(page, 'implementation').count(), 0, 'the closed alternatives do not offer their controls');
   assert.deepEqual(await progress(page), { [FUNNEL_STEP]: true }, 'Reset keeps what the learner has completed');
@@ -1623,9 +1706,11 @@ test('lab24.b1.14.theSimulationFitsTheManualColumnAndAPhoneWithNoHorizontalScrol
       await button(page, "Try Dana's marker").click();
       await button(page, "Try Casey's APPROVED review").click();
       await button(page, 'Count the complete seed').click();
+      await earlierDrawer(page).locator(':scope > summary').click();
       for (const summary of await page.locator('details.apv-marker > summary').all()) await summary.click();
       await page.locator('[data-apv="on-file"] details > summary').click();
       await button(page, 'Add and validate T016').click();
+      await rwk(page, 'prompt-drawer').locator('summary').click();
       await button(page, 'Start fresh QA').click();
       await alternatives(page).locator('summary').click();
       await button(page, 'spec-scope').click();
@@ -1638,11 +1723,12 @@ test('lab24.b1.14.theSimulationFitsTheManualColumnAndAPhoneWithNoHorizontalScrol
   }
 });
 
-/** What the second step may show once the learner has asked: the main path, then every drawer and branch as well. */
-const SECOND_STEP_MAIN_PATH_BUDGET = 400;
-const SECOND_STEP_EVERYTHING_BUDGET = 490;
+/** What the second step may show once the learner has asked: the main path, after quiz feedback, then every drawer and branch as well. */
+const SECOND_STEP_MAIN_PATH_BUDGET = 370;
+const SECOND_STEP_AFTER_QUIZ_BUDGET = 415;
+const SECOND_STEP_EVERYTHING_BUDGET = 505;
 
-test('lab24.b1.15.theSecondStepOpensWithinTheWordTargetAndEveryLaterStateIsHeldToABudgetThatNamesWhatItAdds', async (t) => {
+test('lab24.b1.15.theSecondStepOpensWithinTheWordTargetAndMeasuresWholeStepIncludingQuizFeedback', async (t) => {
   const { page } = await openQa();
   const counts = { start: await strictWords(page) };
 
@@ -1659,6 +1745,10 @@ test('lab24.b1.15.theSecondStepOpensWithinTheWordTargetAndEveryLaterStateIsHeldT
   counts.resumeOnly = await strictWords(page);
   await button(page, 'Start fresh QA').click();
   counts.freshQa = await strictWords(page);
+  await page.locator('.quiz input[type=radio]').nth(2).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  await page.locator('.quiz-result.ok').waitFor();
+  counts.afterQuiz = await strictWords(page);
   await alternatives(page).locator('summary').click();
   await button(page, 'spec-scope').click();
   await button(page, 'Post a duplicate reject').click();
@@ -1671,5 +1761,6 @@ test('lab24.b1.15.theSecondStepOpensWithinTheWordTargetAndEveryLaterStateIsHeldT
   for (const state of ['bothTries', 'counted', 'projectAgain', 't016', 'resumeOnly', 'freshQa']) {
     assert.ok(counts[state] <= SECOND_STEP_MAIN_PATH_BUDGET, `${state}: ${counts[state]} visible words, over ${SECOND_STEP_MAIN_PATH_BUDGET}`);
   }
+  assert.ok(counts.afterQuiz <= SECOND_STEP_AFTER_QUIZ_BUDGET, `afterQuiz: ${counts.afterQuiz} visible words, over ${SECOND_STEP_AFTER_QUIZ_BUDGET}`);
   assert.ok(counts.everythingOpen <= SECOND_STEP_EVERYTHING_BUDGET, `everythingOpen: ${counts.everythingOpen} visible words, over ${SECOND_STEP_EVERYTHING_BUDGET}`);
 });

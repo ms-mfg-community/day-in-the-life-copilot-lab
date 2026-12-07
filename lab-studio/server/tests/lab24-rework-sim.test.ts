@@ -115,7 +115,9 @@ describe("what the learner can do", () => {
 
 describe("the view before anything is chosen", () => {
   it("scenario.isTheFailedCapacityScenarioFromQasFinding", () => {
-    expect(views.viewOf(model.initialRework).scenario).toBe("QA rejected T014: capacity 2, two enrolled, and T014 accepted a third (FR-002).");
+    expect(views.viewOf(model.initialRework).scenario).toBe(
+      "Record 5 (casey-qa, CHANGES_REQUESTED) rejected T014: capacity 2, two enrolled, and T014 accepted a third (FR-002).",
+    );
   });
 
   it("outcome.hasNothingYet", () => {
@@ -217,7 +219,7 @@ describe("resume only, and start fresh QA", () => {
     const { next } = views.viewOf(run(NEW, { type: "next", next: "qa" }));
 
     expect(next?.kind).toBe("qa");
-    expect(next?.headline).toBe("Start fresh QA: a new process, not this chat.");
+    expect(next?.headline).toBe("Start fresh QA (after Dana applies T016): a new process, not this chat.");
     expect(next?.reads).toEqual(["specs/001-enrollment-cap/spec.md", "the PR #42 diff", "specs/001-enrollment-cap/tasks.md"]);
     expect(next?.notRead).toEqual(["the implementer's summary", "the chat transcript", "the PR description"]);
     expect(next?.then).toBe("Then record its verdict, post the approval of record and resume.");

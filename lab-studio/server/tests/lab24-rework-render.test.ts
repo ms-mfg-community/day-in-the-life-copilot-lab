@@ -24,7 +24,7 @@ interface State {
 }
 
 interface Parts {
-  ReworkBody: (props: { state: State; act: () => void }) => JSX.Element;
+  ReworkBody: (props: { state: State; act: () => void; counted?: boolean }) => JSX.Element;
 }
 
 let parts: Parts;
@@ -35,7 +35,8 @@ beforeAll(async () => {
   ({ initialRework: initial } = await vi.importActual<{ initialRework: State }>(resolve(sims, "rework-state.ts")));
 });
 
-const render = (state: State): string => renderToStaticMarkup(createElement(parts.ReworkBody, { state, act: () => undefined }));
+const render = (state: State, counted = true): string =>
+  renderToStaticMarkup(createElement(parts.ReworkBody, { state, act: () => undefined, counted }));
 
 /** The element carrying `data-rwk="name"`, with everything inside it: its closing tag is found by counting tags of the same name. */
 function block(markup: string, name: string): string {
@@ -63,8 +64,19 @@ const pressed = (markup: string): string[] =>
   [...markup.matchAll(/<button[^>]*aria-pressed="true"[^>]*>([^<]*)<\/button>/g)].map((match) => match[1] ?? "");
 
 describe("before anything is chosen", () => {
-  it("scenario.isTheFailedCapacityScenario", () => {
-    expect(render(initial)).toContain('<p class="rwk-scenario" data-rwk="scenario">QA rejected T014: capacity 2, two enrolled, and T014 accepted a third (FR-002).</p>');
+  it("beforeCounting.promptsTheLearnerToCountFirstAndDisablesTheReworkChoices", () => {
+    const markup = render({ ...initial, choice: "new" }, false);
+
+    expect(markup).toContain("Count the timeline above first to establish Casey&#x27;s valid QA rejection.");
+    expect(markup).toMatch(/aria-disabled="true">Project T014 again<\/button>/);
+    expect(markup).toMatch(/aria-disabled="true">Add and validate T016<\/button>/);
+    expect(markup).not.toContain('data-rwk="supersede"');
+  });
+
+  it("scenario.isTheFailedCapacityScenarioTiedToRecord5", () => {
+    expect(render(initial)).toContain(
+      '<p class="rwk-scenario" data-rwk="scenario">Record 5 (casey-qa, CHANGES_REQUESTED) rejected T014: capacity 2, two enrolled, and T014 accepted a third (FR-002).</p>',
+    );
   });
 
   it("choices.areTwoUnpressedButtonsAndNothingElseIsShownYet", () => {
@@ -135,13 +147,17 @@ describe("add and validate T016", () => {
     expect(rows).toEqual(["T014: Create the capacity rule closed, title unchanged", "T016: Fix the boundary new, links the T014 issue with Supersedes"]);
   });
 
-  it("prompt.carriesTheRealReworkKeyQasFindingAndTheTighterConstraint", () => {
-    const prompt = text(/<dl class="rwk-fields" data-rwk="prompt">[\s\S]*?<\/dl>/.exec(added())?.[0] ?? "");
+  it("prompt.sitsInAClosedDisclosureAndCarriesTheRealReworkKeyQasFindingAndTheTighterConstraint", () => {
+    const markup = added();
+    const drawer = /<details class="l24-more" data-rwk="prompt-drawer"><summary>T016 task prompt: rework\/T016<\/summary>[\s\S]*?<\/details>/.exec(markup)?.[0] ?? "";
+    const prompt = text(/<dl class="rwk-fields" data-rwk="prompt">[\s\S]*?<\/dl>/.exec(drawer)?.[0] ?? "");
 
+    expect(drawer.length).toBeGreaterThan(0);
+    expect(drawer).not.toMatch(/<details[^>]*\sopen/);
     expect(prompt).toContain("key 001-enrollment-cap/rework/T016/3f9a2c1e");
     expect(prompt).toContain("context specs/001-enrollment-cap/qa-review.md carries QA's finding");
     expect(prompt).toContain("constraint Change the comparison only. Do not touch the tests to make them pass.");
-    expect(added()).not.toContain("implement/T016");
+    expect(markup).not.toContain("implement/T016");
   });
 
   it("preview.isStagedNothingAppliedAndShowsDanaOnCopilotCliWithReworkOnPr42InFourFields", () => {
@@ -152,9 +168,10 @@ describe("add and validate T016", () => {
     expect(preview).toBe("Target PR #42 Notify / work surface Dana (dana-dev) · Copilot CLI Reviewers Blake (blake-lead), Dana (dana-dev) Project status Rework");
   });
 
-  it("nextMoves.areTwoUnpressedButtonsAndTheirOutcomeIsNotShownUntilChosen", () => {
+  it("nextMoves.stateThatFreshQaAssumesDanaAppliedT016AndAreTwoUnpressedButtons", () => {
     const markup = added();
 
+    expect(markup).toContain('<p class="l24-soft" data-rwk="after-fix">Assume Dana applied T016 on PR #42:</p>');
     expect(markup).toMatch(/aria-pressed="false">Resume only<\/button>/);
     expect(markup).toMatch(/aria-pressed="false">Start fresh QA<\/button>/);
     expect(markup).not.toContain('data-rwk="next"');
@@ -173,12 +190,12 @@ describe("resume only and start fresh QA", () => {
     expect(next).not.toContain("Reads:");
   });
 
-  it("startFreshQa.listsTheSpecTheDiffAndTasksAsInputsAndNotTheChatOrTheSummary", () => {
+  it("startFreshQa.listsTheSpecTheDiffAndTasksAsInputsAndStatesDanaAppliedT016", () => {
     const markup = render({ ...initial, choice: "new", next: "qa" });
     const next = text(block(markup, "next"));
 
     expect(pressed(markup)).toContain("Start fresh QA");
-    expect(next).toContain("Start fresh QA: a new process, not this chat.");
+    expect(next).toContain("Start fresh QA (after Dana applies T016): a new process, not this chat.");
     expect(next).toContain("Reads: specs/001-enrollment-cap/spec.md , the PR #42 diff , specs/001-enrollment-cap/tasks.md .");
     expect(next).toContain("Does not read: the implementer's summary, the chat transcript, the PR description.");
   });

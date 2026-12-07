@@ -97,7 +97,7 @@ export function TierField({ value, view, act, id }: { value: string; view: Edito
         onChange={(event) => act({ type: "tier", value: event.target.value })}
       />
       <p className="l24-soft">
-        fallback_tier: <code>{T014.fallback_tier}</code>. Try a model name here.
+        fallback_tier: <code>{T014.fallback_tier}</code>
       </p>
       <Problems id={id} items={view.tierProblems} onRepair={() => act({ type: "repair", field: "tier" })} />
     </div>
@@ -111,8 +111,7 @@ export function Outcome({ view }: { view: EditorView }): JSX.Element {
     return (
       <div className="l24-result is-bad" data-ted="blocked">
         <p>
-          <span className="l24-tag">✕ Preview blocked.</span> The validator rejects this task, so it gets no prompt and no dispatch. Repair
-          it, or Reset.
+          <span className="l24-tag">✕ Preview blocked.</span> Fix every fault above before moving on, or Reset.
         </p>
       </div>
     );
@@ -126,9 +125,12 @@ export function Outcome({ view }: { view: EditorView }): JSX.Element {
         tier <code>{preview.tier}</code> → <code>{preview.model}</code>, fallback_tier <code>{preview.fallbackTier}</code> →{" "}
         <code>{preview.fallbackModel}</code>
       </p>
-      <pre className="l24-pre" data-ted="dispatch">
-        {preview.dispatch}
-      </pre>
+      <details className="l24-more">
+        <summary>Dispatch JSON</summary>
+        <pre className="l24-pre" data-ted="dispatch">
+          {preview.dispatch}
+        </pre>
+      </details>
     </div>
   );
 }

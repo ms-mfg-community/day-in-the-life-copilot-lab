@@ -131,6 +131,7 @@ describe("every state of the three simulations", () => {
     const r0 = reworkState.initialRework;
     const added = reworkState.reworkReducer(r0, { type: "choose", choice: "new" });
     const distinct = reworkState.reworkReducer(r0, { type: "post", kind: "distinct" });
+    markups.push({ name: "rework: before count", markup: renderToStaticMarkup(createElement(rework.ReworkBody, { state: r0, act: noop, counted: false })) });
     for (const [name, state] of [
       ["rework: opening", r0],
       ["rework: project again", reworkState.reworkReducer(r0, { type: "choose", choice: "again" })],
@@ -157,7 +158,7 @@ describe("every state of the three simulations", () => {
   });
 
   it("render.coversEveryStateTheBrowserTestsReach", () => {
-    expect(markups).toHaveLength(16);
+    expect(markups).toHaveLength(17);
     for (const { name, markup } of markups) expect(markup.length, name).toBeGreaterThan(200);
   });
 

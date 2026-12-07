@@ -15,13 +15,14 @@ import "./approvals.css";
  * Simulated: the snapshot is the lab's own fixture, bundled; nothing is fetched, posted or saved. It runs inside a SimFrame, which owns the
  * live region and Reset.
  */
-export function Approvals(): JSX.Element {
+export function Approvals({ onCount }: { onCount?: () => void } = {}): JSX.Element {
   const { announce } = useSim();
   const [state, dispatch] = useReducer(approvalsReducer, initialApprovals);
 
   /** Apply an action and say the outcome. Asking the same question again is answered again, so it is never silent. */
   const act = (action: ApprovalsAction): void => {
     dispatch(action);
+    if (action.type === "count") onCount?.();
     announce(messageFor(action, approvalsReducer(state, action)));
   };
 

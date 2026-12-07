@@ -129,9 +129,6 @@ function WritesBody({ state, pushed, act }: { state: FunnelState; pushed: Pushed
           </div>
         ))}
       </dl>
-      <pre className="fun-comment" data-fun="comment">
-        {pushed.comment}
-      </pre>
       <div className="fun-actions">
         <button
           type="button"
@@ -158,6 +155,9 @@ function WritesBody({ state, pushed, act }: { state: FunnelState; pushed: Pushed
           Restore the computed proposal
         </button>
       </div>
+      <pre className="fun-comment" data-fun="comment">
+        {pushed.comment}
+      </pre>
     </div>
   );
 }
@@ -226,6 +226,11 @@ function PreviewBody({ state, pushed }: { state: FunnelState; pushed: PushedView
           <dd>{preview.status}</dd>
         </div>
       </dl>
+      {state.finished ? (
+        <p className="fun-why" data-fun="handoff">
+          Next below: break and repair T014 before Step 2.
+        </p>
+      ) : null}
     </div>
   );
 }

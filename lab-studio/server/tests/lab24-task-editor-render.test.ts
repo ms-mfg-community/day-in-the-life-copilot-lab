@@ -80,14 +80,14 @@ describe("the healthy editor", () => {
     expect(tier).toContain("fallback_tier: <code>premium</code>");
   });
 
-  it("preview.isLabelledRegistryResolvedAndPrintsTheExactBenchDispatch", () => {
+  it("preview.isLabelledRegistryResolvedAndPutsTheRawDispatchJsonInAClosedDisclosure", () => {
     const markup = render(initial);
-    const preview = /<div class="l24-result is-ok" data-ted="preview">[\s\S]*?<\/div>/.exec(markup)?.[0] ?? "";
+    const preview = /<div class="l24-result is-ok" data-ted="preview">[\s\S]*?<\/details><\/div>/.exec(markup)?.[0] ?? "";
 
     expect(preview).toContain("Registry-resolved dispatch preview");
     expect(preview).toContain("Nothing ran.");
     expect(preview).toContain("tier <code>standard</code> → <code>claude-sonnet-5</code>, fallback_tier <code>premium</code> → <code>claude-opus-5</code>");
-    expect(preview).toContain(`<pre class="l24-pre" data-ted="dispatch">${DISPATCH.replace(/"/g, "&quot;")}</pre>`);
+    expect(preview).toContain(`<details class="l24-more"><summary>Dispatch JSON</summary><pre class="l24-pre" data-ted="dispatch">${DISPATCH.replace(/"/g, "&quot;")}</pre></details>`);
     expect(markup).not.toContain('data-ted="blocked"');
   });
 

@@ -70,8 +70,8 @@ export interface ReworkView {
   alternatives: AlternativesView;
 }
 
-/** qa-review.md's first finding: a course with capacity 2 and 2 enrollments accepts a third student. */
-const SCENARIO = "QA rejected T014: capacity 2, two enrolled, and T014 accepted a third (FR-002).";
+/** qa-review.md's first finding, tied directly to Casey's authentic Record 5 rejection. */
+const SCENARIO = "Record 5 (casey-qa, CHANGES_REQUESTED) rejected T014: capacity 2, two enrolled, and T014 accepted a third (FR-002).";
 
 function againView(): AgainView {
   const rows = (["open", "closed"] as const).map((issue) => {
@@ -124,7 +124,7 @@ function nextView(next: ReworkState["next"]): NextView | undefined {
   if (next === "qa") {
     return {
       kind: "qa",
-      headline: "Start fresh QA: a new process, not this chat.",
+      headline: "Start fresh QA (after Dana applies T016): a new process, not this chat.",
       reads: QA_INPUTS,
       notRead: QA_NOT_READ,
       then: "Then record its verdict, post the approval of record and resume.",

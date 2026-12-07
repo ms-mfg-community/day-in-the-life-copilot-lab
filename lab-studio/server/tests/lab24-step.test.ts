@@ -267,10 +267,38 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
     }
   });
 
-  it("body.theEditorFrame.addsAboutSeventyVisibleWordsAndNoMore", () => {
-    // Two simulations share one step, so each is held to its share of the target: with the funnel's frame, the figure and the drawers'
-    // summaries, this frame is what keeps the step's opening state under about 250 words, counted with every drawer closed.
-    expect(visibleWords(editorFrame())).toBeLessThanOrEqual(75);
+  it("body.theEditorFrame.explainsT014AndHandsOffToFourthFileRepairWithinItsWordShare", () => {
+    // Two simulations share one step, so the editor explains what T014 does and what fault to try first while the whole step stays <= 230 words.
+    const frame = editorFrame();
+    expect(frame).toContain("<code>canEnroll</code>");
+    expect(frame).toContain("add a 4th owned file");
+    expect(frame).toContain("repair before Step 2");
+    expect(visibleWords(frame)).toBeLessThanOrEqual(95);
+  });
+
+  it("body.theFunnelHandsOffToTheEditorOnceCompleted", async () => {
+    const parts = await vi.importActual<{ NodeList: (props: { state: unknown; view: unknown; act: () => void }) => JSX.Element }>(
+      resolve(client, "labs/sims/lab24/FunnelParts.tsx"),
+    );
+    const funnelState = await vi.importActual<{ initialFunnel: unknown; funnelReducer: (s: unknown, a: unknown) => unknown }>(
+      resolve(client, "labs/sims/lab24/funnel-state.ts"),
+    );
+    const funnelView = await vi.importActual<{ viewOf: (s: unknown) => unknown }>(
+      resolve(client, "labs/sims/lab24/funnel-view.ts"),
+    );
+    let state = funnelState.initialFunnel;
+    for (const action of [
+      { type: "push" },
+      { type: "alter", field: "assignee" },
+      { type: "guard" },
+      { type: "restore" },
+    ]) {
+      state = funnelState.funnelReducer(state, action);
+    }
+    const markup = renderToStaticMarkup(createElement(parts.NodeList, { state, view: funnelView.viewOf(state), act: () => undefined }));
+
+    expect(markup).toContain('data-fun="handoff"');
+    expect(markup).toContain("Next below: break and repair T014 before Step 2.");
   });
 });
 
@@ -334,31 +362,33 @@ describe("lab24/funnel counts the real QA decision, then supersedes T014, before
     const at = (needle: string): number => frame.indexOf(needle);
 
     expect(at("Whose rejection counts, and what happens to T014?")).toBeGreaterThan(-1);
-    expect(at("GitHub sets the author, state and time.")).toBeGreaterThan(at("Whose rejection counts"));
-    expect(at("Try Dana&#x27;s marker")).toBeGreaterThan(at("GitHub sets the author, state and time."));
+    expect(at("GitHub sets author, state and time.")).toBeGreaterThan(at("Whose rejection counts"));
+    expect(at("Try Dana&#x27;s marker")).toBeGreaterThan(at("GitHub sets author, state and time."));
     expect(at("Try Casey&#x27;s APPROVED review")).toBeGreaterThan(at("Try Dana&#x27;s marker"));
     expect(at("Count the complete seed")).toBeGreaterThan(at("Try Casey&#x27;s APPROVED review"));
-    expect(at("QA rejected T014: capacity 2, two enrolled, and T014 accepted a third (FR-002).")).toBeGreaterThan(at("Count the complete seed"));
-    expect(at("Project T014 again")).toBeGreaterThan(at("QA rejected T014"));
+    expect(at("Count the timeline above first to establish Casey&#x27;s valid QA rejection.")).toBeGreaterThan(at("Count the complete seed"));
+    expect(at("Project T014 again")).toBeGreaterThan(at("Count the timeline above first"));
     expect(at("Add and validate T016")).toBeGreaterThan(at("Project T014 again"));
   });
 
-  it("body.theSimulationAtTheStart.showsNothingThatOnlyAFollowUpMoveEarns", () => {
+  it("body.theSimulationAtTheStart.showsNothingThatOnlyAFollowUpMoveEarnsAndGatesReworkUntilCount", () => {
     const frame = frameOf();
 
     for (const later of ["Resume only", "Start fresh QA", "Record 1", "Author mismatch", "Verdict/state mismatch", "Staged preview"]) {
       expect(frame, later).not.toContain(later);
     }
     expect(frame).toContain('Records of record: <strong data-apv="records">0</strong>');
+    expect(frame).toMatch(/aria-disabled="true">Project T014 again<\/button>/);
+    expect(frame).toMatch(/aria-disabled="true">Add and validate T016<\/button>/);
   });
 
-  it("body.teachesTheDecisionRuleAndTheScenarioBeforeTheQuizAsksAboutThem", () => {
+  it("body.teachesTheDecisionRuleAndTheCountPrerequisiteBeforeTheQuizAsksAboutThem", () => {
     const markup = html(step(FUNNEL).body);
     const beforeQuiz = markup.slice(0, markup.indexOf('<div class="quiz"'));
 
-    expect(beforeQuiz).toContain("The same decision posted twice counts once.");
-    expect(beforeQuiz).toContain("a review&#x27;s state agrees with its verdict");
-    expect(beforeQuiz).toContain("QA rejected T014: capacity 2, two enrolled, and T014 accepted a third (FR-002).");
+    expect(beforeQuiz).toContain("Repeats count once.");
+    expect(beforeQuiz).toContain("review state matches verdict");
+    expect(beforeQuiz).toContain("Count the timeline above first to establish Casey&#x27;s valid QA rejection.");
   });
 
   it("body.theSimulationMarkup.usesNoClassOrControlLabelTheCardTestsLookFor", () => {
