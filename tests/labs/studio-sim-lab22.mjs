@@ -651,7 +651,9 @@ test('A2.1 the figure sits after the privilege note, names its panels, and Enlar
   assert.deepEqual(order.slice(0, 3), ['note', 'kit-figure', 'sim-frame']);
   const caption = await figure.locator('figcaption .kit-figure-cap').innerText();
   for (const panel of ['four-layer resolution stack', 'catalog governance', 'bundle validation']) assert.ok(caption.includes(panel), `the caption names ${panel}`);
-  assert.equal(await figure.locator('img').evaluate((img) => img.complete && img.naturalWidth), 1600, 'the capture loads at 1600 px');
+  const image = figure.locator('img');
+  await page.waitForFunction((el) => el.complete && el.naturalWidth > 0, await image.elementHandle());
+  assert.equal(await image.evaluate((img) => img.naturalWidth), 1600, 'the capture loads at 1600 px');
   await shot(page, 'lab22-A2-figure-in-the-manual.png');
 
   const enlarge = figure.getByRole('button', { name: 'Enlarge ⤢', exact: true });
