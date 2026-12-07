@@ -486,11 +486,20 @@ test('lab27.a1.4.resetRestoresThePassAndCompletesTheStepWithNoVerifyCallAndNoBen
   await shot(page, 'lab27-4-reset-restores-the-pass-and-completes-the-step.png');
 });
 
+/**
+ * The studio shell's own read of its session, not the replay's. The upstream shell makes it as it mounts, so it is over before the page
+ * counts as loaded, as the shell's read of its sandbox tree is (`openStep` waits that one out). The hosted (portfolio) shell makes it
+ * from a bootstrap callback, so it can land after. It is ignored here in every mode; any other request, method or address still fails.
+ */
+const isShellSessionRead = (request) => request.method() === 'GET' && request.url() === `${studio.base}/api/session/meta`;
+
 test('lab27.a1.theReplayCompletesOfflineWithoutRequestingAnyResource', async () => {
   const { page, bench } = await openReplay();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const requests = [];
-  page.on('request', (request) => requests.push(`${request.method()} ${request.url()}`));
+  page.on('request', (request) => {
+    if (!isShellSessionRead(request)) requests.push(`${request.method()} ${request.url()}`);
+  });
   page.on('websocket', (socket) => requests.push(`WebSocket ${socket.url()}`));
   await context.setOffline(true);
 
@@ -935,11 +944,17 @@ test('lab27.a2.whatTheGradersStepWritesStaysUnderItsShareOfTheBudgetAndTheTotals
   t.diagnostic(
     `${fixed} of those words are not this lab's to shorten: the pipeline diagram ${diagram} (pinned visible by other tests), the manual's own text ${chrome} and the kit's ${kit}. That leaves ${250 - fixed} of the spec's "about 250" for the replay and the reference drawers' titles, which are ${counts.start.own} words at the start.`,
   );
+  if (studio.hosted) {
+    const peak = Math.max(...Object.values(counts).map(({ total }) => total));
+    t.diagnostic(`hosted studio: the page total peaks at ${peak} words and is recorded, not capped, because the hosted manual writes text of its own around every step. What this lab writes is still capped at 125.`);
+  }
   for (const [state, { total, own }] of Object.entries(counts)) {
     // What the lab writes is held far under the spec's 250, and the whole page to a ceiling just above its largest state, so that
     // neither grows unseen. The page cannot reach 250: the words above are fixed, and the replay's own text cannot fit in what is left.
     assert.ok(own <= 125, `lab27/graders, ${state}: ${own} words written by this lab`);
-    assert.ok(total <= 350, `lab27/graders, ${state}: ${total} visible words in all`);
+    // A hosted studio's own manual writes more around every step (the portfolio's adds a source-link line), so there the page total
+    // is the shell's to size, not this lab's: it is recorded above, and only what the lab writes is capped.
+    if (!studio.hosted) assert.ok(total <= 350, `lab27/graders, ${state}: ${total} visible words in all`);
   }
   assert.ok(counts.start.own >= 60, `the count is real: ${counts.start.own} words written by this lab at the start`);
   assert.ok(diagram > 100, `the diagram is the one the pinned tests drive: ${diagram} words`);
