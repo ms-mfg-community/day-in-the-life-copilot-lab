@@ -131,10 +131,16 @@ describe("the unmatched turn teaches the lab's lesson", () => {
     );
   });
 
-  it("theOutcome.saysTheSkillNeverLoadsAndAMandatoryRuleThereIsSkippedAndBelongsInInstructions", () => {
+  it("dispatchQa.distinguishesExplicitSkillInvocationAsTheAgentFileDoes", () => {
+    expect(lifecycle.NODE_COPY.agent?.detail).toContain("runs qa-review explicitly");
+    expect(flat(text("enterprise-harness-bundle", "agents", "qa-reviewer.md"))).toContain("Run the bundled `qa-review` skill");
+  });
+
+  it("theOutcome.saysTheSkillDoesNotAutoLoadFromThisTurnAndAMandatoryRuleBelongsInInstructions", () => {
     const miss = lifecycle.OUTCOME_COPY.miss?.text ?? "";
 
-    expect(miss).toContain("never loads");
+    expect(miss).toContain("does not auto-load from this turn");
+    expect(miss).not.toContain("never loads");
     expect(miss).toContain("mandatory rule");
     expect(miss).toContain("Keep it in instructions");
   });

@@ -34,7 +34,7 @@ const STATUSES: readonly Status[] = ["approve", "pass"];
 function ToolLine(): JSX.Element {
   return (
     <p className="l21-agent">
-      <strong>Selected</strong> <code>{REVIEWER}</code>, tools:{" "}
+      <code>{REVIEWER}</code> tools:{" "}
       {QA_TOOLS.map((tool, at) => (
         <Fragment key={tool}>
           {at > 0 ? ", " : null}
@@ -179,7 +179,30 @@ function Controls({ status, act, onPick, onNewRun }: ControlsProps): JSX.Element
   );
 }
 
-export function QaRehearsal(): JSX.Element {
+function FixtureDrawer(): JSX.Element {
+  return (
+    <Drawer title="Fixture files and the verdict stamp">
+      {Object.entries(FIXTURE_FILES).map(([name, body]) => (
+        <div key={name}>
+          <p>
+            <code>{name}</code>
+          </p>
+          <pre className="l21-json">{body}</pre>
+        </div>
+      ))}
+      <p>The stamp the writer adds to qa-review.md, which the eval checks:</p>
+      <pre className="l21-json">{verdictStamp("approve").join("\n")}</pre>
+    </Drawer>
+  );
+}
+
+export function QaRehearsal({
+  expanded = true,
+  onInteract,
+}: {
+  expanded?: boolean;
+  onInteract?: () => void;
+} = {}): JSX.Element {
   const { announce } = useSim();
   const [state, setState] = useState<RehearsalState>(initialRehearsal);
   const view = viewOf(state);
@@ -187,35 +210,40 @@ export function QaRehearsal(): JSX.Element {
   const act = (step: (from: RehearsalState) => RehearsalState): void => {
     const next = step(state);
     setState(next);
+    onInteract?.();
     announce(viewOf(next).announcement);
   };
 
   const newRun = (): void => {
     setState(initialRehearsal());
+    onInteract?.();
     announce("New run. The fixture has its five committed files again.");
   };
 
+  const onPick = (status: Status): void => {
+    setState(pickStatus(state, status));
+    onInteract?.();
+  };
+
+  const showResult = view.last !== null && expanded;
+
   return (
     <div className="l21-sim l21-qa" data-sim="qa-rehearsal">
-      <h3>Rehearse the QA boundary</h3>
+      <h3>QA boundary</h3>
       <ToolLine />
-      <Controls status={state.status} act={act} onPick={(status) => setState(pickStatus(state, status))} onNewRun={newRun} />
-      <Last outcome={view.last} />
+      <Controls status={state.status} act={act} onPick={onPick} onNewRun={newRun} />
+      {showResult ? <Last outcome={view.last} /> : null}
       <Fixture view={view} />
-      {view.last ? <Report view={view} /> : null}
+      {showResult ? <Report view={view} /> : null}
+      {view.last && !expanded ? (
+        <div className="l21-actions">
+          <button type="button" className="l21-btn" onClick={onInteract}>
+            Show QA result
+          </button>
+        </div>
+      ) : null}
       <ReleaseBar />
-      <Drawer title="Fixture files and the verdict stamp">
-        {Object.entries(FIXTURE_FILES).map(([name, body]) => (
-          <div key={name}>
-            <p>
-              <code>{name}</code>
-            </p>
-            <pre className="l21-json">{body}</pre>
-          </div>
-        ))}
-        <p>The stamp the writer adds to qa-review.md, which the eval checks:</p>
-        <pre className="l21-json">{verdictStamp("approve").join("\n")}</pre>
-      </Drawer>
+      <FixtureDrawer />
     </div>
   );
 }

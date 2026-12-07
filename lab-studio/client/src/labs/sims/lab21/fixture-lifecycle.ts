@@ -46,12 +46,12 @@ export const NODE_COPY = {
   skill: {
     label: "Match a skill",
     tag: "on demand",
-    detail: `${QA_SKILL} loads on demand, only when the turn matches its description.`,
+    detail: `${QA_SKILL} auto-loads on demand when the turn matches its description.`,
   },
   agent: {
     label: "Dispatch QA",
     tag: "dispatched",
-    detail: `The dispatcher selects ${QA_REVIEWER}. Its tools: ${QA_TOOL_LIST}. No edit.`,
+    detail: `The dispatcher selects ${QA_REVIEWER}, which runs ${QA_SKILL} explicitly. Tools: ${QA_TOOL_LIST}. No edit.`,
   },
 } as const;
 
@@ -70,7 +70,7 @@ export const OUTCOME_COPY = {
     skill: "loaded",
   },
   miss: {
-    text: `No skill matches this turn, so ${QA_SKILL} never loads and a mandatory rule kept only there is skipped. Keep it in instructions.`,
+    text: `No skill matches, so ${QA_SKILL} does not auto-load from this turn and a mandatory rule kept only there is skipped. Keep it in instructions.`,
     turn: "loaded",
     skill: "not loaded",
   },

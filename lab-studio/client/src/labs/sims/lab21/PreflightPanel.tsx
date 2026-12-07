@@ -66,7 +66,7 @@ function Output({ printed, ok }: { printed: readonly string[]; ok: boolean }): J
   );
 }
 
-export function PreflightPanel(): JSX.Element {
+export function PreflightPanel({ onInteract }: { onInteract?: () => void } = {}): JSX.Element {
   const { announce, complete } = useSim();
   const [state, setState] = useState<PreflightState>(initialPreflight);
   const result = dryRun(missingFor(state));
@@ -75,13 +75,14 @@ export function PreflightPanel(): JSX.Element {
     const next = toggleQa(state);
     const after = dryRun(missingFor(next));
     setState(next);
+    onInteract?.();
     announce(after.ok ? `${summaryLine(after)}. Every entrypoint was found.` : `${summaryLine(after)}. ${after.errors.join(" ")}`);
     if (recovered(next)) complete();
   };
 
   return (
     <div className="l21-sim" data-sim="preflight">
-      <h3>Dry-run the bundle, restore to finish</h3>
+      <h3>Preflight</h3>
       <div className="l21-actions">
         <button type="button" className="l21-btn is-primary" onClick={toggle}>
           {state.qaRemoved ? "Restore the QA agent file" : "Delete the QA agent file"}

@@ -972,14 +972,14 @@ test('lab21.B2.1.theWalkLightsTheEagerInstructionsRevealsQaReviewOnDemandAndThen
   assert.equal(clean(await badge(page).innerText()), BADGE_AFTER[1]);
   said = clean(await inspector(page).innerText());
   assert.match(said, /^Match a skill /);
-  assert.ok(said.includes('qa-review loads on demand, only when the turn matches its description.'), said);
+  assert.ok(said.includes('qa-review auto-loads on demand when the turn matches its description.'), said);
   await evidence(page, 'lab21-B2-1-match-a-skill.png');
 
   await walkButton(page, 'Next').click();
   assert.equal(clean(await badge(page).innerText()), BADGE_AFTER[2]);
   said = clean(await inspector(page).innerText());
   assert.match(said, /^Dispatch QA /);
-  assert.ok(said.includes('The dispatcher selects qa-reviewer. Its tools: read, search, execute, qa-boundary/write_verdict. No edit.'), said);
+  assert.ok(said.includes('The dispatcher selects qa-reviewer, which runs qa-review explicitly. Tools: read, search, execute, qa-boundary/write_verdict. No edit.'), said);
   assert.equal(await walkButton(page, 'Next').getAttribute('aria-disabled'), 'true', 'the walk ends on the dispatched role');
   await evidence(page, 'lab21-B2-1-dispatch-qa.png');
 
@@ -999,7 +999,8 @@ test('lab21.B2.1.anUnmatchedTurnShowsWhyAMandatoryRuleDoesNotBelongOnlyInASkill'
   await walkButton(page, 'Matches no skill').click();
   assert.equal(await walkButton(page, 'Matches no skill').getAttribute('aria-pressed'), 'true');
   assert.equal(await walkButton(page, 'Matches qa-review').getAttribute('aria-pressed'), 'false');
-  assert.equal(clean(await outcome(page).innerText()), 'Predicted outcome (current choices) No skill matches this turn, so qa-review never loads and a mandatory rule kept only there is skipped. Keep it in instructions.');
+  assert.equal(clean(await outcome(page).innerText()), 'Predicted outcome (current choices) No skill matches, so qa-review does not auto-load from this turn and a mandatory rule kept only there is skipped. Keep it in instructions.');
+  assert.doesNotMatch(clean(await outcome(page).innerText()), /never loads/i);
   assert.match(clean(await walkNode(page, 'skill').innerText()), /Match a skill ✕ not loaded$/, 'the tint always has its word');
   assert.match(await walkNode(page, 'skill').getAttribute('class'), /tone-refused/);
   assert.match(clean(await walkNode(page, 'turn').innerText()), /Start turn ✓ loaded$/, 'the eager instructions still load');
@@ -1034,7 +1035,7 @@ test('lab21.B2.1.theWalkIsCompletableFromTheKeyboardAlone', async () => {
   await tabTo(page, walkButton(page, 'Matches no skill'));
   await page.keyboard.press('Space');
   assert.equal(await walkButton(page, 'Matches no skill').getAttribute('aria-pressed'), 'true');
-  assert.match(clean(await outcome(page).innerText()), /never loads/);
+  assert.match(clean(await outcome(page).innerText()), /does not auto-load from this turn/);
   await tabTo(page, walkButton(page, 'Next'));
   await page.keyboard.press('Enter');
   assert.equal(clean(await badge(page).innerText()), BADGE_AFTER[2], 'Next by keyboard too');
@@ -1253,6 +1254,49 @@ test('lab21.words.noSimulationInItsWordiestStatePushesAStepPastTheCeiling', asyn
   }
   t.diagnostic(`wordiest states, outside drawers: ${JSON.stringify(counts)}`);
   for (const [label, words] of Object.entries(counts)) assert.ok(words <= WORDIEST_MAX, `${label}: ${words} visible words, over ${WORDIEST_MAX}`);
+});
+
+test('lab21.words.followingTheBundleRouteInSequenceCollapsesEarlierResultsAndStaysUnderCeiling', async (t) => {
+  const page = await bundleStep();
+  const bench = watchBench(page);
+  assert.match(clean(await page.locator('.sim-intro').innerText()), /Walk one turn, compare verdict-only vs extra-write QA, then Delete\/Restore\./);
+
+  await walkButton(page, 'Matches no skill').click();
+  await walkNode(page, 'skill').click();
+  const afterWalk = await bodyWords(page);
+  assert.equal(await outcome(page).isVisible(), true);
+  assert.equal(await inspector(page).isVisible(), true);
+
+  await qaButton(page, 'Replay the recorded evidence.log write').click();
+  await qaButton(page, 'Write verdict').click();
+  const afterQa = await bodyWords(page);
+  assert.equal(await outcome(page).isVisible(), false, 'walk outcome collapses when moving to QA');
+  assert.equal(await inspector(page).isVisible(), false, 'walk inspector collapses when moving to QA');
+  assert.equal(await lastLine(page).isVisible(), true);
+  assert.equal(await qa(page).locator('.l21-report').isVisible(), true);
+
+  await removeQa(page).click();
+  const afterFail = await bodyWords(page);
+  assert.equal(await lastLine(page).count(), 0, 'QA result collapses when moving to preflight');
+  assert.equal(await qa(page).locator('.l21-report').count(), 0);
+  assert.equal(await qaButton(page, 'Show QA result').isVisible(), true);
+  assert.equal(await page.locator('pre.l21-out').getAttribute('data-ok'), 'false');
+
+  await restoreQa(page).click();
+  const afterRestore = await bodyWords(page);
+  assert.equal((await progress(page))['lab21/bundle'], true);
+
+  await qaButton(page, 'Show QA result').click();
+  const afterReopenQa = await bodyWords(page);
+  assert.equal(await lastLine(page).isVisible(), true, 're-expanding QA restores the same run result');
+  assert.equal(await qa(page).locator('.l21-report').isVisible(), true);
+
+  const seq = { afterWalk, afterQa, afterFail, afterRestore, afterReopenQa };
+  t.diagnostic(`sequential bundle route, outside drawers: ${JSON.stringify(seq)}`);
+  for (const [stage, words] of Object.entries(seq)) {
+    assert.ok(words <= WORDIEST_MAX, `${stage}: ${words} visible words, over ${WORDIEST_MAX}`);
+  }
+  bench.assertNoBenchCalls();
 });
 
 /** Block-level elements that stick out past the right edge of their own frame, and whether the manual scrolls sideways. */

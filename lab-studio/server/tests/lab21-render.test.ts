@@ -154,11 +154,15 @@ describe("the bundle step leads with the figure, then the load walk, the QA rehe
     expect(markup).not.toContain('class="l21-motion"');
   });
 
-  it("bundle.oneSimFrameIsBoundToTheStepsOwnKey", () => {
+  it("bundle.oneSimFrameIsBoundToTheStepsOwnKeyAndGivesTheThreeStepRoute", () => {
     const frames = elements(bundle.body).filter((element) => nameOf(element) === "SimFrame");
 
     expect(frames).toHaveLength(1);
     expect(frames[0]?.props.completesStep).toBe("lab21/bundle");
+    const intro = String((frames[0]?.props as { intro?: string }).intro ?? "");
+    expect(intro).toContain("Walk one turn");
+    expect(intro).toContain("verdict-only vs extra-write QA");
+    expect(intro).toContain("Delete/Restore");
   });
 
   it("bundle.theRoleTableIsInAClosedReferenceDrawerNotOnThePage", () => {

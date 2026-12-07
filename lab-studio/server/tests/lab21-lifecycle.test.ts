@@ -76,9 +76,10 @@ describe("the walk", () => {
     expect(nodeOf("skill").detail).toMatch(/description/i);
   });
 
-  it("lifecycleNodes.theThirdRevealsTheQaToolListAndNoEdit", () => {
+  it("lifecycleNodes.theThirdRevealsTheQaToolListNoEditAndExplicitSkillInvocation", () => {
     expect(nodeOf("agent").detail).toContain(QA_TOOLS);
     expect(nodeOf("agent").detail).toMatch(/no edit/i);
+    expect(nodeOf("agent").detail).toMatch(/runs qa-review explicitly/i);
   });
 
   it("lifecycleNodes.hasNoDetailLongerThanAShortParagraph", () => {
@@ -104,10 +105,11 @@ describe("the what-if toggle", () => {
     expect(outcome.nodes?.turn).toMatchObject({ tone: "allowed" });
   });
 
-  it("lifecycleOutcome.anUnmatchedTurn.neverLoadsTheSkillSoAMandatoryRuleKeptOnlyThereIsSkipped", () => {
+  it("lifecycleOutcome.anUnmatchedTurn.doesNotAutoLoadTheSkillWithoutClaimingItCanNeverLoad", () => {
     const outcome = logic.lifecycleOutcome({ [logic.TURN_TOGGLE.id]: "miss" });
 
-    expect(outcome.text).toMatch(/never loads/i);
+    expect(outcome.text).toMatch(/does not auto-load from this turn/i);
+    expect(outcome.text).not.toMatch(/never loads/i);
     expect(outcome.text).toMatch(/mandatory rule/i);
     expect(outcome.text).toMatch(/instructions/i);
     expect(outcome.nodes?.skill).toEqual({ tone: "refused", tag: "not loaded" });

@@ -1,10 +1,8 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
 import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
+import { BundleSim } from "./sims/lab21/BundleSim";
 import { LaunchPreview } from "./sims/lab21/LaunchPreview";
-import { LoadLifecycle } from "./sims/lab21/LoadLifecycle";
 import { PolicyConsole } from "./sims/lab21/PolicyConsole";
-import { PreflightPanel } from "./sims/lab21/PreflightPanel";
-import { QaRehearsal } from "./sims/lab21/QaRehearsal";
 import { RoleTable } from "./sims/lab21/RoleTable";
 import type { Lab } from "./types";
 
@@ -72,12 +70,14 @@ export const lab21: Lab = {
           </Note>
           <Figure
             figure={TRACK5_FIGURES.lab21}
-            caption="Recorded from the real lab: source org and policy files → marketplace and telemetry gate → local dry-run and QA boundary."
+            caption="Recorded: source org and policy files → marketplace and telemetry gate → local dry-run and QA boundary."
           />
-          <SimFrame title="Role bundle" completesStep="lab21/bundle">
-            <LoadLifecycle />
-            <QaRehearsal />
-            <PreflightPanel />
+          <SimFrame
+            title="Role bundle"
+            completesStep="lab21/bundle"
+            intro="Walk one turn, compare verdict-only vs extra-write QA, then Delete/Restore."
+          >
+            <BundleSim />
           </SimFrame>
           <Drawer title="Reference: the three roles, their tools and the QA boundary">
             <div style={WRAP}>

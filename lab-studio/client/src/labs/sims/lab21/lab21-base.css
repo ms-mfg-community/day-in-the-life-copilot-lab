@@ -19,10 +19,17 @@
 
 /* Neighbours in one frame: room between them, and a rule, so each reads as its own section. */
 .l21-sim + .l21-sim,
-.manual .flow + .l21-sim {
+.manual .flow + .l21-sim,
+.l21-panel + .l21-panel {
   margin-top: 18px;
   padding-top: 16px;
   border-top: 1px solid var(--paper-edge);
+}
+
+/* When the learner moves on from the load walk, collapse its expanded result until they return to it. */
+.l21-panel[data-panel="lifecycle"][data-expanded="false"] .flow[data-flow-view="page"] .flow-outcome,
+.l21-panel[data-panel="lifecycle"][data-expanded="false"] .flow[data-flow-view="page"] .flow-inspector {
+  display: none;
 }
 
 .l21-sim h3 {

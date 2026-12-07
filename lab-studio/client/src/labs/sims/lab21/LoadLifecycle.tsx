@@ -11,8 +11,15 @@ import { LIFECYCLE_ORDER, TURN_TOGGLE, lifecycleNodes, lifecycleOutcome } from "
 const NODES = lifecycleNodes();
 const TOGGLES = [TURN_TOGGLE];
 
-export function LoadLifecycle(): JSX.Element {
+export function LoadLifecycle({ onInteract }: { onInteract?: () => void } = {}): JSX.Element {
   return (
-    <FlowStepper title="How one turn loads" nodes={NODES} order={LIFECYCLE_ORDER} toggles={TOGGLES} outcome={lifecycleOutcome} />
+    <FlowStepper
+      title="How one turn loads"
+      nodes={NODES}
+      order={LIFECYCLE_ORDER}
+      toggles={TOGGLES}
+      outcome={lifecycleOutcome}
+      onChange={onInteract}
+    />
   );
 }

@@ -74,6 +74,7 @@ const isReservedClass = (token: string): boolean =>
 describe("the simulation folder is found, so the scans below are not about nothing", () => {
   it("sims.lab21.holdsTheLogicTheComponentsAndTheStyles", () => {
     expect(sources().map(({ file }) => file).sort()).toEqual([
+      "BundleSim.tsx",
       "InstallTry.tsx",
       "LaunchPreview.tsx",
       "LoadLifecycle.tsx",
