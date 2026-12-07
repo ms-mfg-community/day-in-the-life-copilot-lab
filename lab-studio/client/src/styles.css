@@ -1782,7 +1782,8 @@ a:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .idg-node {
+  .idg-node,
+  .idg-seg {
     flex-wrap: wrap;
   }
 

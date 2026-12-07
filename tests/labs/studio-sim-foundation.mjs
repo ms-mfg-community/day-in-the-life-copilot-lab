@@ -514,12 +514,13 @@ test('badgeSim.asRendered.theEyebrowBadgeAndTheSimulationFramesBadgeBothMeetAA',
   await shot(page, 'kit-hotfix-badge-sim.png');
 });
 
-// ── a long word wraps, so the manual pane never scrolls sideways at phone width ──────────────────────────────────────────
-// At 390x844 the studio leaves the manual pane about 190 px beside its rail, so about 138 px for text. A long inline <code> token
-// in prose (an environment variable, a path, a span filter) and the one long word in a quiz question cannot break there, and
-// pushed the pane sideways the moment these Track 5 steps opened. `.manual code` and `.quiz .quiz-q` now break anywhere. Each step
-// is measured as the browser drew it, unscrolled and untouched, with the fonts loaded. Nothing here reaches the bench, so it
-// also runs against a hosted studio.
+// ── nothing in the manual pane makes it scroll sideways at phone width ─────────────────────────────────────────────────────
+// At 390x844 the studio leaves the manual pane about 190 px beside its rail, so about 138 px for text. Three things in it could
+// not shrink there and pushed the pane sideways the moment these Track 5 steps opened: a long inline <code> token in prose (an
+// environment variable, a path, a span filter), the one long word in a quiz question, and the two-button sum control of the Lab 25
+// span-tree diagram, which sized the whole diagram's grid. `.manual code` and `.quiz .quiz-q` now break anywhere and the sum
+// control wraps. Each step is measured as the browser drew it, unscrolled and untouched, with the fonts loaded. Nothing here
+// reaches the bench, so it also runs against a hosted studio.
 
 const PHONE = { width: 390, height: 844 };
 /** The pane may be a pixel past its width from rounding; any more than that is a sideways scrollbar. */
@@ -528,6 +529,7 @@ const PHONE_STEPS_THAT_SCROLLED_SIDEWAYS = [
   { lab: 22, stepIdx: 0 },
   { lab: 24, stepIdx: 0 },
   { lab: 24, stepIdx: 1 },
+  { lab: 25, stepIdx: 0 },
 ];
 
 for (const { lab, stepIdx } of PHONE_STEPS_THAT_SCROLLED_SIDEWAYS) {
