@@ -182,15 +182,17 @@ async function within(promise, ms, message) {
  * A new page in `context`, already on lab number `lab` (1 to 27), step index `stepIdx` (0 is the first step).
  * The place is written to localStorage by an init script before the page loads, so the studio opens straight onto the
  * step, signed out. The seed is applied once per page: a reload keeps wherever the learner went next.
- * It returns once the step is on screen and the studio has finished reading its sandbox tree, which it does once as it
- * opens, so a `watchBench(page)` made after this sees only what the learner and the simulation do.
+ * It returns once the step is on screen and, on a local studio, once the studio has finished reading its sandbox tree,
+ * which it does once as it opens, so a `watchBench(page)` made after this sees only what the learner and the simulation do.
+ * A hosted studio (STUDIO_URL) makes no such read for a signed-out visitor: its shell reads the tree only once a signed-in
+ * learner's workspace is ready, so against one this returns as soon as the step is on screen.
  * `timeout` (milliseconds) is how long to wait for each: the step heading, then that read.
  */
 export async function openStep(context, base, { lab, stepIdx, timeout = 15_000 }) {
   assert.ok(Number.isInteger(lab) && lab >= 1, `lab is a lab number such as 22, not ${lab}`);
   assert.ok(Number.isInteger(stepIdx) && stepIdx >= 0, `stepIdx is a zero-based step index, not ${stepIdx}`);
   const page = await context.newPage();
-  const startUpRead = startUpReadSettled(page);
+  const startUpRead = process.env.STUDIO_URL ? undefined : startUpReadSettled(page);
   await page.addInitScript((location) => {
     if (sessionStorage.getItem('lab-studio-sim-seeded')) return;
     sessionStorage.setItem('lab-studio-sim-seeded', '1');
@@ -202,7 +204,9 @@ export async function openStep(context, base, { lab, stepIdx, timeout = 15_000 }
   } catch (error) {
     throw new Error(`Lab ${lab} step ${stepIdx} did not render a step heading. Is that lab and step index real? ${error.message}`);
   }
-  await within(startUpRead, timeout, `Lab ${lab} step ${stepIdx} rendered, but the studio did not finish reading its sandbox tree within ${timeout} ms.`);
+  if (startUpRead) {
+    await within(startUpRead, timeout, `Lab ${lab} step ${stepIdx} rendered, but the studio did not finish reading its sandbox tree within ${timeout} ms.`);
+  }
   return page;
 }
 
