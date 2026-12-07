@@ -13,7 +13,9 @@ export interface CatalogScene {
   readonly config: ConfigName;
   /** The last command run, which is shown again whenever the config changes. */
   readonly ran: CommandName | null;
-  /** The presets the project has installed. They come from §22.4, and no move here changes them: nothing is ever installed. */
+  /** True when the current output was refreshed automatically by switching configs after a command had already run. */
+  readonly rerun: boolean;
+  /** The presets this separate sample project already has installed; no move here changes them. */
   readonly installed: readonly string[];
 }
 
@@ -21,11 +23,11 @@ export type CatalogAction =
   | { readonly type: "config"; readonly config: ConfigName }
   | { readonly type: "run"; readonly command: CommandName };
 
-/** The preset the lab installed in §22.4, as `preset list` names it. */
+/** The preset already present in this separate sample project, as `preset list` names it. */
 export const INSTALLED_BEFORE: readonly string[] = [`${PRESET.id} v${PRESET.version}`];
 
 /** What a learner meets first: the built-in catalogs, no project file, and no command run. */
-export const initialCatalog: CatalogScene = { config: "builtin", ran: null, installed: INSTALLED_BEFORE };
+export const initialCatalog: CatalogScene = { config: "builtin", ran: null, rerun: false, installed: INSTALLED_BEFORE };
 
 export const CONFIG_LABELS: Readonly<Record<ConfigName, string>> = {
   builtin: "Use built-ins",
@@ -38,15 +40,33 @@ export const COMMAND_LABELS: Readonly<Record<CommandName, string>> = {
   install: "Install by ID",
 };
 
+/** What the idle output panel tells a learner to do first so they see the result before losing it. */
+export const idleCue = (config: ConfigName): string =>
+  config === "builtin" ? "Search governance on built-ins first." : "Use built-ins and search governance first.";
+
+/** Label shown above refreshed output when a config switch automatically reran the last command. */
+export function rerunLabel(scene: CatalogScene): string | null {
+  if (!scene.rerun || !scene.ran) return null;
+  const verb = scene.ran === "search" ? "Search" : "Install";
+  switch (scene.config) {
+    case "org":
+      return `${verb} rerun: the project file replaces the built-ins.`;
+    case "redeclared":
+      return "Rerun: community is back.";
+    case "builtin":
+      return "Rerun on built-ins.";
+  }
+}
+
 /**
- * A move, and the scene it leaves. Choosing a config changes the active catalogs; running a command only records which one ran.
- * Neither touches `installed`: a refused or unknown ID installs nothing, and the simulation never downloads.
+ * A move, and the scene it leaves. Choosing a config changes the active catalogs and marks any existing command as rerun;
+ * running a command records it directly. Neither touches `installed`: a refused or unknown ID installs nothing.
  */
 export function reduceCatalog(scene: CatalogScene, action: CatalogAction): CatalogScene {
   if (action.type === "config") {
-    return scene.config === action.config ? scene : { ...scene, config: action.config };
+    return scene.config === action.config ? scene : { ...scene, config: action.config, rerun: scene.ran !== null };
   }
-  return { ...scene, ran: action.command };
+  return { ...scene, ran: action.command, rerun: false };
 }
 
 /** What the last command prints under the config in force, or null before any command ran. */

@@ -3,6 +3,7 @@ import {
   CONFIG_NAMES,
   ELIDED,
   INSTALL_COMMAND,
+  ORG_REPLACED_NOTE,
   REVIEW_NOTE,
   SAMPLE_NOTE,
   SEARCH_COMMAND,
@@ -275,8 +276,9 @@ describe("what a command prints under each config", () => {
     expect([output.outcome, output.exit, output.rows.map((r) => r.text)]).toEqual(["none", 0, [NO_RESULTS]]);
   });
 
-  it("runCommand.searchUnderTheOrgOnlyFile.saysWhyTheOrgCatalogAddsNothing", () => {
-    expect(runCommand("org", "search").note).toBe("contoso-approved's URL is illustrative and unreachable, so it lists nothing here.");
+  it("runCommand.searchUnderTheOrgOnlyFile.leadsWithReplacementAndKeepsUrlSecondary", () => {
+    expect(runCommand("org", "search").note).toBe(ORG_REPLACED_NOTE);
+    expect(ORG_REPLACED_NOTE.toLowerCase().indexOf("replaces")).toBeLessThan(ORG_REPLACED_NOTE.toLowerCase().indexOf("unreachable"));
   });
 
   it("runCommand.searchOnceCommunityIsRedeclared.findsTheSampleAgain", () => {

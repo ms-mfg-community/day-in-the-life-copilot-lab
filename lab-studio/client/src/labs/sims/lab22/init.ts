@@ -56,7 +56,7 @@ export interface InitBlock {
   readonly verdict: string | null;
 }
 
-export const GREEN_VERDICT = "Green exit, empty project.";
+export const GREEN_VERDICT = "Project created; no preset installed.";
 export const REPAIR_HEADING = `Inside ${PROJECT_DIR}/, after init (not run):`;
 export const NOT_FETCHED = "Nothing is fetched or installed.";
 export const PRESET_RULE = "init --preset never takes a URL.";

@@ -396,6 +396,7 @@ test('A1.13 the step stays within about 250 visible words in every state of the 
     ['override', ['plan-template', 'Project override']],
     ['extension', ['Project override', 'Illustrative extension']],
     ['hidden break', ['Illustrative extension', 'Fixture preset', 'Edit source wrapper', 'Reinstall']],
+    ['combined hidden break + tasks extension prepend', ['tasks-template', 'Illustrative extension', 'Prepend']],
   ]) {
     for (const move of moves) await button(page, move).click();
     counts[state] = await visibleWords(page);
@@ -416,7 +417,9 @@ const HIDING_LAYERS = [
   { control: 'Project override', top: 'project override', when: 'a project override is on', slug: 'override-on' },
 ];
 const HIDDEN_BREAK =
-  'The installed wrapper is broken, but plan-template is not reading it. Switch Fixture preset on, and Project override off, for plan-template to see the break.';
+  'Plan-template is not reading the broken wrapper. Turn Fixture preset on and Project override off.';
+const HIDDEN_REPAIR =
+  'Wrapper repaired, but plan-template is not reading it. Turn Fixture preset on and Project override off.';
 
 /** The live region's text once it says something matching `pattern`: it is cleared and set again, so a move's message can land late. */
 const announcedMatching = async (page, pattern) => {
@@ -442,8 +445,8 @@ for (const { control, top, when, slug } of HIDING_LAYERS) {
     assert.deepEqual(after, before, 'resolve never reads the wrapper here, so the result is exactly as it was');
     assert.deepEqual(after.warnings, []);
     assert.equal(after.previewState, 'composed');
-    assert.equal(await page.locator('[data-comp="drill-hidden"]').innerText(), HIDDEN_BREAK);
-    assert.match(await announcedMatching(page, /is not reading it/), /Reinstalled: the installed copy now matches the source\..*The installed wrapper is broken, but plan-template is not reading it\./);
+    assert.equal(await page.locator('[data-comp="drill-hidden"] span').innerText(), HIDDEN_BREAK);
+    assert.match(await announcedMatching(page, /is not reading the broken wrapper/), /Reinstalled: the installed copy now matches the source\..*Plan-template is not reading the broken wrapper\./);
     assert.deepEqual(await progress(page), {}, 'a reinstall nobody can see break finishes nothing');
     bench.assertNoBenchCalls();
     await shot(page, `lab22-A1-14-${slug}-broken-wrapper-shows-nothing.png`);
@@ -504,7 +507,7 @@ test('A1.16 removing one of two masking layers does not show the broken wrap or 
 
   assert.deepEqual(stillMasked.warnings, []);
   assert.deepEqual(stillMasked.blocks, ['base'], 'the fixture preset is still off, so only core contributes');
-  assert.equal(await page.locator('[data-comp="drill-hidden"]').innerText(), HIDDEN_BREAK);
+  assert.equal(await page.locator('[data-comp="drill-hidden"] span').innerText(), HIDDEN_BREAK);
   await shot(page, 'lab22-A1-16-one-layer-still-masks.png');
 
   await button(page, 'Restore source wrapper').click();
@@ -558,13 +561,13 @@ test('A1.18 when a broken wrap is masked, the checklist highlights Show the brea
     await button(page, 'Reinstall').click();
 
     const current = page.locator('[data-comp="drill-steps"] li[aria-current="step"]');
-    assert.equal(await current.innerText(), 'Show the break (Fixture preset on, Project override off)');
+    assert.equal(await current.innerText(), 'Show the break on plan-template');
     assert.equal(await page.locator('[data-comp="drill-broken"]').count(), 0);
     await shot(page, `lab22-A1-18-${slug}-masked-checklist.png`);
 
     // Even if the learner restores the source while still masked, the checklist keeps pointing to Show the break.
     await button(page, 'Restore source wrapper').click();
-    assert.equal(await current.innerText(), 'Show the break (Fixture preset on, Project override off)');
+    assert.equal(await current.innerText(), 'Show the break on plan-template');
 
     // Once the masking layer is toggled so the break appears, the inline summary shows and Reinstall becomes next.
     await button(page, control).click();
@@ -573,6 +576,67 @@ test('A1.18 when a broken wrap is masked, the checklist highlights Show the brea
     bench.assertNoBenchCalls();
   }
 });
+
+test('A1.19 Show plan layers jumps back from tasks-template to plan-template and focuses its layer switches', async () => {
+  await context.close();
+  context = await browser.newContext({ viewport: { width: 1240, height: 680 } });
+  const page = await open();
+  const bench = watchBench(page);
+  for (const name of ['Project override', 'Edit source wrapper', 'Reinstall', 'tasks-template']) {
+    await button(page, name).click();
+  }
+  await page.locator('[data-comp="drill-hidden"]').scrollIntoViewIfNeeded();
+  assert.equal(await button(page, 'tasks-template').getAttribute('aria-pressed'), 'true');
+
+  await button(page, 'Show plan layers ↑').click();
+
+  assert.equal(await button(page, 'plan-template').getAttribute('aria-pressed'), 'true', 'selects plan-template so the switches control the plan stack');
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute('data-comp')),
+    'layers',
+    'moves focus to the plan-template layer switches',
+  );
+  const layersBox = await page.locator('[data-comp="layers"]').boundingBox();
+  assert.ok(layersBox && layersBox.y >= 0 && layersBox.y < 400, `layer switches scrolled into view (y=${layersBox?.y})`);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-A1-19-show-plan-layers-from-tasks.png');
+});
+
+for (const { control, slug } of HIDING_LAYERS) {
+  test(`A1.20 repairing while ${control} hides the plan holds completion until the repaired plan is shown`, async () => {
+    const page = await open();
+    const bench = watchBench(page);
+    await button(page, 'Edit source wrapper').click();
+    await button(page, 'Reinstall').click();
+    assert.deepEqual((await snapshot(page)).warnings, [WARNING_ERROR, WARNING_NO_OUTPUT]);
+
+    // Mask plan-template before repairing.
+    await button(page, control).click();
+    await button(page, 'Restore source wrapper').click();
+    await button(page, 'Reinstall').click();
+
+    assert.deepEqual(await progress(page), {}, 'step does not complete while the repaired plan is hidden');
+    assert.equal(await page.locator('.sim-frame .sim-chip').count(), 0);
+    assert.equal(await page.locator('[data-comp="drill-repair-hidden"] span').innerText(), HIDDEN_REPAIR);
+    assert.equal(
+      await page.locator('[data-comp="drill-steps"] li[aria-current="step"]').innerText(),
+      'Show the repaired plan',
+    );
+    await shot(page, `lab22-A1-20-${slug}-repair-masked-no-complete.png`);
+
+    // Reveal the repaired plan: now gate → base → sign-off is visible and completion is awarded.
+    await button(page, 'Show plan layers ↑').click();
+    await button(page, control).click();
+
+    assert.equal((await snapshot(page)).order, 'Order: gate → base → sign-off');
+    assert.equal((await progress(page))[STEP], true);
+    assert.equal(await page.locator('.sim-frame .sim-chip').innerText(), '✓ Step complete');
+    assert.equal(await page.locator('[data-comp="drill-repair-hidden"]').count(), 0);
+    assert.deepEqual(bench.calls.filter((call) => call.path.endsWith('/api/verify')), []);
+    bench.assertNoBenchCalls();
+    await shot(page, `lab22-A1-20-${slug}-repair-revealed-complete.png`);
+  });
+}
 
 // ── A2: the animated figure ───────────────────────────────────────────────────
 
@@ -754,8 +818,8 @@ const REFUSAL = [
 ];
 const NOT_FOUND = "Error: Preset 'community-governance' not found in catalog";
 const NO_RESULTS = 'No presets found matching your criteria.';
-const SAMPLE_NOTE = 'Illustrative sample: the real community catalog lists many. Use an ID from your own results.';
-const UNREACHABLE_NOTE = "contoso-approved's URL is illustrative and unreachable, so it lists nothing here.";
+const SAMPLE_NOTE = 'Illustrative sample; the real community catalog lists other IDs.';
+const UNREACHABLE_NOTE = "Project file replaces built-ins (no community); contoso-approved's URL is illustrative and unreachable.";
 const REVIEW_NOTE = 'Review the archive first, then --from <archive-url>.';
 const ORG_YAML = [
   'catalogs:',
@@ -810,6 +874,7 @@ const catalogState = (page) =>
       builtins: text(root.querySelectorAll('[data-cat="builtins"] li')),
       outcome: output.dataset.outcome,
       exit: output.dataset.exit ?? null,
+      rerun: output.querySelector('[data-cat="rerun"]')?.textContent ?? null,
       rows: text(output.querySelectorAll('.cat-row')),
       hits: [...output.querySelectorAll('[data-cat="hit"]')].map((hit) => hit.dataset.id),
       chips: text(output.querySelectorAll('[data-cat="hit"] .cat-chip')),
@@ -901,7 +966,7 @@ test('B2.2 Check installed presets shows no preset next to the green exit', asyn
   assert.deepEqual(state.blocks.map((block) => block.id), ['init', 'list'], 'the green exit stays on screen beside the empty list');
   assert.equal(state.blocks[0].exit, '0');
   assert.deepEqual(state.blocks[1].rows, ['cmd|demo$ specify preset list', 'warn|No presets installed.', 'dim|…']);
-  assert.equal(state.blocks[1].verdict, 'Green exit, empty project.');
+  assert.equal(state.blocks[1].verdict, 'Project created; no preset installed.');
   assert.match(await liveOf(frame, /No presets installed/), /In demo, specify preset list says No presets installed\. The green exit left no preset\./);
   bench.assertNoBenchCalls();
   await shot(page, 'lab22-B2-2-check-installed-presets-none.png');
@@ -998,7 +1063,10 @@ test('B1.1 the catalog simulation starts on the built-ins, with no file, no outp
   assert.deepEqual(state.builtins, ['default (priority 1) — install allowed', 'community (priority 2) — discovery only']);
   assert.deepEqual(state.yaml, [], 'there is no file yet');
   assert.equal(state.outcome, 'idle');
+  assert.deepEqual(state.rows, ['Search governance on built-ins first.']);
   assert.equal(state.installed, 'contoso-sdd v1.0.0');
+  assert.equal(state.installedText, 'Separate sample project: contoso-sdd v1.0.0 already present');
+  assert.doesNotMatch(state.installedText, /§22\.4/);
   assert.equal(await page.locator('[data-cat="strip"]').getAttribute('aria-labelledby').then((id) => page.locator(`[id="${id}"]`).innerText()), 'First existing wins');
   bench.assertNoBenchCalls();
   await shot(page, 'lab22-B1-1-starts-on-the-built-ins.png');
@@ -1043,6 +1111,7 @@ test('B1.3 applying an org-only project config loses the community result: the p
   assert.deepEqual(state.added, []);
   assert.deepEqual(state.builtins, [], 'the built-in stack is gone');
   assert.equal(state.outcome, 'none', 'the same search now finds nothing');
+  assert.equal(state.rerun, 'Search rerun: the project file replaces the built-ins.');
   assert.equal(state.exit, '0');
   assert.deepEqual(state.hits, []);
   assert.deepEqual(state.rows, ['$ specify preset search governance', NO_RESULTS]);
@@ -1094,7 +1163,7 @@ test('B1.5 Install by ID is then refused as discovery-only, and the installed pr
   assert.deepEqual(state.rows, ['$ specify preset add community-governance', ...REFUSAL]);
   assert.match(state.rows[2], /--from\.$/, 'the refusal names the --from form');
   assert.deepEqual([state.installed, before.installed], ['contoso-sdd v1.0.0', 'contoso-sdd v1.0.0'], 'installed state is unchanged');
-  assert.equal(state.installedText, 'Installed in §22.4: contoso-sdd v1.0.0 (unchanged)');
+  assert.equal(state.installedText, 'Separate sample project: contoso-sdd v1.0.0 already present (unchanged)');
   assert.match(await liveOf(frame, /was refused/), /was refused: the community catalog is discovery-only\. Exit 1\. Installed presets are unchanged\./);
   assert.deepEqual(strayRequests(requests), [], 'nothing is fetched or downloaded');
   bench.assertNoBenchCalls();
@@ -1117,7 +1186,7 @@ test('B1.5a the refusal explains that the archive goes through review first, in 
   assert.equal(await note.evaluate((element) => element.previousElementSibling?.getAttribute('data-cat')), 'exit', 'it follows the exit code directly');
   assert.deepEqual(state.rows, ['$ specify preset add community-governance', ...REFUSAL], "the note is the simulation's sentence: Spec Kit's own lines are unchanged");
   assert.match(await liveOf(frame, /Review the archive first/), /Installed presets are unchanged\. Review the archive first, then use --from with its URL\./);
-  assert.equal(state.installedText, 'Installed in §22.4: contoso-sdd v1.0.0 (unchanged)');
+  assert.equal(state.installedText, 'Separate sample project: contoso-sdd v1.0.0 already present (unchanged)');
   assert.deepEqual(strayRequests(requests), [], 'no approval is requested and nothing is fetched');
   bench.assertNoBenchCalls();
   await frame.locator('[data-cat="installed"]').scrollIntoViewIfNeeded();
@@ -1225,8 +1294,8 @@ test('B3.1 the quiz predicts what the simulation shows, and a right answer compl
   await control(frame, 'Install by ID').click();
   assert.equal((await catalogState(page)).outcome, 'not-found', 'the simulation shows the answer the quiz asks for');
   const options = await page.locator('.quiz label span').allInnerTexts();
-  assert.deepEqual(options, ['Not found: community is not active', 'Refused: community is discovery-only', 'Installed: contoso-approved allows installs']);
-  assert.match(await page.locator('.quiz-q').innerText(), /^Predict: with only contoso-approved configured, what does specify preset add community-governance print\?$/);
+  assert.deepEqual(options, ['Not found: community was replaced', 'Refused: community is discovery-only', 'Installed: contoso-approved allows installs']);
+  assert.match(await page.locator('.quiz-q').innerText(), /^Predict: under org-only config, what does specify preset add community-governance print\?$/);
 
   await page.locator('.quiz input[type=radio]').nth(1).check();
   await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
@@ -1238,7 +1307,7 @@ test('B3.1 the quiz predicts what the simulation shows, and a right answer compl
   await page.locator('.quiz-result.ok').waitFor();
 
   assert.equal((await progress(page))[CATALOG_STEP], true);
-  assert.match(await page.locator('.quiz-result.ok').innerText(), /The file replaces the built-ins: community is gone, so not found\./);
+  assert.match(await page.locator('.quiz-result.ok').innerText(), /File replaces the built-ins: community is gone, not found\./);
   assert.equal(await page.locator('.sim-frame .sim-chip').count(), 0, 'a quiz step completes by its quiz: no simulation frame carries a completion chip');
   assert.deepEqual(bench.calls.filter((call) => call.path.endsWith('/api/verify')), []);
   bench.assertNoBenchCalls();
@@ -1261,7 +1330,7 @@ test('B3.3 each Reset preserves the other simulation and saved quiz progress', a
   const bench = watchBench(page);
   const green = greenFrame(page);
   const catalog = catalogFrame(page);
-  await page.getByRole('radio', { name: 'Not found: community is not active', exact: true }).check();
+  await page.getByRole('radio', { name: 'Not found: community was replaced', exact: true }).check();
   await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
   assert.deepEqual(await progress(page), { [CATALOG_STEP]: true });
 

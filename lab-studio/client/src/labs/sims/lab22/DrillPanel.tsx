@@ -1,12 +1,14 @@
-import { CORE_TOKEN, PRESET, PRESET_TEMPLATES } from "./fixture.js";
+import { CORE_TOKEN, PRESET_TEMPLATES } from "./fixture.js";
 import {
   BROKEN_RESULT_SUMMARY,
   HIDDEN_BREAK_NOTE,
+  HIDDEN_REPAIR_NOTE,
   breakHidden,
   breakShown,
   cycleComplete,
   drillLabels,
   drillStage,
+  repairHidden,
   type Action,
   type Scene,
 } from "./scene.js";
@@ -14,8 +16,8 @@ import {
 /**
  * The failure drill. Spec Kit copies a preset into the project when it is installed, and resolves from that copy, so editing
  * the fixture does nothing until the preset is reinstalled. Two files are shown, each with the state of its {CORE_TEMPLATE},
- * and the three moves: edit the source, restore it, reinstall. When the installed wrapper is broken but plan-template does not
- * read it (the preset off, or an override on top), one line says why the result shows no break.
+ * and the three moves: edit the source, restore it, reinstall. When the installed wrapper is broken or repaired but
+ * plan-template does not read it (the preset off, or an override on top), one cue says why and jumps to plan-template's layers.
  */
 
 const PLAN_FILE = PRESET_TEMPLATES["plan-template"].file;
@@ -67,10 +69,12 @@ export function DrillPanel({
   scene,
   onAct,
   onInspectResult,
+  onShowPlanLayers,
 }: {
   scene: Scene;
   onAct: (action: Action) => void;
   onInspectResult?: () => void;
+  onShowPlanLayers?: () => void;
 }): JSX.Element {
   return (
     <section className="comp-drill" aria-label="Wrapper drill" data-comp="drill">
@@ -79,27 +83,17 @@ export function DrillPanel({
         <FileRow
           label="Source wrapper"
           where="source"
-          file={`${PRESET.sourceDir}/${PLAN_FILE}`}
+          file={PLAN_FILE}
           present={scene.sourceHasToken}
         />
         <FileRow
           label="Installed copy"
           where="installed"
-          file={`${PRESET.installedDir}/${PLAN_FILE}`}
+          file={PLAN_FILE}
           present={scene.installedHasToken}
         />
       </dl>
-      <span className="comp-hint">
-        Resolve reads the installed copy. Reinstall is <code>preset remove</code>, then{" "}
-        <code>
-          preset add <span className="comp-nowrap">--dev</span>
-        </code>
-        ; there is no{" "}
-        <code>
-          <span className="comp-nowrap">--force</span>
-        </code>
-        .
-      </span>
+      <span className="comp-hint">Resolve reads the installed copy; reinstall refreshes it.</span>
       <div className="comp-group" role="group" aria-label="Drill moves">
         <button type="button" className="comp-move" onClick={() => onAct({ type: "edit-source" })}>
           Edit source wrapper
@@ -122,9 +116,24 @@ export function DrillPanel({
         </div>
       ) : null}
       {breakHidden(scene) ? (
-        <span className="comp-hint" data-comp="drill-hidden">
-          {HIDDEN_BREAK_NOTE}
-        </span>
+        <div className="comp-hidden-cue" data-comp="drill-hidden">
+          <span>{HIDDEN_BREAK_NOTE}</span>
+          {onShowPlanLayers ? (
+            <button type="button" className="comp-jump" onClick={onShowPlanLayers}>
+              Show plan layers ↑
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {repairHidden(scene) ? (
+        <div className="comp-hidden-cue" data-comp="drill-repair-hidden">
+          <span>{HIDDEN_REPAIR_NOTE}</span>
+          {onShowPlanLayers ? (
+            <button type="button" className="comp-jump" onClick={onShowPlanLayers}>
+              Show plan layers ↑
+            </button>
+          ) : null}
+        </div>
       ) : null}
       <Progress scene={scene} />
       {cycleComplete(scene) ? (

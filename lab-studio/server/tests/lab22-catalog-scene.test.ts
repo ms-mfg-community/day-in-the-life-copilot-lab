@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { CONFIG_NAMES, runCommand, type CommandName, type ConfigName } from "../../client/src/labs/sims/lab22/catalog-stack.js";
 import {
   catalogAnnouncement,
+  idleCue,
   initialCatalog,
   outcomeSentence,
   outputOf,
   reduceCatalog,
+  rerunLabel,
   type CatalogAction,
   type CatalogScene,
 } from "../../client/src/labs/sims/lab22/catalog-scene.js";
@@ -23,7 +25,20 @@ const EVERY_MOVE = CONFIG_NAMES.flatMap((name) => (["search", "install"] as cons
 
 describe("the scene a learner moves through", () => {
   it("initialCatalog.theFirstView.isTheBuiltInsWithNoCommandRunAndContosoSddInstalled", () => {
-    expect(initialCatalog).toEqual({ config: "builtin", ran: null, installed: ["contoso-sdd v1.0.0"] });
+    expect(initialCatalog).toEqual({ config: "builtin", ran: null, rerun: false, installed: ["contoso-sdd v1.0.0"] });
+  });
+
+  it("idleCue.promptsSearchingOnBuiltInsFirst", () => {
+    expect(idleCue("builtin")).toBe("Search governance on built-ins first.");
+    expect(idleCue("org")).toBe("Use built-ins and search governance first.");
+  });
+
+  it("rerunLabel.isSetWhenAConfigChangeRerunsACommandAndClearedOnDirectRun", () => {
+    expect(rerunLabel(initialCatalog)).toBeNull();
+    expect(rerunLabel(play(run("search")))).toBeNull();
+    expect(rerunLabel(play(run("search"), config("org")))).toBe("Search rerun: the project file replaces the built-ins.");
+    expect(rerunLabel(play(run("search"), config("org"), config("redeclared")))).toBe("Rerun: community is back.");
+    expect(rerunLabel(play(run("search"), config("org"), run("search")))).toBeNull();
   });
 
   it("outputOf.beforeAnyCommand.isNull", () => {

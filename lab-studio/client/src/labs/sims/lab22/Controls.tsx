@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { PRESET, TEMPLATE_NAMES } from "./fixture.js";
 import { LAYER_LABELS, type Action, type LayerName, type Scene, type TasksStrategy } from "./scene.js";
 
@@ -31,15 +31,19 @@ function Choice({
 function ChoiceSet({
   label,
   hint,
+  setRef,
+  comp,
   children,
 }: {
   label: string;
   hint?: string;
+  setRef?: Ref<HTMLDivElement>;
+  comp?: string;
   children: ReactNode;
 }): JSX.Element {
   const labelId = useId();
   return (
-    <div className="comp-set">
+    <div className="comp-set" ref={setRef} tabIndex={setRef ? -1 : undefined} data-comp={comp}>
       <span className="comp-label" id={labelId}>
         {label}
       </span>
@@ -55,7 +59,15 @@ const PRIORITY_HINT = `Preset priority defaults to ${PRESET.priority}. A lower n
 const STRATEGY_HINT =
   "The preset ships it as append. Prepend, the lab's fourth strategy, moves the same fragment before the base.";
 
-export function Controls({ scene, onAct }: { scene: Scene; onAct: (action: Action) => void }): JSX.Element {
+export function Controls({
+  scene,
+  onAct,
+  layersRef,
+}: {
+  scene: Scene;
+  onAct: (action: Action) => void;
+  layersRef?: Ref<HTMLDivElement>;
+}): JSX.Element {
   const present = scene.layers[scene.template];
   return (
     <div className="comp-controls">
@@ -70,7 +82,7 @@ export function Controls({ scene, onAct }: { scene: Scene; onAct: (action: Actio
           </Choice>
         ))}
       </ChoiceSet>
-      <ChoiceSet label={`Layers present for ${scene.template}`} hint={PRIORITY_HINT}>
+      <ChoiceSet label={`Layers present for ${scene.template}`} hint={PRIORITY_HINT} setRef={layersRef} comp="layers">
         {LAYER_ORDER.map((layer) => (
           <Choice key={layer} pressed={present[layer]} onPress={() => onAct({ type: "toggle", layer })}>
             {LAYER_LABELS[layer]}

@@ -94,8 +94,8 @@ describe("what the step holds, in order", () => {
   const at = (needle: string): number => html().indexOf(needle);
 
   it("order.theGreenExitFrame.comesBeforeTheCatalogFrame", () => {
-    expect(at("A green exit, nothing installed")).toBeGreaterThan(-1);
-    expect(at("A green exit, nothing installed")).toBeLessThan(at("Search, lose, restore, refuse"));
+    expect(at("Green exit, nothing installed")).toBeGreaterThan(-1);
+    expect(at("Green exit, nothing installed")).toBeLessThan(at("Search, lose, restore, refuse"));
   });
 
   it("order.theQuiz.comesAfterBothSimulationsAndBeforeTheReferenceDrawer", () => {
@@ -173,7 +173,7 @@ describe("the reference drawer", () => {
   const drawer = (): string => /<details class="kit-drawer">([\s\S]*?)<\/details>/.exec(htmlOf(step.body))?.[1] ?? "";
 
   it("drawer.theSummary.namesTheTrapsAndTheFiles", () => {
-    expect(drawer()).toContain("Reference: traps and files");
+    expect(drawer()).toContain("Reference: traps, files");
   });
 
   it("drawer.theFixtureFiles.areShownWhole", () => {
@@ -239,12 +239,13 @@ describe("the catalog simulation's markup", () => {
     expect(plain(catalogHtml(initialCatalog))).toContain("First existing wins");
   });
 
-  it("catalog.theFirstView.showsTheBuiltInStackAsNotAFileAndNoOutput", () => {
+  it("catalog.theFirstView.showsTheBuiltInStackAsNotAFileAndCuesSearchingBuiltInsFirst", () => {
     const html = catalogHtml(initialCatalog);
 
     expect(html).toContain("Using built-in default catalog stack.");
     expect(html).toContain('data-cat="builtins"');
     expect([html.includes('data-cat="yaml"'), html.includes('data-outcome="idle"')]).toEqual([false, true]);
+    expect(plain(html)).toContain("Search governance on built-ins first.");
   });
 
   it("catalog.theInstalledPresets.areListedAndNotSaidToBeUnchangedBeforeAnInstall", () => {
@@ -277,21 +278,25 @@ describe("the catalog simulation's markup", () => {
     expect(html).toContain('data-outcome="found"');
   });
 
-  it("catalog.aSearchUnderTheOrgOnlyFile.printsTheNoResultsLineAndWhyTheOrgCatalogAddsNothing", () => {
-    const text = plain(catalogHtml(play(run("search"), config("org"))));
+  it("catalog.aSearchUnderTheOrgOnlyFile.printsTheNoResultsLineRerunLabelAndReplacementNote", () => {
+    const html = catalogHtml(play(run("search"), config("org")));
+    const text = plain(html);
 
+    expect(html).toContain('data-cat="rerun"');
+    expect(text).toContain("Search rerun: the project file replaces the built-ins.");
     expect(text).toContain("No presets found matching your criteria.");
-    expect(text).toContain("contoso-approved's URL is illustrative and unreachable");
+    expect(text).toContain("Project file replaces built-ins (no community); contoso-approved's URL is illustrative and unreachable.");
   });
 
-  it("catalog.aRefusedInstall.printsBothRefusalLinesExitOneAndSaysTheInstalledPresetsAreUnchanged", () => {
+  it("catalog.aRefusedInstall.printsBothRefusalLinesExitOneAndLabelsTheSeparateSampleProject", () => {
     const html = catalogHtml(play(config("redeclared"), run("install")));
     const text = plain(html);
 
     expect(text).toContain("Error: Preset 'community-governance' is from the 'community' catalog which is discovery-only (install not allowed).");
     expect(text).toContain("Add the catalog with --install-allowed or install from the preset's repository directly with --from.");
     expect(html).toContain('data-exit="1"');
-    expect(text).toContain("Installed in §22.4: contoso-sdd v1.0.0 (unchanged)");
+    expect(text).toContain("Separate sample project: contoso-sdd v1.0.0 already present (unchanged)");
+    expect(text).not.toContain("§22.4");
   });
 
   it("catalog.anInstallUnderTheOrgOnlyFile.printsNotFoundAndNotARefusal", () => {
@@ -368,7 +373,7 @@ describe("the green-exit drill's markup", () => {
     const html = greenHtml(2);
 
     expect(plain(html)).toContain("demo$ specify preset list No presets installed.");
-    expect(plain(html)).toContain("Green exit, empty project.");
+    expect(plain(html)).toContain("Project created; no preset installed.");
     expect(html).toContain('data-block="init"');
     expect(html).toContain('data-block="list"');
   });
@@ -409,7 +414,12 @@ describe("the step leads with the interaction", () => {
 
   it("words.theBusiestStateOfBothSimulationsAndTheRightAnswerExplained.staysWithinTheBudget", () => {
     const busiestCatalog = Math.max(
-      ...CONFIG_NAMES.flatMap((name) => (["search", "install"] as const).map((command) => catalogWords(play(config(name), run(command))))),
+      ...CONFIG_NAMES.flatMap((name) =>
+        (["search", "install"] as const).flatMap((command) => [
+          catalogWords(play(config(name), run(command))),
+          catalogWords(play(run(command), config(name))),
+        ]),
+      ),
     );
     const explain = elements(step.body).find((element) => typeof element.props.stepKey === "string")?.props.explain;
     const explained = wordCount(`✓ Right. ${String(explain)}`);

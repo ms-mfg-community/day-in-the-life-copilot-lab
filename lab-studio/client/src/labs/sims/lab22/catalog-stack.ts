@@ -198,7 +198,7 @@ export interface CommandOutput {
 export const SEARCH_COMMAND = `specify preset search ${SAMPLE_QUERY}`;
 export const INSTALL_COMMAND = `specify preset add ${SAMPLE_ID}`;
 
-export const SAMPLE_NOTE = "Illustrative sample: the real community catalog lists many. Use an ID from your own results.";
+export const SAMPLE_NOTE = "Illustrative sample; the real community catalog lists other IDs.";
 
 /**
  * What a refusal leaves unsaid. Spec Kit's second line offers `--install-allowed` or `--from` "directly", which reads as two ways
@@ -208,10 +208,18 @@ export const SAMPLE_NOTE = "Illustrative sample: the real community catalog list
  */
 export const REVIEW_NOTE = "Review the archive first, then --from <archive-url>.";
 
-/** Why a catalog that is plainly in the config adds nothing: its URL is the lab's illustrative one. */
+/** Why an org-only project file finds nothing: it replaces the built-ins (omitting community), and the Contoso URL is illustrative. */
+export const ORG_REPLACED_NOTE =
+  "Project file replaces built-ins (no community); contoso-approved's URL is illustrative and unreachable.";
+
+/** Why a stack with an unreachable catalog adds nothing: lead with replacement when org-only omits community, keep URL secondary. */
 function unreachableNote(stack: readonly Catalog[]): string | null {
   const silent = stack.find((catalog) => !catalog.reachable);
-  return silent ? `${silent.name}'s URL is illustrative and unreachable, so it lists nothing here.` : null;
+  if (!silent) return null;
+  if (silent.name === CONTOSO_APPROVED.name && !stack.some((catalog) => catalog.name === "community")) {
+    return ORG_REPLACED_NOTE;
+  }
+  return `${silent.name}'s URL is illustrative and unreachable, so it lists nothing here.`;
 }
 
 function searchOn(stack: readonly Catalog[]): CommandOutput {

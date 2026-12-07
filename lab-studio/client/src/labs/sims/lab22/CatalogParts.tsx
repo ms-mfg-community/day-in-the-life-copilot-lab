@@ -124,7 +124,15 @@ export function CommandButtons({ onRun }: { onRun: (command: CommandName) => voi
 }
 
 /** What the last command prints under the config in force. A found search is shown as sample rows, not as a made-up transcript. */
-export function OutputPanel({ output }: { output: CommandOutput | null }): JSX.Element {
+export function OutputPanel({
+  output,
+  rerun,
+  idle,
+}: {
+  output: CommandOutput | null;
+  rerun: string | null;
+  idle: string;
+}): JSX.Element {
   return (
     <section
       className="cat-out"
@@ -135,6 +143,11 @@ export function OutputPanel({ output }: { output: CommandOutput | null }): JSX.E
     >
       {output ? (
         <>
+          {rerun ? (
+            <div className="cat-rerun" data-cat="rerun">
+              {rerun}
+            </div>
+          ) : null}
           <div className="cat-row" data-tone="cmd">{`$ ${output.command}`}</div>
           {output.hits.map((hit) => (
             <div key={hit.id} className="cat-hit" data-cat="hit" data-id={hit.id}>
@@ -153,18 +166,18 @@ export function OutputPanel({ output }: { output: CommandOutput | null }): JSX.E
         </>
       ) : (
         <div className="cat-row" data-tone="dim">
-          No command run yet.
+          {idle}
         </div>
       )}
     </section>
   );
 }
 
-/** The project's installed presets. After an install attempt it says they are unchanged, which is what a refusal leaves. */
+/** The separate sample project's installed presets. After an install attempt it says they are unchanged, which is what a refusal leaves. */
 export function InstalledLine({ scene }: { scene: CatalogScene }): JSX.Element {
   return (
     <div className="cat-installed" data-cat="installed" data-ids={scene.installed.join(",")}>
-      Installed in §22.4: <strong>{scene.installed.join(", ")}</strong>
+      Separate sample project: <strong>{scene.installed.join(", ")}</strong> already present
       {scene.ran === "install" ? <span className="cat-unchanged"> (unchanged)</span> : null}
     </div>
   );

@@ -3,9 +3,11 @@ import { useSim } from "../../kit";
 import { CommandButtons, ConfigChoices, InstalledLine, OutputPanel, SourcePanel, Strip } from "./CatalogParts.js";
 import {
   catalogAnnouncement,
+  idleCue,
   initialCatalog,
   outputOf,
   reduceCatalog,
+  rerunLabel,
   type CatalogAction,
   type CatalogScene,
 } from "./catalog-scene.js";
@@ -23,7 +25,7 @@ export function CatalogView({ scene, onAct }: { scene: CatalogScene; onAct: (act
       <ConfigChoices config={scene.config} onPick={(config) => onAct({ type: "config", config })} />
       <SourcePanel config={scene.config} />
       <CommandButtons onRun={(command) => onAct({ type: "run", command })} />
-      <OutputPanel output={outputOf(scene)} />
+      <OutputPanel output={outputOf(scene)} rerun={rerunLabel(scene)} idle={idleCue(scene.config)} />
       <InstalledLine scene={scene} />
     </div>
   );

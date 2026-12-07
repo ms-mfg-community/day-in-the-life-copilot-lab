@@ -99,6 +99,16 @@ export const lab22: Lab = {
               enforcement: layer 1 outranks it, so a check in CI should read{" "}
               <code>top layer from:</code> for each template the preset ships.
             </p>
+            <p>
+              In the wrapper drill, the source file is{" "}
+              <code>labs/fixtures/lab22/contoso-sdd/templates/plan-template.md</code>{" "}
+              and the installed copy is{" "}
+              <code>.specify/presets/contoso-sdd/templates/plan-template.md</code>.
+              Reinstalling a local <code>--dev</code> preset means{" "}
+              <code>specify preset remove contoso-sdd</code> then{" "}
+              <code>specify preset add --dev …</code> — there is no{" "}
+              <code>--force</code>.
+            </p>
           </Drawer>
           <BenchDrawer>
             <p>
@@ -149,7 +159,7 @@ export const lab22: Lab = {
       quiz: true,
       body: (
         <>
-          <SimFrame title="A green exit, nothing installed">
+          <SimFrame title="Green exit, nothing installed">
             <GreenExit />
           </SimFrame>
           <SimFrame title="Search, lose, restore, refuse">
@@ -157,16 +167,16 @@ export const lab22: Lab = {
           </SimFrame>
           <Quiz
             stepKey="lab22/catalog"
-            question="Predict: with only contoso-approved configured, what does specify preset add community-governance print?"
+            question="Predict: under org-only config, what does specify preset add community-governance print?"
             options={[
-              "Not found: community is not active",
+              "Not found: community was replaced",
               "Refused: community is discovery-only",
               "Installed: contoso-approved allows installs",
             ]}
             correct={0}
-            explain="The file replaces the built-ins: community is gone, so not found."
+            explain="File replaces the built-ins: community is gone, not found."
           />
-          <Drawer title="Reference: traps and files">
+          <Drawer title="Reference: traps, files">
             <p>
               Four operational traps in Spec Kit cost platform teams hours if they
               are not taught explicitly:

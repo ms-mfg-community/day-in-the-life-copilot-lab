@@ -129,6 +129,7 @@ describe("what each step shows", () => {
 
   it("initBlocks.checkInstalledPresets.endsOnTheLesson", () => {
     expect(initBlocks(at(2))[1]?.verdict).toBe(GREEN_VERDICT);
+    expect(GREEN_VERDICT).toBe("Project created; no preset installed.");
   });
 
   it("initBlocks.theEmptyList.endsOnAnElisionMarkerBecauseTheRealOutputGoesOnWithAHint", () => {
