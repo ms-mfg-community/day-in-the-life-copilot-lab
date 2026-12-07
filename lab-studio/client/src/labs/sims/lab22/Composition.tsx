@@ -15,6 +15,7 @@ import "./composition.css";
 export function Composition(): JSX.Element {
   const { announce, complete } = useSim();
   const [scene, setScene] = useState<Scene>(initialScene);
+  const layersRef = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLElement>(null);
 
   const act = (action: Action): void => {
@@ -30,11 +31,17 @@ export function Composition(): JSX.Element {
     resultRef.current?.focus();
   };
 
+  const showPlanLayers = (): void => {
+    if (scene.template !== "plan-template") act({ type: "select", template: "plan-template" });
+    layersRef.current?.scrollIntoView({ block: "start" });
+    layersRef.current?.focus();
+  };
+
   return (
     <div className="comp" data-comp="explorer">
-      <Controls scene={scene} onAct={act} />
+      <Controls scene={scene} onAct={act} layersRef={layersRef} />
       <ResultPanel resolution={resolveScene(scene)} panelRef={resultRef} />
-      <DrillPanel scene={scene} onAct={act} onInspectResult={inspectResult} />
+      <DrillPanel scene={scene} onAct={act} onInspectResult={inspectResult} onShowPlanLayers={showPlanLayers} />
     </div>
   );
 }

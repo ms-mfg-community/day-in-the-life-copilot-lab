@@ -23,7 +23,10 @@ import {
 import {
   BROKEN_RESULT_SUMMARY,
   DRILL_STEPS,
+  HIDDEN_BREAK_NOTE,
+  HIDDEN_REPAIR_NOTE,
   SHOW_BREAK_STEP,
+  SHOW_REPAIR_STEP,
   announcement,
   breakHidden,
   breakShown,
@@ -33,6 +36,7 @@ import {
   initialScene,
   layersFor,
   reduce,
+  repairHidden,
   resolveScene,
   type Action,
   type Scene,
@@ -576,6 +580,54 @@ describe("the drill when nothing reads the wrapper", () => {
       });
     });
   });
+
+  describe("repairHidden: seeing the break, then masking before repairing holds completion until the repaired plan is shown", () => {
+    it.each(hiders)("repairHidden.%s.holdsCompletionWhenRepairedWhileMasked", (_name, hide) => {
+      const maskedRepair = play(EDIT, REINSTALL, hide, RESTORE, REINSTALL);
+
+      expect({
+        sawBrokenInstall: maskedRepair.sawBrokenInstall,
+        sawRepairedInstall: maskedRepair.sawRepairedInstall,
+        repairHidden: repairHidden(maskedRepair),
+        complete: cycleComplete(maskedRepair),
+        stage: drillStage(maskedRepair),
+        nextLabel: drillLabels(maskedRepair).at(drillStage(maskedRepair)),
+      }).toEqual({
+        sawBrokenInstall: true,
+        sawRepairedInstall: false,
+        repairHidden: true,
+        complete: false,
+        stage: 3,
+        nextLabel: SHOW_REPAIR_STEP,
+      });
+    });
+
+    it.each(hiders)("repairHidden.%s.finishesOnceTheMaskingLayerIsRemoved", (_name, hide) => {
+      const revealedRepair = play(EDIT, REINSTALL, hide, RESTORE, REINSTALL, hide);
+
+      expect({
+        sawRepairedInstall: revealedRepair.sawRepairedInstall,
+        repairHidden: repairHidden(revealedRepair),
+        complete: cycleComplete(revealedRepair),
+        stage: drillStage(revealedRepair),
+      }).toEqual({
+        sawRepairedInstall: true,
+        repairHidden: false,
+        complete: true,
+        stage: 4,
+      });
+    });
+
+    it.each(hiders)("repairHidden.%s.announcesHiddenRepairThenDrillFinishedOnReveal", (_name, hide) => {
+      const beforeRepair = play(EDIT, REINSTALL, hide, RESTORE);
+      const maskedRepair = reduce(beforeRepair, REINSTALL);
+      const revealedRepair = reduce(maskedRepair, hide);
+
+      expect(announcement(beforeRepair, maskedRepair, REINSTALL)).toContain(HIDDEN_REPAIR_NOTE);
+      expect(announcement(beforeRepair, maskedRepair, REINSTALL)).not.toContain("Drill finished.");
+      expect(announcement(maskedRepair, revealedRepair, hide)).toContain("Drill finished.");
+    });
+  });
 });
 
 describe("announcement", () => {
@@ -624,15 +676,13 @@ describe("announcement", () => {
   it("announcement.aBrokenReinstallNothingReads.saysWhyNothingChangedAndWhatToSwitch", () => {
     const message = next(play({ type: "toggle", layer: "preset" }, EDIT), REINSTALL);
 
-    expect(message).toContain(
-      "The installed wrapper is broken, but plan-template is not reading it. Switch Fixture preset on, and Project override off, for plan-template to see the break.",
-    );
+    expect(message).toContain(HIDDEN_BREAK_NOTE);
   });
 
   it("announcement.aLayerSwitchedOffOverABrokenInstall.saysTheWrapperIsNowHidden", () => {
     const message = next(play(EDIT, REINSTALL), { type: "toggle", layer: "preset" });
 
-    expect(message).toContain("The installed wrapper is broken, but plan-template is not reading it.");
+    expect(message).toContain(HIDDEN_BREAK_NOTE);
   });
 
   it("announcement.aBrokenReinstallOnScreen.doesNotSayItIsHidden", () => {

@@ -44,6 +44,11 @@ export interface Scene {
    * copied in broken and the result does not change, so that is not the break, seen.
    */
   readonly sawBrokenInstall: boolean;
+  /**
+   * The learner has also seen the repaired plan-template resolve cleanly after seeing the break: a restore+reinstall done while
+   * Fixture preset is off or Project override is on never shows gate → base → sign-off, so completion waits until it is shown.
+   */
+  readonly sawRepairedInstall: boolean;
 }
 
 export type Action =
@@ -64,6 +69,7 @@ export const initialScene: Scene = {
   sourceHasToken: true,
   installedHasToken: true,
   sawBrokenInstall: false,
+  sawRepairedInstall: false,
 };
 
 export const LAYER_LABELS: Readonly<Record<LayerName, string>> = {
@@ -100,15 +106,28 @@ function applyMove(scene: Scene, action: Action): Scene {
   }
 }
 
+/** True when the result panel currently shows plan-template cleanly composing the preset's wrap layer. */
+const planReadsWrap = (resolution: Resolution): boolean =>
+  resolution.template === PLAN &&
+  resolution.warnings.length === 0 &&
+  resolution.segments !== null &&
+  resolution.chain.some((entry) => entry.role === "wrap");
+
 /**
- * A move, and then what it leaves on screen. `sawBrokenInstall` follows the result panel, not the move: it is set the first
- * time the template in view resolves with the wrap's warnings, which takes a broken installed copy and the fixture preset as
- * the layer that reads it. So a broken wrapper copied in under a project override, or with the preset off, is not seen, and the
- * drill cannot finish on it. Seen is kept: a break shown later, by switching the layer back on, counts.
+ * A move, and then what it leaves on screen. `sawBrokenInstall` and `sawRepairedInstall` follow the result panel, not the move:
+ * the break is counted only when plan-template resolves with the wrap's warnings on screen, and the repair is counted only when
+ * plan-template later resolves cleanly through the wrap layer on screen. Masking either with Project override or Fixture preset
+ * off holds the step until the learner reveals the real outcome.
  */
 export function reduce(scene: Scene, action: Action): Scene {
   const next = applyMove(scene, action);
-  return next.sawBrokenInstall || resolveScene(next).warnings.length === 0 ? next : { ...next, sawBrokenInstall: true };
+  const resolution = resolveScene(next);
+  const sawBrokenInstall = next.sawBrokenInstall || resolution.warnings.length > 0;
+  const sawRepairedInstall =
+    next.sawRepairedInstall || (sawBrokenInstall && next.installedHasToken && planReadsWrap(resolution));
+  return sawBrokenInstall === next.sawBrokenInstall && sawRepairedInstall === next.sawRepairedInstall
+    ? next
+    : { ...next, sawBrokenInstall, sawRepairedInstall };
 }
 
 // ── the layers a scene puts in the stack ───────────────────────────────────────
@@ -184,8 +203,9 @@ export const resolveScene = (scene: Scene): Resolution => resolveLayers(scene.te
 
 // ── the drill: break, reinstall, restore, reinstall ───────────────────────────
 
-/** The drill is done once the learner has been shown the broken wrap and a reinstall has since put a good wrapper back. */
-export const cycleComplete = (scene: Scene): boolean => scene.sawBrokenInstall && scene.installedHasToken;
+/** The drill is done once the learner has seen the broken wrap and has since seen a repaired wrap compose cleanly. */
+export const cycleComplete = (scene: Scene): boolean =>
+  scene.sawBrokenInstall && scene.installedHasToken && scene.sawRepairedInstall;
 
 export const DRILL_STEPS = [
   "Edit the source wrapper",
@@ -194,7 +214,8 @@ export const DRILL_STEPS = [
   "Reinstall",
 ] as const;
 
-export const SHOW_BREAK_STEP = "Show the break (Fixture preset on, Project override off)";
+export const SHOW_BREAK_STEP = "Show the break on plan-template";
+export const SHOW_REPAIR_STEP = "Show the repaired plan";
 export const BROKEN_RESULT_SUMMARY = "Same chain. Two warnings. No composed output.";
 
 /**
@@ -208,14 +229,18 @@ export const breakHidden = (scene: Scene): boolean =>
 /** The installed wrapper is broken and plan-template is actively reading it, so the two warnings and empty preview apply. */
 export const breakShown = (scene: Scene): boolean => !scene.installedHasToken && !breakHidden(scene);
 
+/** The learner saw the break and reinstalled a good wrapper, but a layer switch is still hiding the repaired plan. */
+export const repairHidden = (scene: Scene): boolean =>
+  scene.sawBrokenInstall && scene.installedHasToken && !scene.sawRepairedInstall;
+
 /** True while an unseen broken install is masked by layer switches, so the next action must reveal it before restoring. */
 const needsUnmask = (scene: Scene): boolean => breakHidden(scene) && !scene.sawBrokenInstall;
 
 /**
  * How far along the drill the files are: 0 when both copies are good and no break has been seen, 1 once the source is edited,
  * 2 once a reinstall has copied the edit in (or while an unseen break is masked by layer switches), 3 once the source is
- * restored after the break is visible, 4 once a second reinstall has put it right. It is the next step to do, so it equals
- * DRILL_STEPS.length when there is none.
+ * restored after the break is visible (or while a repaired wrapper is masked by layer switches), 4 once the repaired plan has
+ * been shown on screen. It is the next step to do, so it equals DRILL_STEPS.length when there is none.
  */
 export function drillStage(scene: Scene): 0 | 1 | 2 | 3 | 4 {
   if (!scene.installedHasToken) {
@@ -223,18 +248,22 @@ export function drillStage(scene: Scene): 0 | 1 | 2 | 3 | 4 {
     return scene.sourceHasToken ? 3 : 2;
   }
   if (!scene.sourceHasToken) return 1;
-  return scene.sawBrokenInstall ? 4 : 0;
+  if (repairHidden(scene)) return 3;
+  return scene.sawRepairedInstall ? 4 : 0;
 }
 
-/** The four checklist labels for the current scene: while an unseen break is masked, step 3 asks to show it instead of restoring. */
+/** The four checklist labels for the current scene, adapting step 3 or 4 when a layer switch hides the break or repair. */
 export function drillLabels(scene: Scene): readonly [string, string, string, string] {
-  return needsUnmask(scene)
-    ? [DRILL_STEPS[0], DRILL_STEPS[1], SHOW_BREAK_STEP, DRILL_STEPS[3]]
-    : DRILL_STEPS;
+  if (needsUnmask(scene)) return [DRILL_STEPS[0], DRILL_STEPS[1], SHOW_BREAK_STEP, DRILL_STEPS[3]];
+  if (repairHidden(scene)) return [DRILL_STEPS[0], DRILL_STEPS[1], DRILL_STEPS[2], SHOW_REPAIR_STEP];
+  return DRILL_STEPS;
 }
 
-/** Why a broken wrapper changed nothing, and what to switch, for the drill panel and for a screen reader. */
-export const HIDDEN_BREAK_NOTE = `The installed wrapper is broken, but plan-template is not reading it. Switch ${LAYER_LABELS.preset} on, and ${LAYER_LABELS.override} off, for plan-template to see the break.`;
+/** Why a broken or repaired wrapper changed nothing, and what to switch, for the drill panel and for a screen reader. */
+export const HIDDEN_BREAK_NOTE =
+  `Plan-template is not reading the broken wrapper. Turn ${LAYER_LABELS.preset} on and ${LAYER_LABELS.override} off.`;
+export const HIDDEN_REPAIR_NOTE =
+  `Wrapper repaired, but plan-template is not reading it. Turn ${LAYER_LABELS.preset} on and ${LAYER_LABELS.override} off.`;
 
 // ── what a screen reader is told ───────────────────────────────────────────────
 
@@ -263,15 +292,20 @@ function actionNote(prev: Scene, next: Scene, action: Action): string {
     case "restore-source":
       return `Source wrapper restored.${next.installedHasToken ? "" : " The installed copy is still broken until you reinstall."}`;
     case "reinstall":
-      return `Reinstalled: the installed copy now matches the source.${cycleComplete(next) && !cycleComplete(prev) ? " Drill finished." : ""}`;
+      return "Reinstalled: the installed copy now matches the source.";
   }
 }
 
 /**
- * The sentence announced after a move: what was done, what the template now resolves to, and, the moment a broken wrapper
- * becomes one nothing reads, why the result shows no break.
+ * The sentence announced after a move: what was done, whether the drill just finished, what the template now resolves to, and,
+ * the moment a broken or repaired wrapper becomes one nothing reads, why the result hides it.
  */
 export function announcement(prev: Scene, next: Scene, action: Action): string {
-  const hidden = breakHidden(next) && !breakHidden(prev) ? HIDDEN_BREAK_NOTE : "";
-  return `${actionNote(prev, next, action)} ${outcome(resolveScene(next))} ${hidden}`.trim();
+  const finished = cycleComplete(next) && !cycleComplete(prev) ? "Drill finished." : "";
+  const hidden = breakHidden(next) && !breakHidden(prev)
+    ? HIDDEN_BREAK_NOTE
+    : repairHidden(next) && !repairHidden(prev)
+      ? HIDDEN_REPAIR_NOTE
+      : "";
+  return [actionNote(prev, next, action), finished, outcome(resolveScene(next)), hidden].filter(Boolean).join(" ");
 }

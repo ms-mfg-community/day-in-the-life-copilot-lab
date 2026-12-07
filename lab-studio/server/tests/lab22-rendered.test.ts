@@ -92,12 +92,21 @@ describe("lab22/preset is a simulation step with an optional bench", () => {
     expect(preset.title).toBe("Resolve, break and repair a preset");
   });
 
-  it("step.catalogStep.isUnchangedInLoopA", () => {
-    expect({ key: catalog.key, kind: catalog.kind, quiz: catalog.quiz, title: catalog.title }).toEqual({
+  it("step.catalogStep.isASimulationStepThatStillCompletesByItsQuizAlone", () => {
+    expect({
+      key: catalog.key,
+      kind: catalog.kind,
+      quiz: catalog.quiz,
+      title: catalog.title,
+      verifyId: catalog.verifyId,
+      simCompletes: catalog.simCompletes,
+    }).toEqual({
       key: "lab22/catalog",
-      kind: "read",
+      kind: "sim",
       quiz: true,
-      title: "Surface layouts, catalog replacement, and bundle.yml",
+      title: "Catch the green exit and govern discovery",
+      verifyId: undefined,
+      simCompletes: undefined,
     });
   });
 });
@@ -278,13 +287,18 @@ describe("the explorer's markup", () => {
 });
 
 describe("the drill panel when nothing shows the break", () => {
-  type Panel = (props: { scene: Scene; onAct: (action: Action) => void; onInspectResult?: () => void }) => JSX.Element;
-  let panel: (scene: Scene, onInspectResult?: () => void) => string;
+  type Panel = (props: {
+    scene: Scene;
+    onAct: (action: Action) => void;
+    onInspectResult?: () => void;
+    onShowPlanLayers?: () => void;
+  }) => JSX.Element;
+  let panel: (scene: Scene, onInspectResult?: () => void, onShowPlanLayers?: () => void) => string;
 
   beforeAll(async () => {
     const { DrillPanel } = await vi.importActual<{ DrillPanel: Panel }>(resolve(client, "labs/sims/lab22/DrillPanel.tsx"));
-    panel = (scene, onInspectResult) =>
-      renderToStaticMarkup(createElement(DrillPanel, { scene, onAct: () => undefined, onInspectResult }));
+    panel = (scene, onInspectResult, onShowPlanLayers) =>
+      renderToStaticMarkup(createElement(DrillPanel, { scene, onAct: () => undefined, onInspectResult, onShowPlanLayers }));
   });
 
   const PRESET: Action = { type: "toggle", layer: "preset" };
@@ -293,22 +307,33 @@ describe("the drill panel when nothing shows the break", () => {
   const RESTORE: Action = { type: "restore-source" };
   const REINSTALL: Action = { type: "reinstall" };
   const play = (...actions: readonly Action[]): Scene => actions.reduce(reduce, initialScene);
-  const HINT = "The installed wrapper is broken, but plan-template is not reading it.";
 
   it.each<[string, Action]>([
     ["thePresetSwitchedOff", PRESET],
     ["aProjectOverrideOn", OVERRIDE],
-  ])("hint.%s.explainsWhyTheBrokenReinstallShowsNothingAndWhatToSwitch", (_name, hide) => {
-    const html = panel(play(hide, EDIT, REINSTALL), () => undefined);
+  ])("hint.%s.explainsWhyTheBrokenReinstallShowsNothingAndOffersShowPlanLayers", (_name, hide) => {
+    const html = panel(play(hide, EDIT, REINSTALL), () => undefined, () => undefined);
     const text = plain(html);
 
-    expect(text).toContain(
-      `${HINT} Switch Fixture preset on, and Project override off, for plan-template to see the break.`,
-    );
-    expect(html.match(/<li data-state="next" aria-current="step">([^<]*)</)?.[1]).toBe(
-      "Show the break (Fixture preset on, Project override off)",
-    );
+    expect(text).toContain("Plan-template is not reading the broken wrapper. Turn Fixture preset on and Project override off.");
+    expect(text).toContain("Show plan layers ↑");
+    expect(html.match(/<li data-state="next" aria-current="step">([^<]*)</)?.[1]).toBe("Show the break on plan-template");
     expect(html).not.toContain('data-comp="drill-broken"');
+    expect(html).not.toContain('data-comp="drill-repair-hidden"');
+  });
+
+  it.each<[string, Action]>([
+    ["thePresetSwitchedOff", PRESET],
+    ["aProjectOverrideOn", OVERRIDE],
+  ])("repairHidden.%s.promptsToRevealTheRepairedPlanBeforeCompleting", (_name, hide) => {
+    const html = panel(play(EDIT, REINSTALL, hide, RESTORE, REINSTALL), () => undefined, () => undefined);
+    const text = plain(html);
+
+    expect(html).toContain('data-comp="drill-repair-hidden"');
+    expect(text).toContain("Wrapper repaired, but plan-template is not reading it. Turn Fixture preset on and Project override off.");
+    expect(text).toContain("Show plan layers ↑");
+    expect(html.match(/<li data-state="next" aria-current="step">([^<]*)</)?.[1]).toBe("Show the repaired plan");
+    expect(html).not.toContain('data-comp="drill-done"');
   });
 
   it("brokenCue.whenTheBreakIsVisible.showsTheInlineSummaryAndInspectJump", () => {

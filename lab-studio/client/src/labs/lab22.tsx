@@ -1,7 +1,12 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
 import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
+import { Catalog } from "./sims/lab22/Catalog";
 import { Composition } from "./sims/lab22/Composition";
+import { GreenExit } from "./sims/lab22/GreenExit";
+import { CATALOGS_YML_LINES, CATALOG_JSON_TEXT } from "./sims/lab22/fixture-catalog";
 import type { Lab } from "./types";
+
+// quiz-authoring: balanced
 
 const PRESET_YML = `preset:
   id: contoso-sdd
@@ -94,6 +99,16 @@ export const lab22: Lab = {
               enforcement: layer 1 outranks it, so a check in CI should read{" "}
               <code>top layer from:</code> for each template the preset ships.
             </p>
+            <p>
+              In the wrapper drill, the source file is{" "}
+              <code>labs/fixtures/lab22/contoso-sdd/templates/plan-template.md</code>{" "}
+              and the installed copy is{" "}
+              <code>.specify/presets/contoso-sdd/templates/plan-template.md</code>.
+              Reinstalling a local <code>--dev</code> preset means{" "}
+              <code>specify preset remove contoso-sdd</code> then{" "}
+              <code>specify preset add --dev …</code> — there is no{" "}
+              <code>--force</code>.
+            </p>
           </Drawer>
           <BenchDrawer>
             <p>
@@ -139,67 +154,123 @@ export const lab22: Lab = {
     },
     {
       key: "lab22/catalog",
-      title: "Surface layouts, catalog replacement, and bundle.yml",
-      kind: "read",
+      title: "Catch the green exit and govern discovery",
+      kind: "sim",
       quiz: true,
       body: (
         <>
-          <p>
-            Four operational traps in Spec Kit cost platform teams hours if they
-            are not taught explicitly:
-          </p>
-          <ul>
-            <li>
-              <strong>Surface layout split:</strong> default{" "}
-              <code>specify init --integration copilot</code> writes{" "}
-              <code>.github/skills/speckit-*/SKILL.md</code> (hyphenated slash
-              commands in VS Code, and skills-mode prompts when Spec Kit
-              dispatches CLI steps, leaving <code>.github/agents/</code> empty).
-              Pass <code>--integration-options=&quot;--commands&quot;</code> to
-              write <code>.github/agents/speckit.&lt;cmd&gt;.agent.md</code>{" "}
-              custom agents for Copilot CLI&apos;s <code>/agent</code> picker
-              and <code>--agent</code> flag.
-            </li>
-            <li>
-              <strong>
-                <code>--preset</code> does not take a URL:
-              </strong>{" "}
-              passing a URL prints a warning and <strong>exits 0</strong>,
-              leaving the project unconfigured. Install archives after init with{" "}
-              <code>specify preset add --from &lt;url&gt;</code>.
-            </li>
-            <li>
-              <strong>Catalog config replaces defaults:</strong> creating{" "}
-              <code>.specify/preset-catalogs.yml</code> replaces the built-in{" "}
-              <code>default</code> + <code>community</code> stack entirely —
-              re-declare <code>community</code> with{" "}
-              <code>install_allowed: false</code> so discovery still works while
-              unreviewed installs are refused.
-            </li>
-            <li>
-              <strong>
-                <code>specify preset resolve</code> takes a template name:
-              </strong>{" "}
-              pass <code>spec-template</code> or <code>plan-template</code>, not
-              the preset ID <code>contoso-sdd</code>.
-            </li>
-          </ul>
-          <Note>
-            <code>bundle.yml</code> pins a preset, extension, and workflow
-            version together so a repository never runs this quarter&apos;s
-            templates against last quarter&apos;s workflow.
-          </Note>
+          <SimFrame title="Green exit, nothing installed">
+            <GreenExit />
+          </SimFrame>
+          <SimFrame title="Search, lose, restore, refuse">
+            <Catalog />
+          </SimFrame>
           <Quiz
             stepKey="lab22/catalog"
-            question="Your team creates .specify/preset-catalogs.yml with only your internal contoso-approved catalog (install_allowed: true), and developers report that specify preset search no longer finds any community presets. Why?"
+            question="Predict: under org-only config, what does specify preset add community-governance print?"
             options={[
-              "install_allowed: true disables search across all catalogs",
-              "Spec Kit's catalog resolution returns the first configuration layer that exists — a project .specify/preset-catalogs.yml replaces the built-in default + community stack instead of merging with it, so community must be re-declared with install_allowed: false",
-              "Community presets require --integration-options='--commands'",
+              "Not found: community was replaced",
+              "Refused: community is discovery-only",
+              "Installed: contoso-approved allows installs",
             ]}
-            correct={1}
-            explain="Catalog layers do not merge: once .specify/preset-catalogs.yml exists, the built-in catalog list is skipped unless you explicitly include the community entry (with install_allowed: false for discovery-only governance)."
+            correct={0}
+            explain="File replaces the built-ins: community is gone, not found."
           />
+          <Drawer title="Reference: traps, files">
+            <p>
+              Four operational traps in Spec Kit cost platform teams hours if they
+              are not taught explicitly:
+            </p>
+            <ul>
+              <li>
+                <strong>Surface layout split:</strong> default{" "}
+                <code>specify init --integration copilot</code> writes{" "}
+                <code>.github/skills/speckit-*/SKILL.md</code> (hyphenated slash
+                commands in VS Code, and skills-mode prompts when Spec Kit
+                dispatches CLI steps, leaving <code>.github/agents/</code> empty).
+                Pass <code>--integration-options=&quot;--commands&quot;</code> to
+                write <code>.github/agents/speckit.&lt;cmd&gt;.agent.md</code>{" "}
+                custom agents for Copilot CLI&apos;s <code>/agent</code> picker
+                and <code>--agent</code> flag.
+              </li>
+              <li>
+                <strong>
+                  <code>--preset</code> does not take a URL:
+                </strong>{" "}
+                passing a URL prints a warning and <strong>exits 0</strong>,
+                leaving the project unconfigured. Install archives after init,
+                from inside the project init created, with{" "}
+                <code>specify preset add --from &lt;url&gt;</code>.
+              </li>
+              <li>
+                <strong>Catalog config replaces defaults:</strong> creating{" "}
+                <code>.specify/preset-catalogs.yml</code> replaces the built-in{" "}
+                <code>default</code> + <code>community</code> stack entirely —
+                re-declare <code>community</code> with{" "}
+                <code>install_allowed: false</code> so discovery still works while
+                unreviewed installs are refused.
+              </li>
+              <li>
+                <strong>
+                  <code>specify preset resolve</code> takes a template name:
+                </strong>{" "}
+                pass <code>spec-template</code> or <code>plan-template</code>, not
+                the preset ID <code>contoso-sdd</code>.
+              </li>
+            </ul>
+            <p>
+              Spec Kit looks for catalogs in this order and uses the first that
+              exists: <code>SPECKIT_PRESET_CATALOG_URL</code>, the project&apos;s{" "}
+              <code>.specify/preset-catalogs.yml</code>,{" "}
+              <code>~/.specify/preset-catalogs.yml</code>, then the built-in{" "}
+              <code>default</code> + <code>community</code> stack.
+            </p>
+            <p>What the simulations label, leave out or word differently:</p>
+            <ul>
+              <li>
+                The Contoso URLs are illustrative and nothing here fetches them,
+                so <code>contoso-approved</code> lists nothing. In your org its{" "}
+                <code>catalog.json</code> would list <code>contoso-sdd</code>,
+                tagged <code>governance</code>.
+              </li>
+              <li>
+                <code>community-governance</code> is the lab figure&apos;s example
+                ID, not an entry in the real community catalog, which lists many
+                governance presets under other IDs. In your terminal, use an ID
+                from your own search results.
+              </li>
+              <li>
+                The refusal is Spec Kit 1.0.12&apos;s own words, which the bench
+                prints too. The figure words it a little differently. The review
+                note under it is the lab&apos;s, from §22.6 and its figure, not
+                Spec Kit&apos;s.
+              </li>
+              <li>
+                Both outputs are abridged: init also prints a progress checklist
+                between the warning and <code>Project ready.</code>, and an empty{" "}
+                <code>preset list</code> ends with the hint{" "}
+                <code>
+                  Install a preset with: specify preset add &lt;pack-name&gt;
+                </code>
+                .
+              </li>
+              <li>
+                The YAML excerpt leaves out each entry&apos;s{" "}
+                <code>description</code> line; the whole file is below.
+              </li>
+            </ul>
+            <Snippet title="labs/fixtures/lab22/preset-catalogs.yml">
+              {CATALOGS_YML_LINES.join("\n")}
+            </Snippet>
+            <Snippet title="labs/fixtures/lab22/catalog.json">
+              {CATALOG_JSON_TEXT}
+            </Snippet>
+            <Note>
+              <code>bundle.yml</code> pins a preset, extension, and workflow
+              version together so a repository never runs this quarter&apos;s
+              templates against last quarter&apos;s workflow.
+            </Note>
+          </Drawer>
         </>
       ),
     },
