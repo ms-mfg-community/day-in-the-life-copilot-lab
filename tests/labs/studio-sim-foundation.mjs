@@ -513,3 +513,42 @@ test('badgeSim.asRendered.theEyebrowBadgeAndTheSimulationFramesBadgeBothMeetAA',
   }
   await shot(page, 'kit-hotfix-badge-sim.png');
 });
+
+// ── a long word wraps, so the manual pane never scrolls sideways at phone width ──────────────────────────────────────────
+// At 390x844 the studio leaves the manual pane about 190 px beside its rail, so about 138 px for text. A long inline <code> token
+// in prose (an environment variable, a path, a span filter) and the one long word in a quiz question cannot break there, and
+// pushed the pane sideways the moment these Track 5 steps opened. `.manual code` and `.quiz .quiz-q` now break anywhere. Each step
+// is measured as the browser drew it, unscrolled and untouched, with the fonts loaded. Nothing here reaches the bench, so it
+// also runs against a hosted studio.
+
+const PHONE = { width: 390, height: 844 };
+/** The pane may be a pixel past its width from rounding; any more than that is a sideways scrollbar. */
+const SIDEWAYS_TOLERANCE_PX = 1;
+const PHONE_STEPS_THAT_SCROLLED_SIDEWAYS = [
+  { lab: 22, stepIdx: 0 },
+  { lab: 24, stepIdx: 0 },
+  { lab: 24, stepIdx: 1 },
+];
+
+for (const { lab, stepIdx } of PHONE_STEPS_THAT_SCROLLED_SIDEWAYS) {
+  test(`manualPane.at390x844.lab${lab}Step${stepIdx + 1}DoesNotScrollSideways`, async () => {
+    const phone = await browser.newContext({ viewport: PHONE });
+    try {
+      const page = await openStep(phone, studio.base, { lab, stepIdx });
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const pane = await page.locator('.manual').evaluate((manual) => ({
+        clientWidth: manual.clientWidth,
+        sideways: manual.scrollWidth - manual.clientWidth,
+      }));
+
+      assert.ok(pane.clientWidth > 0, 'the manual pane has a width, so there is something to measure');
+      assert.ok(
+        pane.sideways <= SIDEWAYS_TOLERANCE_PX,
+        `the manual (${pane.clientWidth}px wide) scrolls sideways by ${pane.sideways}px at ${PHONE.width}x${PHONE.height}`,
+      );
+      await shot(page, `manual-pane-lab${lab}-step${stepIdx + 1}-${PHONE.width}x${PHONE.height}.png`);
+    } finally {
+      await phone.close();
+    }
+  });
+}
