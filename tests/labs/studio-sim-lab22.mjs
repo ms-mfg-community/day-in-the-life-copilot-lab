@@ -1149,6 +1149,27 @@ test('B1.6 under the org-only file the same install is not found, not refused: c
   bench.assertNoBenchCalls();
 });
 
+test('B1.6a switching away from discovery-only clears the review guidance for the last install', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = catalogFrame(page);
+  await control(frame, 'Re-declare community').click();
+  await control(frame, 'Install by ID').click();
+  const refused = await catalogState(page);
+  assert.equal(refused.note, REVIEW_NOTE);
+  await liveOf(frame, /Review the archive first/);
+
+  await control(frame, 'Apply org-only config').click();
+  const notFound = await catalogState(page);
+
+  assert.equal(notFound.outcome, 'not-found', 'the last install is evaluated against the new config');
+  assert.equal(notFound.note, UNREACHABLE_NOTE, 'the old refusal guidance is replaced, not carried over');
+  assert.doesNotMatch(await liveOf(frame, /not found in catalog/), /Review the archive first/);
+  assert.equal(notFound.installed, refused.installed);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab22-B1-6a-org-only-clears-review-guidance.png');
+});
+
 test('B1.7 the config buttons are toggles and the simulation works from the keyboard', async () => {
   const page = await openCatalog();
   const bench = watchBench(page);
