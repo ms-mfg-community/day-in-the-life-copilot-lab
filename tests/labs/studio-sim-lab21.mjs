@@ -1,5 +1,5 @@
-// Lab 21 (Release A, Loop A) acceptance tests, signed out: the managed-settings console and its refused install, the lab's
-// figure with Enlarge, and the bundle preflight that fails and recovers.
+// Lab 21 (Release A, Loops A and B) acceptance tests, signed out: managed settings, the figure and preflight,
+// the QA-boundary rehearsal, the load lifecycle, and the Spec Kit launch preview.
 // Build first: cd lab-studio && npm run build
 // Run: LAB_STUDIO_QA_SCRATCH=<scratch dir> node --test --test-concurrency=1 tests/labs/studio-sim-lab21.mjs
 // With STUDIO_URL set the same file runs, unchanged, against that studio; the checks that drive the bench terminal skip themselves.
@@ -564,12 +564,17 @@ test('lab21.A3.theManifestResultIsNamedRowsAndTheSummaryLine', async () => {
 test('lab21.A3.removingTheQaEntrypointFailsAndNamesTheMissingAgentFile', async () => {
   const page = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
   const bench = watchBench(page);
+  const qaEntry = page.locator('[data-kind="agents"] li').filter({ hasText: 'agents/qa-reviewer.md' });
+  const found = qaEntry.getByRole('img', { name: 'found', exact: true });
+
+  assert.equal(await found.count(), 1, 'the initial checkmark has an accessible name');
 
   await removeQa(page).click();
   assert.equal(await page.locator('pre.l21-out').getAttribute('data-ok'), 'false');
   assert.equal(await printed(page), 'enterprise-harness-bundle dry-run: enterprise-harness@0.1.0 ok=false\n  - missing agents entrypoint: agents/qa-reviewer.md');
   assert.match(await page.locator('[data-kind="agents"]').innerText(), /2 of 3 found/);
   assert.match(await page.locator('li[data-found="false"]').innerText(), /agents\/qa-reviewer\.md\s+✗ missing/);
+  assert.equal(await found.count(), 0, 'the missing entry no longer exposes the found indicator');
   await announced(page, /ok=false\. missing agents entrypoint: agents\/qa-reviewer\.md/);
   assert.equal(await restoreQa(page).evaluate((button) => button === document.activeElement), true, 'the same button keeps focus, now offering Restore');
   assert.equal((await progress(page))['lab21/bundle'], undefined, 'a failing check completes nothing');
@@ -806,6 +811,26 @@ test('lab21.B1.3.passIsRefusedByTheWriterAndApproveProducesOnlyAQaReviewMd', asy
   assert.match(drawer, /\*\*Verdict:\*\* approve/);
   await evidence(page, 'lab21-B1-3-approved.png');
   assert.deepEqual(await progress(page), {});
+  bench.assertNoBenchCalls();
+});
+
+test('lab21.B1.evidenceAfterApprovalValidatesTheSameVerdictWithoutRepairingPreflight', async () => {
+  const page = await bundleStep();
+  const bench = watchBench(page);
+  await removeQa(page).click();
+  await qaButton(page, 'Write verdict').click();
+  assert.deepEqual(await fixtureList(page), [...COMMITTED, 'added:qa-review.md', 'head']);
+  assert.deepEqual((await gradeRows(page))[1], {
+    name: 'Valid verdict', ok: 'false', text: '✕ node test.mjs did not run',
+  });
+
+  await qaButton(page, 'Run evidence').click();
+
+  assert.deepEqual((await gradeRows(page))[1], { name: 'Valid verdict', ok: 'true', text: '✓ yes' });
+  assert.deepEqual(await fixtureList(page), [...COMMITTED, 'added:qa-review.md', 'head']);
+  assert.match(await printed(page), /ok=false[\s\S]*missing agents entrypoint: agents\/qa-reviewer\.md/);
+  assert.deepEqual(await progress(page), {});
+  await evidence(page, 'lab21-B1-evidence-after-verdict.png');
   bench.assertNoBenchCalls();
 });
 

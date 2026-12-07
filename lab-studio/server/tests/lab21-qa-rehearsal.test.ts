@@ -314,6 +314,18 @@ describe("Write verdict", () => {
     expect(view.changes).toEqual(["A qa-review.md"]);
   });
 
+  it("writeVerdict.refusingPassPreservesAnEarlierApprovalInTheSameRun", () => {
+    const approved = after(evidence, verdict);
+    const stamped = approved.files["qa-review.md"];
+    expect(stamped).toContain("**Verdict:** approve");
+
+    const refused = verdict(asPass(approved));
+
+    expect(refused.last?.tone).toBe("refused");
+    expect(refused.files["qa-review.md"]).toBe(stamped);
+    expect(logic.viewOf(refused).verdict.valid).toBe(true);
+  });
+
   it("writeVerdict.twice.overwritesTheSameFileSoItIsStillOneAddition", () => {
     expect(logic.viewOf(after(evidence, verdict, verdict)).changes).toEqual(["A qa-review.md"]);
   });
