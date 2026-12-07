@@ -1,0 +1,78 @@
+/* ───────── Lab 21: the Spec Kit launch preview. See lab21-base.css. ─────────
+   One toggle, the launch command, what that means for the step's tools, and the read-only managed-key row. The toggle is pressed or not
+   in its aria-pressed state and in the environment line beside it, and the status is a sentence, so colour is never the only signal.
+   Nothing here animates or transitions. */
+
+.l21-sim.l21-launch .l21-btn {
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.l21-sim.l21-launch .l21-btn[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.l21-sim .l21-env {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.l21-sim .l21-cmd {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--phos);
+  background: var(--bench);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.l21-sim .l21-launch-status {
+  padding: 8px 10px;
+  font-weight: 600;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid #8794a1;
+  border-radius: 8px;
+}
+
+.l21-sim .l21-launch-status[data-grants="true"] {
+  background: var(--sim-soft);
+  border-left-color: var(--l21-warn);
+}
+
+.l21-sim .l21-bypass {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px dashed #8794a1;
+  border-radius: 8px;
+}
+
+.l21-sim .l21-bypass dt,
+.l21-sim .l21-bypass dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.l21-sim .l21-bypass strong {
+  color: var(--l21-warn);
+}
+
+@media (forced-colors: active) {
+  .l21-sim .l21-launch-status,
+  .l21-sim .l21-bypass {
+    border-color: CanvasText;
+  }
+}
