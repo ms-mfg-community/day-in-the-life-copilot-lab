@@ -783,7 +783,9 @@ test('lab27.a1.theReplayHasNoAxeViolationsInAnyStateAtDesktopAndPhoneWidth', asy
     });
 
   for (const viewport of [TALL, PHONE]) {
-    const wide = await browser.newContext({ viewport });
+    // axe is injected as an inline script, which a hosted studio's Content-Security-Policy (script-src 'self') refuses.
+    // bypassCSP lifts that policy for this test browser only; the page under test is unchanged.
+    const wide = await browser.newContext({ viewport, bypassCSP: true });
     try {
       const page = await openStep(wide, studio.base, { lab: 27, stepIdx: 0 });
       await page.addScriptTag({ path: axe });
