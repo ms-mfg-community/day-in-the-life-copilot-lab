@@ -892,6 +892,29 @@ test('lab24.b2.3.aModelNameInTierIsRejectedAsNotARegistryTierAndTheOtherFieldSta
   bench.assertNoBenchCalls();
 });
 
+test('lab24.b2.typingMoreOfTheSameInvalidTierUpdatesTheErrorWithoutAnnouncingAgain', async () => {
+  const { page, bench } = await openFunnel();
+  const tier = tierInput(page);
+  const live = editorFrame(page).getByRole('status');
+  await page.clock.install();
+  await tier.fill('cl');
+  await page.clock.runFor(100); // Let the frame's first polite announcement settle.
+  const first = 'Preview blocked. tier cl is not a registry tier (cheap, standard, premium).';
+  assert.equal(await live.textContent(), first);
+
+  await tier.press('End');
+  await tier.press('a');
+  await page.clock.runFor(100);
+  assert.deepEqual(await errorsIn(tierField(page)), ['tier cla is not a registry tier (cheap, standard, premium)']);
+  assert.equal(await live.textContent(), first, 'the same type of error does not interrupt the reader again');
+
+  await tier.fill('standard');
+  await page.clock.runFor(100);
+  assert.match(await live.textContent(), /No problems\. Dispatch preview/);
+  assert.equal(await dispatchShown(page), HEALTHY_DISPATCH);
+  bench.assertNoBenchCalls();
+});
+
 test('lab24.b2.4.repairingEachFieldClearsOnlyThatFieldAndTheLastRepairRestoresTheExactHealthyDispatch', async () => {
   const { page, bench } = await openFunnel();
   for (const file of [FILE.route, FILE.repo, FILE.tests]) await takeOn(page, file);
@@ -1299,6 +1322,23 @@ test('lab24.b1.3.countingTheCompleteSeedGivesFiveRecordsTwoInvalidFourOneZeroRou
   assert.deepEqual(await progress(page), {}, 'counting is not what completes a quiz step');
   bench.assertNoBenchCalls();
   await shot(page, 'lab24-b1-3-count-five-records-two-invalid-4-1-0-round-1-of-2.png');
+});
+
+test('lab24.b1.tryingEitherInvalidMarkerAfterCountingPreservesTheDecisionsOnFile', async () => {
+  const { page, bench } = await openQa();
+  await button(page, 'Count the complete seed').click();
+  const onFile = await timelineSnapshot(page);
+  assert.deepEqual(onFile.records, FIVE_RECORDS);
+
+  for (const [label, reason] of [
+    ["Try Dana's marker", 'Author mismatch'],
+    ["Try Casey's APPROVED review", 'Verdict/state mismatch'],
+  ]) {
+    await button(page, label).click();
+    await liveSays(page, reason);
+    assert.deepEqual(await timelineSnapshot(page), onFile, `${label} must not change an existing tally`);
+  }
+  bench.assertNoBenchCalls();
 });
 
 test('lab24.b1.4.projectT014AgainCreatesNothingWhetherTheOldIssueIsOpenOrClosed', async () => {
