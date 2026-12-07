@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 920" width="1600" height="920" role="img" aria-labelledby="lab24-title lab24-desc">
+  <style>* { animation: none !important; transition: none !important; }</style>
+  <title id="lab24-title">Lab 24 live execution capture: Stage event routing funnel, executable task-prompt validation and dispatch, and approvals of record</title>
+  <desc id="lab24-desc">Animated three-column execution diagram captured from Lab 24 scripts and Specify CLI v1.0.12. Column 1 shows a committed stage event in stage-events/001-enrollment-cap.jsonl with correlation_key 001-enrollment-cap/rework/T016/3f9a2c1e routed deterministically by route.mjs to dana-dev on Copilot CLI with project_status Rework, and guarded by route.mjs --check before gh-aw safe-outputs (staged: true in workshop mode). Column 2 shows validate-tasks.mjs verifying the 4 yaml task-prompt blocks in specs/001-enrollment-cap/tasks.md, rejecting malformed tasks in 002-invalid/tasks.md, and dispatching rework task T016 (supersedes: T014) to agent task-executor on tier standard. Column 3 shows approvals.mjs --count verifying PR reviews and comments against roles.json gate owners, rejecting 2 forged markers, and reporting counts approve: 4, reject: 1, rework_rounds: 1 of 2.</desc>
+  <style>
+    .bg { fill: #0d1117; }
+    .panel { fill: #161b22; stroke: #30363d; stroke-width: 2; }
+    .win { fill: #0b0f14; stroke: #30363d; stroke-width: 2; }
+    .card-ok { fill: #12261a; stroke: #3fb950; stroke-width: 2; }
+    .card-warn { fill: #2b2111; stroke: #d29922; stroke-width: 2; }
+    .card-err { fill: #2d1418; stroke: #f85149; stroke-width: 2; }
+    .card-info { fill: #121d2f; stroke: #58a6ff; stroke-width: 2; }
+    .h1 { font: 700 30px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .h2 { font: 700 21px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .sub { font: 400 15.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #9da7b3; }
+    .t { font: 400 14.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .tb { font: 700 15px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .tm { font: 400 13.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #9da7b3; }
+    .m { font: 500 13.5px ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace; fill: #e6edf3; }
+    .ms { font: 500 12px ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace; fill: #e6edf3; }
+    .pg { fill: #3fb950; }
+    .pp { fill: #bc8cff; }
+    .pb { fill: #58a6ff; }
+    .py { fill: #d29922; }
+    .pr { fill: #f85149; }
+    .flow-line { stroke: #58a6ff; stroke-width: 3; stroke-dasharray: 8 6; fill: none; animation: dashFlow 2.4s linear infinite; }
+    .key-glow { animation: keyPulse 3s ease-in-out infinite; }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -28; }
+    }
+    @keyframes keyPulse {
+      0%, 100% { stroke-opacity: 1; }
+      50% { stroke-opacity: 0.45; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .flow-line, .key-glow {
+        animation: none !important;
+      }
+    }
+  </style>
+
+  <rect class="bg" width="1600" height="920"/>
+
+  <!-- Header -->
+  <text class="h1" x="40" y="54">Lab 24 — Deterministic Notification Funnel, Task-as-Prompt &amp; Approvals of Record</text>
+  <text class="sub" x="40" y="84">Live-captured from route.mjs, validate-tasks.mjs, approvals.mjs &amp; gh aw compile sdlc-funnel --strict</text>
+
+  <!-- Privilege Banner Strip -->
+  <rect class="panel" x="40" y="102" width="1520" height="54" rx="10"/>
+  <rect class="card-ok" x="56" y="113" width="740" height="32" rx="6"/>
+  <text class="tb" x="72" y="134">🐚 Local Learner (No Admin): route.mjs, validate-tasks.mjs, approvals.mjs, gh aw compile</text>
+  <rect class="card-warn" x="812" y="113" width="732" height="32" rx="6"/>
+  <text class="tb" x="828" y="134">🔐 Org Projects Admin + Repo Write: live staged:false funnel, CODEOWNERS &amp; taskstoissues</text>
+
+  <!-- Column 1: Stage Signal & Deterministic Funnel -->
+  <rect class="panel" x="40" y="176" width="485" height="690" rx="14"/>
+  <rect x="40" y="176" width="485" height="8" rx="4" fill="#58a6ff"/>
+  <text class="h2" x="62" y="218">1. Stage Signal &amp; Funnel Route</text>
+  <text class="sub" x="62" y="244">Code computes the route; the agent only words the comment</text>
+
+  <rect class="card-info key-glow" x="62" y="262" width="441" height="104" rx="8"/>
+  <text class="tb" x="80" y="288">Committed Signal: stage-events/001-enrollment-cap.jsonl</text>
+  <text class="ms" x="80" y="314">correlation_key:</text>
+  <text class="ms" x="80" y="336"><tspan class="pb">"001-enrollment-cap/rework/T016/3f9a2c1e"</tspan></text>
+  <text class="tm" x="80" y="356">&lt;feature&gt;/&lt;stage&gt;/&lt;task&gt;/&lt;run&gt; + git blob artifact_sha</text>
+
+  <rect class="win" x="62" y="382" width="441" height="248" rx="8"/>
+  <text class="ms" x="80" y="408"><tspan class="pg">$ </tspan>node labs/fixtures/lab24/scripts/route.mjs \</text>
+  <text class="ms" x="96" y="428">--events labs/fixtures/lab24/stage-events</text>
+  <text class="ms" x="80" y="454">{</text>
+  <text class="ms" x="88" y="474">"transition": "rework", "classification": "implementation",</text>
+  <text class="ms" x="88" y="494">"next": <tspan class="pg">"implement"</tspan>, "notify": <tspan class="pb">"dana-dev"</tspan>,</text>
+  <text class="ms" x="88" y="514">"surface": <tspan class="pp">"Copilot CLI"</tspan>, "project_status": <tspan class="py">"Rework"</tspan>,</text>
+  <text class="ms" x="88" y="534">"target": { "kind": "pr", "number": 42 },</text>
+  <text class="ms" x="88" y="554">"assignees": ["dana-dev"],</text>
+  <text class="ms" x="88" y="574">"reviewers": ["blake-lead", "dana-dev"]</text>
+  <text class="ms" x="80" y="594">}</text>
+  <text class="tm" x="80" y="618">Actor casey-qa excluded from reviewers (no self-review)</text>
+
+  <rect class="card-ok" x="62" y="646" width="441" height="198" rx="8"/>
+  <text class="tb" x="80" y="674">Safe-Outputs Guard (.github/workflows/sdlc-funnel.md)</text>
+  <text class="ms" x="80" y="702">route.mjs --events "$EVENTS" --check "$GH_AW_AGENT_OUTPUT"</text>
+  <text class="t" x="80" y="730">• Rejects any altered assignee, reviewer, target, or status</text>
+  <text class="t" x="80" y="756">• Workshop default: <tspan class="m">staged: true</tspan> (previews in summary)</text>
+  <text class="ms" x="80" y="786"><tspan class="pg">$ </tspan>gh aw compile sdlc-funnel --strict</text>
+  <text class="ms" x="80" y="810"><tspan class="pg">✓ .github/workflows/sdlc-funnel.md (157.8 KB)</tspan></text>
+  <text class="tm" x="80" y="832">Live mode requires Org Projects token for update-project</text>
+
+  <!-- Connector 1 -> 2 -->
+  <path class="flow-line" d="M 525 430 L 558 430"/>
+
+  <!-- Column 2: Executable Task Format & Dispatcher -->
+  <rect class="panel" x="558" y="176" width="485" height="690" rx="14"/>
+  <rect x="558" y="176" width="485" height="8" rx="4" fill="#bc8cff"/>
+  <text class="h2" x="580" y="218">2. Executable Task-as-Prompt (DIY)</text>
+  <text class="sub" x="580" y="244">contoso-tasks preset + deterministic validate-tasks.mjs</text>
+
+  <rect class="win" x="580" y="262" width="441" height="214" rx="8"/>
+  <text class="tb" x="598" y="288">specs/001-enrollment-cap/tasks.md — Rework Task T016</text>
+  <text class="ms" x="598" y="314">- [ ] <tspan class="pb">T016</tspan> [US1] Fix boundary in EnrollmentCapPolicy.cs</text>
+  <text class="ms" x="598" y="338">  <tspan class="py">supersedes: T014</tspan> (new ID so taskstoissues projects it)</text>
+  <text class="ms" x="598" y="360">  agent: <tspan class="pg">task-executor</tspan> | tier: <tspan class="pb">standard</tspan> | fallback: <tspan class="pp">premium</tspan></text>
+  <text class="ms" x="598" y="382">  fresh_session: true    retry_budget: 2</text>
+  <text class="ms" x="598" y="404">  owned_files: [dotnet/.../EnrollmentCapPolicy.cs] (max 3)</text>
+  <text class="ms" x="598" y="426">  acceptance: dotnet test ... --filter EnrollmentCapPolicy</text>
+  <text class="ms" x="598" y="448">  correlation_key: 001-enrollment-cap/implement/T016/3f9a2c1e</text>
+
+  <rect class="card-ok" x="580" y="492" width="441" height="174" rx="8"/>
+  <text class="tb" x="598" y="518">Deterministic Validator &amp; Dispatcher (§24.5)</text>
+  <text class="ms" x="598" y="544"><tspan class="pg">$ </tspan>node validate-tasks.mjs specs/001-enrollment-cap/tasks.md</text>
+  <text class="ms" x="598" y="566"><tspan class="pg">…/001-enrollment-cap/tasks.md: 4 task prompts valid</tspan></text>
+  <text class="ms" x="598" y="594"><tspan class="pg">$ </tspan>node validate-tasks.mjs …/tasks.md --dispatch T016</text>
+  <text class="ms" x="598" y="618">{"agent":"task-executor","tier":"standard",</text>
+  <text class="ms" x="598" y="640"> "model":"claude-sonnet-5","fallback_model":"claude-opus-5",</text>
+  <text class="ms" x="598" y="658"> "execution":"agent"}</text>
+
+  <rect class="card-err" x="580" y="682" width="441" height="162" rx="8"/>
+  <text class="tb" x="598" y="708">Invalid Tasks Rejected Offline (002-invalid/tasks.md)</text>
+  <text class="ms" x="598" y="734"><tspan class="pr">✗ T001:</tspan> tier claude-… is not cheap / standard / premium</text>
+  <text class="ms" x="598" y="756"><tspan class="pr">✗ T002:</tspan> agent yolo-agent is not in the manifest</text>
+  <text class="ms" x="598" y="778"><tspan class="pr">✗ T004:</tspan> sizing: &gt; 3 owned files, split the task</text>
+  <text class="ms" x="598" y="800"><tspan class="pr">✗ T004:</tspan> correlation_key run not stamped (--stamp-run)</text>
+  <text class="tm" x="598" y="826">Runs in contoso-sdlc workflow &amp; validate-task-prompts.yml CI</text>
+
+  <!-- Connector 2 -> 3 -->
+  <path class="flow-line" d="M 1043 430 L 1075 430"/>
+
+  <!-- Column 3: Approvals of Record & Online Bundle Validation -->
+  <rect class="panel" x="1075" y="176" width="485" height="690" rx="14"/>
+  <rect x="1075" y="176" width="485" height="8" rx="4" fill="#3fb950"/>
+  <text class="h2" x="1097" y="218">3. Approvals of Record &amp; Rework Cap</text>
+  <text class="sub" x="1097" y="244">Counted from GitHub PR reviews/comments, not state.json</text>
+
+  <rect class="win" x="1097" y="262" width="441" height="252" rx="8"/>
+  <text class="ms" x="1115" y="288"><tspan class="pg">$ </tspan>node labs/fixtures/lab24/scripts/approvals.mjs \</text>
+  <text class="ms" x="1115" y="308">  --count labs/fixtures/lab24/approvals/pr-comments.json</text>
+  <text class="ms" x="1115" y="336"><tspan class="pr">invalid: 2</tspan></text>
+  <text class="ms" x="1115" y="358">• dana-dev posted review-qa approval naming casey-qa</text>
+  <text class="ms" x="1115" y="380">• casey-qa APPROVED review carried a reject marker</text>
+  <text class="ms" x="1115" y="410"><tspan class="pg">counts: {"approve": 4, "reject": 1, "escalated": 0}</tspan></text>
+  <text class="ms" x="1115" y="434"><tspan class="py">rework_rounds: 1 of 2</tspan>   (round_cap_reached: false)</text>
+  <text class="tm" x="1115" y="464">Writes 5 verified records to approvals-of-record.json</text>
+  <text class="tm" x="1115" y="488">Platform timestamps &amp; authors prevent spoofing or backdating</text>
+
+  <rect class="card-warn" x="1097" y="530" width="441" height="156" rx="8"/>
+  <text class="tb" x="1115" y="556">Independent QA &amp; Rework Classification (§24.9–24.10)</text>
+  <text class="t" x="1115" y="584">• <tspan class="m">implementation</tspan> reject → routes to <tspan class="m">dana-dev</tspan> (QA resume)</text>
+  <text class="t" x="1115" y="610">• <tspan class="m">spec-scope</tspan> reject → escalates to <tspan class="m">@blake-lead</tspan> on PR</text>
+  <text class="t" x="1115" y="636">• QA runs in fresh <tspan class="m">copilot -p</tspan> (spec + diff + tasks.md)</text>
+  <text class="tm" x="1115" y="664">Provisional tools list tracked under EPIC-001 A.3 item 7 / #50</text>
+
+  <rect class="card-ok" x="1097" y="702" width="441" height="142" rx="8"/>
+  <text class="tb" x="1115" y="728">Lab 22 Bundle Promise Fulfilled (§24.7)</text>
+  <text class="ms" x="1115" y="754"><tspan class="pg">$ </tspan>specify workflow add --dev .../lab24/contoso-sdlc</text>
+  <text class="ms" x="1115" y="778"><tspan class="pg">$ </tspan>specify bundle validate --path .../contoso-sdd-bundle</text>
+  <text class="ms" x="1115" y="804"><tspan class="pg">✓ contoso-sdd is well-formed and valid.</tspan> (19 steps)</text>
+  <text class="tm" x="1115" y="828">All 3 components (preset + extension + workflow) now resolve!</text>
+</svg>

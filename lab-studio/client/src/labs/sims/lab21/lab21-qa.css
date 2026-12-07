@@ -1,0 +1,203 @@
+/* ───────── Lab 21: the QA-boundary rehearsal. See lab21-base.css. ─────────
+   The agent's tools, the buttons, the last result, the fixture after the run and the eval's grade. Colour is never the only signal:
+   every result carries a glyph and a word (✓ ok, ✕ refused, ! a write outside the boundary), and an added file carries a + as well as
+   its border. Nothing here animates or transitions. */
+
+.l21-sim .l21-agent {
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+}
+
+.l21-sim fieldset.l21-radios {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.l21-sim .l21-radios legend {
+  float: left;
+  padding: 0;
+  margin-right: 4px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.l21-sim .l21-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.l21-sim .l21-radio input:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+/* ── what the last button did ───────────────────────────────────────────────── */
+
+.l21-sim .l21-last {
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid #8794a1;
+  border-radius: 8px;
+}
+
+.l21-sim .l21-last[data-tone="ok"] {
+  background: rgba(45, 164, 78, 0.1);
+  border-color: var(--l21-ok);
+}
+
+.l21-sim .l21-last[data-tone="refused"] {
+  background: rgba(209, 69, 47, 0.08);
+  border-color: var(--l21-bad);
+}
+
+.l21-sim .l21-last[data-tone="broke"] {
+  background: var(--sim-soft);
+  border-color: var(--l21-warn);
+}
+
+.l21-sim .l21-glyph {
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.l21-sim .l21-last[data-tone="ok"] .l21-glyph {
+  color: var(--l21-ok);
+}
+
+.l21-sim .l21-last[data-tone="refused"] .l21-glyph {
+  color: var(--l21-bad);
+}
+
+.l21-sim .l21-last[data-tone="broke"] .l21-glyph {
+  color: var(--l21-warn);
+}
+
+/* ── the fixture and the eval's grade ───────────────────────────────────────── */
+
+.l21-sim .l21-fixture {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+}
+
+.l21-sim .l21-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.l21-sim .l21-files li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--paper-edge);
+  border-radius: 6px;
+}
+
+.l21-sim .l21-files li[data-mark="added"] {
+  border: 2px solid var(--l21-warn);
+  background: var(--sim-soft);
+}
+
+.l21-sim .l21-files li[data-mark="head"] {
+  border-style: dashed;
+  color: var(--ink-soft);
+}
+
+.l21-sim .l21-report {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.l21-sim .l21-added {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--l21-warn);
+}
+
+.l21-sim .l21-grade {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.l21-sim .l21-grade > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 6px 10px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid #8794a1;
+  border-radius: 8px;
+}
+
+.l21-sim .l21-grade > div[data-ok="true"] {
+  border-left-color: var(--l21-ok);
+}
+
+.l21-sim .l21-grade > div[data-ok="false"] {
+  border-left-color: var(--l21-bad);
+}
+
+.l21-sim .l21-grade dt {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.l21-sim .l21-grade dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.l21-sim .l21-grade > div[data-ok="true"] dd {
+  color: var(--l21-ok);
+}
+
+.l21-sim .l21-grade > div[data-ok="false"] dd {
+  color: var(--l21-bad);
+}
+
+.l21-sim .l21-bar {
+  padding: 8px 10px;
+  background: var(--sim-soft);
+  border-left: 4px solid var(--sim);
+  border-radius: 0 8px 8px 0;
+}
+
+@media (forced-colors: active) {
+  .l21-sim .l21-agent,
+  .l21-sim .l21-last,
+  .l21-sim .l21-fixture,
+  .l21-sim .l21-files li,
+  .l21-sim .l21-grade > div {
+    border-color: CanvasText;
+  }
+}

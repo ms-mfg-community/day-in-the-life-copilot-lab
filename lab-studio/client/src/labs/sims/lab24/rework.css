@@ -1,0 +1,117 @@
+/* ───────── Lab 24 rework simulation (client/src/labs/sims/lab24/Rework) ─────────
+   The shared controls are in lab24-controls.css. This sheet lays out what the two choices show: the skipped T014, or T016 with its two issues,
+   its new prompt and its staged hand-off, then what resume and fresh QA say, and the drawer of alternatives. A card's left edge is a shape
+   as well as a colour (solid green for what was made, dashed grey for what was skipped) and every state is also a word. */
+
+.manual .rwk .rwk-scenario {
+  margin: 0;
+  font-weight: 600;
+}
+
+.manual .rwk .rwk-rows,
+.manual .rwk .rwk-issues {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manual .rwk .rwk-rows li,
+.manual .rwk .rwk-issues li {
+  min-width: 0;
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.manual .rwk .rwk-issue {
+  padding: 4px 8px;
+  background: var(--paper-raise);
+  border: 1px solid var(--paper-edge);
+  border-left: 4px solid #8794a1;
+  border-radius: 6px;
+}
+
+.manual .rwk .rwk-issue.is-new {
+  border-left-color: var(--l24-ok);
+}
+
+.manual .rwk .rwk-issue.is-closed {
+  border-left-style: dashed;
+}
+
+.manual .rwk .rwk-issue .l24-tag {
+  margin-left: 2px;
+  color: var(--ink-soft);
+}
+
+/* A short list of labelled values: the new prompt's fields and the staged hand-off. */
+.manual .rwk .rwk-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+  margin: 4px 0;
+}
+
+.manual .rwk .rwk-fields > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+.manual .rwk .rwk-fields dt {
+  flex: 0 1 9.5em;
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.manual .rwk .rwk-fields dd {
+  flex: 1 1 8em;
+  min-width: 0;
+  margin: 0;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.manual .rwk .rwk-head {
+  margin: 8px 0 0;
+}
+
+.manual .rwk .rwk-next {
+  margin-top: 8px;
+  padding: 6px 10px;
+  background: var(--paper-raise);
+  border-left: 3px solid var(--sim);
+  border-radius: 0 6px 6px 0;
+}
+
+.manual .rwk .rwk-next p {
+  margin: 2px 0;
+  font-size: 13.5px;
+}
+
+.manual .rwk .rwk-alt {
+  display: grid;
+  gap: 8px;
+}
+
+.manual .rwk .rwk-alt-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  margin: 6px 0;
+}

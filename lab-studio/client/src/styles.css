@@ -271,6 +271,7 @@ body {
   border-radius: 4px;
   padding: 1px 5px;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .manual table {
@@ -317,7 +318,7 @@ body {
 }
 
 .badge.sim {
-  color: #8a6508;
+  color: #7a5806;
   background: var(--sim-soft);
   border: 1px solid rgba(184, 134, 15, 0.4);
 }
@@ -1167,6 +1168,7 @@ a:focus-visible {
 .quiz .quiz-q {
   font-weight: 600;
   margin-bottom: 8px;
+  overflow-wrap: anywhere;
 }
 
 .quiz label {
@@ -1780,7 +1782,8 @@ a:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .idg-node {
+  .idg-node,
+  .idg-seg {
     flex-wrap: wrap;
   }
 

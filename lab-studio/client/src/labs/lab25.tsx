@@ -1,11 +1,16 @@
 import { FileCard, Note, Quiz, SpanTreeDiagram } from "./content";
 import type { SpanSpec, UnitSpec } from "./diagram-logic";
+import { Drawer, SimFrame } from "./kit";
+import { QueryConsole } from "./sims/lab25/QueryConsole";
+import { RecordSources } from "./sims/lab25/RecordSources";
 import type { Lab } from "./types";
 
+// quiz-authoring: balanced
+
 /**
- * One turn's spans, with the figures the "2× double count" quiz in step 2 uses: the root and its
- * chat span each carry 113.2 AIC, and the tool carries none. Usage is stored the way the exporter
- * writes it, in nano-AIU (1 AIC = 1e9 nano-AIU).
+ * The schematic span tree of step 1: a root, one model call that repeats the root's AIC, and a tool that carries none. Its
+ * figures are the fixture's baseline-window totals, rounded, so it is not a single trace; step 2 computes them from the rows.
+ * Usage is stored the way the exporter writes it, in nano-AIU (1 AIC = 1e9 nano-AIU).
  */
 export const SPAN_TREE: SpanSpec[] = [
   {
@@ -92,6 +97,11 @@ export const lab25: Lab = {
             <code>chat &lt;model&gt;</code> and{" "}
             <code>execute_tool &lt;tool&gt;</code> spans:
           </p>
+          <p>
+            <strong>Schematic, not a single trace:</strong> one turn&apos;s
+            shape; fixture baseline-window totals, rounded, before the bundle
+            change.
+          </p>
           <SpanTreeDiagram
             id="lab25-span-tree"
             title="span tree and the 2× AIC double-count trap"
@@ -126,85 +136,43 @@ export const lab25: Lab = {
     },
     {
       key: "lab25/kql",
-      title: "Joining spans to durable outcomes and guarding small samples",
-      kind: "read",
+      title: "Run KQL presets and prove a QA rejection",
+      kind: "sim",
       quiz: true,
       body: (
         <>
-          <p>
-            Spans measure activity and cost, not SDLC outcomes. Lab 25 joins
-            four custom Log Analytics tables on the shared{" "}
-            <code>correlation_key</code> (
-            <code>&lt;feature&gt;/&lt;stage&gt;/&lt;task&gt;/&lt;run&gt;</code>
-            ):
-          </p>
-          <table>
-            <thead>
-              <tr>
-                <th>Table</th>
-                <th>Source</th>
-                <th>What it answers</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>
-                  <code>CopilotSpans_CL</code>
-                </td>
-                <td>Copilot OTel exporter</td>
-                <td>
-                  Root-only AIC per task, model usage, tool error rates
-                </td>
-              </tr>
-              <tr>
-                <td>
-                  <code>SdlcStageEvents_CL</code>
-                </td>
-                <td>
-                  <code>stage-events/*.jsonl</code>
-                </td>
-                <td>Stage transitions, rework counts, artifact blob SHAs</td>
-              </tr>
-              <tr>
-                <td>
-                  <code>SdlcStepLog_CL</code>
-                </td>
-                <td>
-                  Spec Kit <code>log.jsonl</code>
-                </td>
-                <td>Per-stage dwell time (p50/p95)</td>
-              </tr>
-              <tr>
-                <td>
-                  <code>SdlcApprovals_CL</code>
-                </td>
-                <td>Authentic PR reviews/comments</td>
-                <td>True QA reject rate and spec-scope escalations</td>
-              </tr>
-            </tbody>
-          </table>
-          <Note tone="warn">
-            <strong>Three statistical &amp; operational guards:</strong> (1) any
-            window with fewer than 5 observations is flagged{" "}
-            <code>insufficient-sample</code> rather than declared an
-            improvement; (2) Azure Monitor rewrites{" "}
-            <code>TimeGenerated</code> older than 2 days on ingestion, so replay
-            historical fixtures with <code>--restamp</code>; (3) telemetry
-            strings (tool names, paths) are untrusted input and must be redacted
-            against a safe identifier pattern before reaching the improvement
-            workflow prompt.
-          </Note>
+          <SimFrame
+            title="KQL preset console"
+            intro="Fixture: run provenance, select qa-review, compare file revision IDs, hide the span key before answering."
+          >
+            <QueryConsole />
+          </SimFrame>
           <Quiz
             stepKey="lab25/kql"
-            question="A dashboard query sums github.copilot.nano_aiu across every row in CopilotSpans_CL and reports 226.4 AIC instead of the true 113.2 AIC. What caused the 2× overcount?"
+            question="With the span key hidden, which record still proves Casey rejected QA?"
             options={[
-              "Log Analytics duplicates rows unless deduplicate() is called",
-              "Both the root invoke_agent span and its child chat spans carry nano_aiu, and permission spans also have an empty ParentSpanId — cost queries must filter SpanName == 'invoke_agent' and isempty(ParentSpanId)",
-              "github.copilot.cost was summed instead of github.copilot.nano_aiu",
+              "A sessions row: 2 sessions and 3.6 AIC",
+              "The run log: review-qa finished with status paused",
+              "An approval row: review-qa reject on a recorded SHA",
             ]}
-            correct={1}
-            explain="The root invoke_agent span already totals its child chat spans' nano_aiu, and permission spans also have empty ParentSpanId. Filtering SpanName == 'invoke_agent' and isempty(ParentSpanId) isolates the true turn total."
+            correct={2}
+            explain="The approval of record proves it: review-qa, reject, casey-qa, on the SHA of a recorded qa-review.md. A sessions row is usage and holds no verdict, and paused is logged for a reject and for a plain pause."
           />
+          <Drawer title="Reference: record sources and guards">
+            <RecordSources>
+              <Note tone="warn">
+                <strong>Three statistical &amp; operational guards:</strong> (1)
+                any window with fewer than 5 observations is flagged{" "}
+                <code>insufficient-sample</code> rather than declared an
+                improvement; (2) Azure Monitor rewrites{" "}
+                <code>TimeGenerated</code> older than 2 days on ingestion, so
+                replay historical fixtures with <code>--restamp</code>; (3)
+                telemetry strings (tool names, paths) are untrusted input and
+                must be redacted against a safe identifier pattern before
+                reaching the improvement workflow prompt.
+              </Note>
+            </RecordSources>
+          </Drawer>
         </>
       ),
     },

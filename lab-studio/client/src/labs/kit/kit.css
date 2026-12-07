@@ -1,0 +1,393 @@
+/* ───────── simulation kit (client/src/labs/kit) ─────────
+   Paper cards in the manual column, in the studio's own colours: amber for "simulated", blue for the
+   selected node, green for done. Colour is never the only signal: every state also carries words or a
+   shape (the "simulated" badge, the ✓ chip, a filled dot, a text tag). Every rule is scoped under a kit
+   class, so none of it reaches the manual's own prose, tables or code. Variables come from styles.css. */
+
+@import url("./kit-flow.css");
+@import url("./kit-flow-walk.css");
+@import url("./kit-figure.css");
+
+/* ── SimFrame ───────────────────────────────────────────────────────────────── */
+
+.sim-frame {
+  position: relative;
+  min-width: 0;
+  margin: 18px 0;
+  background: var(--paper-raise);
+  border: 1px solid var(--paper-edge);
+  border-top: 3px solid var(--sim);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(16, 21, 27, 0.05);
+  color: var(--ink);
+}
+
+.sim-frame .sim-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+.sim-frame .sim-title {
+  flex: 1 1 0;
+  min-width: 5em;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* The chip may wrap: at 390 px the frame's head is about 108 px wide, narrower than "✓ Step complete" on one line, and a nowrap
+   chip pushed the whole frame sideways. The radius is a fixed 14 px, not a pill's 99, so two wrapped lines keep their corners. */
+.sim-frame .sim-chip {
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid rgba(45, 164, 78, 0.5);
+  border-radius: 14px;
+  background: var(--verify-soft);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: #17692e;
+  overflow-wrap: anywhere;
+}
+
+.sim-frame .sim-reset {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.sim-frame .sim-reset:hover {
+  border-color: var(--live-deep);
+}
+
+.sim-frame .sim-intro {
+  padding: 10px 14px 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.sim-frame .sim-body {
+  min-width: 0;
+  padding: 14px;
+}
+
+.sim-frame .sim-foot {
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--paper-edge);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+/* The live region is read aloud and never drawn: clipped to nothing, not display:none, which would silence it. */
+.sim-frame .sim-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
+/* ── Drawer and BenchDrawer ───────────────────────────────────────────────────
+   Native <details>, so the base look is the manual's own (styles.css: ".manual details"). A bench drawer is
+   dashed, the studio's mark for "optional", and it is dashed in the border and not only in the colour. */
+
+.manual details.kit-drawer {
+  min-width: 0;
+}
+
+.manual details.kit-drawer > summary {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.manual details.kit-drawer > summary:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.manual details.bench-drawer {
+  border-style: dashed;
+}
+
+.manual details.bench-drawer > summary {
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.manual details.bench-drawer .bench-drawer-hint {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+/* ── Cmd guard notice ─────────────────────────────────────────────────────────
+   Amber inside the dark command card, in the studio's colour for "simulated and be careful". The words carry the meaning;
+   #e3b341 is the amber the terminal's SIM tag already uses on this dark surface (about 8:1 against it). */
+
+.cmd-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  background: rgba(227, 179, 65, 0.12);
+  border-top: 1px solid rgba(227, 179, 65, 0.45);
+  font-size: 13px;
+  line-height: 1.5;
+  color: #e3b341;
+}
+
+.cmd-notice .cmd-notice-text {
+  flex: 1 1 14em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* AA contrast (>= 4.5:1) for white text on the recovery button; aria-disabled keeps keyboard focus. */
+.cmd-notice .action.run {
+  background: #1d5fbf;
+  color: #fff;
+}
+
+.cmd-notice .action.run[aria-disabled="true"] {
+  opacity: 0.72;
+  cursor: progress;
+}
+
+.cmd-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
+/* ── Figure and its Enlarge dialog ────────────────────────────────────────────
+   The image is fluid; at the ~454 px manual column a 1600 px capture is far too small to read, which is what
+   Enlarge is for. Motion: the figure opens on its still copy and moves only when the learner presses Play animation
+   (kit-figure.css). The dialog fades in only when the reader allows motion. */
+
+.manual .kit-figure {
+  min-width: 0;
+  margin: 18px 0;
+  background: var(--paper-raise);
+  border: 1px solid var(--paper-edge);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.kit-figure > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #0d1117;
+}
+
+.kit-figure > figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.kit-figure .kit-figure-cap {
+  flex: 1 1 12em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.manual .kit-figure details.kit-figure-desc {
+  min-width: 0;
+  margin: 0;
+  padding: 0 14px 6px;
+  border: 0;
+  border-top: 1px solid var(--paper-edge);
+  border-radius: 0;
+  background: transparent;
+}
+
+.manual .kit-figure details.kit-figure-desc p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kit-enlarge,
+.kit-figure-motion,
+.kit-dialog .kit-dialog-close,
+.kit-dialog .kit-zoom button {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.kit-enlarge:hover,
+.kit-figure-motion:hover,
+.kit-dialog .kit-dialog-close:hover,
+.kit-dialog .kit-zoom button:hover {
+  border-color: var(--live-deep);
+}
+
+.kit-dialog {
+  width: min(96vw, 1760px);
+  height: min(94vh, 1000px);
+  max-width: 96vw;
+  max-height: 94vh;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1px solid var(--bench-line);
+  border-radius: 12px;
+}
+
+.kit-dialog::backdrop {
+  background: rgba(13, 17, 23, 0.72);
+}
+
+.kit-dialog .kit-dialog-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.kit-dialog .kit-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+.kit-dialog .kit-dialog-title {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.kit-dialog .kit-dialog-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px 16px 16px;
+}
+
+.kit-dialog .kit-zoom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.kit-dialog .kit-zoom-hint {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+/* The pressed zoom is a filled button with a dot in front of its label: a shape as well as a colour. */
+.kit-dialog .kit-zoom button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.kit-dialog .kit-zoom button[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.kit-dialog .kit-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: #0d1117;
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+}
+
+.kit-dialog .kit-viewport:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+.kit-dialog .kit-viewport img {
+  display: block;
+  max-width: none;
+}
+
+.kit-dialog img.kit-zoom-fit {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.kit-dialog img.kit-zoom-100 {
+  width: 1600px;
+  height: auto;
+}
+
+.kit-dialog img.kit-zoom-150 {
+  width: 2400px;
+  height: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kit-dialog[open] {
+    animation: kit-dialog-in 0.16s ease-out;
+  }
+
+  @keyframes kit-dialog-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}

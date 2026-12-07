@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 920" width="1600" height="920" role="img" aria-labelledby="lab22-title lab22-desc">
+  <style>* { animation: none !important; transition: none !important; }</style>
+  <title id="lab22-title">Lab 22 live execution capture: Spec Kit 4-layer template resolution stack, org preset catalog governance, and bundle validation</title>
+  <desc id="lab22-desc">Animated three-panel diagram captured from live Specify CLI executions in contoso-sdd-demo. Panel 1 shows the four-layer resolution stack (Layer 1 project overrides, Layer 2 installed presets by priority, Layer 3 installed extensions, Layer 4 Spec Kit core) and the live output of specify preset resolve plan-template composing contoso-sdd wrap above core with the required {CORE_TEMPLATE} placeholder. Panel 2 shows .specify/preset-catalogs.yml replacing the built-in catalog stack: contoso-approved permits installation while community is discovery-only, refusing direct specify preset add and directing developers to specify preset add --from after review. Panel 3 shows specify bundle validate --path ../labs/fixtures/lab22/contoso-sdd-bundle --offline verifying the version-pinned bundle manifest for contoso-sdd, contoso-review, and contoso-sdlc.</desc>
+  <style>
+    .bg { fill: #0d1117; }
+    .panel { fill: #161b22; stroke: #30363d; stroke-width: 2; }
+    .win { fill: #0b0f14; stroke: #30363d; stroke-width: 2; }
+    .card-ok { fill: #12261a; stroke: #3fb950; stroke-width: 2; }
+    .card-warn { fill: #2b2111; stroke: #d29922; stroke-width: 2; }
+    .card-err { fill: #2d1418; stroke: #f85149; stroke-width: 2; }
+    .card-info { fill: #121d2f; stroke: #58a6ff; stroke-width: 2; }
+    .h1 { font: 700 30px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .h2 { font: 700 21px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .sub { font: 400 16px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #9da7b3; }
+    .t { font: 400 14.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .tb { font: 700 15px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .tm { font: 400 13.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #9da7b3; }
+    .m { font: 500 13.5px ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace; fill: #e6edf3; }
+    .ms { font: 500 12.2px ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace; fill: #e6edf3; }
+    .pg { fill: #3fb950; }
+    .pp { fill: #bc8cff; }
+    .pb { fill: #58a6ff; }
+    .py { fill: #d29922; }
+    .pr { fill: #f85149; }
+    .flow-line { stroke: #3fb950; stroke-width: 3; stroke-dasharray: 8 6; fill: none; animation: dashFlow 2.4s linear infinite; }
+    .layer-hi { animation: highlightLayer 3.2s ease-in-out infinite; }
+    .refusal-pulse { animation: pulseWarn 2.8s ease-in-out infinite; }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -28; }
+    }
+    @keyframes highlightLayer {
+      0%, 100% { stroke-width: 2; }
+      50% { stroke-width: 3.5; }
+    }
+    @keyframes pulseWarn {
+      0%, 100% { stroke-opacity: 1; }
+      50% { stroke-opacity: 0.45; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .flow-line, .layer-hi, .refusal-pulse {
+        animation: none !important;
+      }
+    }
+  </style>
+
+  <rect class="bg" width="1600" height="920"/>
+
+  <!-- Header -->
+  <text class="h1" x="40" y="54">Lab 22 — Spec Kit Resolution Stack, Org Preset Catalog &amp; Versioned Bundle</text>
+  <text class="sub" x="40" y="84">Live-captured from Specify CLI: compose above core without forking, govern discovery vs. install, validate bundle.yml</text>
+
+  <!-- Privilege Banner Strip -->
+  <rect class="panel" x="40" y="102" width="1520" height="54" rx="10"/>
+  <rect class="card-ok" x="56" y="113" width="760" height="32" rx="6"/>
+  <text class="tb" x="72" y="134">🐚 Local Learner (No Admin): specify init, preset add --dev, preset resolve, bundle validate</text>
+  <rect class="card-warn" x="832" y="113" width="712" height="32" rx="6"/>
+  <text class="tb" x="848" y="134">🔐 Org Admin / Platform Owner: host contoso/spec-kit-catalog &amp; SPECKIT_PRESET_CATALOG_URL</text>
+
+  <!-- Panel 1: 4-Layer Resolution Stack -->
+  <rect class="panel" x="40" y="176" width="490" height="690" rx="14"/>
+  <rect x="40" y="176" width="490" height="8" rx="4" fill="#58a6ff"/>
+  <text class="h2" x="62" y="218">1. Four-Layer Resolution Stack</text>
+  <text class="sub" x="62" y="244">Lower priority number wins (default 10)</text>
+
+  <rect class="win" x="62" y="262" width="446" height="56" rx="8"/>
+  <text class="tb" x="80" y="286">Layer 1: Project-local overrides</text>
+  <text class="ms" x="80" y="308"><tspan class="py">.specify/templates/overrides/</tspan> (check in CI against drift)</text>
+
+  <rect class="card-ok layer-hi" x="62" y="328" width="446" height="96" rx="8"/>
+  <text class="tb" x="80" y="354">Layer 2: Installed Presets (.specify/presets/contoso-sdd/)</text>
+  <text class="ms" x="80" y="378">• <tspan class="pg">spec-template</tspan>  → strategy: <tspan class="pb">replace</tspan></text>
+  <text class="ms" x="80" y="398">• <tspan class="pg">plan-template</tspan>  → strategy: <tspan class="py">wrap</tspan> ({CORE_TEMPLATE})</text>
+  <text class="ms" x="80" y="416">• <tspan class="pg">tasks-template</tspan> → strategy: <tspan class="pp">append</tspan> (tasks-governance.md)</text>
+
+  <rect class="win" x="62" y="434" width="446" height="52" rx="8"/>
+  <text class="tb" x="80" y="458">Layer 3: Installed Extensions (.specify/extensions/&lt;id&gt;/)</text>
+  <text class="ms" x="80" y="478">Always replace; strategy key is preset-only</text>
+
+  <rect class="win" x="62" y="496" width="446" height="52" rx="8"/>
+  <text class="tb" x="80" y="520">Layer 4: Spec Kit Core (.specify/templates/)</text>
+  <text class="ms" x="80" y="540">Upgrades cleanly because core files are never forked</text>
+
+  <rect class="win" x="62" y="564" width="446" height="280" rx="8"/>
+  <text class="ms" x="76" y="592"><tspan class="pg">$ </tspan>specify preset add --dev .../lab22/contoso-sdd</text>
+  <text class="ms" x="76" y="614"><tspan class="pg">✓ Preset 'Contoso SDD Standards' v1.0.0 installed (prio 10)</tspan></text>
+  <text class="ms" x="76" y="644"><tspan class="pg">$ </tspan>specify preset resolve plan-template</text>
+  <text class="ms" x="76" y="668">plan-template → .specify/presets/contoso-sdd/plan-template</text>
+  <text class="ms" x="76" y="690">  (top layer from: <tspan class="pg">contoso-sdd v1.0.0</tspan>)</text>
+  <text class="ms" x="76" y="716">Composition chain:</text>
+  <text class="ms" x="76" y="738">  1. <tspan class="pb">[base]</tspan> core → .specify/templates/plan-template.md</text>
+  <text class="ms" x="76" y="760">  2. <tspan class="py">[wrap]</tspan> contoso-sdd v1.0.0 → .../plan-template.md</text>
+  <text class="tm" x="76" y="794">Missing {CORE_TEMPLATE} triggers: Warning: composition error:</text>
+  <text class="tm" x="76" y="816">Wrap strategy in 'contoso-sdd' is missing {CORE_TEMPLATE}</text>
+
+  <!-- Connector 1 -> 2 -->
+  <path class="flow-line" d="M 530 430 L 560 430"/>
+
+  <!-- Panel 2: Org Catalog Supply-Chain Control -->
+  <rect class="panel" x="560" y="176" width="485" height="690" rx="14"/>
+  <rect x="560" y="176" width="485" height="8" rx="4" fill="#d29922"/>
+  <text class="h2" x="582" y="218">2. Org Catalog Supply-Chain Gate</text>
+  <text class="sub" x="582" y="244">.specify/preset-catalogs.yml replaces built-in stack</text>
+
+  <rect class="win" x="582" y="262" width="441" height="224" rx="8"/>
+  <text class="ms" x="600" y="290"><tspan class="pg">$ </tspan>specify preset catalog list</text>
+  <text class="ms" x="600" y="316">Active Preset Catalogs:</text>
+  <text class="ms" x="600" y="344">  <tspan class="pg">contoso-approved (priority 1)</tspan></text>
+  <text class="ms" x="600" y="366">    Contoso-reviewed presets. Installable.</text>
+  <text class="ms" x="600" y="388">    Install: <tspan class="pg">install allowed</tspan></text>
+  <text class="ms" x="600" y="416">  <tspan class="py">community (priority 2)</tspan></text>
+  <text class="ms" x="600" y="438">    Community-contributed presets. Discovery only.</text>
+  <text class="ms" x="600" y="460">    Install: <tspan class="py">discovery only</tspan></text>
+
+  <rect class="card-err refusal-pulse" x="582" y="502" width="441" height="174" rx="8"/>
+  <text class="tb" x="600" y="530">Catalog-ID Refusal → Review Workflow (§22.6)</text>
+  <text class="ms" x="600" y="558"><tspan class="pg">$ </tspan>specify preset add community-governance</text>
+  <text class="ms" x="600" y="584"><tspan class="pr">Error:</tspan> Preset 'community-governance' is from the</text>
+  <text class="ms" x="600" y="606">'community' catalog which is discovery-only</text>
+  <text class="ms" x="600" y="628">(install by catalog ID not allowed).</text>
+  <text class="tm" x="600" y="656">Redirects to review before: specify preset add --from &lt;url&gt;</text>
+
+  <rect class="card-info" x="582" y="692" width="441" height="152" rx="8"/>
+  <text class="tb" x="600" y="720">Catalog Precedence (First Layer Wins)</text>
+  <text class="ms" x="600" y="746">1. SPECKIT_PRESET_CATALOG_URL (org runner/MDM env)</text>
+  <text class="ms" x="600" y="770">2. .specify/preset-catalogs.yml (project config)</text>
+  <text class="ms" x="600" y="794">3. ~/.specify/preset-catalogs.yml (user config)</text>
+  <text class="ms" x="600" y="818">4. Built-in default + community (skipped if 2 exists)</text>
+
+  <!-- Connector 2 -> 3 -->
+  <path class="flow-line" d="M 1045 430 L 1075 430"/>
+
+  <!-- Panel 3: Bundle Packaging & Validation -->
+  <rect class="panel" x="1075" y="176" width="485" height="690" rx="14"/>
+  <rect x="1075" y="176" width="485" height="8" rx="4" fill="#3fb950"/>
+  <text class="h2" x="1097" y="218">3. Versioned Bundle (bundle.yml)</text>
+  <text class="sub" x="1097" y="244">Preset + Extension + Workflow move as one unit</text>
+
+  <rect class="win" x="1097" y="262" width="441" height="236" rx="8"/>
+  <text class="tb" x="1115" y="288">labs/fixtures/lab22/contoso-sdd-bundle/bundle.yml</text>
+  <text class="ms" x="1115" y="316">provides:</text>
+  <text class="ms" x="1131" y="338">presets:</text>
+  <text class="ms" x="1147" y="360">- id: <tspan class="pg">"contoso-sdd"</tspan>     version: "1.0.0"</text>
+  <text class="ms" x="1163" y="382">priority: 5           strategy: "replace"</text>
+  <text class="ms" x="1131" y="406">extensions:</text>
+  <text class="ms" x="1147" y="428">- id: <tspan class="pb">"contoso-review"</tspan>  version: "1.0.0"  # Lab 23</text>
+  <text class="ms" x="1131" y="452">workflows:</text>
+  <text class="ms" x="1147" y="474">- id: <tspan class="pp">"contoso-sdlc"</tspan>    version: "1.0.0"  # Lab 24</text>
+
+  <rect class="card-ok" x="1097" y="516" width="441" height="196" rx="8"/>
+  <text class="tb" x="1115" y="544">Offline Structural Validation (§22.7)</text>
+  <text class="ms" x="1115" y="572"><tspan class="pg">$ </tspan>specify bundle validate \</text>
+  <text class="ms" x="1115" y="594">  --path .../lab22/contoso-sdd-bundle --offline</text>
+  <text class="ms" x="1115" y="622"><tspan class="py">! Could not verify extension 'contoso-review' offline</tspan></text>
+  <text class="ms" x="1115" y="644"><tspan class="py">! Could not verify workflow 'contoso-sdlc' offline</tspan></text>
+  <text class="ms" x="1115" y="672"><tspan class="pg">✓ contoso-sdd is well-formed and valid.</tspan></text>
+  <text class="tm" x="1115" y="698">Online validation passes in Lab 24 once all 3 are installed</text>
+
+  <rect class="win" x="1097" y="728" width="441" height="116" rx="8"/>
+  <text class="tb" x="1115" y="754">Copilot CLI Layout Rule (§22.2)</text>
+  <text class="ms" x="1115" y="780">--integration copilot --integration-options="--commands"</text>
+  <text class="t" x="1115" y="806">Writes <tspan class="m">.github/agents/speckit.*.agent.md</tspan> for <tspan class="m">/agent</tspan></text>
+  <text class="tm" x="1115" y="830">Constitution path: .specify/memory/constitution.md</text>
+</svg>

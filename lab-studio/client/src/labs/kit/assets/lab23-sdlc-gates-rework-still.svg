@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 920" width="1600" height="920" role="img" aria-labelledby="lab23-title lab23-desc">
+  <style>* { animation: none !important; transition: none !important; }</style>
+  <title id="lab23-title">Lab 23 live execution capture: Custom SDLC extension stages, workflow overlay attribution, gate pause state.json, and resume loop</title>
+  <desc id="lab23-desc">Animated three-zone diagram captured from Specify CLI v1.0.12 in contoso-sdlc-demo. Zone 1 shows the contoso-review extension providing speckit.contoso-review.epic and speckit.contoso-review.qa-review, and specify workflow resolve speckit composing the 10-step overlaid workflow (epic, review-epic, specify, review-spec, plan, review-plan, tasks, implement, qa-review, review-qa). Zone 2 shows specify workflow run pausing at a gate with on_reject: retry and persisting atomic run state under .specify/workflows/runs/7996baf9/ (state.json, inputs.json, log.jsonl, workflow.yml). Zone 3 shows the rework and resume loop: rejecting review-qa parks the run in status paused, the developer fixes the artifact out of band and runs a fresh QA review, and specify workflow resume 7996baf9 re-prompts the gate to approve.</desc>
+  <style>
+    .bg { fill: #0d1117; }
+    .panel { fill: #161b22; stroke: #30363d; stroke-width: 2; }
+    .win { fill: #0b0f14; stroke: #30363d; stroke-width: 2; }
+    .step-overlay { fill: #221a33; stroke: #bc8cff; stroke-width: 2; }
+    .step-base { fill: #121d2f; stroke: #58a6ff; stroke-width: 2; }
+    .step-gate { fill: #2b2111; stroke: #d29922; stroke-width: 2; }
+    .card-ok { fill: #12261a; stroke: #3fb950; stroke-width: 2; }
+    .card-warn { fill: #2b2111; stroke: #d29922; stroke-width: 2; }
+    .card-info { fill: #121d2f; stroke: #58a6ff; stroke-width: 2; }
+    .h1 { font: 700 30px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .h2 { font: 700 21px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .sub { font: 400 16px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #9da7b3; }
+    .t { font: 400 14.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .tb { font: 700 15px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #e6edf3; }
+    .tm { font: 400 13.5px -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #9da7b3; }
+    .m { font: 500 13.5px ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace; fill: #e6edf3; }
+    .ms { font: 500 12.2px ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace; fill: #e6edf3; }
+    .pg { fill: #3fb950; }
+    .pp { fill: #bc8cff; }
+    .pb { fill: #58a6ff; }
+    .py { fill: #d29922; }
+    .pr { fill: #f85149; }
+    .rework-arc { stroke: #d29922; stroke-width: 3; stroke-dasharray: 8 6; fill: none; animation: dashLoop 2.2s linear infinite; }
+    .gate-pulse { animation: gateGlow 2.8s ease-in-out infinite; }
+    @keyframes dashLoop {
+      to { stroke-dashoffset: -28; }
+    }
+    @keyframes gateGlow {
+      0%, 100% { stroke-width: 2; }
+      50% { stroke-width: 3.8; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .rework-arc, .gate-pulse {
+        animation: none !important;
+      }
+    }
+  </style>
+
+  <rect class="bg" width="1600" height="920"/>
+
+  <!-- Header -->
+  <text class="h1" x="40" y="54">Lab 23 — Custom SDLC Stages, Workflow Overlay &amp; Gate Pause/Resume Loop</text>
+  <text class="sub" x="40" y="84">Live-captured from Specify CLI v1.0.12: declare commands in contoso-review, place with contoso-stages, pause &amp; resume on gates</text>
+
+  <!-- Privilege Banner Strip -->
+  <rect class="panel" x="40" y="102" width="1520" height="54" rx="10"/>
+  <rect class="card-ok" x="56" y="113" width="760" height="32" rx="6"/>
+  <text class="tb" x="72" y="134">🐚 Local Learner (No Admin): extension add --dev, workflow overlay add, workflow resolve</text>
+  <rect class="card-warn" x="832" y="113" width="712" height="32" rx="6"/>
+  <text class="tb" x="848" y="134">🤖 Authenticated Copilot CLI + Repo Admin: workflow run agent dispatch &amp; durable PR gates</text>
+
+  <!-- Top Band: 10-Step Resolved Workflow Pipeline -->
+  <rect class="panel" x="40" y="172" width="1520" height="196" rx="14"/>
+  <text class="h2" x="62" y="210">1. Resolved 10-Step Workflow (specify workflow resolve speckit)</text>
+  <text class="sub" x="62" y="236">Purple = project:contoso-stages overlay (priority 10, anchored on specify &amp; implement) | Blue = base speckit | Amber = gate</text>
+
+  <!-- 10 Step boxes across x=62..1538 -->
+  <rect class="step-overlay" x="62" y="256" width="134" height="68" rx="8"/>
+  <text class="tb" x="76" y="282">1. epic</text>
+  <text class="ms" x="76" y="306"><tspan class="pp">contoso-stages</tspan></text>
+
+  <rect class="step-gate gate-pulse" x="210" y="256" width="134" height="68" rx="8"/>
+  <text class="tb" x="220" y="282">2. review-epic</text>
+  <text class="ms" x="220" y="306"><tspan class="py">gate (retry)</tspan></text>
+
+  <rect class="step-base" x="358" y="256" width="134" height="68" rx="8"/>
+  <text class="tb" x="372" y="282">3. specify</text>
+  <text class="ms" x="372" y="306"><tspan class="pb">base</tspan></text>
+
+  <rect class="step-gate" x="506" y="256" width="134" height="68" rx="8"/>
+  <text class="tb" x="516" y="282">4. review-spec</text>
+  <text class="ms" x="516" y="306"><tspan class="py">base gate</tspan></text>
+
+  <rect class="step-base" x="654" y="256" width="134" height="68" rx="8"/>
+  <text class="tb" x="668" y="282">5. plan</text>
+  <text class="ms" x="668" y="306"><tspan class="pb">base</tspan></text>
+
+  <rect class="step-gate" x="802" y="256" width="134" height="68" rx="8"/>
+  <text class="tb" x="812" y="282">6. review-plan</text>
+  <text class="ms" x="812" y="306"><tspan class="py">base gate</tspan></text>
+
+  <rect class="step-base" x="950" y="256" width="134" height="68" rx="8"/>
+  <text class="tb" x="964" y="282">7. tasks</text>
+  <text class="ms" x="964" y="306"><tspan class="pb">base</tspan></text>
+
+  <rect class="step-base" x="1098" y="256" width="134" height="68" rx="8"/>
+  <text class="tb" x="1108" y="282">8. implement</text>
+  <text class="ms" x="1108" y="306"><tspan class="pb">base</tspan></text>
+
+  <rect class="step-overlay" x="1246" y="256" width="134" height="68" rx="8"/>
+  <text class="tb" x="1256" y="282">9. qa-review</text>
+  <text class="ms" x="1256" y="306"><tspan class="pp">contoso-stages</tspan></text>
+
+  <rect class="step-gate gate-pulse" x="1394" y="256" width="144" height="68" rx="8"/>
+  <text class="tb" x="1404" y="282">10. review-qa</text>
+  <text class="ms" x="1404" y="306"><tspan class="py">gate (retry)</tspan></text>
+
+  <text class="ms" x="62" y="350">Provided commands: <tspan class="pp">speckit.contoso-review.epic</tspan> &amp; <tspan class="pp">speckit.contoso-review.qa-review</tspan> (middle segment must equal extension.id)</text>
+
+  <!-- Bottom Left: Gate Execution & Disk State -->
+  <rect class="panel" x="40" y="388" width="745" height="482" rx="14"/>
+  <rect x="40" y="388" width="745" height="8" rx="4" fill="#d29922"/>
+  <text class="h2" x="62" y="430">2. Live Gate Pause &amp; On-Disk State (.specify/workflows/runs/)</text>
+  <text class="sub" x="62" y="456">Captured from specify workflow run &amp; specify workflow status 7996baf9 --json</text>
+
+  <rect class="win" x="62" y="474" width="335" height="236" rx="8"/>
+  <text class="ms" x="78" y="498"><tspan class="pg">$ </tspan>specify workflow run speckit \</text>
+  <text class="ms" x="92" y="516">--input spec="Cap enrollment"</text>
+  <text class="ms" x="78" y="536">  ▸ [review-epic] gate …</text>
+  <text class="ms" x="78" y="554">  ┌─ Gate ─────────────────────────</text>
+  <text class="ms" x="78" y="576">  │ Approve the epic before any</text>
+  <text class="ms" x="78" y="596">  │ spec is written.</text>
+  <text class="ms" x="78" y="618">  │  [1] approve   [2] reject</text>
+  <text class="ms" x="78" y="640">  └────────────────────────────────</text>
+  <text class="ms" x="78" y="666"><tspan class="py">Status: paused</tspan>  Run ID: <tspan class="pb">7996baf9</tspan></text>
+  <text class="ms" x="78" y="690">Resume: specify workflow resume 7996baf9</text>
+
+  <rect class="win" x="413" y="474" width="350" height="236" rx="8"/>
+  <text class="tb" x="429" y="500">.specify/workflows/runs/7996baf9/state.json</text>
+  <text class="ms" x="429" y="526">{</text>
+  <text class="ms" x="443" y="548">"run_id": <tspan class="pb">"7996baf9"</tspan>,</text>
+  <text class="ms" x="443" y="570">"status": <tspan class="py">"paused"</tspan>,</text>
+  <text class="ms" x="443" y="592">"current_step_id": "review-epic",</text>
+  <text class="ms" x="443" y="614">"output": {</text>
+  <text class="ms" x="459" y="636">"options": ["approve", "reject"],</text>
+  <text class="ms" x="459" y="658">"on_reject": <tspan class="pg">"retry"</tspan>,</text>
+  <text class="ms" x="459" y="680">"choice": <tspan class="pr">"reject"</tspan></text>
+  <text class="ms" x="429" y="700">}}</text>
+
+  <rect class="card-info" x="62" y="726" width="701" height="124" rx="8"/>
+  <text class="tb" x="80" y="752">Four Files Saved Per Run (§23.7)</text>
+  <text class="ms" x="80" y="778">• <tspan class="pb">state.json</tspan> (atomic status/step_results)   • <tspan class="pb">inputs.json</tspan> (initial run inputs)</text>
+  <text class="ms" x="80" y="802">• <tspan class="pb">log.jsonl</tspan>  (append-only event log)        • <tspan class="pb">workflow.yml</tspan> (snapshot of composed workflow)</text>
+  <text class="tm" x="80" y="830">Note: state.json records choice, not who approved — durable approvals live on GitHub (Lab 24)</text>
+
+  <!-- Bottom Right: Rework Loop & Staged Validation Caveats -->
+  <rect class="panel" x="815" y="388" width="745" height="482" rx="14"/>
+  <rect x="815" y="388" width="745" height="8" rx="4" fill="#3fb950"/>
+  <text class="h2" x="837" y="430">3. Rework Loop &amp; Three-Stage Validation Matrix</text>
+  <text class="sub" x="837" y="456">on_reject accepts only abort | retry | skip — never invent "rework"</text>
+
+  <rect class="card-warn" x="837" y="474" width="701" height="176" rx="8"/>
+  <text class="tb" x="855" y="502">The Rework Loop with on_reject: retry (§23.6)</text>
+  <text class="t" x="855" y="530">1. Reviewer answers <tspan class="m">reject</tspan> on <tspan class="m">review-qa</tspan> → run parks in <tspan class="m">status: paused</tspan></text>
+  <text class="t" x="855" y="558">2. Developer fixes code out of band &amp; runs fresh <tspan class="m">speckit.contoso-review.qa-review</tspan></text>
+  <text class="t" x="855" y="586">3. Run <tspan class="m">specify workflow resume 7996baf9</tspan> → gate re-prompts → answer <tspan class="m">approve</tspan></text>
+  <path class="rework-arc" d="M 1490 520 C 1530 550, 1530 580, 1490 605"/>
+  <text class="tm" x="855" y="622">Trap: options must use literal "reject" or "abort" — custom labels like "rework" approve!</text>
+
+  <rect class="win" x="837" y="666" width="701" height="184" rx="8"/>
+  <text class="tb" x="855" y="694">Staged Validation: Run All Three Before Trusting an Overlay (§23.8)</text>
+  <text class="ms" x="855" y="724">1. <tspan class="pb">specify workflow overlay add</tspan>  → checks YAML shape &amp; id slugs (misses anchors &amp; on_reject)</text>
+  <text class="ms" x="855" y="752">2. <tspan class="pb">specify workflow resolve</tspan>      → checks base step anchors (misses invalid on_reject)</text>
+  <text class="ms" x="855" y="780">3. <tspan class="pg">specify workflow run</tspan>          → validates step config including on_reject: abort|skip|retry</text>
+  <text class="tm" x="855" y="814">Also: before_epic hook does not exist in core's 20 fixed hook events and fails silently.</text>
+  <text class="tm" x="855" y="836">Active feature comes from .specify/feature.json, not git checkout alone.</text>
+</svg>

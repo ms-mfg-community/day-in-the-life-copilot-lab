@@ -24,6 +24,9 @@ import { formatLabRange } from "../../client/src/labs/tracks.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const client = resolve(here, "../../client/src");
+// These two tests replay every Track 5 card and command through the real bench and verifier: about 4 s alone,
+// but past the suite's 30 s limit when five worktrees run their gates at once on one machine.
+const HEAVY_REPLAY_TIMEOUT_MS = 180_000;
 const NUMERIC_IDS = Array.from(
   { length: 27 },
   (_, index) => `lab${String(index + 1).padStart(2, "0")}`,
@@ -275,7 +278,7 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
     }
   });
 
-  it("agentsMd.insertedCard.persistsOperationalNotesAndPassesTheRealVerifier", () => {
+  it("agentsMd.insertedCard.persistsOperationalNotesAndPassesTheRealVerifier", { timeout: HEAVY_REPLAY_TIMEOUT_MS }, () => {
     resetSandbox();
     expect(runVerify("lab02/agents-md").pass).toBe(false);
     const content = card("lab02/agents-md", "AGENTS.md");
@@ -452,10 +455,14 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
 /**
  * The Track 5 labs whose first step is interactive. Each keeps its original step
  * key, verifier and card, and adds a privilege-boundary note plus one <Cmd> that
- * runs in the bench terminal against the files the card writes.
+ * runs in the bench terminal against the files the card writes. A lab's facts live
+ * only in its own entry: `keys` is its full ordered step list, so a lab that gains
+ * a step edits its entry and nothing else.
  */
 const TRACK5_INTERACTIVE: ReadonlyArray<{
   lab: string;
+  /** Every step key of the lab, in order. */
+  keys: readonly string[];
   bundleKey: string;
   verifyId: string;
   quizKey: string;
@@ -474,6 +481,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
 }> = [
   {
     lab: "lab21",
+    keys: ["lab21/bundle", "lab21/lockdown"],
     bundleKey: "lab21/bundle",
     verifyId: "lab21/bundle",
     quizKey: "lab21/lockdown",
@@ -494,6 +502,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
   },
   {
     lab: "lab22",
+    keys: ["lab22/preset", "lab22/catalog"],
     bundleKey: "lab22/preset",
     verifyId: "lab22/preset",
     quizKey: "lab22/catalog",
@@ -526,6 +535,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
   },
   {
     lab: "lab23",
+    keys: ["lab23/overlay", "lab23/caveats"],
     bundleKey: "lab23/overlay",
     verifyId: "lab23/overlay",
     quizKey: "lab23/caveats",
@@ -547,14 +557,18 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
     output: [
       "• epic: project:contoso-stages",
       "• qa-review: project:contoso-stages",
+      "✓ Resolved speckit: 10 steps, 4 from project:contoso-stages.",
       "Status: paused | Run ID: 7996baf9 (stopped at gate review-qa",
       '"status": "paused"',
-      "✓ Resumed run 7996baf9 at gate review-qa → approved. Workflow completed.",
+      // Resume cannot answer a gate: with no terminal the gate returns PAUSED and the run stays paused.
+      "Gate review-qa ran again. With no interactive terminal it returned PAUSED instead of prompting.",
+      "The browser runner in this lab is where a gate is answered.",
     ],
     unbadged: [],
   },
   {
     lab: "lab24",
+    keys: ["lab24/task-prompt", "lab24/funnel"],
     bundleKey: "lab24/task-prompt",
     verifyId: "lab24/task-prompt",
     quizKey: "lab24/funnel",
@@ -583,6 +597,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
   },
   {
     lab: "lab26",
+    keys: ["lab26/canvas", "lab26/trust"],
     bundleKey: "lab26/canvas",
     verifyId: "lab26/canvas",
     quizKey: "lab26/trust",
@@ -593,17 +608,15 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
       "dryRun: false",
     ],
     cmdLabel: "Inspect the workbench extension and canvas registration",
-    cmdLines: ["copilot", "/extensions", "/exit"],
-    restart: true,
+    // The shell lists the workbench itself, so no `copilot` line starts a live session.
+    cmdLines: ["copilot extensions"],
+    restart: false,
     readsCards: false,
     output: [
       "project:enterprise-sdlc-workbench [running] — canvases: sdlc-board, code-map, release-composer",
     ],
-    // `copilot` and `/exit` are the live session's own lines; the server answers them.
-    unbadged: [
-      "Starting GitHub Copilot session (live, via @github/copilot-sdk)…",
-      "Session closed. Back at the workspace shell.",
-    ],
+    // Every block is the simulator's own, so every one carries the SIM badge.
+    unbadged: [],
   },
 ];
 
@@ -671,11 +684,11 @@ describe("Phase 6 Track 5 labs that run in the bench terminal", () => {
   it("track5Labs.stepOne.keepsItsBindingsAndAddsTheBoundaryNoteAndOneRunnableCmd", () => {
     for (const c of TRACK5_INTERACTIVE) {
       const lab = curriculum.labs[curriculum.labIndexById(c.lab)];
-      // Two steps each, so Track 5 stays at 15 steps and the studio at 89.
+      // The lab's whole step list is pinned in its own entry, so a lab that gains a step edits that entry only.
       expect(
         lab?.steps.map((s) => s.key),
         c.lab,
-      ).toEqual([c.bundleKey, c.quizKey]);
+      ).toEqual(c.keys);
       const bundle = step(c.bundleKey);
       expect(bundle.verifyId, c.bundleKey).toBe(c.verifyId);
       expect(bundle.quiz, c.bundleKey).toBeFalsy();
@@ -717,7 +730,7 @@ describe("Phase 6 Track 5 labs that run in the bench terminal", () => {
     }
   });
 
-  it("track5Labs.cmdLines.needTheirCardsThenRunCleanlyAndLeaveTheVerifierGreen", () => {
+  it("track5Labs.cmdLines.needTheirCardsThenRunCleanlyAndLeaveTheVerifierGreen", { timeout: HEAVY_REPLAY_TIMEOUT_MS }, () => {
     for (const c of TRACK5_INTERACTIVE) {
       resetSandbox();
       if (c.readsCards) {
@@ -792,5 +805,95 @@ describe("Phase 6 Track 5 labs that run in the bench terminal", () => {
     // Inserting the card again puts the file back, and the same verifier passes.
     writeWorkspaceFile(path, cardOverlay);
     expect(runVerify("lab23/overlay").pass).toBe(true);
+  });
+});
+
+interface KitDrawers {
+  BenchDrawer: ComponentType<{ children?: ReactNode }>;
+  Drawer: ComponentType<{ title: ReactNode; children?: ReactNode }>;
+}
+
+interface BenchCards {
+  FileCard: ComponentType<{ path: string; content: string }>;
+  Cmd: ComponentType<{ lines: string[]; label?: string }>;
+}
+
+describe("Phase 6 kit drawers keep a step's bench cards findable", () => {
+  let kit: KitDrawers;
+  let cards: BenchCards;
+
+  beforeAll(async () => {
+    kit = await vi.importActual<KitDrawers>(resolve(client, "labs/kit/index.ts"));
+    cards = await vi.importActual<BenchCards>(resolve(client, "labs/content.tsx"));
+  });
+
+  /** A synthetic step body: the privilege note, then the step's cards inside the given container. */
+  const bodyWith = (container: ComponentType<{ children?: ReactNode }>): ReactNode =>
+    createElement(
+      Fragment,
+      null,
+      createElement("div", { className: "note" }, "Privilege and admin boundary."),
+      createElement(
+        container,
+        null,
+        createElement(cards.FileCard, {
+          path: "enterprise/qa-reviewer.agent.md",
+          content: "---\nname: qa-reviewer\n---\n",
+        }),
+        createElement(cards.Cmd, {
+          lines: ["node enterprise-harness-bundle/scripts/install.mjs"],
+          label: "Run the dry-run",
+        }),
+      ),
+    );
+
+  it("benchDrawer.nestedFileCardAndCmd.areStillFoundByTheWalkerThatFollowsPropsChildren", () => {
+    const all = elements(bodyWith(kit.BenchDrawer));
+
+    expect(
+      all.filter((element) => typeof element.props.path === "string").map((element) => element.props.path),
+    ).toEqual(["enterprise/qa-reviewer.agent.md"]);
+    expect(
+      all.filter((element) => Array.isArray(element.props.lines)).map((element) => element.props.lines),
+    ).toEqual([["node enterprise-harness-bundle/scripts/install.mjs"]]);
+  });
+
+  it("benchDrawer.theCardKeepsItsPlaceBeforeTheCmd.theOrderTheTrack5ContractReads", () => {
+    const all = elements(bodyWith(kit.BenchDrawer));
+    const cardAt = all.findIndex((element) => typeof element.props.path === "string");
+    const cmdAt = all.findIndex((element) => Array.isArray(element.props.lines));
+
+    expect(cardAt).toBeGreaterThanOrEqual(0);
+    expect(cardAt).toBeLessThan(cmdAt);
+  });
+
+  it("drawer.insideABenchDrawer.stillLetsTheWalkerThrough", () => {
+    const nested = createElement(
+      kit.BenchDrawer,
+      null,
+      createElement(
+        kit.Drawer,
+        { title: "Full listing" },
+        createElement(cards.FileCard, { path: "a.md", content: "x" }),
+        createElement(cards.Cmd, { lines: ["node a.mjs"] }),
+      ),
+    );
+    const all = elements(nested);
+
+    expect(all.filter((element) => typeof element.props.path === "string")).toHaveLength(1);
+    expect(all.filter((element) => Array.isArray(element.props.lines))).toHaveLength(1);
+  });
+
+  it("kitContainers.themselves.carryNoPropTheWalkerReadsAsACard", () => {
+    // Tests find Cmd, FileCard and Quiz by prop name, so a kit container must not look like one.
+    const all = elements(bodyWith(kit.BenchDrawer));
+    const containers = all.filter((element) => element.type === kit.BenchDrawer || element.type === kit.Drawer);
+
+    expect(containers).toHaveLength(1);
+    for (const container of containers) {
+      for (const reserved of ["lines", "path", "content", "options", "correct", "stepKey"]) {
+        expect(container.props, reserved).not.toHaveProperty(reserved);
+      }
+    }
   });
 });
