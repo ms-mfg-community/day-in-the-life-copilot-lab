@@ -156,7 +156,7 @@ function rowsOf(items: readonly AgentItem[], state: FunnelState): WriteRow[] {
 }
 
 /** The preview, built from what the agent proposed and not from the route: it exists only because the guard let it through. */
-function previewOf(r: Route, items: readonly AgentItem[]): Preview {
+export function previewOf(r: Route, items: readonly AgentItem[]): Preview {
   const assignee = findItem(items, "assign_to_user")?.assignees?.[0] ?? r.notify;
   return {
     target: describeTarget(r.target),

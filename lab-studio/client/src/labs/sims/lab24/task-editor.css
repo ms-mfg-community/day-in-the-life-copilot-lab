@@ -1,0 +1,94 @@
+/* ───────── Lab 24 break-and-repair editor (client/src/labs/sims/lab24/TaskEditor) ─────────
+   The shared controls are in lab24-controls.css. This sheet only lays out the editor's two fields and its result. */
+
+.manual .ted fieldset.ted-field,
+.manual .ted div.ted-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.manual .ted .ted-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  float: none;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink-soft);
+}
+
+.manual .ted .ted-legend code {
+  font-size: 12px;
+  color: var(--ink);
+  background: transparent;
+  padding: 0;
+}
+
+.manual .ted .ted-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.manual .ted .ted-locked {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  max-width: 100%;
+  padding: 6px 10px;
+  background: var(--paper);
+  border: 1.5px dotted #8794a1;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.manual .ted .ted-file {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.manual .ted .ted-problems {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.manual .ted .ted-problems ul {
+  flex: 1 1 12em;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manual .ted .ted-problems li {
+  margin: 2px 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--l24-bad);
+  overflow-wrap: anywhere;
+}
+
+.manual .ted .ted-problems li code {
+  color: inherit;
+}
+
+.manual .ted .ted-caption {
+  margin: 0 0 4px;
+}

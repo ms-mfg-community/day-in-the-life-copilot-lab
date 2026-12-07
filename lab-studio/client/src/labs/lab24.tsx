@@ -1,6 +1,8 @@
 import { Cmd, FileCard, Note, Quiz, Snippet } from "./content";
 import { BenchDrawer, Drawer, Figure, SimFrame, TRACK5_FIGURES } from "./kit";
 import { Funnel } from "./sims/lab24/Funnel";
+import { QaDecisionFlow } from "./sims/lab24/QaDecisionFlow";
+import { TaskEditor } from "./sims/lab24/TaskEditor";
 import type { Lab } from "./types";
 
 // quiz-authoring: balanced
@@ -48,7 +50,7 @@ export const lab24: Lab = {
   steps: [
     {
       key: "lab24/task-prompt",
-      title: "Push a signal, guard the hand-off",
+      title: "Push a signal, guard the hand-off, repair T014",
       kind: "sim",
       verifyId: "lab24/task-prompt",
       simCompletes: true,
@@ -68,9 +70,8 @@ export const lab24: Lab = {
             figure={TRACK5_FIGURES.lab24}
             caption={
               <>
-                Recorded from the real lab, signal to approval. It labels the
-                rework task <code>implement/T016</code>; the fixtures, and this
-                lab, use <code>rework/T016</code>.
+                Recorded capture: labels <code>implement/T016</code>; the
+                fixtures use <code>rework/T016</code>.
               </>
             }
           />
@@ -84,13 +85,26 @@ export const lab24: Lab = {
               intro={
                 <>
                   <strong>The tasks are ready. Who knows to review them?</strong>{" "}
-                  Push a stage event, then tamper with the hand-off.
+                  Push an event, then tamper.
                 </>
               }
             >
               <Funnel />
             </SimFrame>
           </div>
+          <SimFrame
+            title="Break and repair T014's task prompt"
+            intro={
+              <>
+                Simulated subset of <code>validate-tasks.mjs</code>. T014 writes{" "}
+                <code>canEnroll</code> (course capacity): add a 4th owned file,
+                try <code>course.ts</code> or a model name, then repair before
+                Step 2.
+              </>
+            }
+          >
+            <TaskEditor />
+          </SimFrame>
           <Drawer title="Reference: the task-as-prompt contract">
             <p>
               To dispatch implementation tasks to agents without mid-session
@@ -154,44 +168,50 @@ export const lab24: Lab = {
     },
     {
       key: "lab24/funnel",
-      title: "Code routes, the agent writes — and approvals of record",
-      kind: "read",
+      title: "Count the real QA decision, then supersede T014",
+      kind: "sim",
       quiz: true,
       body: (
         <>
-          <p>
-            Committed JSONL events in{" "}
-            <code>stage-events/&lt;feature&gt;.jsonl</code> drive{" "}
-            <code>.github/workflows/sdlc-funnel.md</code> because Spec Kit&apos;s
-            local runs stay on disk:
-          </p>
-          <Snippet title="the deterministic funnel sandwich">{`1. Pre-agent (route.mjs) → computes route.json from roles.json + CODEOWNERS
-2. Agent job             → drafts prose + copies route.json targets
-3. Guard step            → runs route.mjs --check; aborts on any changed field`}</Snippet>
-          <Note>
-            <strong>Approvals of record:</strong> Spec Kit gates record no
-            approver. Durable decision records live in PR reviews or comments
-            carrying <code>&lt;!-- contoso-approval {"{...}"} --&gt;</code>,
-            where GitHub metadata beats marker claims. Two checks must pass: the
-            GitHub author matches both the named <code>approver</code> and the{" "}
-            <code>roles.json</code> gate owner (<code>casey-qa</code> for{" "}
-            <code>review-qa</code>), and a PR review&apos;s state matches{" "}
-            <code>verdict</code> (<code>APPROVED</code> for{" "}
-            <code>approve</code>, <code>CHANGES_REQUESTED</code> for{" "}
-            <code>reject</code>).
-          </Note>
+          <SimFrame
+            title="Approvals, then rework T014"
+            intro={<strong>Whose rejection counts, and what happens to T014?</strong>}
+          >
+            <QaDecisionFlow />
+          </SimFrame>
           <Quiz
             stepKey="lab24/funnel"
-            question="In Lab 24's approvals-of-record check, dana-dev posts a comment with a contoso-approval marker naming casey-qa as approver for review-qa, and casey-qa posts an APPROVED PR review whose marker says verdict: reject. How many valid decision records do these two attempts produce?"
+            question="Predict: casey-qa posts the same CHANGES_REQUESTED review again, marker unchanged. What does the count show?"
             options={[
-              "Both count: each marker is valid JSON in an HTML comment, which is all the check requires",
-              "Only casey-qa's review counts: casey-qa owns the review-qa gate and posted it personally",
-              "Zero: the author must be the named approver, and a PR review's state must match its verdict",
+              "Six records, round 2 of 2: each posted review is its own rejection",
+              "Five records, round 2 of 2: the repeat is dropped but still uses a round",
+              "Five records, round 1 of 2: the repeat counts once and uses no round",
             ]}
             correct={2}
-            explain="approvals.mjs rejects forged authors (dana-dev != casey-qa) and state mismatches (APPROVED review carrying a reject marker). Platform metadata (author, review state, timestamp) always wins over claims inside the comment body."
+            explain="approvals.mjs counts the same decision once: the same key, gate, verdict, approver and blob SHA make one record, the earliest. A repeat adds nothing, so round 2 stays unused. Only a distinct valid reject, such as a review of a rewritten qa-review.md, reaches the cap."
           />
-          <Drawer title="Reference: rework branches and live repository setup">
+          <Drawer title="Reference: funnel sandwich, rework branches, live setup">
+            <p>
+              Committed JSONL events in{" "}
+              <code>stage-events/&lt;feature&gt;.jsonl</code> drive{" "}
+              <code>.github/workflows/sdlc-funnel.md</code> because Spec Kit&apos;s
+              local runs stay on disk:
+            </p>
+            <Snippet title="the deterministic funnel sandwich">{`1. Pre-agent (route.mjs) → computes route.json from roles.json + CODEOWNERS
+2. Agent job             → drafts prose + copies route.json targets
+3. Guard step            → runs route.mjs --check; aborts on any changed field`}</Snippet>
+            <Note>
+              <strong>Approvals of record:</strong> Spec Kit gates record no
+              approver. Durable decision records live in PR reviews or comments
+              carrying <code>&lt;!-- contoso-approval {"{...}"} --&gt;</code>,
+              where GitHub metadata beats marker claims. Two checks must pass:
+              the GitHub author matches both the named <code>approver</code>{" "}
+              and the <code>roles.json</code> gate owner (<code>casey-qa</code>{" "}
+              for <code>review-qa</code>), and a PR review&apos;s state matches{" "}
+              <code>verdict</code> (<code>APPROVED</code> for{" "}
+              <code>approve</code>, <code>CHANGES_REQUESTED</code> for{" "}
+              <code>reject</code>).
+            </Note>
             <p>
               When QA rejects <code>T014</code>, it classifies the rejection as{" "}
               <code>implementation</code> (routes to developer via a new task{" "}
@@ -200,10 +220,10 @@ export const lab24: Lab = {
               <code>review-plan</code> owner before QA resumes). Always re-run{" "}
               <code>qa-review</code> in a fresh session before{" "}
               <code>specify workflow resume</code>, cap rework at 2 rounds, and
-              on an optional live repository run install{" "}
-              <code>contoso-sdlc</code> (with its extension and presets) at the
-              repository root using root-relative <code>manifest</code> and{" "}
-              <code>registry</code> inputs.
+              on an optional live repository run install <code>contoso-sdlc</code>{" "}
+              (with its extension and presets) at the repository root using
+              root-relative <code>manifest</code> and <code>registry</code>{" "}
+              inputs.
             </p>
           </Drawer>
         </>
