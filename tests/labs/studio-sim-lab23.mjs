@@ -126,6 +126,49 @@ test('a1.1.approveTheFirstThreeGatesAndRejectReviewQa.parksTheRunWithTheSameRunI
   await evidence(page, 'lab23-a1-1-reject-review-qa-parks-the-run.png');
 });
 
+test('a1.0.beforeTheFirstClickTheQaSlotAndTheRunPositionSayWhatThereIsToCompare', async () => {
+  const { page, bench } = await openRunner();
+
+  assert.equal(await page.locator('.wfr-qa:visible').count(), 1, 'the QA slot is on screen before the first click');
+  assert.equal(
+    squash(await page.locator('.wfr-qa').innerText()),
+    'No QA evidence or run position recorded yet; epic is next. Compare again at review-qa.',
+  );
+  assert.deepEqual(await page.locator('.wfr-steps [aria-current="step"]:visible .wfr-id').allInnerTexts(), ['epic']);
+  assert.match(await stepRow(page, 'epic').innerText(), /next/);
+  assert.match(await page.locator('.wfr-state').innerText(), /Not created yet/);
+  assert.equal(await page.locator('[data-wfr="state-json"]').count(), 0, 'no run position is recorded yet');
+  assert.deepEqual(await progress(page), {});
+
+  await click(page, 'Run next step');
+  assert.equal(await page.locator('.wfr-qa').count(), 0, "the baseline gives way to the step's own artifact once the run starts");
+  bench.assertNoBenchCalls();
+});
+
+test('a1.1.atTheFirstReviewQaPromptTheGateComparesQaWithTheRunPositionBeforeAnyClickOnReject', async () => {
+  const { page, bench } = await openRunner();
+  await toReviewQa(page);
+  const gate = squash(await page.getByRole('group', { name: 'Gate review-qa is asking' }).innerText());
+  assert.match(gate, /Compare before you click: QA recommends reject; the run is at review-qa, step index 9, status running\./);
+  assert.match(gate, /A report is a recommendation, not a decision: this gate never reads it\./);
+  assert.match(gate, /Reject parks the gate; only an Approve after Resume closes the run\./);
+  assert.match(squash(await page.locator('.wfr-work').innerText()), /then Refresh QA, the simulated rerun of qa-review\./);
+
+  await click(page, 'Reject');
+  assert.match(squash(await page.locator('.wfr-park').innerText()), /Compare: QA recommends reject; the run is at review-qa, step index 9, status paused\./);
+  await click(page, 'Apply the sample fix');
+  await click(page, 'Refresh QA');
+  assert.match(
+    squash(await page.locator('.wfr-park').innerText()),
+    /Compare: QA recommends approve; the run is at review-qa, step index 9, status paused\./,
+    'QA changed and the run did not',
+  );
+  await click(page, 'Resume');
+  const again = squash(await page.getByRole('group', { name: 'Gate review-qa is asking' }).innerText());
+  assert.match(again, /Compare before you click: QA recommends approve; the run is at review-qa, step index 9, status running\./);
+  bench.assertNoBenchCalls();
+});
+
 test('a1.2.applyTheSampleFixAndRefreshQa.changesTheQaArtifactAndNotTheRunPosition', async () => {
   const { page, bench } = await openRunner();
   await toReviewQa(page);
@@ -746,6 +789,21 @@ test('b1.3.reviewEpicCanBeSelectedByKeyboardAndSaysWhyItsAnchorIsSpecifyNotEpic'
   bench.assertNoBenchCalls();
 });
 
+test('b1.7.theCardsSayWhatDeclareAddAndResolveDoAndAfterResolveTheMapAsksWhyReviewEpicAnchorsOnSpecify', async () => {
+  const { page, bench } = await openDeclare();
+  const declare = squash(await page.locator('section.wfr-card', { hasText: '1 · Declare' }).innerText());
+  const place = squash(await page.locator('section.wfr-card', { hasText: '2 · Place' }).innerText());
+  assert.match(declare, /Declaring makes the two commands available\. It places nothing\./);
+  assert.match(place, /Add overlay registers where the commands and their gates go\. Resolve previews the result without running anything\./);
+  assert.match(squash(await page.locator('[data-wfr-dcl="map"]').innerText()), /Missing reviews: no epic gate before specify/);
+
+  await declareAndResolve(page);
+  const map = squash(await page.locator('[data-wfr-dcl="map"]').innerText());
+  assert.match(map, /Now select review-epic: why does it anchor on specify and not on epic\?/);
+  assert.doesNotMatch(map, /Missing reviews/);
+  bench.assertNoBenchCalls();
+});
+
 test('b1.4.theBenchIsOneClosedDrawerHoldingTheCardAndTheCmdAndOpeningItCallsNothing', async () => {
   const { page, bench } = await openDeclare();
   const drawer = page.locator('.manual details.bench-drawer');
@@ -1193,6 +1251,21 @@ test('b2.8.theDrillWorksByKeyboardAloneWithReducedMotionAndEveryStateIsText', as
   } finally {
     await quiet.close();
   }
+});
+
+test('b2.9.theDrillNamesReworkAsTheFirstCaseTheOthersAsFollowUpsAndSaysRunStartsNoRunner', async () => {
+  const { page, bench } = await openDrill();
+  const text = squash(await page.locator('.wfr-drl').innerText());
+  assert.match(text, /Try on_reject: rework first: which stage refuses it\?/);
+  assert.match(text, /The other two edits are follow-ups; each stops at its first refusal\./);
+  assert.match(text, /Run in this tab checks the overlay's configuration and does not start the runner\./);
+
+  // The first case shows the contrast the lead asks about: Resolve passes, Run refuses.
+  await click(page, 'on_reject: rework');
+  for (const name of ['Add', 'Resolve', 'Run']) await click(page, name);
+  assert.match(await stageRowText(page, 'resolve'), /✓ passed/);
+  assert.match(await stageRowText(page, 'run'), /✕ refused/);
+  bench.assertNoBenchCalls();
 });
 
 test('b2.layout.theDrillNeverOverflowsHorizontallyAtTheManualColumnOrAt390x844', async () => {

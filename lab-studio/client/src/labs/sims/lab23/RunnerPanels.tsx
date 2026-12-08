@@ -56,6 +56,19 @@ export function ArtifactPanel({ stepId }: { stepId: string }): JSX.Element | nul
   );
 }
 
+/**
+ * The QA slot before the first click, when there is no run and no report: it says so, so the first comparison (QA evidence beside
+ * the run's position) has a baseline, and it says where to compare again. Plain text, no code spans, so it reads the same as markup
+ * and as the page's text.
+ */
+export function QaPending(): JSX.Element {
+  return (
+    <section className="wfr-qa" aria-label="QA verdict">
+      <p>No QA evidence or run position recorded yet; epic is next. Compare again at review-qa.</p>
+    </section>
+  );
+}
+
 /** The verdict QA wrote. It changes only when QA runs again after the work outside the run, never by itself. */
 export function QaPanel({ qa }: { qa: QaView }): JSX.Element {
   const { counts, routing } = qa;
@@ -96,7 +109,7 @@ export function QaPanel({ qa }: { qa: QaView }): JSX.Element {
         {routing ? (
           <p>
             Returns to <code>{routing.returnsTo}</code> ({routing.classification}): {routing.whatChanges}. Run{" "}
-            <code>{routing.rerun}</code> again.
+            <code>{routing.rerun}</code> again; here, Refresh QA is that simulated rerun. The run itself does not rewind.
           </p>
         ) : null}
       </Drawer>

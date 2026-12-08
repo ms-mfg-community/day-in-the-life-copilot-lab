@@ -123,6 +123,10 @@ export function DrillView({ state, dispatch }: { state: DrillState; dispatch: Di
       <p>
         Change one line of {OVERLAY_FILE_NAME}, then press Add, Resolve and Run in order. Each stage checks only its own part.
       </p>
+      <p>
+        Try <code>on_reject: rework</code> first: which stage refuses it? The other two edits are follow-ups; each stops at its
+        first refusal. Run in this tab checks the overlay&apos;s configuration and does not start the runner.
+      </p>
       <EditChoices state={state} dispatch={dispatch} />
       <ChangedLine edit={state.edit === null ? null : drillEditOf(state.edit)} />
       <StageButtons state={state} dispatch={dispatch} statusId={statusId} />

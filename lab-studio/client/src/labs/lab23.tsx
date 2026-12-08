@@ -57,6 +57,9 @@ export const lab23: Lab = {
       simCompletes: true,
       body: (
         <>
+          {/* The Lab 24 sentence is the one correction to this note: Lab 24 routes review requests with a CODEOWNERS fixture
+              and records decisions in PR reviews or comments, and sets up neither branch protection nor required code-owner
+              approval. Everything else in the note is as it shipped. */}
           <Note>
             <strong>Privilege and admin boundary.</strong> Resolving an overlay
             needs no admin rights. Here it runs in a browser simulation, and
@@ -159,8 +162,15 @@ export const lab23: Lab = {
               <code>on_reject: retry</code> to <code>rework</code> on a gate:{" "}
               <code>resolve</code> still passes, because it checks anchors only,
               and <code>run</code> refuses it. Insert the card again to put the
-              file back. The next step&apos;s <strong>Try a broken overlay</strong>{" "}
-              tab runs the same three stages in the browser.
+              file back.
+            </p>
+            <p>
+              Two boundaries. The next step&apos;s{" "}
+              <strong>Try a broken overlay</strong> tab runs the same three
+              stages in the browser, including Add, which Insert for me skips:
+              it places the finished file without checking it. And the browser
+              runner is a separate rehearsal: it starts again at epic with the
+              same run ID and does not continue the run parked here.
             </p>
           </BenchDrawer>
         </>

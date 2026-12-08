@@ -2,6 +2,7 @@ import { useId } from "react";
 import { Drawer } from "../../kit";
 import { SAMPLE_FIX } from "./fixture-qa";
 import { RUN_ID, type Choice, type StepDef } from "./fixture";
+import type { QaView } from "./run-state";
 import {
   canAnswer,
   canNext,
@@ -20,6 +21,9 @@ type GateStep = Extract<StepDef, { kind: "gate" }>;
  */
 
 const CHOICE_LABEL: Record<Choice, string> = { approve: "Approve", reject: "Reject" };
+
+/** The one gate that follows a QA verdict. Its card says what the verdict is (a recommendation) and what closes the run. */
+const QA_GATE = "review-qa";
 
 function ReadyPanel({ state, dispatch }: { state: RunnerState; dispatch: Dispatch }): JSX.Element {
   const step = currentStep(state);
@@ -52,7 +56,30 @@ function policyText(step: GateStep): string {
     : "on_reject: abort. A rejection fails the run.";
 }
 
-function GatePanel({ step, dispatch }: { step: GateStep; dispatch: Dispatch }): JSX.Element {
+/**
+ * QA's recommendation beside the run's position: the two things the learner compares at the decision. Only the QA side moves when
+ * QA runs again, which is the lesson. Plain text with no code spans, so the markup and the page read the same.
+ */
+function CompareLine({ qa, state, lead }: { qa: QaView; state: RunnerState; lead: string }): JSX.Element {
+  return (
+    <p>
+      <strong>{lead}</strong> QA recommends {qa.verdict}; the run is at {currentStep(state).id}, step index {state.index},
+      status {state.status}.
+    </p>
+  );
+}
+
+function GatePanel({
+  step,
+  dispatch,
+  state,
+  qa,
+}: {
+  step: GateStep;
+  dispatch: Dispatch;
+  state: RunnerState;
+  qa: QaView | null;
+}): JSX.Element {
   const titleId = useId();
   return (
     <div className="wfr-act wfr-ask" role="group" aria-labelledby={titleId} tabIndex={-1} data-wfr-focus>
@@ -61,6 +88,15 @@ function GatePanel({ step, dispatch }: { step: GateStep; dispatch: Dispatch }): 
       </h3>
       {step.gate.message ? <p>“{step.gate.message}”</p> : null}
       <p className="wfr-label">{policyText(step)}</p>
+      {qa && step.id === QA_GATE ? (
+        <>
+          <CompareLine qa={qa} state={state} lead="Compare before you click:" />
+          <p>
+            A report is a recommendation, not a decision: this gate never reads it. Reject parks the gate; only an Approve
+            after Resume closes the run.
+          </p>
+        </>
+      ) : null}
       <div className="wfr-btns">
         {step.gate.answers.map((choice) => (
           <button
@@ -80,11 +116,13 @@ function GatePanel({ step, dispatch }: { step: GateStep; dispatch: Dispatch }): 
 function PausedPanel({
   state,
   dispatch,
+  qa,
   workFirst,
   resumePrimary,
 }: {
   state: RunnerState;
   dispatch: Dispatch;
+  qa: QaView | null;
   workFirst?: boolean;
   resumePrimary?: boolean;
 }): JSX.Element {
@@ -97,6 +135,7 @@ function PausedPanel({
       <h3>
         Paused at <code>{currentStep(state).id}</code>, step index {state.index}
       </h3>
+      {qa ? <CompareLine qa={qa} state={state} lead="Compare:" /> : null}
       <p>
         {workFirst
           ? "Parked without rewinding. Resume (early or after QA) re-asks this gate and never approves for you."
@@ -139,22 +178,28 @@ function EndPanel({ state }: { state: RunnerState }): JSX.Element {
 export function Controls({
   state,
   dispatch,
+  qa = null,
   workFirst = false,
   resumePrimary = true,
 }: {
   state: RunnerState;
   dispatch: Dispatch;
+  /** The QA verdict on screen, or null before QA has run: the gate and the paused card compare it with the run's position. */
+  qa?: QaView | null;
   workFirst?: boolean;
   resumePrimary?: boolean;
 }): JSX.Element {
   const step = currentStep(state);
   if (canNext(state)) return <ReadyPanel state={state} dispatch={dispatch} />;
-  if (canAnswer(state) && step.kind === "gate") return <GatePanel step={step} dispatch={dispatch} />;
+  if (canAnswer(state) && step.kind === "gate") {
+    return <GatePanel step={step} dispatch={dispatch} state={state} qa={qa} />;
+  }
   if (state.status === "paused") {
     return (
       <PausedPanel
         state={state}
         dispatch={dispatch}
+        qa={qa}
         workFirst={workFirst}
         resumePrimary={resumePrimary}
       />
@@ -186,7 +231,7 @@ export function WorkPanel({
       data-wfr-focus={focusTarget ? "" : undefined}
     >
       <h3 id={titleId}>Work outside the run</h3>
-      <p>No workflow command runs: change the code, then rerun QA.</p>
+      <p>No workflow command runs: change the code, then Refresh QA, the simulated rerun of qa-review.</p>
       <p className="wfr-label">Sample fix · {state.fixApplied ? "✓ applied" : "not applied yet"}</p>
       <div className="wfr-btns">
         <button

@@ -118,6 +118,22 @@ describe("the runner before any step has run", () => {
     for (const file of ["inputs.json", "log.jsonl", "workflow.yml"]) expect(plain(html)).toContain(file);
     expect(html).not.toMatch(/<details[^>]* open/);
   });
+
+  it("view.initial.putsAnExplicitBaselineInTheQaSlotSoTheFirstComparisonHasSomethingToCompare", () => {
+    const html = markup(initialState());
+    const slot = /<section class="wfr-qa" aria-label="QA verdict">([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
+
+    expect(plain(slot)).toBe("No QA evidence or run position recorded yet; epic is next. Compare again at review-qa.");
+    expect(html.indexOf('class="wfr-qa"')).toBeLessThan(html.indexOf("Start run 7996baf9"));
+    expect(plain(html)).not.toContain("Verdict:");
+  });
+
+  it("view.afterTheFirstClick.theBaselineGivesWayToTheStepsOwnArtifact", () => {
+    const text = textOf(play(next));
+
+    expect(text).not.toContain("No QA evidence or run position recorded yet");
+    expect(text).toContain("Sample artifact from epic");
+  });
 });
 
 function parkedAtQa(): RunnerState {
@@ -305,6 +321,66 @@ describe("the runner parked at review-qa", () => {
 
     expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Apply the sample fix<\/button>/);
     expect(plain(html)).toContain("✓ applied");
+  });
+});
+
+describe("the runner compares QA's recommendation with the run position at the decision", () => {
+  const fix: RunnerAction = { type: "fix" };
+  const refresh: RunnerAction = { type: "refresh-qa" };
+
+  it("view.atReviewQa.comparesBeforeTheFirstClickInsideTheGateAboveItsButtons", () => {
+    const html = markup(play(...TO_REVIEW_QA));
+    const gate = html.indexOf("Gate <code>review-qa</code> is asking");
+    const cue = html.indexOf("Compare before you click:");
+
+    expect(textOf(play(...TO_REVIEW_QA))).toContain(
+      "Compare before you click: QA recommends reject; the run is at review-qa, step index 9, status running.",
+    );
+    expect(cue).toBeGreaterThan(gate);
+    expect(cue).toBeLessThan(html.indexOf(">Approve</button>"));
+  });
+
+  it("view.atReviewQa.saysAReportIsARecommendationTheGateNeverReadsAndWhatClosesTheRun", () => {
+    const text = textOf(play(...TO_REVIEW_QA));
+
+    expect(text).toContain("A report is a recommendation, not a decision: this gate never reads it.");
+    expect(text).toContain("Reject parks the gate; only an Approve after Resume closes the run.");
+  });
+
+  it("view.atTheOtherGates.haveNoQaComparison", () => {
+    for (const state of [play(next), play(next, approve, next), play(next, approve, next, approve, next)]) {
+      expect(textOf(state)).not.toContain("Compare before you click");
+      expect(textOf(state)).not.toContain("QA recommends");
+    }
+  });
+
+  it("view.whenParked.comparesAgainAndOnlyTheQaSideChangesWhenQaRunsAgain", () => {
+    const parked = parkedAtQa();
+    const refreshed = reduce(reduce(parked, fix), refresh);
+
+    expect(textOf(parked)).toContain("Compare: QA recommends reject; the run is at review-qa, step index 9, status paused.");
+    expect(textOf(reduce(parked, fix))).toContain("Compare: QA recommends reject; the run is at review-qa, step index 9, status paused.");
+    expect(textOf(refreshed)).toContain("Compare: QA recommends approve; the run is at review-qa, step index 9, status paused.");
+  });
+
+  it("view.afterResume.asksAgainWithTheRefreshedRecommendationAndTheSamePosition", () => {
+    const resumed = reduce(reduce(reduce(parkedAtQa(), fix), refresh), { type: "resume" });
+
+    expect(textOf(resumed)).toContain(
+      "Compare before you click: QA recommends approve; the run is at review-qa, step index 9, status running.",
+    );
+  });
+
+  it("view.workOutsideTheRun.namesRefreshQaAsTheSimulatedRerunOfQaReview", () => {
+    expect(textOf(parkedAtQa())).toContain("then Refresh QA, the simulated rerun of qa-review.");
+    expect(textOf(play(...TO_REVIEW_QA))).toContain("then Refresh QA, the simulated rerun of qa-review.");
+  });
+
+  it("view.qaRouting.saysRefreshQaIsTheSimulatedRerunAndTheRunDoesNotRewind", () => {
+    const text = textOf(parkedAtQa());
+
+    expect(text).toContain("Refresh QA is that simulated rerun");
+    expect(text).toContain("The run itself does not rewind.");
   });
 });
 
