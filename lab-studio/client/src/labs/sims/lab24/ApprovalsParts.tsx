@@ -140,7 +140,7 @@ export function ApprovalsBody({ state, act }: { state: ApprovalsState; act: Act 
   const earlierCount = earlierGroups.reduce((sum, group) => sum + group.rows.length, 0);
   const rule = (
     <p className="apv-rule">
-      GitHub sets author, state and time. A marker counts only when author matches approver and gate owner (casey-qa), and review state
+      GitHub sets author, state and time. A marker counts only when author matches approver and gate&apos;s owner (casey-qa for QA), and review state
       matches verdict (reviews only). Repeats count once.
     </p>
   );

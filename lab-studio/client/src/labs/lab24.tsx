@@ -61,15 +61,10 @@ export const lab24: Lab = {
             router and the approvals counter are plain Node scripts. They need
             no admin rights and no model, and in the bench their output is
             simulated and tagged SIM. Going live is different. Switching the
-            funnel from staged (preview-only) to real writes needs an
-            organization Projects admin token plus repository write access,
-            and <code>speckit.taskstoissues</code> needs an authenticated
-            GitHub remote and the GitHub MCP server.
-            <br />
-            <strong>What you need.</strong> The core runs in your browser
-            alone, and the signed-in bench is optional. It assumes you know
-            what a push and a pull request are, and Lab 23&apos;s stages and
-            gates.
+            funnel from staged to real writes needs an organization Projects
+            admin token plus repository write access, and{" "}
+            <code>speckit.taskstoissues</code> needs an authenticated GitHub
+            remote and the GitHub MCP server.
           </Note>
           <p>
             <strong>What you&apos;ll do:</strong> Push a signal, test a wrong
@@ -113,6 +108,12 @@ export const lab24: Lab = {
           </SimFrame>
           <Drawer title="Why this matters">
             <ul>
+              <li>
+                <strong>What you need.</strong> The core runs in your browser
+                alone, and the signed-in bench is optional. It assumes you know
+                what a push and a pull request are, and Lab 23&apos;s stages and
+                gates.
+              </li>
               <li>
                 <strong>A stage hands off, a gate pauses.</strong> A finished
                 stage has to reach the next owner, and the run pauses at each
@@ -259,8 +260,8 @@ export const lab24: Lab = {
             <QaDecisionFlow />
           </SimFrame>
           <p>
-            <strong>Checkpoint:</strong> identify Record 5, explain what
-            T016&apos;s new ID preserves, say why fresh QA precedes resume.
+            <strong>Order:</strong> try mismatches, Count, compare tasks, then
+            Resume vs fresh QA. Quiz checks repeats.
           </p>
           <Quiz
             stepKey="lab24/funnel"

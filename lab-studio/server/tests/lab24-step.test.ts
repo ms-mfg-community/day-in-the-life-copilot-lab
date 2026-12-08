@@ -446,4 +446,15 @@ describe("lab24/funnel counts the real QA decision, then supersedes T014, before
     expect(options[1]).toMatch(/^Five records, round 2 of 2/);
     expect(quiz?.correct).toBe(2);
   });
+
+  it("body.s2Regressions.keepsPrerequisitesOutOfThePrivilegeNoteAndScopesCaseyQaToQaGates", () => {
+    const step1 = html(step("lab24/task-prompt").body);
+    const note = /<div class="note">([\s\S]*?)<\/div>/.exec(step1)?.[1] ?? "";
+    expect(note).not.toContain("What you need");
+    expect(step1).toContain("What you need.");
+
+    const step2 = html(step(FUNNEL).body);
+    expect(step2).toContain("casey-qa for QA");
+    expect(step2).not.toContain("gate owner (casey-qa)");
+  });
 });
