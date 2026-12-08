@@ -133,9 +133,11 @@ describe("the bundle step leads with the figure, then the load walk, the QA rehe
 
   it("bundle.figure.hasEnlargeAndAClosedTextDescription", () => {
     const markup = html(bundle.body);
+    const description = /<details class="kit-figure-desc"><summary>Text description<\/summary><p>([\s\S]*?)<\/p><\/details>/.exec(markup)?.[1] ?? "";
 
     expect(markup).toContain(">Enlarge ⤢</button>");
-    expect(markup).toMatch(/<details class="kit-figure-desc"><summary>Text description<\/summary><p>Animated three-stage execution diagram/);
+    expect(description).toMatch(/^Three-stage execution diagram captured from ms-mfg-community\/\.github-private/);
+    expect(description, "the figure is a still picture, so its description does not call it animated").not.toMatch(/\banimat(ed|ion)\b/i);
   });
 
   it("bundle.figure.opensOnTheKitsStillCopyNotTheAnimatedOne", () => {
@@ -146,11 +148,13 @@ describe("the bundle step leads with the figure, then the load walk, the QA rehe
     expect(src).toContain("lab21-managed-settings-lockdown-still");
   });
 
-  it("bundle.figure.offersTheKitsPlayAnimationButtonWithoutAriaPressed", () => {
+  it("bundle.figure.hasEnlargeAsItsOnlyButtonAndNoMotionControl", () => {
     const markup = html(bundle.body);
+    const figure = /<figure class="kit-figure">[\s\S]*?<\/figure>/.exec(markup)?.[0] ?? "";
 
-    expect(markup).toContain('<button type="button" class="kit-figure-motion">Play animation</button>');
-    expect(markup).not.toContain("Pause animation");
+    expect(figure, "the step holds the kit's Figure").not.toBe("");
+    expect(figure.match(/<button /g), "Enlarge is the only button in the figure").toHaveLength(1);
+    expect(figure).not.toMatch(/Play animation|Pause animation|Reduced motion|kit-figure-motion/);
     expect(markup).not.toContain('class="l21-motion"');
   });
 

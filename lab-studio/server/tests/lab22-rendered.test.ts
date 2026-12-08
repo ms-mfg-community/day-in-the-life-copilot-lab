@@ -178,6 +178,17 @@ describe("the figure", () => {
     ]);
   });
 
+  it("figure.theStep.showsTheStillCaptureAloneWithEnlargeAsItsOnlyButtonAndNoMotionControl", () => {
+    const { src, stillSrc } = kit.TRACK5_FIGURES.lab22;
+    const figure = /<figure class="kit-figure">[\s\S]*?<\/figure>/.exec(htmlOf(preset.body))?.[0] ?? "";
+
+    expect(figure, "the step holds the kit's Figure").not.toBe("");
+    expect(figure).toContain(`<img src="${stillSrc}"`);
+    expect(figure, "the animated copy is not in the page").not.toContain(src);
+    expect(figure.match(/<button /g), "Enlarge is the only button in the figure").toHaveLength(1);
+    expect(figure).not.toMatch(/Play animation|Pause animation|Reduced motion|kit-figure-motion/);
+  });
+
   it("figure.theCaption.namesThePanelsTheCaptureHas", () => {
     const caption = /<figcaption><span class="kit-figure-cap">([\s\S]*?)<\/span>/.exec(htmlOf(preset.body))?.[1] ?? "";
 

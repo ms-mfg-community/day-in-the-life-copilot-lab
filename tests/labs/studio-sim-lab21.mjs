@@ -358,23 +358,30 @@ test('lab21.A2.theFigureEnlargesReadableAtDesktopSizeEscClosesItAndTheTextDescri
   assert.equal(await enlarge.evaluate((button) => button === document.activeElement), true, 'focus returns to Enlarge');
 
   await page.locator('summary', { hasText: 'Text description' }).click();
-  assert.match(await page.locator('.kit-figure-desc p').innerText(), /^Animated three-stage execution diagram captured from ms-mfg-community\/\.github-private/);
+  const description = await page.locator('.kit-figure-desc p').innerText();
+  assert.match(description, /^Three-stage execution diagram captured from ms-mfg-community\/\.github-private/);
+  assert.doesNotMatch(description, /\banimat(ed|ion)\b/i, 'the figure is a still picture, so its description does not call it animated');
   await evidence(page, 'lab21-A2-text-description.png');
   bench.assertNoBenchCalls();
 });
 
-// ── the figure's motion ──────────────────────────────────────────────────────
+// ── the figure is a still picture ────────────────────────────────────────────
 
 /*
- * The kit Figure opens on the still copy (`-still.svg` on the production build) and swaps in the animated SVG only while the
- * learner has pressed Play animation. document.getAnimations() cannot see inside an <img>, so we check both the image's src
- * and pixel captures half a second apart.
+ * The kit Figure shows the still copy (`-still.svg` on the production build), inline and enlarged, and offers no motion control:
+ * the captures' own motion is too slight to see, so a Play button looked as if it did nothing. document.getAnimations() cannot
+ * see inside an <img>, so we check both the image's src and pixel captures half a second apart.
  */
 const figureImage = (page) => page.locator('figure.kit-figure > img');
-const playAnimation = (page) => page.getByRole('button', { name: 'Play animation', exact: true });
-const pauseAnimation = (page) => page.getByRole('button', { name: 'Pause animation', exact: true });
-const motionButtons = (page) => page.locator('figure.kit-figure .kit-figure-motion');
 const dialogImage = (page) => page.locator('dialog.kit-dialog[open] .kit-viewport img');
+
+/** Nothing in the figure, its open dialog included, offers to play or pause the picture, and nothing says why it cannot be played. */
+async function assertNoMotionControl(page, when) {
+  const figure = page.locator('figure.kit-figure');
+  assert.equal(await figure.getByRole('button', { name: /animation/i }).count(), 0, `no Play or Pause button ${when}`);
+  assert.equal(await figure.locator('.kit-figure-motion, .kit-figure-motion-note').count(), 0, `no motion control or reduced-motion note ${when}`);
+  assert.equal(await figure.getByText(/Reduced motion/).count(), 0, `nothing in the figure says "Reduced motion" ${when}`);
+}
 
 /** Wait until `locator`'s image has finished loading whatever its src is now, and two frames more so what it shows has been painted. */
 async function imageLoaded(locator) {
@@ -400,18 +407,14 @@ async function assertStill(page, locator, when) {
   later.forEach((capture, i) => assert.ok(first.equals(capture), `the figure is moving ${when}: capture ${i + 2} differs from the first`));
 }
 
-/** Two captures half a second apart differ at least once within `tries` attempts: the picture is moving. */
-async function assertMoving(page, locator, when, tries = 8) {
-  for (let attempt = 0; attempt < tries; attempt += 1) {
-    const [first, second] = await captures(page, locator, [500]);
-    if (!first.equals(second)) return;
-  }
-  assert.fail(`the figure is not moving ${when}`);
-}
-
 const isStillSrc = (src) => /-still(?:-[^/.]+)?\.svg(?:$|\?)/.test(src ?? '');
 
-test('lab21.A2.theFigureIsStillUntilPlayAnimationIsPressedAndStillAgainAfterPauseAnimation', async () => {
+/** Wait until the dialog's own fade-in, which runs only when motion is allowed, has finished, so a capture is not of the dialog sliding into place. */
+const dialogSettled = (page) => page.locator('dialog.kit-dialog[open]').evaluate((dialog) => Promise.all(
+  dialog.getAnimations({ subtree: true }).filter((animation) => animation.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished),
+));
+
+test('lab21.A2.theFigureIsAStillPictureWithNoMotionControlAndNothingMovesByItself', async () => {
   const page = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
   const bench = watchBench(page);
   const image = figureImage(page);
@@ -419,56 +422,42 @@ test('lab21.A2.theFigureIsStillUntilPlayAnimationIsPressedAndStillAgainAfterPaus
   await imageLoaded(image);
 
   assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), false, 'this check runs with the default motion setting');
-  const initialSrc = await image.getAttribute('src');
-  assert.equal(isStillSrc(initialSrc), true, `default image is the still copy, got ${initialSrc}`);
+  const src = await image.getAttribute('src');
+  assert.equal(isStillSrc(src), true, `the figure is the still copy, got ${src}`);
+  assert.deepEqual(await page.locator('figure.kit-figure figcaption > button').allInnerTexts(), ['Enlarge ⤢'], 'Enlarge is the only button in the caption');
+  await assertNoMotionControl(page, 'in the figure');
   await assertStill(page, image, 'with no learner action at all');
   assert.equal(await page.locator('.manual').evaluate((manual) => manual.getAnimations({ subtree: true }).length), 0, 'nothing in the manual runs an animation on its own');
   await evidence(page, 'lab21-A2-figure-still.png');
-
-  assert.equal(await playAnimation(page).getAttribute('aria-pressed'), null, 'play/pause button carries no aria-pressed');
-  await playAnimation(page).click();
-  await pauseAnimation(page).waitFor();
-  assert.equal(await pauseAnimation(page).getAttribute('aria-pressed'), null, 'Pause animation carries no aria-pressed');
-  const playingSrc = await image.getAttribute('src');
-  assert.equal(isStillSrc(playingSrc), false, `Play animation swaps to the animated SVG, got ${playingSrc}`);
-  await imageLoaded(image);
-  await assertMoving(page, image, 'after pressing Play animation');
-  await evidence(page, 'lab21-A2-figure-animating.png');
-
-  await pauseAnimation(page).click();
-  await playAnimation(page).waitFor();
-  assert.equal(isStillSrc(await image.getAttribute('src')), true, 'Pause animation swaps back to the still SVG');
-  await imageLoaded(image);
-  await assertStill(page, image, 'after pressing Pause animation');
   bench.assertNoBenchCalls();
 });
 
-test('lab21.A2.thePlayPauseButtonIsOperatedFromTheKeyboardAlone', async () => {
+test('lab21.A2.theKeyboardReachesEnlargeAsTheFiguresOnlyControlAndItOpensTheStillCopy', async () => {
   const page = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
   const bench = watchBench(page);
   const image = figureImage(page);
   await image.scrollIntoViewIfNeeded();
   await imageLoaded(image);
 
-  await tabTo(page, playAnimation(page));
-  await page.keyboard.press('Space');
-  await pauseAnimation(page).waitFor();
-  await imageLoaded(image);
-  await assertMoving(page, image, 'after Space on Play animation');
-  assert.equal(await pauseAnimation(page).evaluate((button) => button === document.activeElement), true, 'the button keeps focus');
+  const enlarge = figureEnlarge(page);
+  await tabTo(page, enlarge);
   await page.keyboard.press('Enter');
-  await playAnimation(page).waitFor();
-  await imageLoaded(image);
-  await assertStill(page, image, 'after Enter on Pause animation');
+  await page.locator('dialog.kit-dialog[open]').waitFor();
+  await dialogSettled(page);
+  await imageLoaded(dialogImage(page));
+  assert.equal(isStillSrc(await dialogImage(page).getAttribute('src')), true, 'Enter on Enlarge opens the still copy');
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.kit-dialog[open]').waitFor({ state: 'detached' });
+  assert.equal(await enlarge.evaluate((button) => button === document.activeElement), true, 'Escape returns focus to Enlarge');
+
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement?.matches('details.kit-figure-desc > summary') ?? false), true,
+    'the next stop after Enlarge is the text description: there is no Play or Pause button in between');
+  await assertNoMotionControl(page, 'after using the keyboard');
   bench.assertNoBenchCalls();
 });
 
-/** Wait until the dialog's own fade-in, which runs only when motion is allowed, has finished, so a capture is not of the dialog sliding into place. */
-const dialogSettled = (page) => page.locator('dialog.kit-dialog[open]').evaluate((dialog) => Promise.all(
-  dialog.getAnimations({ subtree: true }).filter((animation) => animation.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished),
-));
-
-test('lab21.A2.enlargeShowsWhatTheFigureShowsSoItIsStillUnlessPlayAnimationWasPressed', async () => {
+test('lab21.A2.enlargeShowsTheStillCopyTooWithNoMotionControlInTheDialogAndNothingInItMoves', async () => {
   const page = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
   const bench = watchBench(page);
   const enlarge = figureEnlarge(page);
@@ -478,42 +467,30 @@ test('lab21.A2.enlargeShowsWhatTheFigureShowsSoItIsStillUnlessPlayAnimationWasPr
   await page.locator('dialog.kit-dialog[open]').waitFor();
   await dialogSettled(page);
   await imageLoaded(dialogImage(page));
-  assert.equal(isStillSrc(await dialogImage(page).getAttribute('src')), true, 'enlarged image starts still');
-  await assertStill(page, dialogImage(page), 'in the enlarged view, which the learner opened without pressing Play');
+  assert.equal(isStillSrc(await dialogImage(page).getAttribute('src')), true, 'the enlarged image is the still copy');
+  await assertNoMotionControl(page, 'in the enlarged view');
+  await assertStill(page, dialogImage(page), 'in the enlarged view');
   await page.keyboard.press('Escape');
   await page.locator('dialog.kit-dialog[open]').waitFor({ state: 'detached' });
-
-  await playAnimation(page).click();
-  await pauseAnimation(page).waitFor();
-  await enlarge.click();
-  await page.locator('dialog.kit-dialog[open]').waitFor();
-  await dialogSettled(page);
-  await imageLoaded(dialogImage(page));
-  assert.equal(isStillSrc(await dialogImage(page).getAttribute('src')), false, 'enlarged image uses the animated SVG once playing');
-  await assertMoving(page, dialogImage(page), 'in the enlarged view after pressing Play animation');
-  await page.keyboard.press('Escape');
+  assert.equal(isStillSrc(await figureImage(page).getAttribute('src')), true, 'the figure behind it is still the still copy');
   bench.assertNoBenchCalls();
 });
 
-test('lab21.A2.underReducedMotionTheFigureStaysStillAndSwitchesLiveEvenAfterPlayAnimation', async () => {
+test('lab21.A2.underReducedMotionTheFigureIsTheSameStillPictureWithNoNoteAndSwitchingTheSettingLiveChangesNothing', async () => {
   const page = await openStep(context, studio.base, { lab: 21, stepIdx: BUNDLE });
   const bench = watchBench(page);
   const image = figureImage(page);
   await image.scrollIntoViewIfNeeded();
   await imageLoaded(image);
 
-  // Start playing, then switch reduced motion on live without reloading (verifies S2 fix in kit Figure).
-  await playAnimation(page).click();
-  await pauseAnimation(page).waitFor();
+  // Switch reduced motion on live without reloading: the figure has no motion setting to follow, so nothing about it changes.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.locator('.kit-figure-motion-note').waitFor();
+  await imageLoaded(image);
 
   assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
-  assert.equal(await motionButtons(page).count(), 0, 'no Play/Pause button is offered under reduced motion');
-  assert.match(await page.locator('.kit-figure-motion-note').innerText(), /Reduced motion is on, so the figure stays still\./);
-  assert.equal(isStillSrc(await image.getAttribute('src')), true, 'switching reduced motion on live swaps back to the still SVG');
-  await imageLoaded(image);
-  await assertStill(page, image, 'after reduced motion is turned on live');
+  assert.equal(isStillSrc(await image.getAttribute('src')), true, 'the figure is the same still copy under reduced motion');
+  await assertNoMotionControl(page, 'under reduced motion');
+  await assertStill(page, image, 'under reduced motion');
   await evidence(page, 'lab21-A2-figure-reduced-motion.png');
 
   const enlarge = figureEnlarge(page);
@@ -523,12 +500,18 @@ test('lab21.A2.underReducedMotionTheFigureStaysStillAndSwitchesLiveEvenAfterPlay
   await dialogSettled(page);
   await imageLoaded(dialogImage(page));
   assert.equal(isStillSrc(await dialogImage(page).getAttribute('src')), true, 'enlarged image is still under reduced motion');
+  await assertNoMotionControl(page, 'in the enlarged view under reduced motion');
   await assertStill(page, dialogImage(page), 'in the enlarged view under reduced motion');
   await shot(page, 'lab21-A2-figure-reduced-motion-enlarged.png');
   await page.keyboard.press('Escape');
   await page.locator('dialog.kit-dialog[open]').waitFor({ state: 'detached' });
   assert.equal(await enlarge.evaluate((button) => button === document.activeElement), true, 'Escape returns focus to Enlarge');
 
+  // And back off again: the setting changing the other way changes nothing either.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await imageLoaded(image);
+  assert.equal(isStillSrc(await image.getAttribute('src')), true, 'the figure is still the still copy once reduced motion is switched off');
+  await assertNoMotionControl(page, 'once reduced motion is switched off');
   bench.assertNoBenchCalls();
 });
 

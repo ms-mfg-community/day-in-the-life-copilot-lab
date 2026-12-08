@@ -511,7 +511,7 @@ describe('Figure and its Enlarge dialog', () => {
     const column = await page.locator('.manual-inner').evaluate((inner: HTMLElement) => Math.round(inner.getBoundingClientRect().width - 96));
     expect(column, 'this viewport gives the manual its ~454 px column').toBeGreaterThan(440);
     expect(column).toBeLessThan(470);
-    expect(await overflowOf(['.manual', 'figure.kit-figure'])).toEqual([]);
+    expect(await overflowOf(['.manual', 'figure.kit-figure', 'figure.kit-figure figcaption'])).toEqual([]);
 
     await parts().enlarge.click();
     await parts().dialog.waitFor();
@@ -522,7 +522,7 @@ describe('Figure and its Enlarge dialog', () => {
   it('has no horizontal overflow at 390x844, with the figure closed, text description open, or enlarged', async () => {
     await open('figure', NARROW);
     await imageLoaded();
-    expect(await overflowOf(['html', '.manual', 'figure.kit-figure'])).toEqual([]);
+    expect(await overflowOf(['html', '.manual', 'figure.kit-figure', 'figure.kit-figure figcaption'])).toEqual([]);
     await shot('Figure-closed-390x844.png', page.locator('figure.kit-figure'));
 
     await page.locator('details.kit-figure-desc summary').click();
@@ -539,24 +539,17 @@ describe('Figure and its Enlarge dialog', () => {
   });
 });
 
-describe('Figure: still until the learner plays it', () => {
+describe('Figure: a still picture, inline and enlarged, with no motion control', () => {
   const FIGURE = TRACK5_FIGURES.lab21;
-  const NARROW = { width: 390, height: 844 };
-  const COLUMN = { width: 1250, height: 900 };
   const STILL = /lab21-managed-settings-lockdown-still\.svg$/;
-  const ANIMATED = /lab21-managed-settings-lockdown\.svg$/;
   const IN_PAGE = 'figure.kit-figure > img';
   const IN_DIALOG = 'dialog.kit-dialog .kit-viewport img';
-  const REDUCED_NOTE = 'Reduced motion is on, so the figure stays still.';
 
-  const image = () => page.locator(IN_PAGE);
-  const enlarged = () => page.locator(IN_DIALOG);
-  const toggle = (name: 'Play animation' | 'Pause animation') => page.getByRole('button', { name, exact: true });
-  const anyToggle = () => page.getByRole('button', { name: /^(Play|Pause) animation$/ });
-  const note = () => page.locator('figure.kit-figure .kit-figure-motion-note');
   const enlarge = () => page.getByRole('button', { name: 'Enlarge ⤢', exact: true });
   const dialog = () => page.getByRole('dialog', { name: FIGURE.title });
   const showsSrc = async (selector: string): Promise<string> => (await page.locator(selector).first().getAttribute('src')) ?? '';
+  /** Two animation frames on, so whatever a change of setting would re-render has been rendered. */
+  const settled = (): Promise<unknown> => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
   /** Wait until the image at `selector` has loaded the file `pattern` names, so a capture is of that file and not the one before. */
   const loaded = (selector: string, pattern: RegExp): Promise<unknown> => page.waitForFunction(
@@ -567,169 +560,117 @@ describe('Figure: still until the learner plays it', () => {
     { selector, source: pattern.source },
   );
 
-  /** Whether the figure's own pixels change by themselves: true as soon as a capture differs from the first, false after `ms`. */
-  async function moves(ms: number): Promise<boolean> {
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const first: Buffer = await image().screenshot();
+  /** Whether the pixels of the image at `selector` change by themselves: true as soon as a capture differs from the first, false after `ms`. */
+  async function moves(ms: number, selector: string = IN_PAGE): Promise<boolean> {
+    await settled();
+    const first: Buffer = await page.locator(selector).first().screenshot();
     for (const deadline = Date.now() + ms; Date.now() < deadline;) {
       await page.waitForTimeout(200);
-      if (!first.equals(await image().screenshot())) return true;
+      if (!first.equals(await page.locator(selector).first().screenshot())) return true;
     }
     return false;
   }
 
-  it('opens still: the still copy is shown, no pixel moves, and the toggle offers Play animation', async () => {
+  /** Nothing in the figure, the open dialog included, offers to play or pause the picture, and nothing says why it cannot be played. */
+  async function expectNoMotionControl(when: string): Promise<void> {
+    const figure = page.locator('figure.kit-figure');
+    expect(await figure.getByRole('button', { name: /animation/i }).count(), `no Play or Pause button ${when}`).toBe(0);
+    expect(await figure.locator('.kit-figure-motion, .kit-figure-motion-note').count(), `no motion control or reduced-motion note ${when}`).toBe(0);
+    expect(await figure.getByText(/Reduced motion/).count(), `no word about reduced motion ${when}`).toBe(0);
+  }
+
+  it('shows the still copy, no pixel moves, and its caption holds Enlarge and no motion control', async () => {
     await open('figure');
     await loaded(IN_PAGE, STILL);
 
     expect(await showsSrc(IN_PAGE)).toMatch(STILL);
-    expect(await toggle('Play animation').getAttribute('aria-pressed'), 'the label is the state, so there is no aria-pressed').toBeNull();
-    expect(await anyToggle().count(), 'one toggle, not a Play and a Pause').toBe(1);
-    expect(await page.locator('figure.kit-figure figcaption > button').allTextContents(), 'it sits next to Enlarge').toEqual(['Play animation', 'Enlarge ⤢']);
-    expect(await note().count()).toBe(0);
-    expect(await moves(1500), 'a figure nobody has played draws the same pixels, frame after frame').toBe(false);
+    expect(await page.locator('figure.kit-figure figcaption > button').allTextContents(), 'Enlarge is the only button in the caption').toEqual(['Enlarge ⤢']);
+    await expectNoMotionControl('in the figure');
+    expect(await moves(1500), 'a figure with nothing to play draws the same pixels, frame after frame').toBe(false);
     await shot('Figure-still-1440x1000.png');
   });
 
-  it('Play animation shows the animated file and the button reads Pause animation; Pause animation puts the still back', async () => {
-    await open('figure');
-    await loaded(IN_PAGE, STILL);
-    const heightOfFigure = (): Promise<number> =>
-      page.locator('figure.kit-figure').evaluate((element: HTMLElement) => Math.round(element.getBoundingClientRect().height));
-    const heightWhenStill = await heightOfFigure();
-
-    await toggle('Play animation').click();
-    await loaded(IN_PAGE, ANIMATED);
-    expect(await showsSrc(IN_PAGE)).toMatch(ANIMATED);
-    expect(await toggle('Pause animation').getAttribute('aria-pressed'), 'still no aria-pressed: the label alone says it is playing').toBeNull();
-    expect(await anyToggle().count(), 'still one toggle').toBe(1);
-    expect(await heightOfFigure(), 'the longer label does not re-wrap the caption and push the page down').toBe(heightWhenStill);
-    expect(await moves(4000), 'the animated file really moves, so the still check above is not vacuous').toBe(true);
-    await shot('Figure-playing-1440x1000.png');
-
-    await toggle('Pause animation').click();
-    await loaded(IN_PAGE, STILL);
-    expect(await showsSrc(IN_PAGE)).toMatch(STILL);
-    expect(await toggle('Play animation').getAttribute('aria-pressed')).toBeNull();
-    expect(await moves(1500)).toBe(false);
-  });
-
-  it('Enlarge shows whichever copy is selected, so the dialog and the figure share one state', async () => {
+  it('Enlarge shows the still copy too: the dialog holds no motion control, and its picture does not move', async () => {
     await open('figure');
     await loaded(IN_PAGE, STILL);
 
     await enlarge().click();
     await dialog().waitFor();
-    expect(await showsSrc(IN_DIALOG), 'still by default').toMatch(STILL);
-    await page.keyboard.press('Escape');
-    await dialog().waitFor({ state: 'hidden' });
+    await loaded(IN_DIALOG, STILL);
+    await page.waitForFunction(() => document.getAnimations().length === 0);
 
-    await toggle('Play animation').click();
-    await enlarge().click();
-    await dialog().waitFor();
-    expect(await showsSrc(IN_DIALOG), 'the animated copy once Play animation was pressed').toMatch(ANIMATED);
-    await shot('Figure-enlarged-playing-1440x1000.png');
-    await page.keyboard.press('Escape');
-    await dialog().waitFor({ state: 'hidden' });
-
-    await toggle('Pause animation').click();
-    await enlarge().click();
-    await dialog().waitFor();
-    expect(await showsSrc(IN_DIALOG), 'and the still copy again once it was paused').toMatch(STILL);
+    expect(await showsSrc(IN_DIALOG), 'the enlarged copy is the still one').toMatch(STILL);
+    const sources: string[] = await page.locator('figure.kit-figure img').evaluateAll((images: HTMLImageElement[]) => images.map((img) => img.getAttribute('src') ?? ''));
+    expect(sources, 'the figure and its open dialog hold one picture each').toHaveLength(2);
+    expect(sources.filter((src) => !STILL.test(src)), 'and every picture in the page is the still copy').toEqual([]);
+    await expectNoMotionControl('in the open dialog');
+    expect(await moves(1500, IN_DIALOG), 'the enlarged picture draws the same pixels, frame after frame').toBe(false);
+    await shot('Figure-enlarged-still-1440x1000.png');
   });
 
-  it('under prefers-reduced-motion the figure is still, has no toggle, and says why', async () => {
+  it('under prefers-reduced-motion it is the same still picture, with no toggle and no note saying why', async () => {
     await open('figure', DESKTOP, { reducedMotion: 'reduce' });
-    await note().waitFor();
+    await loaded(IN_PAGE, STILL);
 
-    expect(await note().textContent()).toBe(REDUCED_NOTE);
-    expect(await anyToggle().count()).toBe(0);
     expect(await showsSrc(IN_PAGE)).toMatch(STILL);
+    expect(await page.locator('figure.kit-figure figcaption > button').allTextContents(), 'Enlarge is the only button in the caption').toEqual(['Enlarge ⤢']);
+    await expectNoMotionControl('under prefers-reduced-motion');
     await enlarge().click();
     await dialog().waitFor();
+    await loaded(IN_DIALOG, STILL);
     expect(await showsSrc(IN_DIALOG), 'the enlarged copy is still too').toMatch(STILL);
+    await expectNoMotionControl('in the open dialog under prefers-reduced-motion');
     await shot('Figure-reduced-motion-1440x1000.png');
   });
 
-  it('goes still at once when reduced motion is switched on while it plays, in the figure and in the open dialog, and does not restart when it is switched off', async () => {
+  it('stays the same still picture, with no toggle and no note, when the motion setting changes while it is open, in the figure and in the open dialog', async () => {
     await open('figure', DESKTOP, { reducedMotion: 'no-preference' });
-    await toggle('Play animation').click();
-    await loaded(IN_PAGE, ANIMATED);
+    await loaded(IN_PAGE, STILL);
     await enlarge().click();
     await dialog().waitFor();
-    await loaded(IN_DIALOG, ANIMATED);
-    // "At once" means the very render that shows the note already has the still copy, in the figure and in the dialog: record
-    // both the moment the note first appears, so a figure that only stills itself a moment later is caught.
-    await page.evaluate(() => {
-      const figure = document.querySelector('figure.kit-figure') as HTMLElement;
-      new MutationObserver((_records, observer) => {
-        if (!figure.querySelector('.kit-figure-motion-note')) return;
-        (window as any).__whenNoteAppeared = {
-          figure: figure.querySelector(':scope > img')?.getAttribute('src'),
-          dialog: figure.querySelector('.kit-viewport img')?.getAttribute('src'),
-        };
-        observer.disconnect();
-      }).observe(figure, { childList: true, subtree: true, attributes: true });
-    });
-
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-
     await loaded(IN_DIALOG, STILL);
-    const seen = await page.evaluate(() => (window as any).__whenNoteAppeared);
-    expect(seen.figure, 'the figure was already still in the render that showed the note').toMatch(STILL);
-    expect(seen.dialog, 'and so was the open dialog').toMatch(STILL);
-    expect(await dialog().evaluate((element: HTMLDialogElement) => element.open), 'the dialog stays open').toBe(true);
-    expect(await showsSrc(IN_PAGE), 'the figure behind it is still too').toMatch(STILL);
-    expect(await note().textContent()).toBe(REDUCED_NOTE);
-    expect(await anyToggle().count(), 'the toggle is replaced by the note').toBe(0);
 
-    await page.keyboard.press('Escape');
-    await dialog().waitFor({ state: 'hidden' });
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await toggle('Play animation').waitFor();
-    expect(await toggle('Pause animation').count(), 'it reads Play animation again, not Pause').toBe(0);
-    expect(await showsSrc(IN_PAGE), 'the learner has to press Play animation again: nothing restarts by itself').toMatch(STILL);
-    expect(await note().count()).toBe(0);
+    for (const setting of ['reduce', 'no-preference', 'reduce'] as const) {
+      await page.emulateMedia({ reducedMotion: setting });
+      await settled();
+
+      expect(await dialog().evaluate((element: HTMLDialogElement) => element.open), `the dialog stays open at ${setting}`).toBe(true);
+      expect(await showsSrc(IN_PAGE), `the figure is the still copy at ${setting}`).toMatch(STILL);
+      expect(await showsSrc(IN_DIALOG), `and so is the open dialog at ${setting}`).toMatch(STILL);
+      await expectNoMotionControl(`at ${setting}`);
+    }
   });
 
-  it('plays and pauses from the keyboard with Space and Enter, keeps focus on the toggle, and shows a focus ring', async () => {
+  it('is operated from the keyboard through Enlarge alone: Enter opens the still copy, Escape closes it, and focus returns to Enlarge', async () => {
     await open('figure');
     await loaded(IN_PAGE, STILL);
-    const focusIsOnToggle = (): Promise<boolean> =>
-      page.evaluate(() => document.activeElement?.classList.contains('kit-figure-motion') ?? false);
-    await toggle('Play animation').focus();
+    const focusIsOnEnlarge = (): Promise<unknown> => page.waitForFunction(() =>
+      (document.activeElement as HTMLElement | null)?.classList.contains('kit-enlarge') ?? false);
+    await enlarge().focus();
 
-    await page.keyboard.press('Space');
-    await loaded(IN_PAGE, ANIMATED);
-    expect(await focusIsOnToggle()).toBe(true);
     await page.keyboard.press('Enter');
-    await loaded(IN_PAGE, STILL);
+    await dialog().waitFor();
+    await loaded(IN_DIALOG, STILL);
+    expect(await showsSrc(IN_DIALOG), 'Enter opens the still copy').toMatch(STILL);
+    await page.keyboard.press('Escape');
+    await dialog().waitFor({ state: 'hidden' });
 
-    expect(await focusIsOnToggle()).toBe(true);
-    const outline = await toggle('Play animation').evaluate((button: HTMLElement) => getComputedStyle(button).outlineStyle);
-    expect(outline, 'the focused toggle draws a ring').not.toBe('none');
+    await focusIsOnEnlarge();
+    expect(await showsSrc(IN_PAGE), 'the figure behind is the still copy as it was').toMatch(STILL);
+    await expectNoMotionControl('after using the keyboard');
   });
 
-  it('has no horizontal overflow at 390x844 with the toggle, playing or still', async () => {
-    await open('figure', NARROW);
+  it('can tell: the animated original of the same capture does move, so the stillness checks above are not vacuous', async () => {
+    await open('figure');
     await loaded(IN_PAGE, STILL);
-    expect(await overflowOf(['html', '.manual', 'figure.kit-figure', 'figure.kit-figure figcaption'])).toEqual([]);
-    await shot('Figure-still-toggle-390x844.png', page.locator('figure.kit-figure'));
 
-    await toggle('Play animation').click();
-    await loaded(IN_PAGE, ANIMATED);
-    expect(await overflowOf(['html', '.manual', 'figure.kit-figure', 'figure.kit-figure figcaption'])).toEqual([]);
-  });
+    await page.evaluate(() => {
+      const img = document.querySelector('figure.kit-figure > img') as HTMLImageElement;
+      img.src = (img.getAttribute('src') ?? '').replace(/-still\.svg/, '.svg');
+    });
+    await loaded(IN_PAGE, /lab21-managed-settings-lockdown\.svg$/);
 
-  it.each([
-    ['390x844', NARROW],
-    ['the ~454 px manual column', COLUMN],
-  ])('has no horizontal overflow at %s with the reduced-motion note in place of the toggle', async (_name, viewport) => {
-    await open('figure', viewport, { reducedMotion: 'reduce' });
-    await note().waitFor();
-
-    expect(await overflowOf(['html', '.manual', 'figure.kit-figure', 'figure.kit-figure figcaption'])).toEqual([]);
-    if (viewport === NARROW) await shot('Figure-reduced-motion-390x844.png', page.locator('figure.kit-figure'));
+    expect(await moves(4000), 'without its stilling rule the capture draws different pixels as time passes').toBe(true);
   });
 });
 
