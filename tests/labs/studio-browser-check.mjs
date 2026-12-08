@@ -285,6 +285,151 @@ test('rail.browser.aRunningWorkspaceRefusalPreservesProgressAndFilesUntilARealRe
   assert.equal(removed.status(), 404, 'the successful reset also removed the workspace edit');
 });
 
+/**
+ * Clicks Reset and accepts every dialog it raises, recording them in order. `first` is what the learner met first: 'alert' when they were
+ * told the reset failed, 'reload' when the page loaded again (the progress is cleared by then).
+ */
+async function clickResetAcceptingDialogs() {
+  const dialogs = [];
+  const accept = (dialog) => {
+    dialogs.push({ type: dialog.type(), message: dialog.message() });
+    void dialog.accept();
+  };
+  page.on('dialog', accept);
+  try {
+    const alerted = page.waitForEvent('dialog', { predicate: (dialog) => dialog.type() === 'alert', timeout: 15_000 }).then(() => 'alert');
+    const reloaded = page.waitForEvent('load', { timeout: 15_000 }).then(() => 'reload');
+    await resetButton().click();
+    return { first: await Promise.race([alerted, reloaded]), dialogs };
+  } finally {
+    page.off('dialog', accept);
+  }
+}
+
+test('rail.browser.aResetThatGetsNoAnswerBeforeSessionMetadataArrivesKeepsProgressAndTheWorkspaceFile', async () => {
+  // The learner confirms Reset while GET /api/session/meta is still on its way, and the reset itself times out. Nothing has said the
+  // workspace is absent, so the progress and the workspace file must both survive, and the learner must be told why.
+  const file = 'qa-reset-before-metadata.txt';
+  const written = await context.request.put(`${base}/api/sandbox/file`, {
+    headers: { Origin: base }, data: { path: file, content: 'an edit only a successful reset removes' },
+  });
+  assert.equal(written.status(), 200);
+  await page.route('**/api/session/meta', () => undefined); // held: this request is never answered
+  let reachable = false;
+  await page.route(resetEndpoint, (route) => reachable ? route.continue() : route.abort('timedout'));
+  const metaAsked = page.waitForRequest('**/api/session/meta');
+  await page.reload();
+  await metaAsked;
+  const before = await progress();
+  assert.equal(before['lab01/marketplace'], true);
+  await page.evaluate(() => { window.qaSamePage = true; });
+
+  const [failed, reset] = await Promise.all([
+    page.waitForEvent('requestfailed', (request) => request.url().endsWith('/api/sandbox/reset')),
+    clickResetAcceptingDialogs(),
+  ]);
+  assert.equal(failed.failure()?.errorText, 'net::ERR_TIMED_OUT');
+  assert.equal(reset.first, 'alert', 'the learner is told the reset failed, not sent back to a cleared studio');
+  assert.deepEqual(reset.dialogs.map((dialog) => dialog.type), ['confirm', 'alert']);
+  assert.match(reset.dialogs[1].message, /^The workspace could not be reset: \S/);
+  assert.deepEqual(await progress(), before, 'a reset that never reached the workspace must not erase progress');
+  assert.match(await firstTrackProgress().innerText(), /^1\//);
+  assert.equal(await page.evaluate(() => window.qaSamePage), true, 'the page must not reload');
+  assert.equal(await workspaceFile(file), 'an edit only a successful reset removes');
+
+  reachable = true;
+  const [success] = await Promise.all([
+    page.waitForResponse(resetEndpoint),
+    page.waitForEvent('load', { timeout: 15_000 }),
+    clickResetAcceptingDialogs(),
+  ]);
+  assert.equal(success.status(), 200);
+  assert.equal(await progress(), null);
+  const removed = await context.request.get(`${base}/api/sandbox/file`, { params: { path: file } });
+  assert.equal(removed.status(), 404, 'the retry reset the workspace');
+});
+
+test('rail.browser.aResetThatGetsNoAnswerIsNotARefusalEvenWhenTheStudioRefusesTheSessionMetadata', async () => {
+  // Only a refusal clears the progress. A reset that never got an answer was not refused, whatever the studio says to a check made after it.
+  await page.route('**/api/session/meta', (route) => route.fulfill({ status: 401 }));
+  await page.route(resetEndpoint, (route) => route.abort('timedout'));
+  const meta = page.waitForResponse('**/api/session/meta');
+  await page.reload();
+  assert.equal((await meta).status(), 401);
+  const before = await progress();
+  assert.equal(before['lab01/marketplace'], true);
+  await page.evaluate(() => { window.qaSamePage = true; });
+
+  const reset = await clickResetAcceptingDialogs();
+  assert.equal(reset.first, 'alert', 'the learner is told the reset failed, not sent back to a cleared studio');
+  assert.deepEqual(reset.dialogs.map((dialog) => dialog.type), ['confirm', 'alert']);
+  assert.deepEqual(await progress(), before, 'a reset that got no answer must not erase progress');
+  assert.equal(await page.evaluate(() => window.qaSamePage), true, 'the page must not reload');
+});
+
+test('rail.browser.aResetRefusedWithAServerErrorWhileSessionMetadataIsPendingKeepsProgressAndSaysWhy', async () => {
+  // The metadata is still on its way and the reset is answered with a server error. Asking the studio again gets no answer either, and
+  // that is no reason to clear anything: the progress stays, and the learner is told.
+  await page.route('**/api/session/meta', () => undefined); // held: this request is never answered
+  await page.route(resetEndpoint, (route) => route.fulfill({ status: 500, json: { error: 'Internal Server Error' } }));
+  const metaAsked = page.waitForRequest('**/api/session/meta');
+  await page.reload();
+  await metaAsked;
+  const before = await progress();
+  assert.equal(before['lab01/marketplace'], true);
+  await page.evaluate(() => { window.qaSamePage = true; });
+
+  const reset = await clickResetAcceptingDialogs();
+  assert.equal(reset.first, 'alert', 'the learner is told the reset failed, not sent back to a cleared studio');
+  assert.deepEqual(reset.dialogs.map((dialog) => dialog.message), [
+    'Reset the workspace to its starting state and clear all progress?',
+    'The workspace could not be reset: Internal Server Error',
+  ]);
+  assert.deepEqual(await progress(), before, 'a refused reset must not erase progress');
+  assert.match(await firstTrackProgress().innerText(), /^1\//);
+  assert.equal(await page.evaluate(() => window.qaSamePage), true, 'the page must not reload');
+});
+
+test('rail.browser.aResetRefusedWithAServerErrorAfterSessionMetadataFailedKeepsProgressAndSaysWhy', async () => {
+  // The studio answers, but a server error is not the studio saying there is no workspace: the progress stays, and the learner is told.
+  const serverError = (route) => route.fulfill({ status: 500, json: { error: 'Internal Server Error' } });
+  await page.route('**/api/session/meta', serverError);
+  await page.route(resetEndpoint, serverError);
+  const meta = page.waitForResponse('**/api/session/meta');
+  await page.reload();
+  assert.equal((await meta).status(), 500);
+  const before = await progress();
+  assert.equal(before['lab01/marketplace'], true);
+  await page.evaluate(() => { window.qaSamePage = true; });
+
+  const reset = await clickResetAcceptingDialogs();
+  assert.equal(reset.first, 'alert', 'the learner is told the reset failed, not sent back to a cleared studio');
+  assert.deepEqual(reset.dialogs.map((dialog) => dialog.message), [
+    'Reset the workspace to its starting state and clear all progress?',
+    'The workspace could not be reset: Internal Server Error',
+  ]);
+  assert.deepEqual(await progress(), before, 'a refused reset must not erase progress');
+  assert.match(await firstTrackProgress().innerText(), /^1\//);
+  assert.equal(await page.evaluate(() => window.qaSamePage), true, 'the page must not reload');
+});
+
+test('rail.browser.aVisitorWhoseWorkspaceIsNotStartedHasProgressClearedWithoutAnAlert', async () => {
+  // The studio says outright that there is no workspace (409), as it does for a signed-in visitor who has not started one.
+  const notStarted = (route) => route.fulfill({ status: 409, json: { error: 'Start your personal lab workspace first.' } });
+  await page.route('**/api/session/meta', notStarted);
+  await page.route(resetEndpoint, notStarted);
+  const meta = page.waitForResponse('**/api/session/meta');
+  await page.reload();
+  assert.equal((await meta).status(), 409);
+  assert.equal((await progress())['lab01/marketplace'], true);
+
+  const reset = await clickResetAcceptingDialogs();
+  assert.equal(reset.first, 'reload');
+  assert.deepEqual(reset.dialogs.map((dialog) => dialog.type), ['confirm'], 'no workspace error is shown');
+  assert.equal(await progress(), null);
+  assert.match(await firstTrackProgress().innerText(), /^0\//);
+});
+
 test('track5Figures.browser.everyFigureLoadsItsStillCaptureAndShowsThePlainDescription', async () => {
   const figures = [
     [21, 'lab21-managed-settings-lockdown', 'Three-stage execution diagram'],
