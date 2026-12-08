@@ -2,10 +2,11 @@ import type { ReworkAction, ReworkState } from "./rework-state";
 import { viewOf, type AgainView, type AlternativesView, type NextView, type SupersedeView } from "./rework-view";
 
 /**
- * What the rework simulation draws: the failed capacity scenario and the two choices, what each choice shows, what resume and fresh QA say,
- * and the drawer of alternatives. Each is a plain function of the view in ./rework-view, which decides everything. Every control is a real
- * button, a choice carries aria-pressed, and every outcome is a sentence beside a mark, so colour is never the only signal. Nothing here
- * reads the window or the document while rendering.
+ * What the rework simulation draws: the failed capacity scenario, a line that ties it to the code and not the prompt and says what projecting
+ * is (until a choice is made), the two choices, what each choice shows (T016's issue list as what projecting it would give), what resume and
+ * fresh QA say, and the drawer of alternatives. Each is a plain function of the view in ./rework-view, which decides everything. Every control
+ * is a real button, a choice carries aria-pressed, and every outcome is a sentence beside a mark, so colour is never the only signal. Nothing
+ * here reads the window or the document while rendering.
  */
 
 type Act = (action: ReworkAction) => void;
@@ -60,6 +61,9 @@ function Supersede({ view, next, act }: { view: SupersedeView; next: NextView | 
     <div className="l24-result is-ok" data-rwk="supersede">
       <p data-rwk="validator">
         <span className="l24-tag">✓</span> {view.validator}
+      </p>
+      <p className="rwk-projection" data-rwk="projection">
+        Projecting the validated T016 would give:
       </p>
       <ul className="rwk-issues" aria-label="Issues after projecting T016">
         {view.issues.map((issue) => (
@@ -141,6 +145,9 @@ function Alternatives({ view, act }: { view: AlternativesView; act: Act }): JSX.
   return (
     <details className="l24-more rwk-alt" data-rwk="alternatives">
       <summary>Alternatives: a scope change, a second rejection</summary>
+      <p className="l24-soft" data-rwk="alt-note">
+        These posts change the tally the quiz asks about. Predict from the original seed first; press a post again to take it back.
+      </p>
       <div className="rwk-alt-group" role="group" aria-label="If QA classifies the rejection as">
         <span className="l24-soft">If QA classifies the rejection as</span>
         <div className="l24-actions">
@@ -188,6 +195,11 @@ export function ReworkBody({ state, act, counted = true }: { state: ReworkState;
       <p className="rwk-scenario" data-rwk="scenario">
         {counted ? view.scenario : "Count the timeline above first to establish Casey's valid QA rejection."}
       </p>
+      {counted && state.choice === "none" ? (
+        <p className="rwk-bridge" data-rwk="bridge">
+          QA rejected the code T014 produced, not its prompt. Projecting creates GitHub issues from tasks.
+        </p>
+      ) : null}
       <div className="l24-actions" role="group" aria-label="What to do about T014">
         <button
           type="button"

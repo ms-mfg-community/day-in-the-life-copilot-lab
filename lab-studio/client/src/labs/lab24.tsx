@@ -61,17 +61,27 @@ export const lab24: Lab = {
             router and the approvals counter are plain Node scripts. They need
             no admin rights and no model, and in the bench their output is
             simulated and tagged SIM. Going live is different. Switching the
-            funnel from staged to real writes needs an organization Projects
-            admin token plus repository write access, and{" "}
-            <code>speckit.taskstoissues</code> needs an authenticated GitHub
-            remote and the GitHub MCP server.
+            funnel from staged (preview-only) to real writes needs an
+            organization Projects admin token plus repository write access,
+            and <code>speckit.taskstoissues</code> needs an authenticated
+            GitHub remote and the GitHub MCP server.
+            <br />
+            <strong>What you need.</strong> The core runs in your browser
+            alone, and the signed-in bench is optional. It assumes you know
+            what a push and a pull request are, and Lab 23&apos;s stages and
+            gates.
           </Note>
+          <p>
+            <strong>What you&apos;ll do:</strong> Push a signal, test a wrong
+            assignment, then repair T014. <strong>Why it matters:</strong>{" "}
+            Checks prevent misrouting and unworkable tasks.
+          </p>
           <Figure
             figure={TRACK5_FIGURES.lab24}
             caption={
               <>
-                Recorded capture: labels <code>implement/T016</code>; the
-                fixtures use <code>rework/T016</code>.
+                Capture: <code>implement/T016</code>; the fixtures:{" "}
+                <code>rework/T016</code>.
               </>
             }
           />
@@ -83,10 +93,7 @@ export const lab24: Lab = {
               title="Push a stage event, guard the hand-off"
               completesStep="lab24/task-prompt"
               intro={
-                <>
-                  <strong>The tasks are ready. Who knows to review them?</strong>{" "}
-                  Push an event, then tamper.
-                </>
+                <strong>The tasks are ready. Who knows to review them?</strong>
               }
             >
               <Funnel />
@@ -96,15 +103,79 @@ export const lab24: Lab = {
             title="Break and repair T014's task prompt"
             intro={
               <>
-                Simulated subset of <code>validate-tasks.mjs</code>. T014 writes{" "}
-                <code>canEnroll</code> (course capacity): add a 4th owned file,
-                try <code>course.ts</code> or a model name, then repair before
+                Simulated subset of <code>validate-tasks.mjs</code>.{" "}
+                <code>canEnroll</code>: add a 4th owned file; repair before
                 Step 2.
               </>
             }
           >
             <TaskEditor />
           </SimFrame>
+          <Drawer title="Why this matters">
+            <ul>
+              <li>
+                <strong>A stage hands off, a gate pauses.</strong> A finished
+                stage has to reach the next owner, and the run pauses at each
+                gate until that owner answers. &ldquo;A gate that nobody knows
+                about is just a queue&rdquo;, so the funnel tells them.
+              </li>
+              <li>
+                <strong>The push is the signal.</strong> A stage event is one
+                committed JSON line, and a push that changes it starts the
+                funnel workflow: &ldquo;Pushing it is what notifies the next
+                person.&rdquo; Save locally stays on your laptop, so no
+                workflow runs and nobody is told.
+              </li>
+              <li>
+                <strong>Code chooses the destination.</strong> &ldquo;The agent
+                copies the route and writes one comment.&rdquo; A guard
+                re-computes the route and rejects a write that disagrees with
+                it, so a tampered proposal gets no preview.
+              </li>
+              <li>
+                <strong>Allowed can still be wrong.</strong> The assignee you
+                change to passes the allowlist, but it is not the route&apos;s
+                assignee. Only the guard knows the route.
+              </li>
+              <li>
+                <strong>Staged means preview only.</strong> gh-aw
+                &ldquo;previews every safe output in the run summary and applies
+                none of them&rdquo;, so the restored proposal shows its writes
+                and applies nothing.
+              </li>
+              <li>
+                <strong>What you are breaking.</strong> T014 writes{" "}
+                <code>canEnroll</code>, the course capacity rule. In the editor,
+                take the three files that are not protected: with the locked
+                one that makes four owned files. Or take <code>course.ts</code>,
+                or type a model name in <code>tier</code>. Each blocks the
+                preview until you Repair or Reset.
+              </li>
+              <li>
+                <strong>Why each fault is refused.</strong> A task&apos;s{" "}
+                <code>owned_files</code> are &ldquo;the only files it may
+                change&rdquo;, at most three, and the file on the task line is
+                locked in as the first, so the 4th is one too many.{" "}
+                <code>do_not_modify</code> lists the protected paths it
+                mustn&apos;t touch, so owning <code>course.ts</code> is a
+                conflict. A tier names a registry tier, &ldquo;never a model
+                name&rdquo;: the registry picks the model.
+              </li>
+              <li>
+                <strong>Green means ready to dispatch.</strong> The preview
+                shows the dispatch the registry resolves. It does not mean the
+                task ran or that its acceptance command (<code>npm test</code>)
+                passed: the real local check &ldquo;stops right here with the
+                printed <code>--dispatch</code> JSON.&rdquo;
+              </li>
+              <li>
+                <strong>Your repair evidence.</strong> The editor starts green,
+                so break the prompt until Preview is blocked, then Repair (or
+                Reset) until the preview returns. The ✓ Step complete badge
+                records the funnel above only, not this editor.
+              </li>
+            </ul>
+          </Drawer>
           <Drawer title="Reference: the task-as-prompt contract">
             <p>
               To dispatch implementation tasks to agents without mid-session
@@ -138,8 +209,9 @@ export const lab24: Lab = {
           </Drawer>
           <BenchDrawer>
             <p>
-              Needs GitHub sign-in and the workspace shell, not a Copilot
-              session. Insert the card first.
+              The commands themselves need no GitHub authentication: they run
+              in the bench&apos;s simulated workspace shell, and no Copilot
+              session starts. Insert the card first.
             </p>
             <FileCard
               path="specs/001-enrollment-cap/tasks.md"
@@ -148,11 +220,12 @@ export const lab24: Lab = {
             />
             <p>
               Now run the three scripts the funnel leans on. The validator
-              checks the task prompt you just wrote and dispatches{" "}
-              <code>T014</code> to its tier. The router turns the rework stage
-              event into one notification target. The approvals counter reads
-              the PR comments and throws out the two forged markers. None of
-              them calls a model.
+              checks the task prompt in the card, then prints{" "}
+              <code>T014</code>&apos;s dispatch plan as JSON: it launches no
+              session and runs nothing. The router turns the rework stage event
+              into one notification target. The approvals counter reads the PR
+              comments and throws out the two forged markers. None of them calls
+              a model.
             </p>
             <Cmd
               label="Validate the task prompt, compute the route, and audit PR approvals"
@@ -173,44 +246,130 @@ export const lab24: Lab = {
       quiz: true,
       body: (
         <>
+          <p>
+            <strong>What you&apos;ll do:</strong> Compare each marker&apos;s
+            claim with the platform record, count the valid rejection, then
+            create T016. <strong>Why it matters:</strong> Verified evidence
+            justifies rework; a new task keeps T014&apos;s failure visible.
+          </p>
           <SimFrame
             title="Approvals, then rework T014"
             intro={<strong>Whose rejection counts, and what happens to T014?</strong>}
           >
             <QaDecisionFlow />
           </SimFrame>
+          <p>
+            <strong>Checkpoint:</strong> identify Record 5, explain what
+            T016&apos;s new ID preserves, say why fresh QA precedes resume.
+          </p>
           <Quiz
             stepKey="lab24/funnel"
             question="Predict: casey-qa posts the same CHANGES_REQUESTED review again, marker unchanged. What does the count show?"
             options={[
-              "Six records, round 2 of 2: each posted review is its own rejection",
-              "Five records, round 2 of 2: the repeat is dropped but still uses a round",
-              "Five records, round 1 of 2: the repeat counts once and uses no round",
+              "Six records, round 2 of 2",
+              "Five records, round 2 of 2",
+              "Five records, round 1 of 2",
             ]}
             correct={2}
-            explain="approvals.mjs counts the same decision once: the same key, gate, verdict, approver and blob SHA make one record, the earliest. A repeat adds nothing, so round 2 stays unused. Only a distinct valid reject, such as a review of a rewritten qa-review.md, reaches the cap."
+            explain="The counter counts the same decision once, so round 2 stays unused. A distinct valid reject reaches the cap."
           />
-          <Drawer title="Reference: funnel sandwich, rework branches, live setup">
+          <Drawer title="Why this matters">
+            <ul>
+              <li>
+                <strong>A marker is a claim.</strong> &ldquo;A Spec Kit gate
+                records a choice, not an approver&rdquo;, so an approval of
+                record is a structured claim in JSON, posted in a PR review or
+                comment. GitHub supplies the author, review state and time, and
+                its metadata beats the marker&apos;s claims.
+              </li>
+              <li>
+                <strong>Two mismatches, one owner.</strong>{" "}
+                <code>casey-qa</code> owns the QA gate,{" "}
+                <code>review-qa</code>. Dana&apos;s marker names{" "}
+                <code>casey-qa</code>, but Dana posted it: an author
+                mismatch, because the author must be the named approver and
+                &ldquo;the gate&apos;s owner in the role table&rdquo;.
+                Casey&apos;s APPROVED review is a verdict/state mismatch: on a
+                PR review, &ldquo;the review state agrees with the
+                verdict&rdquo;, and hers contradicts her reject marker. A
+                comment has no review state, so only reviews get that check.
+              </li>
+              <li>
+                <strong>Record 5 and the seed.</strong> The &ldquo;seed&rdquo;
+                is the supplied timeline: the reviews and comments{" "}
+                <code>--count</code> reads &ldquo;as the GitHub API returns
+                them.&rdquo; Record 5 is the one valid QA rejection, and rework
+                starts from it: &ldquo;at capacity, the course still accepted
+                one more student.&rdquo; That is a verdict on the code T014
+                produced, not on its prompt, which the validator had passed.
+              </li>
+              <li>
+                <strong>A new task, not a re-run.</strong> Projecting a task
+                creates its GitHub issue, titled{" "}
+                <code>T014: &lt;description&gt;</code>. The projection
+                deduplicates by task ID in the title, &ldquo;against open{" "}
+                <em>and</em> closed issues&rdquo;, so projecting T014 again
+                creates nothing. &ldquo;Write a new task. Don&apos;t reopen the
+                old one.&rdquo; T016 says <code>supersedes: T014</code>, and a
+                superseding task &ldquo;links the old issue and closes
+                it.&rdquo; The new ID preserves T014&apos;s failure: reusing
+                T014 would mean &ldquo;the history would show one task that
+                passed and then failed.&rdquo; Projecting is not validating:
+                the validator checks the prompt, and projection then creates
+                the issues.
+              </li>
+              <li>
+                <strong>Fresh QA before resume.</strong> &ldquo;
+                <code>resume</code> asks the paused gate again; it doesn&apos;t
+                re-run the <code>qa-review</code> step before it.&rdquo; So
+                start QA yourself, as a new process: &ldquo;QA&apos;s inputs are
+                the spec, the diff and <code>tasks.md</code>.&rdquo; The order:
+                Record 5, a new task ID, fresh QA, then resume.
+              </li>
+              <li>
+                <strong>Repeat or distinct.</strong> The same correlation key,
+                gate, verdict, approver and blob SHA make one record, the
+                earliest, so a repeat leaves round 2 unused. A distinct valid
+                reject, such as a review of a rewritten{" "}
+                <code>qa-review.md</code>, is a second rejection. &ldquo;Rounds
+                are capped at two&rdquo;, so it reaches the cap. Predict the
+                quiz from the original seed (five records, round 1 of 2) before
+                you post either one in Alternatives, and press a post again to
+                take it back.
+              </li>
+              <li>
+                <strong>Optional: a scope change.</strong> A{" "}
+                <code>spec-scope</code> rejection goes to the spec&apos;s
+                reviewer, not the developer. Open Alternatives in the simulation
+                to compare it with <code>implementation</code>.
+              </li>
+            </ul>
             <p>
-              Committed JSONL events in{" "}
+              <strong>Reference.</strong> Committed JSONL events in{" "}
               <code>stage-events/&lt;feature&gt;.jsonl</code> drive{" "}
               <code>.github/workflows/sdlc-funnel.md</code> because Spec Kit&apos;s
               local runs stay on disk:
             </p>
             <Snippet title="the deterministic funnel sandwich">{`1. Pre-agent (route.mjs) → computes route.json from roles.json + CODEOWNERS
 2. Agent job             → drafts prose + copies route.json targets
-3. Guard step            → runs route.mjs --check; aborts on any changed field`}</Snippet>
+3. Guard step            → runs route.mjs --check; aborts if a write is missing
+                           or extra, or a checked routing field differs`}</Snippet>
             <Note>
               <strong>Approvals of record:</strong> Spec Kit gates record no
               approver. Durable decision records live in PR reviews or comments
               carrying <code>&lt;!-- contoso-approval {"{...}"} --&gt;</code>,
-              where GitHub metadata beats marker claims. Two checks must pass:
-              the GitHub author matches both the named <code>approver</code>{" "}
-              and the <code>roles.json</code> gate owner (<code>casey-qa</code>{" "}
-              for <code>review-qa</code>), and a PR review&apos;s state matches{" "}
-              <code>verdict</code> (<code>APPROVED</code> for{" "}
+              where GitHub metadata beats marker claims.{" "}
+              <code>approvals.mjs</code> counts a marker only if it parses as
+              JSON and passes ten rejection checks, some of them conditional.
+              Three of the ten compare it with GitHub: the GitHub author is the
+              named <code>approver</code>, that author owns the gate in{" "}
+              <code>roles.json</code> (<code>casey-qa</code> for{" "}
+              <code>review-qa</code>), and, on a PR review only, the review
+              state matches <code>verdict</code> (<code>APPROVED</code> for{" "}
               <code>approve</code>, <code>CHANGES_REQUESTED</code> for{" "}
-              <code>reject</code>).
+              <code>reject</code>). The other seven check the marker itself: its
+              correlation key (two checks), gate, run ID, verdict, artifact SHA
+              and, when present, <code>escalated_to</code>.
             </Note>
             <p>
               When QA rejects <code>T014</code>, it classifies the rejection as{" "}
