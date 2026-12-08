@@ -4,7 +4,7 @@
 // Required: LAB_STUDIO_QA_SCRATCH (this session's scratch directory).
 // Playwright comes from the existing Node track, or LAB_STUDIO_QA_PLAYWRIGHT_MODULE.
 // LAB_STUDIO_QA_BROWSER_CHANNEL can select an installed chrome/msedge browser.
-// No remote GitHub operations or model requests are made by these seven tests. No Track 5 Cmd starts a live Copilot session (Lab 26's
+// No remote GitHub operations or model requests are made by these tests. No Track 5 Cmd starts a live Copilot session (Lab 26's
 // lists the workbench from the shell); a stub at the browser's network edge would answer a `copilot` line if one did, and the test
 // then fails. Every other terminal line reaches the real server.
 import assert from 'node:assert/strict';
@@ -191,6 +191,133 @@ test('homeAndRail.browser.showFiveTracksAndPreserveExistingProgressAndNumericLoc
   await openLab(1);
   assert.equal(await page.locator('.rail-steps .punch.done').count(), 1);
   assert.match(await page.locator('.rail-steps button').last().innerText(), /marketplace/i);
+});
+
+const resetEndpoint = '**/api/sandbox/reset';
+const resetButton = () => page.getByRole('button', { name: 'reset workspace', exact: true });
+const firstTrackProgress = () => page.locator('.rail-track-progress').first();
+
+test('rail.browser.aSignedOutResetCanBeCancelledAndAnAcceptedRefusalClearsLocalProgress', async () => {
+  // Reproduce the hosted visitor's denied API calls at the browser edge, without contacting a hosted studio.
+  await page.route('**/api/session/meta', (route) => route.fulfill({ status: 401 }));
+  let attempts = 0;
+  await page.route(resetEndpoint, (route) => {
+    attempts += 1;
+    return route.fulfill({ status: 401 });
+  });
+  const meta = page.waitForResponse('**/api/session/meta');
+  await page.reload();
+  assert.equal((await meta).status(), 401);
+  const before = await progress();
+  assert.equal(before['lab01/marketplace'], true);
+  assert.match(await firstTrackProgress().innerText(), /^1\//);
+  const beforeLocation = await location();
+
+  const dialogs = [];
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.type());
+    return dialogs.length === 1 ? dialog.dismiss() : dialog.accept();
+  });
+  await resetButton().click();
+  assert.deepEqual(dialogs, ['confirm']);
+  assert.equal(attempts, 0, 'cancelling must not send a reset');
+  assert.deepEqual(await progress(), before);
+
+  const [denial] = await Promise.all([
+    page.waitForResponse(resetEndpoint),
+    page.waitForEvent('load', { timeout: 15_000 }),
+    resetButton().click(),
+  ]);
+  assert.equal(denial.request().method(), 'POST');
+  assert.equal(denial.status(), 401);
+  assert.equal(attempts, 1);
+  assert.equal(await progress(), null, 'progress is gone from storage after the reload');
+  assert.match(await firstTrackProgress().innerText(), /^0\//);
+  assert.deepEqual(await location(), beforeLocation, 'reset does not change the current step');
+  assert.deepEqual(dialogs, ['confirm', 'confirm'], 'no workspace error is shown to the signed-out visitor');
+  assert.deepEqual(pageErrors, []);
+});
+
+test('rail.browser.aRunningWorkspaceRefusalPreservesProgressAndFilesUntilARealRetryResetsThem', async () => {
+  // Represent a running session without starting a live Copilot client. The successful retry goes to the real sandbox.
+  await page.route('**/api/session/meta', (route) => route.fulfill({ json: {
+    active: true, busy: false, sessionId: 'test-session', selectedAgent: null, model: null,
+    agents: [], skills: [], mcpServers: [], instructions: [],
+  } }));
+  await page.reload();
+  await page.getByText('session idle', { exact: true }).waitFor();
+  const before = await progress();
+  assert.equal(before['lab01/marketplace'], true);
+  const file = 'qa-reset-sentinel.txt';
+  const written = await context.request.put(`${base}/api/sandbox/file`, {
+    headers: { Origin: base }, data: { path: file, content: 'keep until a successful reset' },
+  });
+  assert.equal(written.status(), 200);
+
+  let refuse = true;
+  await page.route(resetEndpoint, (route) => refuse
+    ? route.fulfill({ status: 500, json: { error: 'Internal Server Error' } })
+    : route.continue());
+  page.on('dialog', (dialog) => dialog.accept());
+  const [denial, alert] = await Promise.all([
+    page.waitForResponse(resetEndpoint),
+    page.waitForEvent('dialog', { predicate: (dialog) => dialog.type() === 'alert', timeout: 15_000 }),
+    resetButton().click(),
+  ]);
+  assert.equal(denial.status(), 500);
+  assert.equal(alert.message(), 'The workspace could not be reset: Internal Server Error');
+  assert.deepEqual(await progress(), before, 'a failed workspace reset must not erase learner progress');
+  assert.match(await firstTrackProgress().innerText(), /^1\//);
+  assert.equal(await workspaceFile(file), 'keep until a successful reset');
+
+  refuse = false;
+  const [success] = await Promise.all([
+    page.waitForResponse(resetEndpoint),
+    page.waitForEvent('load', { timeout: 15_000 }),
+    resetButton().click(),
+  ]);
+  assert.equal(success.status(), 200);
+  assert.equal(await progress(), null);
+  assert.match(await firstTrackProgress().innerText(), /^0\//);
+  const removed = await context.request.get(`${base}/api/sandbox/file`, { params: { path: file } });
+  assert.equal(removed.status(), 404, 'the successful reset also removed the workspace edit');
+});
+
+test('track5Figures.browser.everyFigureLoadsItsStillCaptureAndShowsThePlainDescription', async () => {
+  const figures = [
+    [21, 'lab21-managed-settings-lockdown', 'Three-stage execution diagram'],
+    [22, 'lab22-speckit-org-catalog', 'Three-panel diagram'],
+    [23, 'lab23-sdlc-gates-rework', 'Three-zone diagram'],
+    [24, 'lab24-funnel-task-dispatch', 'Three-column execution diagram'],
+    [26, 'lab26-copilot-app-canvases', 'Diagram captured'],
+  ];
+  for (const [lab, asset, opening] of figures) {
+    await openLab(lab);
+    const figure = page.locator('figure.kit-figure');
+    const inline = figure.locator(':scope > img');
+    await inline.scrollIntoViewIfNeeded();
+    await inline.evaluate((image) => image.decode());
+    const src = await inline.getAttribute('src');
+    assert.match(src, new RegExp(`/${asset}-still-[\\w-]+\\.svg$`), `lab ${lab}: its own still capture`);
+
+    await figure.getByText('Text description', { exact: true }).click();
+    const description = await figure.locator('details p').innerText();
+    assert.ok(description.startsWith(opening), `lab ${lab}: the description starts "${opening}"`);
+    assert.doesNotMatch(await figure.innerText(), /\banimat(ed|ion)\b/i);
+
+    await figure.getByRole('button', { name: 'Enlarge ⤢', exact: true }).click();
+    const dialog = figure.getByRole('dialog');
+    const enlarged = dialog.locator('.kit-viewport img');
+    await enlarged.evaluate((image) => image.decode());
+    assert.equal(await enlarged.getAttribute('src'), src, `lab ${lab}: Enlarge loads the same file`);
+    assert.equal(await enlarged.getAttribute('alt'), await inline.getAttribute('alt'));
+    assert.equal(await figure.getByRole('button', { name: /\b(?:play|pause|animation|motion)\b/i }).count(), 0);
+    assert.equal(await figure.getByText(/\breduced motion\b/i).count(), 0);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+  }
 });
 
 test('manual.browser.nextAndBackFollowEveryTrackBoundaryAndTheLab01ConceptOrder', async () => {
