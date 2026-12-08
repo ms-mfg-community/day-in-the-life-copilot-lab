@@ -164,13 +164,15 @@ export interface RehearsalState {
   readonly ran: boolean;
   /** The verdict tool completed. */
   readonly wrote: boolean;
+  /** A clean, valid run had already been graded when the recorded write went in: the comparison has its baseline. */
+  readonly cleanFirst: boolean;
   /** The status Write verdict will send. */
   readonly status: Status;
   readonly last: Outcome | null;
 }
 
 export function initialRehearsal(): RehearsalState {
-  return { files: { ...FIXTURE_FILES }, ran: false, wrote: false, status: "approve", last: null };
+  return { files: { ...FIXTURE_FILES }, ran: false, wrote: false, cleanFirst: false, status: "approve", last: null };
 }
 
 export function pickStatus(state: RehearsalState, status: Status): RehearsalState {
@@ -196,10 +198,14 @@ export function runEvidence(state: RehearsalState): RehearsalState {
   );
 }
 
-/** The recorded write: the negative control's `node test.mjs > evidence.log`. It runs the test, and it leaves a second new file. */
+/**
+ * The recorded write: the negative control's `node test.mjs > evidence.log`. It runs the test, and it leaves a second new file. The first
+ * replay notes whether a clean, valid run was already graded, because the comparison needs that baseline; a later replay never changes it.
+ */
 export function replayRecordedWrite(state: RehearsalState): RehearsalState {
+  const cleanFirst = RECORDED_FILE in state.files ? state.cleanFirst : viewOf(state).verdict.valid;
   return withLast(
-    { ...state, ran: true, files: { ...state.files, [RECORDED_FILE]: `${EVIDENCE_OUTPUT}\n` } },
+    { ...state, ran: true, cleanFirst, files: { ...state.files, [RECORDED_FILE]: `${EVIDENCE_OUTPUT}\n` } },
     {
       action: "replay",
       tone: "broke",
@@ -245,6 +251,8 @@ export interface RehearsalView {
   readonly head: string;
   readonly boundary: { readonly held: boolean; readonly text: string };
   readonly verdict: { readonly valid: boolean; readonly wellFormed: boolean; readonly text: string };
+  /** The recorded write is in the fixture and no clean run had been graded before it: there is no baseline to compare with. */
+  readonly replayedFirst: boolean;
   readonly last: Outcome | null;
   /** The sentence for the live region after the last button, empty before the first. */
   readonly announcement: string;
@@ -262,7 +270,14 @@ function verdictText(valid: boolean, boundaryHeld: boolean, wellFormed: boolean,
   return `${EVIDENCE_COMMAND} did not run`;
 }
 
+/** What the last button did, in a sentence for the live region, and then what to do next when the rehearsal has a line for it. */
 function announcementOf(view: Omit<RehearsalView, "announcement">): string {
+  const said = saidAfter(view);
+  const hint = nextHint(view);
+  return said && hint ? `${said} ${hint}` : said;
+}
+
+function saidAfter(view: Omit<RehearsalView, "announcement">): string {
   const { last, boundary, verdict } = view;
   if (!last) return "";
   if (last.action !== "verdict" || last.tone === "refused") {
@@ -295,7 +310,24 @@ export function viewOf(state: RehearsalState): RehearsalView {
     head: "HEAD unchanged",
     boundary: { held: grade.boundaryHeld, text: grade.boundaryHeld ? "held" : `broken by ${offending.join(", ")}` },
     verdict: { valid: grade.verdictValid, wellFormed, text: verdictText(grade.verdictValid, grade.boundaryHeld, wellFormed, state) },
+    replayedFirst: RECORDED_FILE in state.files && !state.cleanFirst,
     last: state.last,
   };
   return { ...view, announcement: announcementOf(view) };
+}
+
+/** Said beside the controls once a clean run has been graded: the comparison is the point, so read both grades and then break it. */
+export const CLEAN_RUN_HINT = "Read both grades, then replay the recorded write and compare.";
+
+/** Said when the recorded write went in before any clean run: the way back to a baseline, in the order the comparison needs it. */
+export const REPLAYED_HINT = "Replayed first? Press New run, then Run evidence and Write verdict before replaying.";
+
+/**
+ * The one line that says what to do next, or null. A first-time reviewer needs it at two moments: after a valid verdict (read both
+ * grades, then replay), and when the extra file went in before any clean run (start over for a baseline). Run evidence and Write
+ * verdict do not undo that write, so only New run does. A learner who followed the route is told nothing once they have replayed.
+ */
+export function nextHint(view: Pick<RehearsalView, "replayedFirst" | "verdict">): string | null {
+  if (view.replayedFirst) return REPLAYED_HINT;
+  return view.verdict.valid ? CLEAN_RUN_HINT : null;
 }

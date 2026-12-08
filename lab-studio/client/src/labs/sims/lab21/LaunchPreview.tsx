@@ -9,7 +9,8 @@ import "./lab21-launch.css";
  * The Spec Kit launch preview: the command Spec Kit's Copilot integration runs for each workflow step, and what the learner changes by
  * setting SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0. By default the command ends with --yolo; with =0 it does not, and the step's tools have to be
  * granted explicitly. The managed permissions.disableBypassPermissionsMode row below is read-only and pending in both modes: this
- * preview is not that test, and it never settles it. Every decision is a pure function in launch.ts.
+ * preview is not that test, and it never settles it, which is what the notice under the status asks the learner to see. Every decision is
+ * a pure function in launch.ts.
  */
 
 /** The managed key's row: no control on it, and the same words whatever the toggle says. */
@@ -32,6 +33,7 @@ function References(): JSX.Element {
   return (
     <>
       <Drawer title="Set it in your shell, as the lab does">
+        <p>Deployment reference only: this simulation never runs these, and setting the variable does not test the managed key.</p>
         <p>WSL/Bash:</p>
         <pre className="l21-json">{SHELL_COMMANDS.bash}</pre>
         <p>PowerShell:</p>
@@ -65,7 +67,7 @@ export function LaunchPreview(): JSX.Element {
 
   return (
     <div className="l21-sim l21-launch" data-sim="launch-preview">
-      <h3>Spec Kit launch preview</h3>
+      <h3>Tool approval: Spec Kit launches Copilot per stage</h3>
       <div className="l21-actions">
         <button type="button" className="l21-btn" aria-pressed={mode === "zero"} onClick={flip}>
           {ENV_ZERO}
@@ -78,6 +80,7 @@ export function LaunchPreview(): JSX.Element {
       <p className="l21-launch-status" data-grants={String(view.grantsRequired)}>
         {view.status}
       </p>
+      {view.notice ? <p className="l21-notice">{view.notice}</p> : null}
       <BypassRow />
       <References />
     </div>

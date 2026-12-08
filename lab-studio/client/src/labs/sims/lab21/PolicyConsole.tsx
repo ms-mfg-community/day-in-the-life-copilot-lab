@@ -31,7 +31,7 @@ function OrgChoice({ org, onOrg }: { org: string; onOrg: (org: string) => void }
   const group = useId();
   return (
     <fieldset className="l21-org">
-      <legend>1 · Source organization (example)</legend>
+      <legend>1. Source org</legend>
       <div className="l21-choices">
         {SOURCE_ORGS.map((name) => (
           <label key={name} className="l21-choice">
@@ -99,11 +99,11 @@ export function PolicyConsole(): JSX.Element {
     <div className="l21-sim" data-sim="policy-console">
       <OrgChoice org={state.org} onOrg={(org) => move(selectOrg(state, org), `Source organization ${org}. Publish writes to ${publishPath(org)}.`)} />
       <div className="l21-stack">
-        <h3>2 · Example draft policy</h3>
+        <h3>2. Draft policy</h3>
         <DraftPanes state={state} onToggleEntry={toggleEntry} onLockdown={lockdown} />
       </div>
       <div className="l21-stack">
-        <h3>3 · Publish</h3>
+        <h3>3. Publish</h3>
         <Drawer title="Preview the file Publish writes">
           <p>
             To <code>{publishPath(state.org)}</code>:

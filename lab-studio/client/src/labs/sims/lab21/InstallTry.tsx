@@ -35,9 +35,9 @@ export function InstallTry({ state, onPick, onTry }: InstallTryProps): JSX.Eleme
   const selectId = useId();
   return (
     <div className="l21-stack">
-      <h3>4 · Install attempt</h3>
+      <h3>4. Install attempt</h3>
       <p>
-        Judged by what you published: <strong>{appliedSummary(state)}</strong>. Never by the draft.
+        Judged by what you published: <strong>{appliedSummary(state)}.</strong> Never by the draft.
       </p>
       <div className="l21-field">
         <label htmlFor={selectId}>Marketplace source</label>

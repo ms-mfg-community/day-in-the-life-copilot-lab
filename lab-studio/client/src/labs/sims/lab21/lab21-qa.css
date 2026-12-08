@@ -1,13 +1,37 @@
 /* ───────── Lab 21: the QA-boundary rehearsal. See lab21-base.css. ─────────
-   The agent's tools, the buttons, the last result, the fixture after the run and the eval's grade. Colour is never the only signal:
-   every result carries a glyph and a word (✓ ok, ✕ refused, ! a write outside the boundary), and an added file carries a + as well as
-   its border. Nothing here animates or transitions. */
+   The agent's tools, the buttons, the next-step line, the last result, the fixture after the run and the eval's grade. Colour is never the
+   only signal: every result carries a glyph and a word (✓ ok, ✕ refused, ! a write outside the boundary), and an added file carries a +
+   as well as its border. Nothing here animates or transitions. */
 
 .l21-sim .l21-agent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
   padding: 8px 10px;
   background: var(--paper);
   border: 1px solid var(--paper-edge);
   border-radius: 8px;
+}
+
+/* The reviewer's tools are a list, so the gap between items is the only separator: no comma sits between the names. */
+.l21-sim .l21-tools {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--paper-edge);
+}
+
+/* The next step, said beside the controls: the rehearsal's one line of guidance, shown only when it applies. */
+.l21-sim .l21-next {
+  padding: 6px 10px;
+  font-weight: 600;
+  background: var(--sim-soft);
+  border-left: 4px solid var(--sim);
+  border-radius: 0 8px 8px 0;
 }
 
 .l21-sim fieldset.l21-radios {

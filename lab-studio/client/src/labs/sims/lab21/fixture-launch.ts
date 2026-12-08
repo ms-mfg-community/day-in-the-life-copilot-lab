@@ -9,6 +9,9 @@
 export const ENV_VAR = "SPECKIT_COPILOT_ALLOW_ALL_TOOLS";
 export const ENV_ZERO = `${ENV_VAR}=0`;
 
+/** What the learner is asked to notice once the flag is gone: the flag moved, the managed key's row did not. */
+export const ZERO_NOTICE = "Notice: --yolo gone, Pending row unchanged.";
+
 /**
  * Each step runs `copilot -p … --agent speckit.<stem> --yolo` unless the variable is 0 (EPIC-001 section A.4). The prompt is the
  * epic's own ellipsis, and the stem is the workflow step's.

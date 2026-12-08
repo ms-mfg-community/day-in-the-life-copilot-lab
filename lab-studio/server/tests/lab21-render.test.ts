@@ -13,9 +13,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
  * What a signed-out learner meets on Lab 21's two steps, read off the rendered markup the way phase6-rendered renders every step
- * body: the privilege note first, then the figure, then the simulation, with the reference tables and the optional bench cards in
- * closed drawers. The measure that matters most to a learner at the ~454 px manual column is how much there is to read before
- * the interaction, so the visible words are counted here and held to the spec's budget.
+ * body: the privilege note first, then a short What/Why lead, then the figure, then the simulation, with the reference tables and
+ * the optional bench cards in closed drawers. The measure that matters most to a learner at the ~454 px manual column is how much
+ * there is to read before the interaction, so the visible words are counted here and held to the spec's budget.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -103,12 +103,14 @@ describe("the bundle step leads with the figure, then the load walk, the QA rehe
     expect(bundle.quiz).toBeFalsy();
   });
 
-  it("bundle.startsWithThePrivilegeNoteThenTheFigureThenTheSimulation", () => {
+  it("bundle.startsWithThePrivilegeNoteThenTheLeadThenTheFigureThenTheSimulation", () => {
     const markup = html(bundle.body);
 
     expect(markup.startsWith('<div class="note"><strong>Privilege and admin boundary.</strong>')).toBe(true);
     const note = markup.indexOf("</div>") + "</div>".length;
-    expect(markup.slice(note).startsWith('<figure class="kit-figure">'), "the Figure comes directly after the note").toBe(true);
+    const lead = /^<p>[\s\S]*?<\/p>/.exec(markup.slice(note))?.[0] ?? "";
+    expect(lead, "the visible lead comes directly after the note").not.toBe("");
+    expect(markup.slice(note + lead.length).startsWith('<figure class="kit-figure">'), "the Figure comes directly after the lead").toBe(true);
     const order = [
       '<figure class="kit-figure">',
       '<section class="sim-frame"',
