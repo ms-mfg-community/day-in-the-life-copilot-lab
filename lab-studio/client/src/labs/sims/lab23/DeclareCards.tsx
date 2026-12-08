@@ -52,6 +52,7 @@ export function ExtensionCard({ state, dispatch }: { state: DeclareState; dispat
   return (
     <section className="wfr-card" aria-labelledby={titleId}>
       <h3 id={titleId}>1 · Declare: the extension</h3>
+      <p>Declaring makes the two commands available. It places nothing.</p>
       <p className="wfr-label">extension.yml, trimmed</p>
       <pre className="wfr-pre" data-wfr-dcl="manifest">
         {manifestRows(state).map((row, i) => (
@@ -84,6 +85,7 @@ export function PlaceCard({ state, dispatch }: { state: DeclareState; dispatch: 
   return (
     <section className="wfr-card" aria-labelledby={titleId}>
       <h3 id={titleId}>2 · Place: the overlay</h3>
+      <p>Add overlay registers where the commands and their gates go. Resolve previews the result without running anything.</p>
       <p className="wfr-label">
         Extension {EXTENSION_ID}: {state.installed ? "✓ added" : "not added yet"}
       </p>

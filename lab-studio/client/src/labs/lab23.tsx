@@ -57,6 +57,9 @@ export const lab23: Lab = {
       simCompletes: true,
       body: (
         <>
+          {/* The Lab 24 sentence is the one correction to this note: Lab 24 routes review requests with a CODEOWNERS fixture
+              and records decisions in PR reviews or comments, and sets up neither branch protection nor required code-owner
+              approval. Everything else in the note is as it shipped. */}
           <Note>
             <strong>Privilege and admin boundary.</strong> Resolving an overlay
             needs no admin rights. Here it runs in a browser simulation, and
@@ -66,8 +69,17 @@ export const lab23: Lab = {
             commands to an authenticated Copilot CLI coding agent. And a gate is
             a local pause that records a choice, not who made it, so a durable
             gate in production needs a repository admin to set branch protection
-            and <code>CODEOWNERS</code> rules (Lab 24 builds those).
+            and <code>CODEOWNERS</code> rules. Lab 24 does not configure branch
+            protection or enforce required code-owner approval: it uses a{" "}
+            <code>CODEOWNERS</code> fixture to route review requests and records
+            gate decisions in PR reviews or comments.
           </Note>
+          <p>
+            <strong>What:</strong> Register two commands and resolve where they
+            and their review stops fit. <strong>Why:</strong> Review proposed
+            scope before writing a spec and finished work before closing,
+            without changing the base workflow.
+          </p>
           <Figure
             figure={TRACK5_FIGURES.lab23}
             caption="The 10-step overlaid workflow, the gate pause in state.json, and the reject–fix–resume loop."
@@ -75,23 +87,43 @@ export const lab23: Lab = {
           <SimFrame
             title="Declare the stages, then place them"
             completesStep="lab23/overlay"
-            intro="Where would you stop to review an epic and the implementation? Declare two stages, place them, and watch six steps become ten."
           >
             <DeclareAndPlace />
           </SimFrame>
-          <Drawer title="Reference: why declare, then place">
+          <Drawer title="Why this matters">
             <p>
-              Spec Kit&apos;s base workflow runs{" "}
-              <code>
-                specify → review-spec → plan → review-plan → tasks → implement
-              </code>{" "}
-              and stops: no epic framing before <code>specify</code>, no QA gate
-              after <code>implement</code>. Add them without forking core. An{" "}
-              <strong>extension</strong> declares the commands, and each
-              command&apos;s middle segment must equal <code>extension.id</code>.
-              An <strong>overlay</strong> that <code>extends: speckit</code>{" "}
-              places them: its anchors must name <strong>base</strong> steps, and
-              edits that share an anchor apply in authoring order.
+              Where would you stop to review an epic and the implementation?
+              Declare two stages, place them, and watch six steps become ten.
+            </p>
+            <p>
+              Two new commands, two new gates. Nothing in core changes. You
+              never edit the base workflow.
+            </p>
+            <p>
+              Declaring makes the commands available. Adding the overlay
+              registers their placement. Resolve previews the result without
+              running it. A command that doesn&apos;t exist can&apos;t be placed
+              in a workflow.
+            </p>
+            <p>
+              The command name must match <code>extension.id</code> at
+              installation; a shortened epic name is refused at{" "}
+              <code>specify extension add --dev</code>.
+            </p>
+            <p>
+              Both front insertions use <code>specify</code> and both rear
+              insertions use <code>implement</code>: sibling edits sharing an
+              anchor apply in authoring order. <code>review-epic</code> anchors
+              on <code>specify</code>, not on the newly inserted{" "}
+              <code>epic</code>.
+            </p>
+            <p>
+              Read the base/overlay tags to see which of the ten steps came from
+              the base workflow and which from the overlay.
+            </p>
+            <p>
+              The map tells you where the workflow stops; the runner lets you
+              decide what happens there.
             </p>
           </Drawer>
           <BenchDrawer>
@@ -130,8 +162,15 @@ export const lab23: Lab = {
               <code>on_reject: retry</code> to <code>rework</code> on a gate:{" "}
               <code>resolve</code> still passes, because it checks anchors only,
               and <code>run</code> refuses it. Insert the card again to put the
-              file back. The next step&apos;s <strong>Try a broken overlay</strong>{" "}
-              tab runs the same three stages in the browser.
+              file back.
+            </p>
+            <p>
+              Two boundaries. The next step&apos;s{" "}
+              <strong>Try a broken overlay</strong> tab runs the same three
+              stages in the browser, including Add, which Insert for me skips:
+              it places the finished file without checking it. And the browser
+              runner is a separate rehearsal: it starts again at epic with the
+              same run ID and does not continue the run parked here.
             </p>
           </BenchDrawer>
         </>
@@ -144,16 +183,60 @@ export const lab23: Lab = {
       quiz: true,
       body: (
         <>
+          <p>
+            <strong>What:</strong> Approve three gates, reject review-qa, fix
+            the work outside the run, Refresh QA, then resume.{" "}
+            <strong>Why:</strong> Before your first click, compare QA evidence
+            and run position; fresh evidence is not approval. Afterward, open
+            the drill: can Resolve pass while Run refuses?
+          </p>
           <SimFrame title="Run the workflow, then break the overlay">
             <Rehearsal />
           </SimFrame>
+          <Drawer title="Why this matters">
+            <p>Compare the run before and after each action:</p>
+            <ul>
+              <li>
+                Reject changes the run&apos;s status and the recorded choice.
+                The run is parked, not lost, at index 9 (review-qa). A gate
+                cannot send work back to an earlier stage.
+              </li>
+              <li>
+                The sample fix changes the work, and Refresh QA changes the QA
+                report. Neither changes the run&apos;s position, and the
+                virtual <code>state.json</code> does not change. Fix the
+                artifact, then resume and answer again.
+              </li>
+              <li>
+                Resume changes the status from paused to running and asks
+                review-qa again at the same position. Only an explicit Approve
+                completes the run.
+              </li>
+            </ul>
+            <p>
+              Numbers are <code>current_step_index</code>, from 0. The base
+              gates list no policy, so this rehearsal uses the documented
+              default, <code>abort</code>.
+            </p>
+            <p>
+              A gate records a choice, not an approver. Get the changed spec or
+              plan reviewed outside the run, for example on its PR, before you
+              resume. <code>state.json</code> shows the choice, not who made it.
+            </p>
+            <p>
+              Add, Resolve and Run validate different things. The first refusal
+              comes at Add for a dotted ID, at Resolve for an anchor on an
+              inserted step, and at Run for <code>on_reject: rework</code>. Run
+              all three, in that order, before you believe an overlay works.
+            </p>
+          </Drawer>
           <Quiz
             stepKey="lab23/caveats"
-            question="In the runner you reject review-qa, apply the sample fix, refresh QA and press Resume. What stays unchanged?"
+            question="You reject review-qa, apply the sample fix, refresh QA and press Resume. What stays unchanged?"
             options={[
-              "The QA verdict: the refreshed qa-review.md still shows the old unmet evidence until the gate is approved",
-              "The earlier gates: resume sends the run back to review-epic, so review-spec and review-plan ask again",
-              "The run ID, the step index and the gate: review-qa asks again on the same run, and nothing is approved for you",
+              "The old QA verdict and its unmet evidence",
+              "The paused status of this run in state.json",
+              "The run ID, step index and review-qa gate",
             ]}
             correct={2}
             explain="Fixing and refreshing QA update qa-review.md outside the run and leave state.json unchanged. Resume changes status from paused to running, keeps run 7996baf9, review-qa and step index 9, and asks you to answer the gate again."
