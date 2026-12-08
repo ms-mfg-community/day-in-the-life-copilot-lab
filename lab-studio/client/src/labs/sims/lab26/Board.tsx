@@ -1,5 +1,5 @@
 import { useReducer } from "react";
-import { useSim } from "../../kit";
+import { Drawer, useSim } from "../../kit";
 import { Controls, FixtureDetails, RowList, Source, Todo } from "./BoardParts.js";
 import { boardReducer, initialBoard, isComplete, type BoardAction } from "./board-state.js";
 import { messageOf, viewOf } from "./board-view.js";
@@ -42,10 +42,29 @@ export function Board(): JSX.Element {
         </p>
       ) : null}
       <RowList view={view} act={act} />
-      <p className="brd-bundled" data-brd="bundled">
-        computeReadiness, filterByLabel and escapeHtml are the bundled example, not your workspace code. Open and Closed
-        are filterByState, which the shipped board lacks until you add it.
+      <p className="brd-bundled-cue" data-brd="bundled">
+        A bundled example, not your workspace code.
       </p>
+      <Drawer title="Why this matters">
+        <p className="brd-bundled">
+          computeReadiness, filterByLabel and escapeHtml are the bundled example, not your workspace code. Open and Closed
+          are filterByState, which the shipped board lacks until you add it.
+        </p>
+        <p>
+          A canvas is an interactive side-panel surface that stays open and re-renders as state changes instead of
+          printing another chat message. The fixture here is a real, frozen snapshot of EPIC-001 issues paired with
+          illustrative PR, check, and workflow run details.
+        </p>
+        <p>
+          Readiness means an open issue whose every dependency is closed. Under Open, #53 is ready even though closed
+          #52 is hidden, while #59 stays blocked by #53.
+        </p>
+        <p>
+          Lab Studio renders fixture strings as text, while the inspector shows why a real HTML renderer always escapes
+          untrusted text before it reaches an HTML string. In the real lab, you implement <code>filterByState</code> to
+          return only issues matching a given state, wire the handler to call it, and re-render.
+        </p>
+      </Drawer>
       <FixtureDetails board={view.board} />
     </div>
   );

@@ -108,6 +108,42 @@
   white-space: nowrap;
 }
 
+/* ── In Dev status header (Labs 26–27 preview pass) ─────────────────────────── */
+
+.manual .in-dev-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 3px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6b4e06;
+  background: var(--sim-soft);
+  border: 1px solid rgba(184, 134, 15, 0.55);
+  border-left: 4px solid var(--sim);
+  border-radius: 6px;
+}
+
+.manual .in-dev-pill {
+  display: inline-block;
+  padding: 1px 7px;
+  margin-right: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6b4e06;
+  background: var(--sim-soft);
+  border: 1px solid rgba(184, 134, 15, 0.55);
+  border-radius: 99px;
+  vertical-align: baseline;
+}
+
 /* ── Drawer and BenchDrawer ───────────────────────────────────────────────────
    Native <details>, so the base look is the manual's own (styles.css: ".manual details"). A bench drawer is
    dashed, the studio's mark for "optional", and it is dashed in the border and not only in the colour. */
