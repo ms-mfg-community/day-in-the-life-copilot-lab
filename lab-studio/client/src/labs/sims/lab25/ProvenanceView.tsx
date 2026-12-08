@@ -8,7 +8,8 @@ import "./timeline.css";
 /**
  * The provenance preset's rows: one feature's union timeline in time order, a key to highlight, the what-if that hides the span key,
  * and under the timeline the evidence for the key in view. It renders a result that console-state.ts computed and decides nothing.
- * Records are listed under the day they fall on, so a row carries only the time of day.
+ * Records are listed under the day they fall on, so a row carries only the time of day. The note that the canonical query is a
+ * union, not a join, heads the drawer of earlier records, where it costs the step no words until a learner opens them.
  */
 
 const fileName = (path: string): string => path.split("/").pop() ?? path;
@@ -131,9 +132,6 @@ export function ProvenanceView({
   return (
     <div className="qc-view" data-qc-view="provenance" data-key-hidden={result.spanKeyHidden}>
       <h3 className="qc-h">provenance, {result.feature} (UTC)</h3>
-      <p className="qc-why" data-qc="union-note">
-        The canonical query is a union grouped by CorrelationKey, not a four-way join.
-      </p>
       <ChoiceSet label="Highlight a key">
         {result.keys.map((key) => (
           <Choice key={key} pressed={selected === key} onPress={() => onKey(key)} accessibleName={key}>
@@ -153,6 +151,9 @@ export function ProvenanceView({
       ) : null}
       {earlier.length > 0 ? (
         <Drawer title={`Earlier records (${earlier.length})`}>
+          <p className="qc-why" data-qc="union-note">
+            The canonical query is a union grouped by CorrelationKey, not a four-way join.
+          </p>
           <Timeline records={earlier} selected={selected} />
         </Drawer>
       ) : null}
