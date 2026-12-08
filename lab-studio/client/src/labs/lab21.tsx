@@ -68,17 +68,58 @@ export const lab21: Lab = {
             against <code>--yolo</code> needs OS admin or MDM, because it writes
             the machine-level managed-settings file.
           </Note>
+          <p>
+            Compare reviews; delete/restore the reviewer file. File presence
+            can&apos;t prove code stays untouched.
+          </p>
           <Figure
             figure={TRACK5_FIGURES.lab21}
-            caption="Recorded: source org and policy files → marketplace and telemetry gate → local dry-run and QA boundary."
+            caption="source org and policy files; marketplace and telemetry gate; local dry-run and QA boundary."
           />
           <SimFrame
-            title="Role bundle"
+            title="Bundle"
             completesStep="lab21/bundle"
             intro="Walk one turn, compare verdict-only vs extra-write QA, then Delete/Restore."
           >
             <BundleSim />
           </SimFrame>
+          <Drawer title="Why this matters">
+            <div style={WRAP}>
+              <p>The caption&apos;s three zones are a recorded overview.</p>
+              <p>
+                The QA reviewer compares work with intent;
+                &quot;the reviewer does not silently fix the diff.&quot;
+              </p>
+              <p>
+                With Matches no skill, instructions still load while the skill
+                does not auto-load. Rules that must apply to every relevant turn
+                belong in instructions, not in an optional skill:
+                &quot;Put rules here when they must apply to every relevant
+                turn.&quot;
+              </p>
+              <p>
+                A refused Try Edit does not prove that no other write is
+                possible. &quot;Its only sanctioned write is{" "}
+                <code>qa-boundary/write_verdict</code>&quot;; &quot;Because{" "}
+                <code>execute</code> can still write files, the boundary is
+                checked by behavior.&quot; That is why the replayed{" "}
+                <code>evidence.log</code> write fails the evaluation even
+                though the verdict is well formed.
+              </p>
+              <p>
+                Keep three results apart: the simulated result here, the
+                pending live release check, and the optional bench&apos;s
+                one-file check. The evaluation &quot;is a release check, not
+                runtime prevention.&quot;
+              </p>
+              <p>
+                File presence is not behavior. The dry-run checks that
+                &quot;every agent and skill declared in{" "}
+                <code>manifest.yaml</code> exists.&quot; It does not prove the
+                review boundary.
+              </p>
+            </div>
+          </Drawer>
           <Drawer title="Reference: the three roles, their tools and the QA boundary">
             <div style={WRAP}>
               <p>
@@ -161,7 +202,7 @@ export const lab21: Lab = {
         <>
           <SimFrame
             title="AI Controls: managed settings"
-            intro="Publish, try internal vs unreviewed, remove one before and after publishing, then test []. Last, flip the Spec Kit launch toggle below."
+            intro="Publish, compare internal and unreviewed sources, test a removal before and after publishing, then publish [] and flip the Spec Kit launch toggle. Registration isn't permission; the published allowlist decides."
           >
             <PolicyConsole />
             <LaunchPreview />
@@ -177,6 +218,39 @@ export const lab21: Lab = {
             correct={0}
             explain="Registration and enablement are not permission: [] admits none while both maps stay unchanged."
           />
+          <Drawer title="Why this matters">
+            <div style={WRAP}>
+              <p>
+                Three keys, three jobs: register a marketplace, enable a
+                plugin, permit a source. The keys are a &quot;named-object
+                map,&quot; a &quot;boolean map,&quot; and an &quot;array of
+                marketplace objects.&quot; &quot;Only the sources in the array
+                are permitted.&quot;
+              </p>
+              <p>
+                Publishing <code>[]</code> refuses even the internal source
+                while both maps stay unchanged: neither registration nor
+                enablement overrides <code>[]</code>. &quot;There is no
+                documented first-party-marketplace exemption&quot;; under{" "}
+                <code>[]</code>, &quot;don&apos;t expect users to install from
+                any marketplace.&quot;
+              </p>
+              <p>
+                Local YAML &quot;isn&apos;t the centrally enforced marketplace
+                setting.&quot; The real setting is{" "}
+                <code>copilot/managed-settings.json</code> in the selected
+                source org&apos;s <code>.github-private</code>.
+              </p>
+              <p>
+                Connection to Step 1: permission to install from a source is
+                not permission for a running agent to use a tool. A tools list
+                &quot;restricts which tools an agent can see; it doesn&apos;t
+                approve them.&quot; The launch setting is &quot;a deliberate
+                safe default, not a claim that the product interaction is
+                resolved.&quot; The managed-key test remains pending.
+              </p>
+            </div>
+          </Drawer>
           <Drawer title="Reference: load modes, telemetry and --yolo guard">
             <div style={WRAP}>
               <p>

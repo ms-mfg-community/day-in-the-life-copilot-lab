@@ -97,7 +97,7 @@ export function PreflightPanel({ onInteract }: { onInteract?: () => void } = {})
       <p className="l21-proves" data-ok={String(result.ok)}>
         {result.ok ? (
           <>
-            <strong>What ok=true proves:</strong> the dry-run found the files the manifest names. It does not install, publish or sign anything, and it does not prove how an agent behaves.
+            <strong>What ok=true proves:</strong> the dry-run found the files the manifest names. It does not install, publish or sign anything, and does not prove how an agent behaves.
           </>
         ) : (
           <>

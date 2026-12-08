@@ -34,7 +34,7 @@ const STATUSES: readonly Status[] = ["approve", "pass"];
 function ToolLine(): JSX.Element {
   return (
     <p className="l21-agent">
-      <code>{REVIEWER}</code> tools:{" "}
+      <code>{REVIEWER}</code>:{" "}
       {QA_TOOLS.map((tool, at) => (
         <Fragment key={tool}>
           {at > 0 ? ", " : null}

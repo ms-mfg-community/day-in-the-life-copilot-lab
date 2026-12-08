@@ -331,8 +331,12 @@ test('lab21.A2.theFigureEnlargesReadableAtDesktopSizeEscClosesItAndTheTextDescri
   const bench = watchBench(page);
   const figure = page.locator('figure.kit-figure');
   assert.equal(await figure.count(), 1);
-  assert.equal(await page.locator('.manual .note').first().evaluate((note) => note.nextElementSibling === document.querySelector('figure.kit-figure')), true,
-    'the figure comes directly after the privilege note');
+  const privilegeNote = page.locator('.manual .note').first();
+  assert.equal(await privilegeNote.evaluate((note) => note.nextElementSibling?.tagName), 'P', 'the visible lead comes directly after the privilege note');
+  assert.equal(await privilegeNote.evaluate((note) => note.nextElementSibling?.nextElementSibling === document.querySelector('figure.kit-figure')), true,
+    'the figure comes directly after the visible lead');
+  assert.equal(await figure.evaluate((element) => element.nextElementSibling?.matches('section.sim-frame') ?? false), true,
+    'the simulation comes directly after the figure');
   const caption = await figure.locator('figcaption').innerText();
   for (const zone of ['source org and policy files', 'marketplace and telemetry gate', 'local dry-run and QA boundary']) {
     assert.ok(caption.includes(zone), `the caption names "${zone}"`);
