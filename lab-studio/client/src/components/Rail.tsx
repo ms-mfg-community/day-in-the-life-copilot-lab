@@ -8,6 +8,7 @@ export function Rail(): JSX.Element {
   const progress = useStudio((s) => s.progress);
   const navigate = useStudio((s) => s.navigate);
   const resetProgress = useStudio((s) => s.resetProgress);
+  const sessionMeta = useStudio((s) => s.sessionMeta);
 
   return (
     <aside className="rail" aria-label="Lab navigation">
@@ -103,11 +104,25 @@ export function Rail(): JSX.Element {
               )
             )
               return;
-            void api.resetSandbox().then(() => {
-              resetProgress();
-              void refreshTree();
-              window.location.reload();
-            });
+            // A signed-out visitor to the hosted studio, or one who has not started a workspace, has no bench session and no
+            // workspace files: the reset request is refused, and this browser's progress is cleared all the same. A running
+            // workspace that fails to reset keeps the progress and says why.
+            void api
+              .resetSandbox()
+              .then(
+                () => true,
+                (error: Error) => {
+                  if (!sessionMeta) return true;
+                  window.alert(`The workspace could not be reset: ${error.message}`);
+                  return false;
+                },
+              )
+              .then((reset) => {
+                if (!reset) return;
+                resetProgress();
+                void refreshTree();
+                window.location.reload();
+              });
           }}
         >
           reset workspace
