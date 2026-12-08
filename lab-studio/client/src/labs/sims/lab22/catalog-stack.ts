@@ -21,9 +21,10 @@ import { line, type ExitCode, type OutLine } from "./out-line.js";
  * How Spec Kit finds its preset catalogs, and what `specify preset search` and `specify preset add <id>` do with them. Pure:
  * a catalog config in, the active catalogs and what a command prints out.
  *
- *  - Spec Kit returns the FIRST source that exists: the SPECKIT_PRESET_CATALOG_URL variable, then the project's
- *    .specify/preset-catalogs.yml, then the user's, then the built-in stack. They never merge, so a project file that lists only
- *    the org's catalog leaves community out entirely.
+ *  - Spec Kit uses the FIRST source that supplies a valid, nonempty catalog list: the SPECKIT_PRESET_CATALOG_URL variable, then the
+ *    project's .specify/preset-catalogs.yml, then the user's, then the built-in stack. They never merge, so a project file that
+ *    lists only the org's catalog leaves community out entirely. A file that exists but holds `catalogs: []` supplies nothing and
+ *    falls through to the user's file or the built-ins; both project files this simulation shows are valid and nonempty.
  *  - Search and add read every active catalog. A catalog whose URL does not answer is skipped without a word.
  *  - A preset found in a discovery-only catalog (`install_allowed: false`) is refused by ID and pointed at `--from`, and the
  *    simulation adds what the lab says the refusal means: the archive goes through review first. An ID no active catalog lists
@@ -74,8 +75,8 @@ export interface Layer {
 }
 
 /**
- * The four sources in the order Spec Kit tries them. With no project config the built-in stack is the first that exists. Once
- * the project's file exists it is, and the user file and the built-ins are never read.
+ * The four sources in the order Spec Kit tries them. With no project config the built-in stack is the first with a catalog list.
+ * Once the project's file holds one it is, and the user file and the built-ins are never read.
  */
 export function precedence(config: ConfigName): readonly Layer[] {
   const project = config !== "builtin";
@@ -135,6 +136,13 @@ export function projectYaml(config: ConfigName): readonly YamlLine[] | null {
   ];
 }
 
+/**
+ * What the closed disclosure around the project's file is called. The org-only file is named as that; the re-declared one by the
+ * setting the lesson turns on, so the discovery-only setting is still in view while the whole file, with its added lines marked,
+ * is one click away.
+ */
+export const YAML_TITLES = { org: "Org-only YAML", redeclared: "YAML: community install_allowed: false" } as const;
+
 // ── search and add, on any stack ───────────────────────────────────────────────
 
 export interface Hit {
@@ -193,6 +201,19 @@ export interface CommandOutput {
   readonly catalog: string | null;
   /** A sentence of the simulation's own, not the command's, that says what the output cannot. */
   readonly note: string | null;
+}
+
+/** What the closed disclosure around a refusal's second line is called. */
+export const CLI_DETAIL_TITLE = "CLI detail";
+
+/**
+ * A refusal prints two lines. The first is the one the lesson turns on: discovery-only, and the exit code under it. The second
+ * offers `--install-allowed` or `--from` "directly", which the review note answers, so it is kept whole and in order but one
+ * click away. Every other output is shown in full.
+ */
+export function splitRows(output: CommandOutput): { readonly shown: readonly OutLine[]; readonly detail: readonly OutLine[] } {
+  const at = output.outcome === "refused" ? 1 : output.rows.length;
+  return { shown: output.rows.slice(0, at), detail: output.rows.slice(at) };
 }
 
 export const SEARCH_COMMAND = `specify preset search ${SAMPLE_QUERY}`;

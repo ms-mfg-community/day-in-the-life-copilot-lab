@@ -68,18 +68,61 @@ export const lab22: Lab = {
             org-wide <code>SPECKIT_PRESET_CATALOG_URL</code> policy on managed
             runners and developer workstations.
           </Note>
+          <p className="step-lead">
+            <strong>What you&apos;ll do:</strong> Switch one template&apos;s
+            layers, then remove and restore <code>{"{CORE_TEMPLATE}"}</code>,
+            the slot for inserting the base plan, reinstalling each time.{" "}
+            <strong>Why it matters:</strong> Shared presets change defaults
+            without editing built-ins, but the chain alone doesn&apos;t prove
+            there&apos;s usable text.
+          </p>
           <Figure
             figure={TRACK5_FIGURES.lab22}
-            caption="The lab's capture: the four-layer resolution stack, catalog governance, and bundle validation. This step uses the first."
+            caption="Capture: four-layer resolution stack, catalog governance, bundle validation."
           />
-          <SimFrame
-            title="Composition explorer"
-            completesStep="lab22/preset"
-            intro="Switch layers to see which one wins, then break the plan wrapper and repair it."
-          >
+          <SimFrame title="Composition explorer" completesStep="lab22/preset">
             <Composition />
           </SimFrame>
-          <Drawer title="Reference: the four layers and the four strategies">
+          <Drawer title="Why this matters">
+            <ul>
+              <li>
+                <strong>What a preset is.</strong> A preset is a reusable set of
+                template defaults. “Teams copy it into their repos.” The
+                maintenance problem is drifting copies; shared customization
+                belongs above core.
+              </li>
+              <li>
+                <strong>Per-template precedence.</strong> “Every file resolves
+                independently through four layers” and “A preset is a default,
+                not enforcement.” A Plan override need not change Spec.
+              </li>
+              <li>
+                <strong>Replace, wrap, append, prepend.</strong> Compare
+                replace, wrap, append and prepend using the simulation&apos;s
+                previews. <code>{"{CORE_TEMPLATE}"}</code> supplies the
+                insertion point: “that&apos;s where the lower layer gets
+                substituted”. A chain is not proof of output: “Read the
+                warnings, not the chain.”
+              </li>
+              <li>
+                <strong>Source versus installed copy.</strong> Editing the
+                source wrapper alone leaves the installed result intact;
+                reinstall to apply it. In the real lab, each source edit is
+                followed by a remove → add <code>--dev</code> → resolve cycle,
+                not an in-place update.
+              </li>
+              <li>
+                <strong>Three different questions (optional bench).</strong>{" "}
+                File Verify, resolve warnings, and offline manifest validation
+                answer three different questions. Verify checks saved files,
+                strategy strings, and the token; it does not resolve templates.
+                Offline validation “skips reference resolution and checks the
+                manifest&apos;s structure instead”. The optional bench&apos;s
+                bundle success is not proof that the referenced components are
+                available or installed.
+              </li>
+            </ul>
+            <h3>Reference: the four layers and the four strategies</h3>
             <p>
               Forking Spec Kit to customize templates turns every upstream
               release into a merge conflict. Instead, Spec Kit resolves each
@@ -112,15 +155,24 @@ export const lab22: Lab = {
           </Drawer>
           <BenchDrawer>
             <p>
-              The same checks on the signed-in bench, where every command prints
-              SIM-tagged output. Author the Contoso preset manifest and its
-              wrapped plan template with the two cards, then run the commands:
-              they list the preset, resolve the plan template, list the
-              catalogs, and validate the bundle offline, which prints two
-              notices before the valid line. To break the wrap, delete{" "}
+              On the signed-in bench every command prints SIM-tagged output.
+              Author the Contoso preset manifest and its wrapped plan template
+              with the two cards, then run the commands. The first two check the
+              preset you wrote: they list it and resolve its plan template. The
+              last two are separate simulated checks: they list the catalogs and
+              validate the bundle offline, which prints two notices before the
+              valid line. To break the wrap, delete{" "}
               <code>{"{CORE_TEMPLATE}"}</code> from the saved plan template and
               run them again: the chain stays, and the warnings print with it.
               Insert the card again to restore it.
+            </p>
+            <p>
+              The manifest also names two more templates,{" "}
+              <code>templates/spec-template.md</code> and{" "}
+              <code>templates/tasks-governance.md</code>. The two cards do not
+              create them and these simulated commands do not look for them; a
+              real <code>specify preset add --dev</code> copies both from{" "}
+              <code>labs/fixtures/lab22/contoso-sdd/templates/</code>.
             </p>
             <p>
               Verify, below the step, is a two-file check: both files are saved,
@@ -159,6 +211,12 @@ export const lab22: Lab = {
       quiz: true,
       body: (
         <>
+          <p className="step-lead">
+            <strong>What you&apos;ll do:</strong> Check what init installed,
+            then switch catalogs and try installing by ID.{" "}
+            <strong>Why it matters:</strong> Exit 0 can hide a skipped preset;
+            discovery isn&apos;t permission.
+          </p>
           <SimFrame title="Green exit, nothing installed">
             <GreenExit />
           </SimFrame>
@@ -176,7 +234,55 @@ export const lab22: Lab = {
             correct={0}
             explain="File replaces the built-ins: community is gone, not found."
           />
-          <Drawer title="Reference: traps, files">
+          <Drawer title="Why this matters">
+            <ul>
+              <li>
+                <strong>Two projects side by side.</strong> In{" "}
+                <code>demo/</code>, init reports <code>exit 0</code> and{" "}
+                <code>Project ready.</code> while the installed list is empty (
+                <code>No presets installed.</code>); the catalog exercise runs
+                in a separate sample project that already has a preset. A
+                successful process is not proof the desired preset landed:
+                “That is a warning, not an error.” and “Check{" "}
+                <code>specify preset list</code> after init if you passed{" "}
+                <code>--preset</code>.”
+              </li>
+              <li>
+                <strong>Archive versus ID.</strong> An archive is installed
+                after init: “To install from a URL, do it{" "}
+                <strong>after</strong> init”. The corrected{" "}
+                <code>cd demo</code> / <code>specify preset add --from …</code>{" "}
+                command is shown, not run. An ID is installed through the active
+                catalogs, so the same ID can behave differently under different
+                catalogs.
+              </li>
+              <li>
+                <strong>Pick one source, don&apos;t merge sources.</strong>{" "}
+                Source order is <code>env → project → user → built-ins</code>:
+                pick one source, don&apos;t merge sources. “It does not merge.”
+                The first config source with a valid, nonempty catalog list
+                supplies the stack; an existing file holding{" "}
+                <code>catalogs: []</code> falls through to the next source.
+                Community must be declared again if the project still wants it.
+              </li>
+              <li>
+                <strong>Same ID, two outcomes: predict first.</strong> Same ID,
+                different active catalogs: not found means no active source
+                lists this ID; refused means the source listed it but denied
+                installation. Before you answer the quiz, predict which outcome
+                each catalog configuration gives.
+              </li>
+              <li>
+                <strong>Review redirect versus URL firewall.</strong> The
+                discovery-only setting (community{" "}
+                <code>install_allowed: false</code>) “is a catalog-ID
+                restriction and review redirect”, which is different from a URL
+                firewall. “discover widely and install narrowly.” A missing ID
+                and a discoverable-but-refused ID are different outcomes;
+                neither is an archive approval.
+              </li>
+            </ul>
+            <h3>Reference: traps, files</h3>
             <p>
               Four operational traps in Spec Kit cost platform teams hours if they
               are not taught explicitly:
@@ -187,8 +293,10 @@ export const lab22: Lab = {
                 <code>specify init --integration copilot</code> writes{" "}
                 <code>.github/skills/speckit-*/SKILL.md</code> (hyphenated slash
                 commands in VS Code, and skills-mode prompts when Spec Kit
-                dispatches CLI steps, leaving <code>.github/agents/</code> empty).
-                Pass <code>--integration-options=&quot;--commands&quot;</code> to
+                dispatches CLI steps) and does not create{" "}
+                <code>.github/agents/</code> on a fresh project. The{" "}
+                <code>--commands</code> layout does: pass{" "}
+                <code>--integration-options=&quot;--commands&quot;</code> to
                 write <code>.github/agents/speckit.&lt;cmd&gt;.agent.md</code>{" "}
                 custom agents for Copilot CLI&apos;s <code>/agent</code> picker
                 and <code>--agent</code> flag.
@@ -203,8 +311,9 @@ export const lab22: Lab = {
                 <code>specify preset add --from &lt;url&gt;</code>.
               </li>
               <li>
-                <strong>Catalog config replaces defaults:</strong> creating{" "}
-                <code>.specify/preset-catalogs.yml</code> replaces the built-in{" "}
+                <strong>Catalog config replaces defaults:</strong> a project{" "}
+                <code>.specify/preset-catalogs.yml</code> with a valid, nonempty{" "}
+                <code>catalogs:</code> list replaces the built-in{" "}
                 <code>default</code> + <code>community</code> stack entirely —
                 re-declare <code>community</code> with{" "}
                 <code>install_allowed: false</code> so discovery still works while
@@ -219,11 +328,14 @@ export const lab22: Lab = {
               </li>
             </ul>
             <p>
-              Spec Kit looks for catalogs in this order and uses the first that
-              exists: <code>SPECKIT_PRESET_CATALOG_URL</code>, the project&apos;s{" "}
+              Spec Kit looks for catalogs in this order and uses the first
+              source that supplies a valid, nonempty catalog list:{" "}
+              <code>SPECKIT_PRESET_CATALOG_URL</code>, the project&apos;s{" "}
               <code>.specify/preset-catalogs.yml</code>,{" "}
               <code>~/.specify/preset-catalogs.yml</code>, then the built-in{" "}
-              <code>default</code> + <code>community</code> stack.
+              <code>default</code> + <code>community</code> stack. A file that
+              exists but holds <code>catalogs: []</code> replaces nothing: the
+              search falls through to your user config or the built-ins.
             </p>
             <p>What the simulations label, leave out or word differently:</p>
             <ul>
@@ -240,10 +352,10 @@ export const lab22: Lab = {
                 from your own search results.
               </li>
               <li>
-                The refusal is Spec Kit 1.0.12&apos;s own words, which the bench
-                prints too. The figure words it a little differently. The review
-                note under it is the lab&apos;s, from §22.6 and its figure, not
-                Spec Kit&apos;s.
+                The refusal is the pinned Spec Kit release&apos;s own words,
+                which the bench prints too. The figure words it a little
+                differently. The review note under it is the lab&apos;s, from
+                §22.6 and its figure, not Spec Kit&apos;s.
               </li>
               <li>
                 Both outputs are abridged: init also prints a progress checklist
@@ -257,6 +369,12 @@ export const lab22: Lab = {
               <li>
                 The YAML excerpt leaves out each entry&apos;s{" "}
                 <code>description</code> line; the whole file is below.
+              </li>
+              <li>
+                The strip&apos;s heading, <em>First existing wins</em>, holds for
+                the two project files shown here because each holds a valid,
+                nonempty <code>catalogs:</code> list; a file holding{" "}
+                <code>catalogs: []</code> would fall through instead.
               </li>
             </ul>
             <Snippet title="labs/fixtures/lab22/preset-catalogs.yml">

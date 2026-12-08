@@ -405,8 +405,8 @@ describe("the green-exit drill's markup", () => {
 
 describe("the step leads with the interaction", () => {
   const words = (): number => wordCount(visibleText(htmlOf(step.body)));
-  const catalogWords = (scene: CatalogScene): number => wordCount(plain(catalogHtml(scene)));
-  const greenWords = (stage: 0 | 1 | 2 | 3): number => wordCount(plain(greenHtml(stage)));
+  const catalogWords = (scene: CatalogScene): number => wordCount(visibleText(catalogHtml(scene)));
+  const greenWords = (stage: 0 | 1 | 2 | 3): number => wordCount(visibleText(greenHtml(stage)));
 
   it("words.theFirstView.staysWithinTheBudget", () => {
     expect(words(), `the step shows ${words()} words before anything is opened`).toBeLessThanOrEqual(250);

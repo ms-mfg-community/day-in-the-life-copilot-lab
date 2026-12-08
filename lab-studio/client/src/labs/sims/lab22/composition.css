@@ -287,6 +287,13 @@
   color: var(--ink-soft);
 }
 
+/* The two panels a jump scrolls to (Inspect result and Show plan layers) stop a little below the top edge, so the focus ring, which
+   reaches 5px outside the box, is not clipped there and the stop does not depend on a sub-pixel of the layout above. */
+.comp .comp-result,
+.comp .comp-set {
+  scroll-margin-top: 8px;
+}
+
 .comp .comp-result:focus-visible,
 .comp .comp-set:focus-visible {
   outline: 3px solid var(--live-deep);

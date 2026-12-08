@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useSim } from "../../kit";
-import { ExitChip, OutRows } from "./CatalogParts.js";
+import { Disclosure, ExitChip, OutRows } from "./CatalogParts.js";
 import {
+  COMMAND_NOTES_TITLE,
   INIT_STEPS,
   initAnnouncement,
   initBlocks,
   initialInit,
   reduceInit,
+  splitNotes,
   stepState,
   type InitBlock,
   type InitScene,
@@ -20,7 +22,10 @@ import "./green-exit.css";
  * the step's SimFrame, which owns Reset and the live region. Nothing is fetched: the repair is the form to run, shown and not run.
  */
 
-/** A step's output: its rows, the exit code it ended with, and the lesson it ends on. The repair has no exit: it was not run. */
+/**
+ * A step's output: its rows, the exit code it ended with, and the lesson it ends on. The repair has no exit: it was not run. Its
+ * two notes sit in a closed disclosure after its commands, so the target and both commands stay on screen.
+ */
 const BLOCK_LABELS: Readonly<Record<InitBlock["id"], string>> = {
   init: "Output of specify init",
   list: "Output of specify preset list",
@@ -28,6 +33,7 @@ const BLOCK_LABELS: Readonly<Record<InitBlock["id"], string>> = {
 };
 
 function BlockView({ block }: { block: InitBlock }): JSX.Element {
+  const { shown, notes } = splitNotes(block);
   return (
     <div className="cat-blk" role="group" data-block={block.id} aria-label={BLOCK_LABELS[block.id]}>
       {block.heading ? (
@@ -35,7 +41,12 @@ function BlockView({ block }: { block: InitBlock }): JSX.Element {
           {block.heading}
         </div>
       ) : null}
-      <OutRows rows={block.rows} />
+      <OutRows rows={shown} />
+      {notes.length > 0 ? (
+        <Disclosure title={COMMAND_NOTES_TITLE}>
+          <OutRows rows={notes} />
+        </Disclosure>
+      ) : null}
       {block.exit === null ? null : <ExitChip code={block.exit} />}
       {block.verdict ? (
         <div className="cat-verdict" data-cat="verdict">

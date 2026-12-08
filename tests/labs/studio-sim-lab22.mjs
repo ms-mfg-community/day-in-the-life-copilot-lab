@@ -648,7 +648,7 @@ test('A2.1 the figure sits after the privilege note, names its panels, and Enlar
   assert.equal(await figure.count(), 1);
   const order = await page.evaluate(() =>
     [...document.querySelector('.manual-inner > h1 + div').children].map((el) => el.className.split(' ')[0] || el.tagName.toLowerCase()));
-  assert.deepEqual(order.slice(0, 3), ['note', 'kit-figure', 'sim-frame']);
+  assert.deepEqual(order.slice(0, 4), ['note', 'step-lead', 'kit-figure', 'sim-frame']);
   const caption = await figure.locator('figcaption .kit-figure-cap').innerText();
   for (const panel of ['four-layer resolution stack', 'catalog governance', 'bundle validation']) assert.ok(caption.includes(panel), `the caption names ${panel}`);
   const image = figure.locator('img');
