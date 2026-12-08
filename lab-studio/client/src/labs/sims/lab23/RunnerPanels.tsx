@@ -139,8 +139,8 @@ export function StateBox({ state }: { state: RunnerState }): JSX.Element {
 export function RequiredLines(): JSX.Element {
   return (
     <ul className="wfr-rules">
-      <li>A changed spec or scope needs review elsewhere, for example on its PR, before you resume.</li>
-      <li>A local gate records a choice, not an identity: state.json shows the choice, not who made it.</li>
+      <li>A changed spec or scope needs review elsewhere before resuming.</li>
+      <li>A local gate records a choice, not an identity.</li>
     </ul>
   );
 }

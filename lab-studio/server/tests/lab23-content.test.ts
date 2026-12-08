@@ -94,18 +94,23 @@ describe("Lab 23's steps keep their identity and say what they are now", () => {
 });
 
 describe("step 1: the figure, then the simulation, then the reference, then the optional bench", () => {
-  it("step1.order.isThePrivilegeNoteThenTheFigureThenTheSimulationThenTheDrawers", () => {
+  it("step1.order.isThePrivilegeNoteThenTheLeadThenTheFigureThenTheSimulationThenTheDrawers", () => {
     const markup = html(steps[0]?.body);
 
     expect(markup.startsWith('<div class="note"><strong>Privilege and admin boundary.</strong>')).toBe(true);
+    const lead = markup.indexOf("<p><strong>What:</strong>");
     const figure = markup.indexOf('<figure class="kit-figure">');
     const frame = markup.indexOf('class="sim-frame"');
-    const reference = markup.indexOf("Reference: why declare, then place");
+    const reference = markup.indexOf("<summary>Why this matters</summary>");
     const bench = markup.indexOf("bench-drawer");
-    expect(markup.slice(markup.indexOf("</div>") + "</div>".length).startsWith('<figure class="kit-figure">')).toBe(true);
+    const afterNote = markup.slice(markup.indexOf("</div>") + "</div>".length);
+    expect(afterNote.startsWith("<p><strong>What:</strong>")).toBe(true);
+    expect(afterNote.slice(afterNote.indexOf("</p>") + "</p>".length).startsWith('<figure class="kit-figure">')).toBe(true);
+    expect(lead).toBeLessThan(figure);
     expect(figure).toBeLessThan(frame);
     expect(frame).toBeLessThan(reference);
     expect(reference).toBeLessThan(bench);
+    expect(markup).not.toContain("Reference: why declare, then place");
   });
 
   it("step1.figure.isTheLabs23CaptureWithTheThreeThingsItShowsInItsCaption", () => {
@@ -199,11 +204,14 @@ describe("step 2: the rehearsals, then the quiz that completes the step", () => 
     expect(markup).toContain("Run next step");
   });
 
-  it("step2.instructions.theRunnerTabCarriesItsOwnAndTheFrameHasNoIntroThatWouldDescribeOnlyOneTab", () => {
+  it("step2.instructions.theLeadComesFirstOutsideTheFrameAndTheFrameHasNoIntroThatWouldDescribeOnlyOneTab", () => {
     const markup = html(steps[1]?.body);
+    const lead = /^<p>([\s\S]*?)<\/p>/.exec(markup)?.[1] ?? "";
 
     expect(markup).not.toContain('class="sim-intro"');
-    expect(plain(markup)).toContain("Approve three gates, reject review-qa, fix the work outside the run, then resume the same gate.");
+    expect(plain(lead)).toBe(
+      "What: Approve three gates, reject review-qa, fix the work outside the run, Refresh QA, then resume. Why: Before your first click, compare QA evidence and run position; fresh evidence is not approval. Afterward, open the drill: can Resolve pass while Run refuses?",
+    );
   });
 
   it("step2.quiz.asksWhatStaysUnchangedWhenARejectedRunResumes", () => {

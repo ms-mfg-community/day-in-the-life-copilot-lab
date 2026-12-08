@@ -67,9 +67,6 @@ export function Rehearsal(): JSX.Element {
     <div className="wfr-rehearsal">
       <TabStrip tab={tab} onChoose={setTab} idOf={idOf} />
       <div role="tabpanel" id={idOf("run", "panel")} aria-labelledby={idOf("run", "tab")} hidden={tab !== "run"}>
-        <p className="wfr-prompt">
-          Approve three gates, reject review-qa, fix the work outside the run, then resume the same gate.
-        </p>
         <WorkflowRunner />
       </div>
       <div role="tabpanel" id={idOf("drill", "panel")} aria-labelledby={idOf("drill", "tab")} hidden={tab !== "drill"}>

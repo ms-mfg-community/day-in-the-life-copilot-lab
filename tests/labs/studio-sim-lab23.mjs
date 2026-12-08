@@ -411,7 +411,19 @@ test('a2.figure.sitsAfterThePrivilegeNoteAndEnlargeEscAndTheTextDescriptionAllWo
   const figure = page.locator('figure.kit-figure');
   assert.equal(await figure.count(), 1);
   assert.match(await page.locator('.manual .note').first().innerText(), /^Privilege and admin boundary\./);
-  assert.equal(await page.locator('.manual .note + figure.kit-figure').count(), 1, 'the figure comes straight after the privilege note');
+  // The step reads: privilege note, visible lead, figure, simulation, closed "Why this matters" drawer, closed bench drawer.
+  const order = await page.evaluate(() =>
+    [...document.querySelector('.manual-inner > h1 + div').children].map((el) => {
+      if (el.matches('.note')) return 'note';
+      if (el.matches('figure.kit-figure')) return 'figure';
+      if (el.matches('section.sim-frame')) return 'simulation';
+      if (el.matches('details.bench-drawer')) return el.open ? 'bench (open)' : 'bench';
+      if (el.matches('details.kit-drawer')) return `${el.querySelector('summary').textContent.trim()}${el.open ? ' (open)' : ''}`;
+      return el.tagName.toLowerCase();
+    }),
+  );
+  assert.deepEqual(order, ['note', 'p', 'figure', 'simulation', 'Why this matters', 'bench'], 'note, visible lead, figure, simulation, Why this matters, bench');
+  assert.match(await page.locator('.manual .note + p').innerText(), /^What: .+ Why: /s, 'the visible lead comes straight after the privilege note');
   assert.match(await figure.locator('figcaption').innerText(), /The 10-step overlaid workflow, the gate pause in state\.json, and the reject–fix–resume loop\./);
 
   await figure.scrollIntoViewIfNeeded();
