@@ -413,6 +413,34 @@ test('rail.browser.aResetRefusedWithAServerErrorAfterSessionMetadataFailedKeepsP
   assert.equal(await page.evaluate(() => window.qaSamePage), true, 'the page must not reload');
 });
 
+test('rail.browser.aResetServerErrorDuringStartupKeepsProgressWhenTheWorkspaceIsReachable', async () => {
+  const file = 'qa-reset-during-startup.txt';
+  const content = 'an edit in a workspace that is still reachable';
+  const written = await context.request.put(`${base}/api/sandbox/file`, {
+    headers: { Origin: base }, data: { path: file, content },
+  });
+  assert.equal(written.status(), 200);
+  let resetAttempted = false;
+  // The opening metadata request stalls, but a later read can reach the real workspace.
+  await page.route('**/api/session/meta', (route) => resetAttempted ? route.continue() : undefined);
+  await page.route(resetEndpoint, (route) => {
+    resetAttempted = true;
+    return route.fulfill({ status: 500, json: { error: 'Internal Server Error' } });
+  });
+  const metaAsked = page.waitForRequest('**/api/session/meta');
+  await page.reload();
+  await metaAsked;
+  const before = await progress();
+  assert.equal(before['lab01/marketplace'], true);
+
+  const reset = await clickResetAcceptingDialogs();
+  assert.equal(reset.first, 'alert');
+  assert.match(reset.dialogs[1].message, /^The workspace could not be reset: /);
+  assert.deepEqual(await progress(), before);
+  assert.match(await firstTrackProgress().innerText(), /^1\//);
+  assert.equal(await workspaceFile(file), content);
+});
+
 test('rail.browser.aVisitorWhoseWorkspaceIsNotStartedHasProgressClearedWithoutAnAlert', async () => {
   // The studio says outright that there is no workspace (409), as it does for a signed-in visitor who has not started one.
   const notStarted = (route) => route.fulfill({ status: 409, json: { error: 'Start your personal lab workspace first.' } });
