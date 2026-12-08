@@ -107,7 +107,7 @@ function OnFile({ view, act }: { view: ApprovalsView; act: Act }): JSX.Element {
         · round <span data-apv="round">{summary.round}</span>
       </p>
       <p className="apv-qa-link" data-apv="qa-decision">
-        Record 5 (<code>casey-qa</code>, <code>CHANGES_REQUESTED</code>) is the one valid QA rejection — rework starts from it.
+        Record 5 (<code>casey-qa</code>, <code>CHANGES_REQUESTED</code>) is the one valid QA rejection.
       </p>
       <details className="l24-more apv-more">
         <summary>Records on file</summary>

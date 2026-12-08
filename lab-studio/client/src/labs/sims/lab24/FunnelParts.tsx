@@ -54,7 +54,7 @@ export function Controls({ state, act }: { state: FunnelState; act: Act }): JSX.
     <div className="fun-controls">
       <div className="fun-group" role="group" aria-label="Stage event">
         <span className="fun-label" aria-hidden="true">
-          Stage event
+          Stage
         </span>
         <div className="fun-choices">
           {STAGES.map((stage) => (
@@ -69,7 +69,7 @@ export function Controls({ state, act }: { state: FunnelState; act: Act }): JSX.
       </div>
       <div className="fun-group" role="group" aria-label="Events in this push">
         <span className="fun-label" aria-hidden="true">
-          Events in this push
+          Event count
         </span>
         <div className="fun-choices">
           <Choice label="One" pressed={!state.replay} onChoose={() => act({ type: "replay", on: false })} />

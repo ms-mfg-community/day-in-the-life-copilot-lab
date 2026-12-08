@@ -354,7 +354,7 @@ describe("lab24/funnel counts the real QA decision, then supersedes T014, before
     expect(frame.indexOf('class="l24 apv"')).toBeGreaterThan(-1);
     expect(frame.indexOf('class="l24 rwk"')).toBeGreaterThan(frame.indexOf('class="l24 apv"'));
     expect(quizAt).toBeGreaterThan(markup.indexOf("</section>"));
-    expect(markup.indexOf("Reference: funnel sandwich, rework branches, live setup")).toBeGreaterThan(quizAt);
+    expect(markup.indexOf("Why this matters")).toBeGreaterThan(quizAt);
   });
 
   it("body.theSimulationOpensWithTheQuestionThenTheRuleThenTheAttemptsAndTheCount", () => {
@@ -407,8 +407,7 @@ describe("lab24/funnel counts the real QA decision, then supersedes T014, before
 
   it("body.theReferenceDrawer.keepsTheFunnelSandwichTheApprovalChecksAndTheReworkBranchesClosed", () => {
     const markup = html(step(FUNNEL).body);
-    const drawer =
-      /<details class="kit-drawer"><summary>Reference: funnel sandwich, rework branches, live setup<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+    const drawer = /<details class="kit-drawer"><summary>Why this matters<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
 
     expect(drawer).toContain("the deterministic funnel sandwich");
     expect(drawer).toContain("<code>review-qa</code>");
