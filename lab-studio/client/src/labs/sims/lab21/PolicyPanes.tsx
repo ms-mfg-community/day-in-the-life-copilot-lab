@@ -1,13 +1,13 @@
 import { useId, type ReactNode } from "react";
-import { EXAMPLE_MANAGED_SETTINGS, KEY_SHAPES, type MarketplaceKey } from "./fixture-policy";
+import { EXAMPLE_MANAGED_SETTINGS, KEY_JOBS, type MarketplaceKey } from "./fixture-policy";
 import { allowlistText, draftSettings, type ConsoleState } from "./policy";
 import "./lab21-base.css";
 import "./lab21-console.css";
 
 /**
- * The three marketplace keys of the draft, side by side with the shape the lab gives each: a named-object map, a boolean map and an
- * array. Only the array has controls. The two maps are the example's, so nothing the learner does changes them: that is the point of
- * the `[]` criterion (registration and enablement stay exactly as they were).
+ * The three marketplace keys of the draft, side by side, each headed by the one job it does: registers a marketplace, enables a
+ * plugin, allows a source. Only the array has controls. The two maps are the example's, so nothing the learner does changes them:
+ * that is the point of the `[]` criterion (registration and enablement stay exactly as they were).
  */
 
 const EXAMPLE_REPOS: readonly string[] = EXAMPLE_MANAGED_SETTINGS.strictKnownMarketplaces.map((entry) => entry.repo);
@@ -18,7 +18,7 @@ function KeyPane({ name, wide, children }: { name: MarketplaceKey; wide?: boolea
     <div className={`l21-pane${wide ? " is-wide" : ""}`} role="group" aria-labelledby={headId} data-pane={name}>
       <div className="l21-pane-head">
         <code id={headId}>{name}</code>
-        <span className="l21-shape">{KEY_SHAPES[name]}</span>
+        <span className="l21-job">{KEY_JOBS[name]}</span>
       </div>
       {children}
     </div>

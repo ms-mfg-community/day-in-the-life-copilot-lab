@@ -14,7 +14,7 @@ const TOGGLES = [TURN_TOGGLE];
 export function LoadLifecycle({ onInteract }: { onInteract?: () => void } = {}): JSX.Element {
   return (
     <FlowStepper
-      title="Load order"
+      title="Load order (example)"
       nodes={NODES}
       order={LIFECYCLE_ORDER}
       toggles={TOGGLES}

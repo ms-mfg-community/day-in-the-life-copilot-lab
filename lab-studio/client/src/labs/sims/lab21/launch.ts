@@ -7,6 +7,7 @@ import {
   ENV_VAR,
   ENV_ZERO,
   GRANTS_REQUIRED,
+  ZERO_NOTICE,
 } from "./fixture-launch";
 
 /**
@@ -32,6 +33,8 @@ export interface LaunchView {
   readonly grantsRequired: boolean;
   /** One line on what that means for the step. */
   readonly status: string;
+  /** What to notice once the flag is gone, or null while it is still there. */
+  readonly notice: string | null;
   /** The sentence for the live region when the learner flips the toggle. */
   readonly announcement: string;
 }
@@ -49,6 +52,7 @@ export function launchView(mode: LaunchMode): LaunchView {
       yolo: false,
       grantsRequired: true,
       status: `${GRANTS_REQUIRED}.`,
+      notice: ZERO_NOTICE,
       announcement: `${ENV_ZERO}. ${BYPASS_FLAG} is gone from the launch command. ${GRANTS_REQUIRED}. ${BYPASS_KEY}: ${BYPASS_STATUS}.`,
     };
   }
@@ -59,6 +63,7 @@ export function launchView(mode: LaunchMode): LaunchView {
     yolo: true,
     grantsRequired: false,
     status: `${BYPASS_FLAG} is appended: a blanket approval for every step.`,
+    notice: null,
     announcement: `${ENV_VAR} is not set. The launch command ends with ${BYPASS_FLAG}, a blanket approval for every step.`,
   };
 }

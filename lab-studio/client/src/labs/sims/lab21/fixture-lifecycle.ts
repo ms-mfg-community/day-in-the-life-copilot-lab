@@ -36,7 +36,10 @@ export const LOAD_MODES: readonly LoadMode[] = [
 export const QA_SKILL = "qa-review";
 export const QA_TOOL_LIST = toolsOf(QA_REVIEWER).join(", ");
 
-/** What each node of the walk says, and its load mode as a short tag. */
+/**
+ * What each node of the walk says, and its load mode as a short tag. The last says why a skipped skill and an explicit one do not
+ * contradict each other: a reviewer who is selected still runs the skill, whether or not a turn matched it.
+ */
 export const NODE_COPY = {
   turn: {
     label: "Start turn",
@@ -51,13 +54,13 @@ export const NODE_COPY = {
   agent: {
     label: "Dispatch QA",
     tag: "dispatched",
-    detail: `The dispatcher selects ${QA_REVIEWER}, which runs ${QA_SKILL} explicitly. Tools: ${QA_TOOL_LIST}. No edit.`,
+    detail: `The dispatcher selects ${QA_REVIEWER}, which runs ${QA_SKILL} explicitly. Tools: ${QA_TOOL_LIST}. No edit. A selected reviewer still runs the skill.`,
   },
 } as const;
 
-/** The what-if: does this turn's wording match the QA skill's description? */
+/** The what-if: does this turn's wording match the QA skill's description? The label says what the switch tests: automatic loading. */
 export const TURN_COPY = {
-  label: "Turn",
+  label: "Auto-load",
   match: "Matches qa-review",
   miss: "Matches no skill",
 } as const;

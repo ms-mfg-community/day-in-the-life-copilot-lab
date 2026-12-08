@@ -1,7 +1,7 @@
 /* ───────── Lab 21: the Spec Kit launch preview. See lab21-base.css. ─────────
-   One toggle, the launch command, what that means for the step's tools, and the read-only managed-key row. The toggle is pressed or not
-   in its aria-pressed state and in the environment line beside it, and the status is a sentence, so colour is never the only signal.
-   Nothing here animates or transitions. */
+   One toggle, the launch command, what that means for the step's tools, the notice that asks the learner to see the managed-key row
+   stay put, and that read-only row. The toggle is pressed or not in its aria-pressed state and in the environment line beside it, and
+   the status is a sentence, so colour is never the only signal. Nothing here animates or transitions. */
 
 .l21-sim.l21-launch .l21-btn {
   max-width: 100%;
@@ -47,6 +47,15 @@
 .l21-sim .l21-launch-status[data-grants="true"] {
   background: var(--sim-soft);
   border-left-color: var(--l21-warn);
+}
+
+/* What to notice once the flag is gone: the managed key's row, just below, is the thing that does not move. */
+.l21-sim .l21-notice {
+  padding: 6px 10px;
+  font-weight: 600;
+  background: var(--sim-soft);
+  border-left: 4px solid var(--sim);
+  border-radius: 0 8px 8px 0;
 }
 
 .l21-sim .l21-bypass {

@@ -95,3 +95,14 @@ export const KEY_SHAPES = {
 } as const;
 
 export type MarketplaceKey = keyof typeof KEY_SHAPES;
+
+/**
+ * The one job each key does, which the console shows in each pane's head: the lab's example "registers the internal bundle
+ * marketplace, requires its plugin, and explicitly allows" the sources (21.3). Registering, enabling and allowing are three
+ * separate things, and only the last decides what Try install admits.
+ */
+export const KEY_JOBS: Readonly<Record<MarketplaceKey, string>> = {
+  extraKnownMarketplaces: "registers a marketplace",
+  enabledPlugins: "enables a plugin",
+  strictKnownMarketplaces: "allows a source",
+};

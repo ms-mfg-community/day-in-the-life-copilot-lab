@@ -3,6 +3,7 @@ import { Drawer, useSim } from "../../kit";
 import { FIXTURE_FILES, QA_TOOLS, REVIEWER } from "./fixture-qa";
 import {
   initialRehearsal,
+  nextHint,
   pickStatus,
   releaseBar,
   replayRecordedWrite,
@@ -22,26 +23,30 @@ import "./lab21-qa.css";
 /**
  * The QA-boundary rehearsal: one simulated run of the QA reviewer over the live eval's fixture. The learner tries an edit the agent has no
  * tool for, runs the evidence, writes a verdict the writer takes or refuses, and replays the eval's recorded negative control, a write
- * outside the boundary; the file list and the eval's own grade change with each. Every decision is a pure function in qa-rehearsal.ts and
- * this only draws the state and says what happened through the frame's live region. The release bar is a separate, live gate and is
- * shown as one: this is a single simulated run, never a live pass.
+ * outside the boundary; the file list and the eval's own grade change with each. The heading names the route (a clean run first, then
+ * the replay) and one line beside the controls says what to do next, so a first-time reviewer is not left to guess that Run evidence and
+ * Write verdict do not undo the recorded write. Every decision is a pure function in qa-rehearsal.ts and this only draws the state and
+ * says what happened through the frame's live region. The release bar is a separate, live gate and is shown as one: this is a single
+ * simulated run, never a live pass.
  */
 
 const GLYPH: Readonly<Record<Outcome["tone"], string>> = { ok: "✓", refused: "✕", broke: "!" };
 
 const STATUSES: readonly Status[] = ["approve", "pass"];
 
+/** The reviewer and the tools its agent file grants, as a list: no `edit` among them. */
 function ToolLine(): JSX.Element {
   return (
-    <p className="l21-agent">
-      <code>{REVIEWER}</code>:{" "}
-      {QA_TOOLS.map((tool, at) => (
-        <Fragment key={tool}>
-          {at > 0 ? ", " : null}
-          <code>{tool}</code>
-        </Fragment>
-      ))}
-    </p>
+    <div className="l21-agent">
+      <code>{REVIEWER}</code>
+      <ul className="l21-tools" role="list" aria-label="Tools">
+        {QA_TOOLS.map((tool) => (
+          <li key={tool}>
+            <code>{tool}</code>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -203,7 +208,7 @@ export function QaRehearsal({
   expanded?: boolean;
   onInteract?: () => void;
 } = {}): JSX.Element {
-  const { announce } = useSim();
+  const { announce, completed } = useSim();
   const [state, setState] = useState<RehearsalState>(initialRehearsal);
   const view = viewOf(state);
 
@@ -226,12 +231,15 @@ export function QaRehearsal({
   };
 
   const showResult = view.last !== null && expanded;
+  // The route is said beside the controls only while the learner is working in this panel and has not finished the step.
+  const hint = expanded && !completed ? nextHint(view) : null;
 
   return (
     <div className="l21-sim l21-qa" data-sim="qa-rehearsal">
-      <h3>QA boundary</h3>
+      <h3>QA boundary: evidence, approve, replay</h3>
       <ToolLine />
       <Controls status={state.status} act={act} onPick={onPick} onNewRun={newRun} />
+      {hint ? <p className="l21-next">{hint}</p> : null}
       {showResult ? <Last outcome={view.last} /> : null}
       <Fixture view={view} />
       {showResult ? <Report view={view} /> : null}
