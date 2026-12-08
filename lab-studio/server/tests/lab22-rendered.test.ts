@@ -123,6 +123,18 @@ describe("what the step holds, in order", () => {
     expect(at("</div>") < at('<figure class="kit-figure">') && at('<figure class="kit-figure">') < at('<section class="sim-frame"')).toBe(true);
   });
 
+  it("order.theLead.isSetApartFromTheFigureCaptionSoTheWordCounterDoesNotJoinTheirWords", () => {
+    // The counters read textContent, which puts no gap between adjacent elements: without this space the lead's last word and the
+    // caption's first are counted as one.
+    expect(html()).toMatch(/<p class="step-lead">[\s\S]*?<\/p> <figure class="kit-figure">/);
+  });
+
+  it("reference.theTieBreakBetweenPresets.isKeptInTheClosedDrawer", () => {
+    const drawer = /<details class="kit-drawer">([\s\S]*?)<\/details>/.exec(html())?.[1] ?? "";
+
+    expect(drawer).toContain("Priority defaults to <code>10</code>; lower numbers win, and ties break alphabetically by preset id.");
+  });
+
   it("order.theReferenceDrawer.comesAfterTheSimulationAndBeforeTheBench", () => {
     const reference = at("Reference: the four layers and the four strategies");
 
@@ -202,6 +214,19 @@ describe("the figure", () => {
   });
 });
 
+describe("what the privilege note tells a signed-out learner", () => {
+  const note = (): string => plain(/^<div class="note">([\s\S]*?)<\/div>/.exec(htmlOf(preset.body))?.[1] ?? "");
+
+  it("note.theBrowserSimulation.isSaidToExploreResolutionAndCatalogBehavior", () => {
+    expect(note()).toContain("This browser simulation explores resolution and catalog behavior;");
+  });
+
+  it("note.authoringTheFilesAndTheSimulatedBundleValidation.belongToTheOptionalBenchAndNotTheSimulation", () => {
+    expect(note()).toContain("authoring the files and the simulated bundle validation belong to the optional signed-in bench");
+    expect(note()).not.toContain("Here they run in a browser simulation");
+  });
+});
+
 describe("what the bench copy tells a learner", () => {
   const text = (): string => plain(htmlOf(preset.body));
 
@@ -251,6 +276,15 @@ describe("the explorer's markup", () => {
       "Illustrative extension",
       "Project override",
     ]);
+  });
+
+  it("explorer.theLayerHint.statesThePerTemplateRuleAndCuesOneComparisonAndNotTheTieBreak", () => {
+    const text = plain(explorer);
+
+    expect(text).toContain(
+      "A preset supplies defaults; each template resolves independently. Turn Project override on for plan-template, check spec-template is unchanged, then turn it off before the drill.",
+    );
+    expect(text).not.toContain("tie goes to the first id alphabetically");
   });
 
   it("explorer.theDrillMoves.areThreePlainButtonsThatAreNotToggles", () => {

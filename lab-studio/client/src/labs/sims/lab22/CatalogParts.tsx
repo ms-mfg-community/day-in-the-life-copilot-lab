@@ -1,13 +1,17 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import {
+  CLI_DETAIL_TITLE,
   CONFIG_NAMES,
   ELIDED,
+  YAML_TITLES,
   activeCatalogs,
   catalogLine,
   precedence,
   projectYaml,
   sourceLine,
   sourceOf,
+  splitRows,
+  stripCondition,
   type CommandName,
   type CommandOutput,
   type ConfigName,
@@ -34,6 +38,20 @@ export function OutRows({ rows }: { rows: readonly OutLine[] }): JSX.Element {
   );
 }
 
+/**
+ * A closed disclosure for the raw lines a learner reads after the evidence that stays on screen. It is a native <details>, so the
+ * keyboard (Enter and Space), the triangle and find-in-page work with no script. Its summary holds the title alone, so what a
+ * learner sees before opening is that title; what is inside is the same lines, whole, in the same order.
+ */
+export function Disclosure({ title, children }: { title: string; children: ReactNode }): JSX.Element {
+  return (
+    <details className="cat-disc">
+      <summary>{title}</summary>
+      {children}
+    </details>
+  );
+}
+
 /** The exit code a command ended with, as a word and a number, with a tick or a cross in front of it from the stylesheet. */
 export function ExitChip({ code }: { code: ExitCode }): JSX.Element {
   return (
@@ -43,15 +61,20 @@ export function ExitChip({ code }: { code: ExitCode }): JSX.Element {
   );
 }
 
-/** The four places Spec Kit looks for catalogs, in the order it looks, and which one is in force. */
+/**
+ * The four places Spec Kit looks for catalogs, in the order it looks, and which one is in force. Once a project file is in force
+ * the condition for a file to count sits under the strip, and the strip is described by it.
+ */
 export function Strip({ config }: { config: ConfigName }): JSX.Element {
   const labelId = useId();
+  const conditionId = useId();
+  const condition = stripCondition(config);
   return (
     <div className="cat-set">
       <span className="cat-label" id={labelId}>
         First existing wins
       </span>
-      <ol className="cat-strip" aria-labelledby={labelId} data-cat="strip">
+      <ol className="cat-strip" aria-labelledby={labelId} aria-describedby={condition ? conditionId : undefined} data-cat="strip">
         {precedence(config).map((layer) => (
           <li key={layer.id} data-layer={layer.id} data-state={layer.state} title={layer.name}>
             <span className="cat-layer">{layer.label}</span>
@@ -59,6 +82,11 @@ export function Strip({ config }: { config: ConfigName }): JSX.Element {
           </li>
         ))}
       </ol>
+      {condition ? (
+        <span className="cat-qual" id={conditionId} data-cat="strip-condition">
+          {condition}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -78,28 +106,32 @@ export function ConfigChoices({ config, onPick }: { config: ConfigName; onPick: 
 
 /**
  * The source in force and what it says: the project's file as the fixture has it, with the community entry marked as the part a
- * learner adds, or, with no file, the two built-in catalogs in a dashed box that is not a file.
+ * learner adds, or, with no file, the two built-in catalogs in a dashed box that is not a file. The file sits in a closed
+ * disclosure whose title names it, so the active source stays in view and the whole listing is one click away.
  */
 export function SourcePanel({ config }: { config: ConfigName }): JSX.Element {
   const yaml = projectYaml(config);
+  const title = config === "builtin" ? null : YAML_TITLES[config];
   return (
     <section className="cat-source" aria-label="Active catalog source" data-cat="source" data-source={sourceOf(config)}>
       <div className="cat-active" data-cat="source-line">
         {sourceLine(config)}
       </div>
-      {yaml ? (
-        <div className="cat-yaml" role="group" aria-label="preset-catalogs.yml" data-cat="yaml">
-          {yaml.map((row, i) => (
-            <code
-              key={`${i}-${row.text}`}
-              className="cat-yline"
-              data-entry={row.entry}
-              data-elided={row.text === ELIDED ? "true" : undefined}
-            >
-              {row.text}
-            </code>
-          ))}
-        </div>
+      {yaml && title ? (
+        <Disclosure title={title}>
+          <div className="cat-yaml" role="group" aria-label="preset-catalogs.yml" data-cat="yaml">
+            {yaml.map((row, i) => (
+              <code
+                key={`${i}-${row.text}`}
+                className="cat-yline"
+                data-entry={row.entry}
+                data-elided={row.text === ELIDED ? "true" : undefined}
+              >
+                {row.text}
+              </code>
+            ))}
+          </div>
+        </Disclosure>
       ) : (
         <ul className="cat-builtins" data-cat="builtins">
           {activeCatalogs(config).map((catalog) => (
@@ -123,16 +155,23 @@ export function CommandButtons({ onRun }: { onRun: (command: CommandName) => voi
   );
 }
 
-/** What the last command prints under the config in force. A found search is shown as sample rows, not as a made-up transcript. */
+/**
+ * What the last command prints under the config in force. A found search is shown as sample rows, not as a made-up transcript.
+ * A refusal's second raw line sits in a closed disclosure, between the first line and the exit code, so the exit code and the
+ * review note keep their places. Before any command the panel holds the first move and, from the built-ins, the moves after it.
+ */
 export function OutputPanel({
   output,
   rerun,
   idle,
+  plan = null,
 }: {
   output: CommandOutput | null;
   rerun: string | null;
   idle: string;
+  plan?: string | null;
 }): JSX.Element {
+  const { shown, detail } = output ? splitRows(output) : { shown: [], detail: [] };
   return (
     <section
       className="cat-out"
@@ -156,7 +195,12 @@ export function OutputPanel({
               <span className="cat-chip">{hit.installAllowed ? "install allowed" : "discovery only"}</span>
             </div>
           ))}
-          <OutRows rows={output.rows} />
+          <OutRows rows={shown} />
+          {detail.length > 0 ? (
+            <Disclosure title={CLI_DETAIL_TITLE}>
+              <OutRows rows={detail} />
+            </Disclosure>
+          ) : null}
           <ExitChip code={output.exit} />
           {output.note ? (
             <div className="cat-note" data-cat="note">
@@ -165,9 +209,16 @@ export function OutputPanel({
           ) : null}
         </>
       ) : (
-        <div className="cat-row" data-tone="dim">
-          {idle}
-        </div>
+        <>
+          <div className="cat-row" data-tone="dim">
+            {idle}
+          </div>
+          {plan ? (
+            <div className="cat-plan" data-cat="plan">
+              {plan}
+            </div>
+          ) : null}
+        </>
       )}
     </section>
   );

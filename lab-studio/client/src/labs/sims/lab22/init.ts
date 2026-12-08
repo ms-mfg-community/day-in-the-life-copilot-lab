@@ -95,6 +95,18 @@ const repairBlock = (): InitBlock => ({
   verdict: null,
 });
 
+/** What the closed disclosure around the repair's two notes is called. */
+export const COMMAND_NOTES_TITLE = "Command notes";
+
+/**
+ * The repair's two dim rows say what its commands are not doing, so they are kept whole and in order but one click away, and the
+ * target and both commands stay on screen. The dim rows of the other blocks are the elision marker, which stays where it is.
+ */
+export function splitNotes(block: InitBlock): { readonly shown: readonly OutLine[]; readonly notes: readonly OutLine[] } {
+  if (block.id !== "repair") return { shown: block.rows, notes: [] };
+  return { shown: block.rows.filter((row) => row.tone !== "dim"), notes: block.rows.filter((row) => row.tone === "dim") };
+}
+
 /** Every step done so far, in order. */
 export function initBlocks(scene: InitScene): readonly InitBlock[] {
   return [initBlock, listBlock, repairBlock].slice(0, scene.stage).map((make) => make());
