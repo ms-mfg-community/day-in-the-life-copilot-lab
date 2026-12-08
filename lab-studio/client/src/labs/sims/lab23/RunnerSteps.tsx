@@ -76,8 +76,7 @@ export function StepList({ state }: { state: RunnerState }): JSX.Element {
         ))}
       </ol>
       <p className="wfr-cap">
-        Numbers are <code>current_step_index</code>, from 0. The base gates list no policy, so this rehearsal
-        uses the documented default, <code>abort</code>.
+        Base gates: this rehearsal uses the documented default, <code>abort</code>.
       </p>
     </div>
   );

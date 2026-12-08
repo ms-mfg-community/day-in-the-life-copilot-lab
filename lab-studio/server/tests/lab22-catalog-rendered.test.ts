@@ -3,8 +3,9 @@ import { fileURLToPath } from "node:url";
 import { Children, Fragment, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { CONFIG_NAMES, REVIEW_NOTE, runCommand } from "../../client/src/labs/sims/lab22/catalog-stack.js";
+import { CONFIG_NAMES, REVIEW_NOTE, STRIP_CONDITION, runCommand } from "../../client/src/labs/sims/lab22/catalog-stack.js";
 import {
+  idlePlan,
   initialCatalog,
   reduceCatalog,
   type CatalogAction,
@@ -239,6 +240,39 @@ describe("the catalog simulation's markup", () => {
     expect(plain(catalogHtml(initialCatalog))).toContain("First existing wins");
   });
 
+  it("catalog.theStrip.saysWhichFilesCountOnceAProjectFileIsInForceAndIsDescribedByIt", () => {
+    for (const name of ["org", "redeclared"] as const) {
+      const html = catalogHtml(play(config(name)));
+      const describedBy = /<ol[^>]*aria-describedby="([^"]+)"/.exec(html)?.[1] ?? "";
+
+      expect(plain(html), name).toContain(STRIP_CONDITION);
+      expect(html, name).toContain(`<span class="cat-qual" id="${describedBy}"`);
+    }
+    expect(STRIP_CONDITION).toBe("Only a valid, nonempty catalogs list counts.");
+  });
+
+  it("catalog.theStrip.saysNothingAboutWhichFilesCountWhileThereIsNoFile", () => {
+    const html = catalogHtml(initialCatalog);
+
+    expect(plain(html)).not.toContain(STRIP_CONDITION);
+    expect(html).not.toContain("aria-describedby");
+  });
+
+  it("catalog.theFirstView.givesTheMovesAfterTheFirstSearchAndOnlyUntilACommandPrints", () => {
+    const plan = idlePlan("builtin") ?? "";
+
+    expect(plan).toBe("Next, before the quiz: Apply org-only config and try Install by ID, then Re-declare community and read the rerun of that same install.");
+    expect(plain(catalogHtml(initialCatalog))).toContain(plan);
+    expect(buttons(catalogHtml(initialCatalog)).map((b) => b.text).filter((label) => plan.includes(label)).sort()).toEqual([
+      "Apply org-only config",
+      "Install by ID",
+      "Re-declare community",
+    ]);
+    for (const scene of [play(run("search")), play(run("install")), play(config("org")), play(config("redeclared"))]) {
+      expect(catalogHtml(scene)).not.toContain('data-cat="plan"');
+    }
+  });
+
   it("catalog.theFirstView.showsTheBuiltInStackAsNotAFileAndCuesSearchingBuiltInsFirst", () => {
     const html = catalogHtml(initialCatalog);
 
@@ -405,8 +439,8 @@ describe("the green-exit drill's markup", () => {
 
 describe("the step leads with the interaction", () => {
   const words = (): number => wordCount(visibleText(htmlOf(step.body)));
-  const catalogWords = (scene: CatalogScene): number => wordCount(plain(catalogHtml(scene)));
-  const greenWords = (stage: 0 | 1 | 2 | 3): number => wordCount(plain(greenHtml(stage)));
+  const catalogWords = (scene: CatalogScene): number => wordCount(visibleText(catalogHtml(scene)));
+  const greenWords = (stage: 0 | 1 | 2 | 3): number => wordCount(visibleText(greenHtml(stage)));
 
   it("words.theFirstView.staysWithinTheBudget", () => {
     expect(words(), `the step shows ${words()} words before anything is opened`).toBeLessThanOrEqual(250);
@@ -427,6 +461,16 @@ describe("the step leads with the interaction", () => {
     const worst = words() - catalogWords(initialCatalog) - greenWords(0) + busiestCatalog + greenWords(3) + explained;
 
     expect(worst, `the busiest state of the step shows ${worst} words`).toBeLessThanOrEqual(250);
+  });
+
+  it("words.theBuiltInsRerunOfTheInstallWithTheRightAnswerExplained.staysWithinTheBudget", () => {
+    // The state the estimator above does not reach: the install read on the org-only file, then again once the built-ins are back,
+    // where their listing is on screen. It is the busiest the step gets, and it sits on the cap.
+    const rerun = catalogWords(play(config("org"), run("install"), config("builtin")));
+    const explain = elements(step.body).find((element) => typeof element.props.stepKey === "string")?.props.explain;
+    const worst = words() - catalogWords(initialCatalog) - greenWords(0) + rerun + greenWords(3) + wordCount(`✓ Right. ${String(explain)}`);
+
+    expect(worst, `the built-ins rerun shows ${worst} words`).toBeLessThanOrEqual(250);
   });
 
   it("words.theBudgetCounter.isLive", () => {

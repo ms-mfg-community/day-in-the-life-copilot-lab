@@ -104,7 +104,11 @@ export function MapCard({
         <p className="wfr-dcl-fact">
           Missing reviews: no epic gate before <code>specify</code>, and no QA gate after <code>implement</code>.
         </p>
-      ) : null}
+      ) : (
+        <p className="wfr-dcl-fact">
+          Now select <code>review-epic</code>: why does it anchor on <code>specify</code> and not on <code>epic</code>?
+        </p>
+      )}
       <p className="wfr-label" id={hintId}>
         Up and Down move between steps. Enter or Space shows a step&apos;s detail.
       </p>

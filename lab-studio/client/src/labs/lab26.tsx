@@ -51,12 +51,20 @@ export const lab26: Lab = {
             <code>dryRun: false</code> or <code>publish</code>) needs repository
             write permission and an authenticated <code>gh</code>.
           </Note>
+          <div className="in-dev-banner">
+            <strong>In Dev</strong>
+          </div>
+          <p>
+            <strong>What you&apos;ll do:</strong> Choose Open, Closed,
+            Adversarial; inspect #999. <strong>Why it matters:</strong> Spot
+            ready work; titles stay text, not code.
+          </p>
           <Figure
             figure={TRACK5_FIGURES.lab26}
             caption={
               <>
-                Display → action request → host → updated display. The host
-                checks the capability token at that boundary.
+                Display → action request → host → updated display. Host
+                boundary: capability token.
               </>
             }
           />
@@ -120,8 +128,9 @@ export const lab26: Lab = {
             </table>
             <p>
               <strong>Modes.</strong> <code>sdlc-board</code> opens on a frozen
-              fixture and needs no <code>gh</code> call. Live{" "}
-              <code>dispatch</code> and <code>publish</code> are explicit
+              fixture and needs no <code>gh</code> call. In Lab Studio there is
+              no Live control; switching to live mode is real-lab only, where
+              live <code>dispatch</code> and <code>publish</code> are explicit
               opt-ins (<code>dryRun: false</code>) that post to GitHub.{" "}
               <strong>Policy.</strong> The extension loads only where
               organization or enterprise policy allows project-scoped
@@ -131,10 +140,10 @@ export const lab26: Lab = {
           <BenchDrawer>
             <p>
               Needs GitHub sign-in and the workspace shell, not a Copilot
-              session. Complete the Lab 26 hands-on exercise by authoring the
-              state filter and HTML escaper module in the workspace; the Verify
-              card runs both functions against open and closed issues and
-              hostile HTML strings. Insert the card first:
+              session. Optional helper verification: author the state filter and
+              HTML escaper module in the workspace, then use the Verify card to
+              run both functions against open and closed issues and hostile HTML
+              strings. Insert the card first:
             </p>
             <FileCard
               path=".github/extensions/sdlc-filter/filter.mjs"
@@ -163,14 +172,39 @@ export const lab26: Lab = {
       quiz: true,
       body: (
         <>
+          <div className="in-dev-banner">
+            <strong>In Dev</strong>
+          </div>
           <p>
-            In <code>enterprise-sdlc-workbench</code>, the canvas iframe is
-            read-only: the extension host runs every action and checks a
-            per-instance capability token to confirm the request came from the
-            open panel. In <code>release-composer</code>,{" "}
-            <code>save_draft</code> updates a reversible local draft file, while{" "}
-            <code>publish</code> is a separate external GitHub write.
+            <strong>What you&apos;ll do:</strong> Decide why{" "}
+            <code>enterprise-sdlc-workbench</code> splits{" "}
+            <code>save_draft</code> (a reversible local draft) from{" "}
+            <code>publish</code> (a separate external GitHub write) and checks a
+            per-instance capability token. <strong>Why it matters:</strong>{" "}
+            Local edits stay reversible and closed panels cannot trigger writes.
           </p>
+          <Drawer title="Why this matters">
+            <p>
+              Just like #999 in the Step 1 board, the canvas iframe is read-only
+              HTML: the display shows escaped text, while the extension host
+              controls every real effect.
+            </p>
+            <p>
+              In <code>release-composer</code>, <code>save_draft</code> writes
+              only to the safe, reversible local filesystem so you can revise a
+              draft freely — a draft save never implies a publish. Dry-run
+              returns the issue comment it would post without calling{" "}
+              <code>gh</code>; publishing is a separate decision to post an
+              issue comment outside the workspace.
+            </p>
+            <p>
+              The host ties each capability token to the open canvas instance
+              and ends it as soon as the panel closes, rejecting any call that
+              does not present a valid token. That stops a stale or closed panel
+              from authorizing writes. The token is not transport encryption,
+              call scheduling, or blanket consent to publish.
+            </p>
+          </Drawer>
           <Drawer title="Reference: five workbench security invariants">
             <Snippet title="five canvas security invariants">{`1. Read-only iframe: all gh / dotnet calls run in the extension host, never in the page
 2. Capability token: mutating actions (dispatch, save_draft, publish) require window.CAPABILITY_TOKEN

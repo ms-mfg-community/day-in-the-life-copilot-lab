@@ -148,7 +148,7 @@ const wordCounts = (page) =>
   page.locator('.manual-inner').evaluate((root) => {
     const words = (text) => text.split(/\s+/).filter(Boolean).length;
     const of = (selector) => [...root.querySelectorAll(selector)].reduce((sum, element) => sum + words(element.innerText), 0);
-    const total = words(root.innerText) - of('.sim-live');
+    const total = words(root.innerText) - of('.sim-live') - of('.in-dev-pill');
     const diagram = of('figure.idg');
     const chrome = of('.eyebrow') + of('h1') + of('.verify-card') + of('.step-nav');
     const kit = of('.sim-head') + of('.sim-foot') + of('details.bench-drawer > summary');
@@ -887,7 +887,7 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
     summaries: [
       'Reference: rule matches',
       'Reference: full grader listing',
-      'Reference: why grade issued calls',
+      'Why this matters',
       'Optional · practice on the signed-in bench (Insert, Run it, Verify)',
     ],
     open: [false, false, false, false],
@@ -903,7 +903,7 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
   await rulesDrawer.locator('summary').click();
   assert.match(await rulesDrawer.locator('table').innerText(), /requiredAgents \/ forbiddenAgents/);
   assert.match(await rulesDrawer.locator('table').innerText(), /forbiddenArgSubstrings/);
-  const whyDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: why grade issued calls' });
+  const whyDrawer = page.locator('details.kit-drawer', { hasText: 'Why this matters' });
   await whyDrawer.locator('summary').click();
   assert.match(await whyDrawer.innerText(), /git -C "my repo" push/);
 

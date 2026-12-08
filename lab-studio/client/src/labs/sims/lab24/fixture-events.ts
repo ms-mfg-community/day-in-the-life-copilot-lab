@@ -5,7 +5,7 @@ import type { StageEvent } from "./route";
  * Each is what record-stage.mjs appends when a Spec Kit stage finishes; pushing the file is what notifies the next person.
  * lab24-fixture-parity.test.ts fails when this list drifts from the file.
  *
- * Note the last one: its key says rework/T016, as the fixtures do everywhere. The lab's animated figure labels the same task
+ * Note the last one: its key says rework/T016, as the fixtures do everywhere. The lab's figure labels the same task
  * implement/T016, which is the figure's slip, so the simulation follows the fixture.
  */
 export const STAGE_EVENTS: readonly StageEvent[] = [

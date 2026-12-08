@@ -430,10 +430,10 @@ test('cmdGuard.browser.aSessionThatWillNotStartSendsNothingMoreAndTheNoticeStays
   assert.equal(await notice.count(), 1, 'the notice stays, so the learner can try again');
 });
 
-// ── the Figure opens still, in the built studio ──────────────────────────────────────────────────────────────────────────
+// ── the Figure is a still picture, in the built studio ───────────────────────────────────────────────────────────────────
 // kit.spec.ts drives every behaviour of Figure on the kit's own test page. This is the one check on the built studio, where
-// Vite hashes the file names: both bundled copies are served, the figure opens on the still one, and Play animation swaps the
-// animated one in. Lab 22's first step holds a Figure. Nothing here reaches the bench, so it also runs against a hosted studio.
+// Vite hashes the file names: the figure shows the still copy, inline and enlarged, never the animated one, and offers no motion
+// control. Lab 22's first step holds a Figure. Nothing here reaches the bench, so it also runs against a hosted studio.
 
 const STILL_COPY = /lab22-speckit-org-catalog-still-[\w-]+\.svg$/;
 const ANIMATED_COPY = /lab22-speckit-org-catalog-(?!still-)[\w-]+\.svg$/;
@@ -444,39 +444,40 @@ const figureShows = (page, pattern) => page.waitForFunction(({ source }) => {
   return Boolean(image && image.complete && image.naturalWidth === 1600 && new RegExp(source).test(image.currentSrc));
 }, { source: pattern.source });
 
-test('figure.builtStudio.opensOnTheStillCopyAndPlayAnimationSwapsInTheAnimatedOne', async () => {
+/** Nothing in the figure, its open dialog included, offers to play or pause the picture, and nothing says why it cannot be played. */
+async function assertNoMotionControl(page, when) {
+  const figure = page.locator('figure.kit-figure');
+  assert.equal(await figure.getByRole('button', { name: /animation/i }).count(), 0, `no Play or Pause button ${when}`);
+  assert.equal(await figure.locator('.kit-figure-motion, .kit-figure-motion-note').count(), 0, `no motion control or reduced-motion note ${when}`);
+  assert.equal(await figure.getByText(/Reduced motion/).count(), 0, `nothing in the figure says "Reduced motion" ${when}`);
+}
+
+test('figure.builtStudio.showsTheStillCopyInlineAndEnlargedWithNoMotionControl', async () => {
   const page = await openStep(context, studio.base, { lab: 22, stepIdx: 0 });
   const image = page.locator('figure.kit-figure > img');
-  const play = page.getByRole('button', { name: 'Play animation', exact: true });
-  const pause = page.getByRole('button', { name: 'Pause animation', exact: true });
 
   await figureShows(page, STILL_COPY);
-  assert.match(await image.getAttribute('src'), STILL_COPY, 'the figure opens on its still copy');
-  assert.equal(await play.getAttribute('aria-pressed'), null, 'the label is the state, so there is no aria-pressed');
+  assert.match(await image.getAttribute('src'), STILL_COPY, 'the figure shows its still copy');
+  assert.doesNotMatch(await image.getAttribute('src'), ANIMATED_COPY, 'and never the animated one');
+  assert.deepEqual(await page.locator('figure.kit-figure figcaption > button').allInnerTexts(), ['Enlarge ⤢'], 'Enlarge is the only button in the caption');
+  await assertNoMotionControl(page, 'in the figure');
   await shot(page, 'kit-hotfix-figure-still.png');
 
-  await play.click();
-  await figureShows(page, ANIMATED_COPY);
-  assert.match(await image.getAttribute('src'), ANIMATED_COPY, 'Play animation swaps in the animated file');
-  assert.equal(await pause.getAttribute('aria-pressed'), null, 'the button now reads Pause animation, still with no aria-pressed');
-
-  await pause.click();
-  await figureShows(page, STILL_COPY);
-  await play.waitFor();
-  assert.equal(await pause.count(), 0, 'Pause animation puts the still copy back, and the button reads Play animation again');
+  await page.locator('figure.kit-figure').getByRole('button', { name: 'Enlarge ⤢', exact: true }).click();
+  const enlarged = page.locator('dialog.kit-dialog[open] .kit-viewport img');
+  await enlarged.waitFor();
+  assert.match(await enlarged.getAttribute('src'), STILL_COPY, 'the enlarged picture is the still copy too');
+  await assertNoMotionControl(page, 'in the enlarged view');
 });
 
-test('figure.builtStudio.underReducedMotionItStaysStillAndTheToggleGivesWayToANote', async () => {
+test('figure.builtStudio.underReducedMotionItIsTheSameStillPictureWithNoNoteAndNoToggle', async () => {
   const reduced = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   try {
     const page = await openStep(reduced, studio.base, { lab: 22, stepIdx: 0 });
-    const note = page.locator('figure.kit-figure .kit-figure-motion-note');
-    await note.waitFor();
 
-    assert.equal(await note.innerText(), 'Reduced motion is on, so the figure stays still.');
-    assert.equal(await page.getByRole('button', { name: /^(Play|Pause) animation$/ }).count(), 0, 'there is no toggle to press');
     await figureShows(page, STILL_COPY);
     assert.match(await page.locator('figure.kit-figure > img').getAttribute('src'), STILL_COPY);
+    await assertNoMotionControl(page, 'under reduced motion');
     await shot(page, 'kit-hotfix-figure-reduced-motion.png');
   } finally {
     await reduced.close();

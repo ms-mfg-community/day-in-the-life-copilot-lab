@@ -24,6 +24,15 @@ import "./lab21-preflight.css";
  * (Windows, macOS) the import `./Preflight` would resolve to `preflight.ts` before it ever found a `.tsx`.
  */
 
+/** The mark beside a found file: a drawn tick, not a typed character, so it is a picture with the name "found" and not another word. */
+function Tick(): JSX.Element {
+  return (
+    <svg className="l21-tick" role="img" aria-label="found" viewBox="0 0 12 12" focusable="false">
+      <path d="M2 6.5 5 9.5 10 3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function KindRowView({ row }: { row: KindRow }): JSX.Element {
   return (
     <li className="l21-kind" data-kind={row.kind}>
@@ -37,13 +46,7 @@ function KindRowView({ row }: { row: KindRow }): JSX.Element {
             <li key={entry.path} data-found={String(entry.found)}>
               <code>{entry.path}</code>
               <span className="l21-state" data-found={String(entry.found)}>
-                {entry.found ? (
-                  <span role="img" aria-label="found">
-                    ✓
-                  </span>
-                ) : (
-                  "✗ missing"
-                )}
+                {entry.found ? <Tick /> : "✗ missing"}
               </span>
             </li>
           ))}
@@ -67,7 +70,7 @@ function Output({ printed, ok }: { printed: readonly string[]; ok: boolean }): J
 }
 
 export function PreflightPanel({ onInteract }: { onInteract?: () => void } = {}): JSX.Element {
-  const { announce, complete } = useSim();
+  const { announce, complete, completed } = useSim();
   const [state, setState] = useState<PreflightState>(initialPreflight);
   const result = dryRun(missingFor(state));
 
@@ -97,7 +100,7 @@ export function PreflightPanel({ onInteract }: { onInteract?: () => void } = {})
       <p className="l21-proves" data-ok={String(result.ok)}>
         {result.ok ? (
           <>
-            <strong>What ok=true proves:</strong> the dry-run found the files the manifest names. It does not install, publish or sign anything, and it does not prove how an agent behaves.
+            <strong>What ok=true proves:</strong> the dry-run found the files the manifest names. It does not install, publish or sign anything, and does not prove how an agent behaves.
           </>
         ) : (
           <>
@@ -105,6 +108,11 @@ export function PreflightPanel({ onInteract }: { onInteract?: () => void } = {})
           </>
         )}
       </p>
+      {completed ? (
+        <p className="l21-exit">
+          <strong>Exit check:</strong> what did each check establish? What&apos;s untested?
+        </p>
+      ) : null}
       <Drawer title="The JSON line the script also prints">
         <pre className="l21-json">{jsonLine(result)}</pre>
       </Drawer>

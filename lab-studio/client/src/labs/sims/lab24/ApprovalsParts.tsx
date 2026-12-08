@@ -3,11 +3,12 @@ import { viewOf, type ApprovalsView, type GroupView, type RowView } from "./appr
 import { CASEY_APPROVED_REVIEW_ID, CASEY_REJECT_REVIEW_ID, DANA_MARKER_ID } from "./fixture-approvals";
 
 /**
- * What the approvals timeline draws: the rule it teaches, the earlier gate approvals folded into a disclosure, the three PR #42
- * QA-gate rows with each Try button beside its own row, and the Count trigger beside the tally on file. Each is a plain function of
- * the view in ./approvals-view, which decides everything. A row shows only what GitHub says about it, as text with nothing in it to
- * edit, and keeps the marker body in its own closed drawer; every verdict is a word beside a mark, so colour is never the only signal.
- * Nothing here reads the window or the document while rendering.
+ * What the approvals timeline draws: the rule it teaches (with a line on what to read in a Marker body until the seed is counted, then
+ * folded into a closed disclosure, because by then it has been used), the earlier gate approvals folded into a disclosure, the three PR #42
+ * QA-gate rows with each Try button beside its own row, and the Count trigger beside the tally on file, with the word "seed" defined next
+ * to it. Each is a plain function of the view in ./approvals-view, which decides everything. A row shows only what GitHub says about it, as
+ * text with nothing in it to edit, and keeps the marker body in its own closed drawer; every verdict is a word beside a mark, so colour is
+ * never the only signal. Nothing here reads the window or the document while rendering.
  */
 
 type Act = (action: ApprovalsAction) => void;
@@ -83,6 +84,9 @@ function OnFile({ view, act }: { view: ApprovalsView; act: Act }): JSX.Element {
       <button type="button" className="l24-btn l24-primary" onClick={() => act({ type: "count" })}>
         Count the complete seed
       </button>
+      <span className="l24-soft" data-apv="seed">
+        Seed: the supplied timeline.
+      </span>
     </div>
   );
   if (!summary) {
@@ -107,7 +111,7 @@ function OnFile({ view, act }: { view: ApprovalsView; act: Act }): JSX.Element {
         · round <span data-apv="round">{summary.round}</span>
       </p>
       <p className="apv-qa-link" data-apv="qa-decision">
-        Record 5 (<code>casey-qa</code>, <code>CHANGES_REQUESTED</code>) is the one valid QA rejection — rework starts from it.
+        Record 5 (<code>casey-qa</code>, <code>CHANGES_REQUESTED</code>) is the one valid QA rejection.
       </p>
       <details className="l24-more apv-more">
         <summary>Records on file</summary>
@@ -134,12 +138,27 @@ export function ApprovalsBody({ state, act }: { state: ApprovalsState; act: Act 
     rows: view.groups.flatMap((group) => group.rows).filter((row) => QA_ROW_IDS.has(row.id)),
   };
   const earlierCount = earlierGroups.reduce((sum, group) => sum + group.rows.length, 0);
+  const rule = (
+    <p className="apv-rule">
+      GitHub sets author, state and time. A marker counts only when author matches approver and gate owner (casey-qa for QA), and review state
+      matches verdict (reviews only). Repeats count once.
+    </p>
+  );
   return (
     <div className="l24 apv" role="group" aria-label="Approvals timeline">
-      <p className="apv-rule">
-        GitHub sets author, state and time. A marker counts only when author matches approver and gate owner, and review state matches
-        verdict. Repeats count once.
-      </p>
+      {state.counted ? (
+        <details className="l24-more apv-rule-fold" data-apv="rule-fold">
+          <summary>Counting rule</summary>
+          {rule}
+        </details>
+      ) : (
+        <>
+          {rule}
+          <p className="apv-hint" data-apv="hint">
+            In Marker body, find the claimed approver and verdict.
+          </p>
+        </>
+      )}
       <details className="l24-more apv-earlier" data-apv="earlier">
         <summary>Earlier approvals: Issue #101 &amp; PR #42 ({earlierCount})</summary>
         <div className="apv-earlier-body">

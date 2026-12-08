@@ -56,9 +56,20 @@ export function CaseChoice({ state, act }: { state: ReplayState; act: Act }): JS
   );
 }
 
-/** What is playing, in a line: the fixture's own trial, or a case the Studio wrote. */
+/** Compact opening block: the In Dev pill, the pass → fail → restore lead, and the 6-word fixture caveat. */
 export function TrialNote({ state }: { state: ReplayState }): JSX.Element {
-  return <p className="tp-note">{caseById(state.caseId).note}</p>;
+  return (
+    <div className="tp-lead-block">
+      <p className="tp-lead">
+        <span className="in-dev-pill">In Dev</span>{" "}
+        <span className="tp-cue" data-tp="cue">
+          Finish: step to dispatch, Cut (PASS), Require (FAIL), Reset rule.
+        </span>{" "}
+        Timeouts hide replies.
+      </p>
+      <p className="tp-note">{caseById(state.caseId).note}</p>
+    </div>
+  );
 }
 
 /** The line of an event, with the piece the rule matched on picked out. */
@@ -154,13 +165,10 @@ function Toggle({ label, pressed, onPress }: { label: string; pressed: boolean; 
   );
 }
 
-/** The two what-ifs, Reset rule, and a one-line cue naming the pass → fail → restore path. */
+/** The two what-ifs and Reset rule. */
 export function Controls({ state, act }: { state: ReplayState; act: Act }): JSX.Element {
   return (
     <div className="tp-controls-wrap">
-      <p className="tp-cue" data-tp="cue">
-        Finish: step to dispatch, Cut (PASS), Require (FAIL), Reset rule.
-      </p>
       <div className="tp-controls" role="group" aria-label="What-ifs and reset">
         <Toggle label="Cut before result" pressed={state.cut} onPress={() => act({ type: "cut" })} />
         <Toggle label="Require completion" pressed={state.requireCompletion} onPress={() => act({ type: "require" })} />

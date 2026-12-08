@@ -6,11 +6,13 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 /**
  * Upstream-only drift test for the Track 5 figures the kit bundles (client/src/labs/kit/assets). The real labs embed these
  * SVGs from docs/images/labs/; the studio ships a copy so the figure works with no network, and a copy can drift. This fails
- * when a copy stops matching its original, when the registry's title and description stop matching the SVG's own <title> and
- * <desc>, or when an asset gains anything that could run: a script, an event handler or a link out.
+ * when a copy stops matching its original, when the registry's title stops being the SVG's own <title>, when its description
+ * stops being the SVG's own <desc> with the leading "Animated " removed and the next word capitalised, or when an asset gains
+ * anything that could run: a script, an event handler or a link out.
  *
- * Each figure also ships a still copy, <name>-still.svg, which is what the Figure shows until the learner presses Play animation.
- * It is the original plus one line, and this fails when it is anything else.
+ * Each figure also ships a still copy, <name>-still.svg, which is all the Figure shows, inline and enlarged: there is no control
+ * that plays the animation, so no description calls the picture animated either. The still copy is the original plus one line,
+ * and this fails when it is anything else.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -62,6 +64,15 @@ function plain(xml: string): string {
 
 const textOf = (svg: string, tag: "title" | "desc"): string =>
   plain(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`).exec(svg)?.[1] ?? "");
+
+/**
+ * The text description the Figure shows for an SVG's own <desc>: without its leading "Animated " and with the next character
+ * capitalised, because the Figure shows the capture still and has no control that plays it. Any other <desc> is left as it is.
+ */
+const describedStill = (desc: string): string => desc.replace(/^Animated (\S)/, (_match, next: string) => next.toUpperCase());
+
+/** A word that calls the picture animated: nothing a learner reads about a figure that never moves may use it. */
+const CALLS_IT_ANIMATED = /\banimat(ed|ion)\b/i;
 
 /** What an SVG that is not self-contained and inert would contain. Each entry is a name and the pattern that finds it. */
 const UNSAFE: readonly (readonly [string, RegExp])[] = [
@@ -129,14 +140,18 @@ describe("the Track 5 figures the kit bundles", () => {
     expect(stillSrc, "the two copies are two different files").not.toBe(src);
   });
 
-  it.each(Object.entries(FIGURES))("%s: the registry's title and description are the SVG's own <title> and <desc>", (key, file) => {
+  it.each(Object.entries(FIGURES))("%s: the registry's title is the SVG's own <title> and its description the SVG's own <desc> less the leading Animated", (key, file) => {
     const svg = read(assetsDir, file);
     const entry = registry[key];
 
     expect(entry?.title).toBe(textOf(svg, "title"));
-    expect(entry?.description).toBe(textOf(svg, "desc"));
+    expect(entry?.description).toBe(describedStill(textOf(svg, "desc")));
     expect(entry?.title.length, "an empty title would be an empty alt").toBeGreaterThan(10);
     expect(entry?.description.length, "the text description should describe the picture").toBeGreaterThan(200);
+  });
+
+  it.each(Object.entries(FIGURES))("%s: no description calls the still figure animated", (key) => {
+    expect(registry[key]?.description).not.toMatch(CALLS_IT_ANIMATED);
   });
 
   it.each(Object.entries(FIGURES))("%s: the SVG holds no script, no event handler and no link out", (_key, file) => {
@@ -167,6 +182,17 @@ describe("the Track 5 figures the kit bundles", () => {
 
   it("textOf.entitiesAndLineBreaks.areDecodedAndCollapsed", () => {
     expect(textOf("<svg><title>A &amp; B &lt;c&gt;\n  d</title></svg>", "title")).toBe("A & B <c> d");
+  });
+
+  it("describedStill.isLive.itDropsTheLeadingAnimatedAndCapitalisesTheNextWordAndLeavesAnyOtherTextAlone", () => {
+    expect(describedStill("Animated three-stage execution diagram captured from a repository.")).toBe(
+      "Three-stage execution diagram captured from a repository.",
+    );
+    expect(describedStill("Animated diagram captured from a run.")).toBe("Diagram captured from a run.");
+    expect(describedStill("A diagram of an Animated stage.")).toBe("A diagram of an Animated stage.");
+    expect(CALLS_IT_ANIMATED.test("Animated diagram")).toBe(true);
+    expect(CALLS_IT_ANIMATED.test("the animation loops")).toBe(true);
+    expect(CALLS_IT_ANIMATED.test("Diagram captured from a run, with no motion.")).toBe(false);
   });
 
   it("expectedStill.isLive.itPutsTheRuleOnItsOwnLineAfterTheOpeningTagAndRefusesAFileWithoutOne", () => {

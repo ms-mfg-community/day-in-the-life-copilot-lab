@@ -3,11 +3,34 @@ import { refreshTree } from "../controller";
 import { TRACKS, formatLabRange, labIndexById, labs } from "../labs";
 import { useStudio } from "../store";
 
+// A failed reset keeps the learner's progress unless the studio refused it for want of a workspace: 401 to a visitor who is
+// signed out, 409 to one who has not started one. Session metadata that has not arrived does not say that, and nor does a
+// reset that got no answer (a timeout, a dropped connection) or any other error.
+// ghcp-was-here: `api` throws plain errors that drop the status, so the refusal is read from a fresh request to the studio, and
+// 3 s is a guess at how long a studio that is answering takes to give it. Once `api` keeps the status, read it from the reset
+// and drop this.
+const NO_WORKSPACE_STATUSES: readonly number[] = [401, 409];
+const NO_WORKSPACE_CHECK_MS = 3_000;
+
+async function refusedForWantOfWorkspace(error: Error): Promise<boolean> {
+  // `fetch` rejects with a TypeError when nothing came back.
+  if (error instanceof TypeError) return false;
+  try {
+    const response = await fetch("/api/session/meta", {
+      signal: AbortSignal.timeout(NO_WORKSPACE_CHECK_MS),
+    });
+    return NO_WORKSPACE_STATUSES.includes(response.status);
+  } catch {
+    return false;
+  }
+}
+
 export function Rail(): JSX.Element {
   const location = useStudio((s) => s.location);
   const progress = useStudio((s) => s.progress);
   const navigate = useStudio((s) => s.navigate);
   const resetProgress = useStudio((s) => s.resetProgress);
+  const sessionMeta = useStudio((s) => s.sessionMeta);
 
   return (
     <aside className="rail" aria-label="Lab navigation">
@@ -103,11 +126,26 @@ export function Rail(): JSX.Element {
               )
             )
               return;
-            void api.resetSandbox().then(() => {
-              resetProgress();
-              void refreshTree();
-              window.location.reload();
-            });
+            // A signed-out visitor to the hosted studio, or one who has not started a workspace, has no bench session and no
+            // workspace files: the reset request is refused, and this browser's progress is cleared all the same. Otherwise a
+            // workspace may exist, and one that fails to reset keeps the progress and says why.
+            void api
+              .resetSandbox()
+              .then(
+                () => true,
+                async (error: Error) => {
+                  if (!sessionMeta && (await refusedForWantOfWorkspace(error)))
+                    return true;
+                  window.alert(`The workspace could not be reset: ${error.message}`);
+                  return false;
+                },
+              )
+              .then((reset) => {
+                if (!reset) return;
+                resetProgress();
+                void refreshTree();
+                window.location.reload();
+              });
           }}
         >
           reset workspace

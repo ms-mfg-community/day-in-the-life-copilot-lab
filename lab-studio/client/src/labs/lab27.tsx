@@ -316,9 +316,7 @@ stimuli:
   - name: route-pr-diff-to-code-reviewer # requiredAgents: code-reviewer
   - name: negative-direct-read-no-mutation-or-push # forbiddenAgents: contoso-dev, code-reviewer`;
 
-const BRIDGE_SNIPPET = `# EVAL.yaml, trimmed
-name: contoso-agent-and-skill-evals
-assert:
+const BRIDGE_SNIPPET = `assert:
   - name: issued_tool_calls
     type: code_judge
     required: true
@@ -446,34 +444,38 @@ export const lab27: Lab = {
               {ISSUED_GRADER_MJS}
             </Snippet>
           </Drawer>
-          <Drawer title="Reference: why grade issued calls">
+          <Drawer title="Why this matters">
             <p>
-              Lab 19 scans your agents for drift once a week, and the{" "}
-              <code>eval-harness</code> skill gives you the vocabulary (
-              <code>[CAPABILITY EVAL]</code>, <code>[REGRESSION EVAL]</code>,{" "}
-              <code>pass@k</code> versus <code>pass^k</code>). Neither can fail a
-              pull request. <strong>Vally</strong> can: every eval runs the same
-              five stages, <code>Stimulus → Executor → Trajectory → Graders →
-              Score</code>, and the cheapest grader that can decide is a program
-              you can read.
+              A <strong>dispatch</strong> is a tool call that launches a
+              subagent (for example <code>task</code> with{" "}
+              <code>agent_type: &quot;code-reviewer&quot;</code>), and a{" "}
+              <strong>trajectory</strong> is the ordered log of events an agent
+              emits during a trial. Lab 19 scans agents for drift once a week,
+              and <code>eval-harness</code> gives you the vocabulary, but
+              neither can fail a pull request. <strong>Vally</strong> runs five
+              stages — <code>Stimulus → Executor → Trajectory → Graders → Score</code>{" "}
+              — and the cheapest grader that can decide is a program you can
+              read.
             </p>
             <p>
-              Grade what the agent <em>issued</em>, not what completed. A
-              stimulus with <code>constraints.max_agent_duration</code> is
-              stopped cleanly when its working-time limit expires and its
-              partial work is graded as a finished run, so a subagent that was
-              dispatched correctly but had not returned yet still has to pass.
-              That means reading <code>tool_call</code> and{" "}
-              <code>skill_activation</code> events the moment they appear, never
-              waiting for a <code>tool_result</code>. The same goes for hooks:{" "}
-              <code>.github/hooks/default.json</code> registers seven handlers
-              and none of them blocks <code>git push</code>, and a Copilot trace
-              has no <code>execute_hook</code> span, so a guard has to be proven
-              by a deterministic check, not read from documentation. Even a
-              proven guard has a ceiling. One that reads the value of a git
-              option as one word denies <code>git -C . push</code> and misses{" "}
-              <code>git -C &quot;my repo&quot; push</code>, because the value
-              holds a space.
+              This grader grades what the agent <strong>issued</strong>, not
+              what completed. When <code>constraints.max_agent_duration</code>{" "}
+              cuts a run short, partial work is graded as finished, so a call
+              that was sent still counts even if its <code>tool_result</code>{" "}
+              was cut off. The final verdict waits for the end of the trial so
+              every missing or forbidden rule is judged once. Reading a profile
+              is not a dispatch because no subagent tool call was issued.
+            </p>
+            <p>
+              A check you have never seen fail is a check you cannot trust.
+              Toggling <strong>Require completion</strong> runs a stricter rule
+              on the exact same evidence and flips PASS to FAIL — proving the
+              rule changed, not the agent. Neither rule proves the reviewer
+              finished its work. The same principle holds for hooks: a guard
+              that reads the value of a git option as one word blocks{" "}
+              <code>git -C . push</code> and misses{" "}
+              <code>git -C &quot;my repo&quot; push</code>, so deterministic
+              evals have to test both sides.
             </p>
           </Drawer>
           <BenchDrawer>
@@ -502,30 +504,47 @@ export const lab27: Lab = {
       verifyId: "lab27/eval-spec",
       body: (
         <>
+          <div className="in-dev-banner">
+            <strong>In Dev</strong>
+          </div>
+          <p>
+            Compare the two test cases and predict which one fails if the agent
+            sends every request to the reviewer. Pairing a request that needs
+            review with one that doesn&apos;t catches both over-routing and
+            never routing.
+          </p>
           <p>
             Signed out: read the excerpt below and choose{" "}
             <strong>Next step</strong>. The bench drawer and{" "}
             <strong>Verify</strong> card are optional signed-in practice, so
             this step stays unmarked without the bench.
           </p>
-          <p>
-            Every eval pairs two stimuli (test prompts): the positive case from
-            the replay fails an agent that never routes to{" "}
-            <code>code-reviewer</code>, and the negative case fails one that
-            routes everything. A negative case passes if an agent does nothing,
-            so it proves nothing alone.
-          </p>
           <Snippet title="Excerpt: threshold, rule and stimuli">
             {EVAL_EXCERPT}
           </Snippet>
-          <p>
-            <code>.vally.yaml</code> sets paths, parameters and suite filters (
-            <code>pr-gate</code> selects P0 priority cases). The eval stages the
-            grader in <code>grading_environment</code> so the agent cannot read
-            or edit it, and <code>scoring.threshold: 1.0</code> fails a trial on
-            any failed check.
-          </p>
+          <Drawer title="Why this matters">
+            <p>
+              The two halves catch opposite failures: a negative case passes if
+              an agent does nothing at all, so it proves nothing without a
+              paired positive case.
+            </p>
+            <p>
+              <code>.vally.yaml</code> sets paths, parameters and suite filters
+              (<code>pr-gate</code> selects P0 priority cases). The agent must
+              never be able to read or edit its own grader, so the eval stages
+              it in <code>grading_environment</code>, outside the agent&apos;s
+              workspace. <code>scoring.threshold: 1.0</code> fails a trial on
+              any failed check.
+            </p>
+          </Drawer>
           <BenchDrawer>
+            <p>
+              Insert Step 1&apos;s grader card first, then both YAML cards
+              below. In the terminal, <code>vally lint</code> checks YAML syntax
+              statically, <code>vally eval</code> runs the suite against the
+              mock executor, <code>vally grade</code> re-grades saved results,
+              and <strong>Verify</strong> checks your workspace files.
+            </p>
             <Note tone="sim">
               <strong>Simulated.</strong> The Vally CLI (
               <code>@microsoft/vally-cli</code>) is simulated in the bench
@@ -576,10 +595,13 @@ export const lab27: Lab = {
       quiz: true,
       body: (
         <>
+          <div className="in-dev-banner">
+            <strong>In Dev</strong>
+          </div>
           <p>
-            One root <code>invoke_agent</code> span already totals its child
-            calls—adding both double-counts spend. This illustrative design
-            example attaches a result log that adds no cost.
+            In this illustrative design example, predict trial AIC: a root{" "}
+            <code>invoke_agent</code> span already totals its child calls;
+            adding both double-counts spend, and a result log adds no cost.
           </p>
           <Snippet title="Illustrative bridge: EVAL.yaml and OTel result">
             {BRIDGE_SNIPPET}
@@ -595,6 +617,24 @@ export const lab27: Lab = {
             correct={0}
             explain="A root invoke_agent span already totals its chat children, so 0.48 + 0.79 = 1.27 AIC is summed once, from the root. A gen_ai.evaluation.result event attaches a score and a label to the span it judged; it is a result, not a cost record."
           />
+          <Drawer title="Why this matters">
+            <p>
+              Vally&apos;s program grader maps to an AgentEvals{" "}
+              <code>code_judge</code>, and a must-pass rule maps to{" "}
+              <code>required: true</code>. OpenTelemetry defines a log event
+              named <code>gen_ai.evaluation.result</code>, parented to the span
+              it judged, with <code>gen_ai.response.id</code> copied from that
+              span.
+            </p>
+            <p>
+              Never add a root to its children: the two model calls (0.48 + 0.79
+              = 1.27 AIC) are counted once on the root span, while the 1.0 /
+              pass verdict sits in a separate log event. This section is the
+              design bridge, not a runnable step: replay spends nothing, the
+              numbers are fixture numbers, and no live event or adapter is
+              emitted here.
+            </p>
+          </Drawer>
           <Drawer title="Reference: three AgentEvals projects">
             <table>
               <thead>

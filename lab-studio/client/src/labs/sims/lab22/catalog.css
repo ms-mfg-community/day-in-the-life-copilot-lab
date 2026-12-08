@@ -325,7 +325,11 @@
   border-radius: 10px;
 }
 
-.cat .cat-note {
+/* A line the simulation says in its own voice, in the muted ink: the refusal's review note, the moves after the first search, and the
+   condition a file has to meet to count. Prose, so the sans face of the page rather than the mono of the output. */
+.cat .cat-note,
+.cat .cat-plan,
+.cat .cat-qual {
   margin: 0;
   font-family: var(--sans);
   font-size: 12.5px;
@@ -352,4 +356,35 @@
 .cat .cat-unchanged {
   font-weight: 650;
   color: #17692e;
+}
+
+/* ── closed disclosures ───────────────────────────────────────────────────── */
+
+/* The raw lines a learner reads after the evidence on screen. A native <details> drawn as a plain row, not the manual's boxed
+   drawer (".manual details"), which a rule scoped under .cat out-ranks. The summary keeps its triangle and a 24px target. */
+.cat .cat-disc {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.cat .cat-disc > summary,
+.cat .cat-disc[open] > summary {
+  min-height: 24px;
+  margin: 0;
+  padding: 3px 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
+  color: var(--ink);
+  border: 0;
+  cursor: pointer;
+}
+
+.cat .cat-disc > summary:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
 }

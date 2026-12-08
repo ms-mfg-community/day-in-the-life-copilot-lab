@@ -123,6 +123,18 @@ describe("what the step holds, in order", () => {
     expect(at("</div>") < at('<figure class="kit-figure">') && at('<figure class="kit-figure">') < at('<section class="sim-frame"')).toBe(true);
   });
 
+  it("order.theLead.isSetApartFromTheFigureCaptionSoTheWordCounterDoesNotJoinTheirWords", () => {
+    // The counters read textContent, which puts no gap between adjacent elements: without this space the lead's last word and the
+    // caption's first are counted as one.
+    expect(html()).toMatch(/<p class="step-lead">[\s\S]*?<\/p> <figure class="kit-figure">/);
+  });
+
+  it("reference.theTieBreakBetweenPresets.isKeptInTheClosedDrawer", () => {
+    const drawer = /<details class="kit-drawer">([\s\S]*?)<\/details>/.exec(html())?.[1] ?? "";
+
+    expect(drawer).toContain("Priority defaults to <code>10</code>; lower numbers win, and ties break alphabetically by preset id.");
+  });
+
   it("order.theReferenceDrawer.comesAfterTheSimulationAndBeforeTheBench", () => {
     const reference = at("Reference: the four layers and the four strategies");
 
@@ -178,6 +190,17 @@ describe("the figure", () => {
     ]);
   });
 
+  it("figure.theStep.showsTheStillCaptureAloneWithEnlargeAsItsOnlyButtonAndNoMotionControl", () => {
+    const { src, stillSrc } = kit.TRACK5_FIGURES.lab22;
+    const figure = /<figure class="kit-figure">[\s\S]*?<\/figure>/.exec(htmlOf(preset.body))?.[0] ?? "";
+
+    expect(figure, "the step holds the kit's Figure").not.toBe("");
+    expect(figure).toContain(`<img src="${stillSrc}"`);
+    expect(figure, "the animated copy is not in the page").not.toContain(src);
+    expect(figure.match(/<button /g), "Enlarge is the only button in the figure").toHaveLength(1);
+    expect(figure).not.toMatch(/Play animation|Pause animation|Reduced motion|kit-figure-motion/);
+  });
+
   it("figure.theCaption.namesThePanelsTheCaptureHas", () => {
     const caption = /<figcaption><span class="kit-figure-cap">([\s\S]*?)<\/span>/.exec(htmlOf(preset.body))?.[1] ?? "";
 
@@ -188,6 +211,19 @@ describe("the figure", () => {
     const { title } = kit.TRACK5_FIGURES.lab22;
 
     expect(["resolution stack", "catalog governance", "bundle validation"].filter((panel) => !title.includes(panel))).toEqual([]);
+  });
+});
+
+describe("what the privilege note tells a signed-out learner", () => {
+  const note = (): string => plain(/^<div class="note">([\s\S]*?)<\/div>/.exec(htmlOf(preset.body))?.[1] ?? "");
+
+  it("note.theBrowserSimulation.isSaidToExploreResolutionAndCatalogBehavior", () => {
+    expect(note()).toContain("This browser simulation explores resolution and catalog behavior;");
+  });
+
+  it("note.authoringTheFilesAndTheSimulatedBundleValidation.belongToTheOptionalBenchAndNotTheSimulation", () => {
+    expect(note()).toContain("authoring the files and the simulated bundle validation belong to the optional signed-in bench");
+    expect(note()).not.toContain("Here they run in a browser simulation");
   });
 });
 
@@ -240,6 +276,15 @@ describe("the explorer's markup", () => {
       "Illustrative extension",
       "Project override",
     ]);
+  });
+
+  it("explorer.theLayerHint.statesThePerTemplateRuleAndCuesOneComparisonAndNotTheTieBreak", () => {
+    const text = plain(explorer);
+
+    expect(text).toContain(
+      "A preset supplies defaults; each template resolves independently. Turn Project override on for plan-template, check spec-template is unchanged, then turn it off before the drill.",
+    );
+    expect(text).not.toContain("tie goes to the first id alphabetically");
   });
 
   it("explorer.theDrillMoves.areThreePlainButtonsThatAreNotToggles", () => {

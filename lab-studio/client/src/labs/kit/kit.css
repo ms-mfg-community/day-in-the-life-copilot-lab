@@ -6,7 +6,7 @@
 
 @import url("./kit-flow.css");
 @import url("./kit-flow-walk.css");
-@import url("./kit-figure.css");
+@import url("./kit-indev.css");
 
 /* ── SimFrame ───────────────────────────────────────────────────────────────── */
 
@@ -193,8 +193,7 @@
 
 /* ── Figure and its Enlarge dialog ────────────────────────────────────────────
    The image is fluid; at the ~454 px manual column a 1600 px capture is far too small to read, which is what
-   Enlarge is for. Motion: the figure opens on its still copy and moves only when the learner presses Play animation
-   (kit-figure.css). The dialog fades in only when the reader allows motion. */
+   Enlarge is for. The figure is always its still copy (Figure.tsx). The dialog fades in only when the reader allows motion. */
 
 .manual .kit-figure {
   min-width: 0;
@@ -245,7 +244,6 @@
 }
 
 .kit-enlarge,
-.kit-figure-motion,
 .kit-dialog .kit-dialog-close,
 .kit-dialog .kit-zoom button {
   min-height: 32px;
@@ -261,7 +259,6 @@
 }
 
 .kit-enlarge:hover,
-.kit-figure-motion:hover,
 .kit-dialog .kit-dialog-close:hover,
 .kit-dialog .kit-zoom button:hover {
   border-color: var(--live-deep);

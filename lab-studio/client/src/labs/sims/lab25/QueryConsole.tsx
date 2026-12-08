@@ -11,7 +11,8 @@ import "./console.css";
  * The Lab 25 KQL preset console: pick one of four presets, read the real KQL it stands for, run it, and read the rows it returns
  * over the lab's fixture data. A mirror of each query computes every row in the browser (queries.ts, provenance.ts); nothing is
  * stored as an answer, nothing is sent, and the step is completed by its quiz, not by this. It sits inside the step's SimFrame,
- * which owns Reset and the live region the console speaks through.
+ * which owns Reset and the live region the console speaks through. What each preset is for sits in its KQL drawer, above the code,
+ * so the words a learner reads before opening anything stay within the step's budget.
  */
 
 function Results({ result, state, act }: { result: ConsoleResult; state: ConsoleState; act: (action: Action) => void }): JSX.Element {
@@ -55,10 +56,10 @@ export function QueryConsole(): JSX.Element {
           </Choice>
         ))}
       </ChoiceSet>
-      <p className="qc-blurb" data-qc="blurb">
-        {preset.blurb}
-      </p>
       <Drawer title={`Canonical KQL (${preset.file})`}>
+        <p className="qc-blurb" data-qc="blurb">
+          {preset.blurb}
+        </p>
         <pre className="qc-kql" data-qc="kql" data-preset={preset.id}>
           {preset.kql}
         </pre>

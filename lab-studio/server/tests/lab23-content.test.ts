@@ -94,18 +94,42 @@ describe("Lab 23's steps keep their identity and say what they are now", () => {
 });
 
 describe("step 1: the figure, then the simulation, then the reference, then the optional bench", () => {
-  it("step1.order.isThePrivilegeNoteThenTheFigureThenTheSimulationThenTheDrawers", () => {
+  it("step1.order.isThePrivilegeNoteThenTheLeadThenTheFigureThenTheSimulationThenTheDrawers", () => {
     const markup = html(steps[0]?.body);
 
     expect(markup.startsWith('<div class="note"><strong>Privilege and admin boundary.</strong>')).toBe(true);
+    const lead = markup.indexOf("<p><strong>What:</strong>");
     const figure = markup.indexOf('<figure class="kit-figure">');
     const frame = markup.indexOf('class="sim-frame"');
-    const reference = markup.indexOf("Reference: why declare, then place");
+    const reference = markup.indexOf("<summary>Why this matters</summary>");
     const bench = markup.indexOf("bench-drawer");
-    expect(markup.slice(markup.indexOf("</div>") + "</div>".length).startsWith('<figure class="kit-figure">')).toBe(true);
+    const afterNote = markup.slice(markup.indexOf("</div>") + "</div>".length);
+    expect(afterNote.startsWith("<p><strong>What:</strong>")).toBe(true);
+    expect(afterNote.slice(afterNote.indexOf("</p>") + "</p>".length).startsWith('<figure class="kit-figure">')).toBe(true);
+    expect(lead).toBeLessThan(figure);
     expect(figure).toBeLessThan(frame);
     expect(frame).toBeLessThan(reference);
     expect(reference).toBeLessThan(bench);
+    expect(markup).not.toContain("Reference: why declare, then place");
+  });
+
+  it("step1.lead.isTheWhatWhyLineRightAfterThePrivilegeNote", () => {
+    const markup = html(steps[0]?.body);
+    const afterNote = markup.slice(markup.indexOf("</div>") + "</div>".length);
+    const lead = /^<p>([\s\S]*?)<\/p>/.exec(afterNote)?.[1] ?? "";
+
+    expect(plain(lead)).toBe(
+      "What: Register two commands and resolve where they and their review stops fit. Why: Review proposed scope before writing a spec and finished work before closing, without changing the base workflow.",
+    );
+  });
+
+  it("step1.cards.sayWhatDeclareAndAddAndResolveEachDoBeforeAnyControlIsPressed", () => {
+    const text = plain(html(steps[0]?.body));
+
+    expect(text).toContain("Declaring makes the two commands available. It places nothing.");
+    expect(text).toContain(
+      "Add overlay registers where the commands and their gates go. Resolve previews the result without running anything.",
+    );
   });
 
   it("step1.figure.isTheLabs23CaptureWithTheThreeThingsItShowsInItsCaption", () => {
@@ -144,6 +168,15 @@ describe("step 1: the figure, then the simulation, then the reference, then the 
     expect(text).toContain("run refuses it");
     expect(text).toContain("Insert the card again");
     expect(text).not.toContain("checks it at both");
+  });
+
+  it("step1.benchCopy.saysInsertIsNotAddAndTheBrowserRunnerIsASeparateRehearsalFromTheParkedRun", () => {
+    const text = plain(html(steps[0]?.body));
+
+    expect(text).toContain("including Add, which Insert for me skips");
+    expect(text).toContain("it places the finished file without checking it");
+    expect(text).toContain("the browser runner is a separate rehearsal");
+    expect(text).toContain("does not continue the run parked here");
   });
 
   it("step1.bench.isOneFileCardAndOneCmdInsideTheOneClosedBenchDrawerAndNowhereElse", () => {
@@ -203,7 +236,17 @@ describe("step 2: the rehearsals, then the quiz that completes the step", () => 
     const markup = html(steps[1]?.body);
 
     expect(markup).not.toContain('class="sim-intro"');
-    expect(plain(markup)).toContain("Approve three gates, reject review-qa, fix the work outside the run, then resume the same gate.");
+    // The runner's own instruction is now its pre-run baseline (the old 16-word runner intro moved into the lead).
+    expect(plain(markup)).toContain("No QA evidence or run position recorded yet; epic is next. Compare again at review-qa.");
+  });
+
+  it("step2.lead.isTheWhatWhyLineFirstInTheBodyAndOutsideTheFrame", () => {
+    const markup = html(steps[1]?.body);
+    const lead = /^<p>([\s\S]*?)<\/p>/.exec(markup)?.[1] ?? "";
+
+    expect(plain(lead)).toBe(
+      "What: Approve three gates, reject review-qa, fix the work outside the run, Refresh QA, then resume. Why: Before your first click, compare QA evidence and run position; fresh evidence is not approval. Afterward, open the drill: can Resolve pass while Run refuses?",
+    );
   });
 
   it("step2.quiz.asksWhatStaysUnchangedWhenARejectedRunResumes", () => {

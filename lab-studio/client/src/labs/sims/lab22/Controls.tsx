@@ -1,5 +1,5 @@
 import { useId, type ReactNode, type Ref } from "react";
-import { PRESET, TEMPLATE_NAMES } from "./fixture.js";
+import { TEMPLATE_NAMES } from "./fixture.js";
 import { LAYER_LABELS, type Action, type LayerName, type Scene, type TasksStrategy } from "./scene.js";
 
 /** The explorer's controls: which template, which layers are present for it, and how the governance fragment composes. */
@@ -55,9 +55,13 @@ function ChoiceSet({
   );
 }
 
-const PRIORITY_HINT = `Preset priority defaults to ${PRESET.priority}. A lower number wins; a tie goes to the first id alphabetically.`;
-const STRATEGY_HINT =
-  "The preset ships it as append. Prepend, the lab's fourth strategy, moves the same fragment before the base.";
+/**
+ * What stands under the layer switches: the rule that every template is resolved on its own from the preset's defaults, and the one
+ * comparison that shows it. The tie-break between presets (default priority 10, lower wins, ties by id) is not here: it is in the
+ * step's reference drawer, after the rule has been seen.
+ */
+const LAYERS_HINT = `A preset supplies defaults; each template resolves independently. Turn ${LAYER_LABELS.override} on for plan-template, check spec-template is unchanged, then turn it off before the drill.`;
+const STRATEGY_HINT = "Shipped as append; Prepend moves the same fragment before the base.";
 
 export function Controls({
   scene,
@@ -82,7 +86,7 @@ export function Controls({
           </Choice>
         ))}
       </ChoiceSet>
-      <ChoiceSet label={`Layers present for ${scene.template}`} hint={PRIORITY_HINT} setRef={layersRef} comp="layers">
+      <ChoiceSet label={`Layers present for ${scene.template}`} hint={LAYERS_HINT} setRef={layersRef} comp="layers">
         {LAYER_ORDER.map((layer) => (
           <Choice key={layer} pressed={present[layer]} onPress={() => onAct({ type: "toggle", layer })}>
             {LAYER_LABELS[layer]}

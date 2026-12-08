@@ -126,8 +126,8 @@ describe("lab27/graders is a simulation that completes the step", () => {
     expect(at('<figure class="idg">')).toBeGreaterThan(at('<section class="sim-frame"'));
     expect(at("Reference: rule matches")).toBeGreaterThan(at('<figure class="idg">'));
     expect(at("Reference: full grader listing")).toBeGreaterThan(at("Reference: rule matches"));
-    expect(at("Reference: why grade issued calls")).toBeGreaterThan(at("Reference: full grader listing"));
-    expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Reference: why grade issued calls"));
+    expect(at("Why this matters")).toBeGreaterThan(at("Reference: full grader listing"));
+    expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Why this matters"));
   });
 
   it("body.theSimulationIsTheFirstThingInTheStepSoItIsInTheFirstViewport", () => {
@@ -417,11 +417,12 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     const markup = html(step(EVAL_SPEC).body);
     const at = (needle: string): number => markup.indexOf(needle);
 
-    expect(at("Signed out: read the excerpt below and choose")).toBeGreaterThanOrEqual(0);
+    expect(at("Compare the two test cases and predict")).toBeGreaterThanOrEqual(0);
+    expect(at("Signed out: read the excerpt below and choose")).toBeGreaterThan(at("Compare the two test cases and predict"));
     expect(textOf(markup)).toContain("optional signed-in practice, so this step stays unmarked without the bench");
-    expect(at("Every eval pairs two stimuli")).toBeGreaterThan(at("Signed out: read the excerpt below"));
-    expect(at("Excerpt: threshold, rule and stimuli")).toBeGreaterThan(at("Every eval pairs two stimuli"));
-    expect(at("sets paths, parameters and suite filters")).toBeGreaterThan(at("Excerpt: threshold, rule and stimuli"));
+    expect(at("Excerpt: threshold, rule and stimuli")).toBeGreaterThan(at("Signed out: read the excerpt below"));
+    expect(at("<summary>Why this matters</summary>")).toBeGreaterThan(at("Excerpt: threshold, rule and stimuli"));
+    expect(at("sets paths, parameters and suite filters")).toBeGreaterThan(at("<summary>Why this matters</summary>"));
     expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("sets paths, parameters and suite filters"));
   });
 

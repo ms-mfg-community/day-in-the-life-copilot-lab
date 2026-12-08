@@ -4,6 +4,7 @@ import { CommandButtons, ConfigChoices, InstalledLine, OutputPanel, SourcePanel,
 import {
   catalogAnnouncement,
   idleCue,
+  idlePlan,
   initialCatalog,
   outputOf,
   reduceCatalog,
@@ -19,13 +20,15 @@ import {
  * the browser.
  */
 export function CatalogView({ scene, onAct }: { scene: CatalogScene; onAct: (action: CatalogAction) => void }): JSX.Element {
+  // The source in force sits with the strip, above the choices. Its file is a disclosure, so it holds a tab stop, and none may come
+  // between the config buttons and the command buttons: a learner moves from one to the other with Tab.
   return (
     <div className="cat" data-cat="catalog">
       <Strip config={scene.config} />
-      <ConfigChoices config={scene.config} onPick={(config) => onAct({ type: "config", config })} />
       <SourcePanel config={scene.config} />
+      <ConfigChoices config={scene.config} onPick={(config) => onAct({ type: "config", config })} />
       <CommandButtons onRun={(command) => onAct({ type: "run", command })} />
-      <OutputPanel output={outputOf(scene)} rerun={rerunLabel(scene)} idle={idleCue(scene.config)} />
+      <OutputPanel output={outputOf(scene)} rerun={rerunLabel(scene)} idle={idleCue(scene.config)} plan={idlePlan(scene.config)} />
       <InstalledLine scene={scene} />
     </div>
   );
