@@ -149,9 +149,9 @@ export const lab25: Lab = {
               </li>
               <li>
                 <strong>Legacy switch off.</strong>{" "}
-                <code>captureContent: false</code> stays beside them, because
-                VS Code&apos;s local harness honours only that all-or-nothing
-                setting.
+                <code>captureContent: false</code> stays beside them for VS Code
+                compatibility. It was the single switch for prompts and
+                responses before the six classes.
               </li>
               <li>
                 <strong>Lock on.</strong> <code>lockCaptureContent: true</code>{" "}
@@ -168,10 +168,10 @@ export const lab25: Lab = {
             <p>
               <strong>Two stamps, two jobs.</strong> The bundle version in{" "}
               <code>resourceAttributes</code> says which bundle produced the
-              data. The correlation key,{" "}
+              data, and it comes from managed settings. The correlation key,{" "}
               <code>&lt;feature&gt;/&lt;stage&gt;/&lt;task&gt;/&lt;run&gt;</code>,
-              ties a session to its feature, stage and task: the Spec Kit step
-              sets it for each session, and Step 2 groups every record by it.
+              says which feature, stage and task a session belongs to, and it
+              is set per session. Step 2 groups every record by it.
             </p>
             <p>
               <strong>Where the file comes from.</strong> Insert for me creates{" "}
@@ -179,9 +179,7 @@ export const lab25: Lab = {
               sandbox. That path is where the file is created; it is not a file
               that already exists in the repository. The repository tracks this
               delta at{" "}
-              <code>labs/fixtures/lab25/managed-settings.telemetry.json</code>,
-              and it changes only the <code>telemetry</code> object of the
-              managed settings Lab 21 authored.
+              <code>labs/fixtures/lab25/managed-settings.telemetry.json</code>.
             </p>
           </Drawer>
           <p>
