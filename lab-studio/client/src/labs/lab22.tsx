@@ -58,10 +58,12 @@ export const lab22: Lab = {
           <Note>
             <strong>Privilege and admin boundary.</strong> Authoring a preset,
             resolving it, and validating a bundle offline need no admin rights.
-            Here they run in a browser simulation, and again on the optional
-            bench, where the command output is simulated and tagged SIM. The
-            catalog is the part that needs an admin in production: a GitHub
-            organization admin or platform owner publishes the central{" "}
+            This browser simulation explores resolution and catalog behavior;
+            authoring the files and the simulated bundle validation belong to
+            the optional signed-in bench, where the command output is simulated
+            and tagged SIM. The catalog is the part that needs an admin in
+            production: a GitHub organization admin or platform owner publishes
+            the central{" "}
             <code>contoso/spec-kit-catalog</code> repository, hosts the signed
             release archives behind{" "}
             <code>specify preset add --from &lt;url&gt;</code>, and sets the
@@ -76,6 +78,8 @@ export const lab22: Lab = {
             without editing built-ins, but the chain alone doesn&apos;t prove
             there&apos;s usable text.
           </p>
+          {/* A space, not a word: it keeps the lead's last word apart from the caption's first in the step's word counter. */}
+          {" "}
           <Figure
             figure={TRACK5_FIGURES.lab22}
             caption="Capture: four-layer resolution stack, catalog governance, bundle validation."
@@ -133,6 +137,10 @@ export const lab22: Lab = {
 2. .specify/presets/<id>/          (installed presets — default priority 10, lower wins)
 3. .specify/extensions/<id>/       (installed extensions)
 4. .specify/templates/             (Spec Kit core)`}</Snippet>
+            <p>
+              Priority defaults to <code>10</code>; lower numbers win, and ties
+              break alphabetically by preset id.
+            </p>
             <p>
               A preset can <code>replace</code>, <code>prepend</code>,{" "}
               <code>append</code>, or <code>wrap</code> core templates without

@@ -44,6 +44,16 @@ export const COMMAND_LABELS: Readonly<Record<CommandName, string>> = {
 export const idleCue = (config: ConfigName): string =>
   config === "builtin" ? "Search governance on built-ins first." : "Use built-ins and search governance first.";
 
+/**
+ * What follows that first search, in the same panel and only until a command has printed: the moves that put one ID under two
+ * configs, so it is seen missing and then refused, and the rerun to read. It says what to do, not what happens, so the quiz stays a
+ * prediction. Only the built-ins have a first search still to make; any other config is sent back to it by `idleCue`.
+ */
+export const idlePlan = (config: ConfigName): string | null =>
+  config === "builtin"
+    ? `Next, before the quiz: ${CONFIG_LABELS.org} and try ${COMMAND_LABELS.install}, then ${CONFIG_LABELS.redeclared} and read the rerun of that same install.`
+    : null;
+
 /** Label shown above refreshed output when a config switch automatically reran the last command. */
 export function rerunLabel(scene: CatalogScene): string | null {
   if (!scene.rerun || !scene.ran) return null;

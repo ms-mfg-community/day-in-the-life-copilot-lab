@@ -106,6 +106,14 @@ export function precedence(config: ConfigName): readonly Layer[] {
   ];
 }
 
+/**
+ * What "existing" means in the strip's rule, set beside the strip once a project file is in force. A file that exists but holds no
+ * catalogs (`catalogs: []`) is passed over, so the rule is not "the first file that exists". Both project files the simulation
+ * shows are valid and nonempty, so it is said, not demonstrated. With no file there is nothing for it to qualify.
+ */
+export const STRIP_CONDITION = "Only a valid, nonempty catalogs list counts.";
+export const stripCondition = (config: ConfigName): string | null => (config === "builtin" ? null : STRIP_CONDITION);
+
 // ── the project's catalog file ─────────────────────────────────────────────────
 
 export type YamlEntry = "head" | "org" | "community";

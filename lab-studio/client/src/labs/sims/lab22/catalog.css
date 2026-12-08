@@ -325,7 +325,11 @@
   border-radius: 10px;
 }
 
-.cat .cat-note {
+/* A line the simulation says in its own voice, in the muted ink: the refusal's review note, the moves after the first search, and the
+   condition a file has to meet to count. Prose, so the sans face of the page rather than the mono of the output. */
+.cat .cat-note,
+.cat .cat-plan,
+.cat .cat-qual {
   margin: 0;
   font-family: var(--sans);
   font-size: 12.5px;

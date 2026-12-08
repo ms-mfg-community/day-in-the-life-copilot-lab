@@ -156,14 +156,21 @@ test('A1.3 append and prepend put the governance fragment on opposite sides of t
   bench.assertNoBenchCalls();
 });
 
-test('A1.3a the layer controls explain priority and the extension replaces the schematic core excerpt', async () => {
+test('A1.3a the layer controls state the per-template rule and cue one comparison, and the extension replaces the schematic core excerpt', async () => {
   const page = await open();
   const bench = watchBench(page);
   const layers = page.getByRole('group', { name: 'Layers present for plan-template' });
   const choices = page.locator('.comp-set').filter({ has: layers });
   const preview = page.locator('[data-comp="preview"]');
-  const priority = choices.getByText(/Preset priority defaults to 10\. A lower number wins; a tie goes to the first id alphabetically\./);
-  await priority.waitFor({ state: 'visible' });
+  // The visible hint under the switches is the per-template rule and the one comparison; the priority tie-break lives in the
+  // closed reference drawer, so a learner meets what a preset supplies before how two presets are ordered.
+  const hint = choices.getByText(
+    /A preset supplies defaults; each template resolves independently\. Turn Project override on for plan-template, check spec-template is unchanged, then turn it off before the drill\./,
+  );
+  await hint.waitFor({ state: 'visible' });
+  assert.equal(await choices.getByText(/tie goes to the first id alphabetically/).count(), 0, 'the tie-break is not on the layer controls');
+  const reference = await page.locator('.manual details.kit-drawer:not(.bench-drawer)').textContent();
+  assert.match(reference, /Priority defaults to 10; lower numbers win, and ties break alphabetically by preset id\./, 'the tie-break is kept in the reference');
   assert.match(await preview.locator('[data-block="base"] .comp-tag').innerText(), /core · schematic$/);
 
   await layers.getByRole('button', { name: 'Illustrative extension', exact: true }).click();
@@ -404,6 +411,43 @@ test('A1.13 the step stays within about 250 visible words in every state of the 
 
   assert.equal(await page.locator('[data-comp="drill-hidden"]').count(), 1, 'the last state is the one that says why nothing shows');
   for (const [state, words] of Object.entries(counts)) assert.ok(words <= 250, `${state}: ${words} visible words`);
+  bench.assertNoBenchCalls();
+});
+
+test('A1.13a the lead adds exactly its 41 words to the counted text, none of them joined to the figure caption', async () => {
+  const page = await open();
+  const bench = watchBench(page);
+
+  // The same counter as A1.13, run twice: once on the step as it is, once with the lead taken out of the copy it counts.
+  const { lead, added } = await page.evaluate(() => {
+    const counted = (withoutLead) => {
+      const body = document.querySelector('.manual-inner > h1 + div').cloneNode(true);
+      if (withoutLead) body.querySelectorAll('.step-lead').forEach((node) => node.remove());
+      body.querySelectorAll('.note, .sim-live, dialog').forEach((node) => node.remove());
+      body.querySelectorAll('details').forEach((drawer) => [...drawer.children].forEach((child) => { if (child.tagName !== 'SUMMARY') child.remove(); }));
+      const cards = [...document.querySelectorAll('.manual-inner .verify-card')].map((card) => card.textContent).join(' ');
+      return `${body.textContent} ${cards}`.replace(/\s+/g, ' ').trim().split(' ').length;
+    };
+    return { lead: document.querySelector('.step-lead').textContent.trim().split(/\s+/).length, added: counted(false) - counted(true) };
+  });
+
+  assert.deepEqual({ lead, added }, { lead: 41, added: 41 });
+  bench.assertNoBenchCalls();
+});
+
+test('A1.13b the busiest state of the explorer, a repair hidden by a layer with the tasks fragment extended and prepended, stays within 250', async () => {
+  const page = await open();
+  const bench = watchBench(page);
+
+  // Show the break, hide plan-template behind a layer, repair the wrapper and reinstall: the repair is held back. Then add the
+  // extension to tasks-template and prepend its fragment, which puts the most text on screen the explorer can.
+  for (const move of ['Edit source wrapper', 'Reinstall', 'Fixture preset', 'Restore source wrapper', 'Reinstall', 'tasks-template', 'Illustrative extension', 'Prepend']) {
+    await button(page, move).click();
+  }
+  const words = await visibleWords(page);
+
+  assert.equal(await page.locator('[data-comp="drill-repair-hidden"]').count(), 1, 'the repair is the part that is held back');
+  assert.ok(words <= 250, `${words} visible words`);
   bench.assertNoBenchCalls();
 });
 
@@ -1074,6 +1118,31 @@ test('B1.1 the catalog simulation starts on the built-ins, with no file, no outp
   await shot(page, 'lab22-B1-1-starts-on-the-built-ins.png');
 });
 
+test('B1.1a before any command the output panel gives the first move and then the moves that put one ID under two configs', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = catalogFrame(page);
+  const plan = frame.locator('[data-cat="plan"]');
+
+  assert.equal(
+    await plan.innerText(),
+    'Next, before the quiz: Apply org-only config and try Install by ID, then Re-declare community and read the rerun of that same install.',
+  );
+  assert.equal(await plan.evaluate((element) => element.previousElementSibling?.textContent), 'Search governance on built-ins first.', 'it follows the first move');
+  for (const name of ['Apply org-only config', 'Install by ID', 'Re-declare community']) {
+    assert.equal(await control(frame, name).count(), 1, `${name} is a control the simulation has`);
+  }
+  assert.equal(await plan.locator('xpath=ancestor::*[@data-cat="output"]').getAttribute('data-outcome'), 'idle');
+
+  await control(frame, 'Search governance').click();
+  assert.equal(await plan.count(), 0, 'it goes once a command has printed');
+  await frame.getByRole('button', { name: 'Reset ↺' }).click();
+  assert.equal(await plan.count(), 1, 'Reset brings it back');
+  await control(frame, 'Apply org-only config').click();
+  assert.equal(await plan.count(), 0, 'past the first move, the panel sends a learner back to it instead');
+  bench.assertNoBenchCalls();
+});
+
 test('B1.2 searching governance on the built-ins finds the community sample, labelled illustrative', async () => {
   const page = await openCatalog();
   const bench = watchBench(page);
@@ -1124,6 +1193,30 @@ test('B1.3 applying an org-only project config loses the community result: the p
   );
   bench.assertNoBenchCalls();
   await shot(page, 'lab22-B1-3-org-only-config-loses-the-result.png');
+});
+
+test('B1.3a once a project file is in force the strip says which files count, and the strip is described by that line', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const frame = catalogFrame(page);
+  const condition = frame.locator('[data-cat="strip-condition"]');
+  assert.equal(await condition.count(), 0, 'with no file there is nothing for it to qualify');
+
+  for (const name of ['Apply org-only config', 'Re-declare community']) {
+    await control(frame, name).click();
+    assert.equal(await condition.innerText(), 'Only a valid, nonempty catalogs list counts.');
+    assert.equal(await condition.isVisible(), true);
+    assert.equal(await frame.locator('[data-cat="strip"]').getAttribute('aria-describedby'), await condition.getAttribute('id'));
+    assert.equal(
+      await frame.locator('[data-cat="strip"]').getAttribute('aria-labelledby').then((id) => frame.locator(`[id="${id}"]`).innerText()),
+      'First existing wins',
+      'the strip keeps its label',
+    );
+  }
+  await control(frame, 'Use built-ins').click();
+  assert.equal(await condition.count(), 0);
+  assert.equal(await frame.locator('[data-cat="strip"]').getAttribute('aria-describedby'), null);
+  bench.assertNoBenchCalls();
 });
 
 test('B1.4 re-declaring community with install_allowed false brings the result back, and the file shows what was added', async () => {
@@ -1393,6 +1486,55 @@ test('B1.9 the step stays within about 250 visible words in every state of both 
 
   for (const [state, words] of Object.entries(counts)) assert.ok(words <= 250, `${state}: ${words} visible words`);
   assert.ok(Math.max(...Object.values(counts)) >= 200, 'the busiest state is measured, not a near-empty one');
+  bench.assertNoBenchCalls();
+});
+
+test('B1.9a the lead adds exactly its 28 words to the counted text', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+
+  // The same counter as B1.9, run twice: once on the step as it is, once with the lead taken out of the copy it counts.
+  const { lead, added } = await page.evaluate(() => {
+    const counted = (withoutLead) => {
+      const body = document.querySelector('.manual-inner > h1 + div').cloneNode(true);
+      if (withoutLead) body.querySelectorAll('.step-lead').forEach((node) => node.remove());
+      body.querySelectorAll('.note, .sim-live, dialog').forEach((node) => node.remove());
+      body.querySelectorAll('details').forEach((drawer) => [...drawer.children].forEach((child) => { if (child.tagName !== 'SUMMARY') child.remove(); }));
+      const cards = [...document.querySelectorAll('.manual-inner .verify-card')].map((card) => card.textContent).join(' ');
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      const parts = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) parts.push(node.textContent);
+      return `${parts.join(' ')} ${cards}`.replace(/\s+/g, ' ').trim().split(' ').length;
+    };
+    return { lead: document.querySelector('.step-lead').textContent.trim().split(/\s+/).length, added: counted(false) - counted(true) };
+  });
+
+  assert.deepEqual({ lead, added }, { lead: 28, added: 28 });
+  bench.assertNoBenchCalls();
+});
+
+test('B1.9b the reruns with the quiz answered, the built-ins one being the busiest, stay within 250 visible words', async () => {
+  const page = await openCatalog();
+  const bench = watchBench(page);
+  const counts = {};
+  for (const name of ['Run init', 'Check installed presets', 'Show correct archive command']) await control(greenFrame(page), name).click();
+  for (const name of ['Apply org-only config', 'Install by ID']) await control(catalogFrame(page), name).click();
+  await page.locator('.quiz input[type=radio]').nth(0).check();
+  await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
+  await page.locator('.quiz-result.ok').waitFor();
+
+  // The same install, read again after each switch: the busiest state is the built-ins, where their listing is on screen.
+  for (const [name, label] of [
+    ['Re-declare community', 're-declared install rerun'],
+    ['Use built-ins', 'built-ins install rerun'],
+  ]) {
+    await control(catalogFrame(page), name).click();
+    const state = await catalogState(page);
+    assert.deepEqual([state.outcome, state.rerun !== null], ['refused', true], `${label} is the install, refused, read again`);
+    counts[label] = await stepWords(page);
+  }
+
+  for (const [state, words] of Object.entries(counts)) assert.ok(words <= 250, `${state}: ${words} visible words`);
   bench.assertNoBenchCalls();
 });
 

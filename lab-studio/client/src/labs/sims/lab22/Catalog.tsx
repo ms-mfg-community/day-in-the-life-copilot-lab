@@ -4,6 +4,7 @@ import { CommandButtons, ConfigChoices, InstalledLine, OutputPanel, SourcePanel,
 import {
   catalogAnnouncement,
   idleCue,
+  idlePlan,
   initialCatalog,
   outputOf,
   reduceCatalog,
@@ -27,7 +28,7 @@ export function CatalogView({ scene, onAct }: { scene: CatalogScene; onAct: (act
       <SourcePanel config={scene.config} />
       <ConfigChoices config={scene.config} onPick={(config) => onAct({ type: "config", config })} />
       <CommandButtons onRun={(command) => onAct({ type: "run", command })} />
-      <OutputPanel output={outputOf(scene)} rerun={rerunLabel(scene)} idle={idleCue(scene.config)} />
+      <OutputPanel output={outputOf(scene)} rerun={rerunLabel(scene)} idle={idleCue(scene.config)} plan={idlePlan(scene.config)} />
       <InstalledLine scene={scene} />
     </div>
   );
