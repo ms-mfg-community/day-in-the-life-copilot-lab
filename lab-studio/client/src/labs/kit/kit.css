@@ -144,6 +144,18 @@
   vertical-align: baseline;
 }
 
+.manual .tp-frame .sim-frame {
+  margin: 12px 0;
+}
+
+.manual .tp-frame .sim-head {
+  padding: 7px 14px;
+}
+
+.manual .tp-frame .sim-body {
+  padding: 10px 14px;
+}
+
 /* ── Drawer and BenchDrawer ───────────────────────────────────────────────────
    Native <details>, so the base look is the manual's own (styles.css: ".manual details"). A bench drawer is
    dashed, the studio's mark for "optional", and it is dashed in the border and not only in the colour. */

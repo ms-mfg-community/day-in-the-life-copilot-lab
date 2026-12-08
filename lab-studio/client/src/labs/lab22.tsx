@@ -266,8 +266,8 @@ export const lab22: Lab = {
               </li>
               <li>
                 <strong>Pick one source, don&apos;t merge sources.</strong>{" "}
-                Source order is <code>env → project → user → built-ins</code>:
-                pick one source, don&apos;t merge sources. “It does not merge.”
+                Source order is <code>env → project → user → built-ins</code>.
+                “It does not merge.”
                 The first config source with a valid, nonempty catalog list
                 supplies the stack; an existing file holding{" "}
                 <code>catalogs: []</code> falls through to the next source.
@@ -292,8 +292,7 @@ export const lab22: Lab = {
             </ul>
             <h3>Reference: traps, files</h3>
             <p>
-              Four traps in Spec Kit cost platform teams hours when nobody
-              warns them:
+              Four traps in Spec Kit:
             </p>
             <ul>
               <li>

@@ -121,10 +121,6 @@ export const lab23: Lab = {
               Read the base/overlay tags to see which of the ten steps came from
               the base workflow and which from the overlay.
             </p>
-            <p>
-              The map tells you where the workflow stops; the runner lets you
-              decide what happens there.
-            </p>
           </Drawer>
           <BenchDrawer>
             <p>

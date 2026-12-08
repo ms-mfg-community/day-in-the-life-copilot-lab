@@ -185,7 +185,7 @@ export const lab26: Lab = {
           </p>
           <Drawer title="Why this matters">
             <p>
-              Just like #999 in the board above, the canvas iframe is read-only
+              Just like #999 in the Step 1 board, the canvas iframe is read-only
               HTML: the display shows escaped text, while the extension host
               controls every real effect.
             </p>

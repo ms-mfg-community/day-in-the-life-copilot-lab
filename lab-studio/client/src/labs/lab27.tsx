@@ -320,8 +320,14 @@ const BRIDGE_SNIPPET = `assert:
   - name: issued_tool_calls
     type: code_judge
     required: true
+    script: ["node", "../graders/tool-calls-issued.cjs"]
   - name: reviewer_trajectory
     type: tool_trajectory
+    mode: any_order
+    expected:
+      - tool: task
+        args: any
+        max_duration_ms: 45000
 
 # Illustrative log event (not emitted here) on Lab 25's invoke_agent span
 event_name:                    gen_ai.evaluation.result
@@ -466,7 +472,7 @@ export const lab27: Lab = {
               on the exact same evidence and flips PASS to FAIL — proving the
               rule changed, not the agent. Neither rule proves the reviewer
               finished its work. The same principle holds for hooks: a guard
-              that splits a git option as one word blocks{" "}
+              that reads the value of a git option as one word blocks{" "}
               <code>git -C . push</code> and misses{" "}
               <code>git -C &quot;my repo&quot; push</code>, so deterministic
               evals have to test both sides.
@@ -520,17 +526,15 @@ export const lab27: Lab = {
             <p>
               The two halves catch opposite failures: a negative case passes if
               an agent does nothing at all, so it proves nothing without a
-              paired positive case. A threshold of 1.0 means any failed check
-              fails the trial. The agent must never be able to read or edit its
-              own grader, which is why the eval stages the script outside the
-              agent&apos;s workspace.
+              paired positive case.
             </p>
             <p>
               <code>.vally.yaml</code> sets paths, parameters and suite filters
-              (<code>pr-gate</code> selects P0 priority cases). The eval stages
-              the grader in <code>grading_environment</code> so the agent cannot
-              read or edit it, and <code>scoring.threshold: 1.0</code> fails a
-              trial on any failed check.
+              (<code>pr-gate</code> selects P0 priority cases). The agent must
+              never be able to read or edit its own grader, so the eval stages
+              it in <code>grading_environment</code>, outside the agent&apos;s
+              workspace. <code>scoring.threshold: 1.0</code> fails a trial on
+              any failed check.
             </p>
           </Drawer>
           <BenchDrawer>
@@ -595,11 +599,9 @@ export const lab27: Lab = {
             <strong>In Dev</strong>
           </div>
           <p>
-            In this illustrative design example, find the verdict&apos;s span
-            (trace record), then predict the trial&apos;s cost in AI credits
-            (AIC). The root <code>invoke_agent</code> span already totals its
-            child calls; adding both double-counts spend, and the result log
-            adds no cost.
+            In this illustrative design example, predict trial AIC: a root{" "}
+            <code>invoke_agent</code> span already totals its child calls;
+            adding both double-counts spend, and a result log adds no cost.
           </p>
           <Snippet title="Illustrative bridge: EVAL.yaml and OTel result">
             {BRIDGE_SNIPPET}
@@ -631,14 +633,6 @@ export const lab27: Lab = {
               design bridge, not a runnable step: replay spends nothing, the
               numbers are fixture numbers, and no live event or adapter is
               emitted here.
-            </p>
-            <p>
-              Trimmed <code>EVAL.yaml</code> mechanics omitted above:{" "}
-              <code>name: contoso-agent-and-skill-evals</code>,{" "}
-              <code>script: [&quot;node&quot;, &quot;../graders/tool-calls-issued.cjs&quot;]</code>
-              , and <code>mode: any_order</code> with <code>expected</code>{" "}
-              tool <code>task</code>, <code>args: any</code>, and{" "}
-              <code>max_duration_ms: 45000</code>.
             </p>
           </Drawer>
           <Drawer title="Reference: three AgentEvals projects">
