@@ -178,8 +178,8 @@ export const lab22: Lab = {
           />
           <Drawer title="Reference: traps, files">
             <p>
-              Four operational traps in Spec Kit cost platform teams hours if they
-              are not taught explicitly:
+              Four traps in Spec Kit cost platform teams hours when nobody
+              warns them:
             </p>
             <ul>
               <li>

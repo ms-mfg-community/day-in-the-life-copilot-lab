@@ -110,7 +110,7 @@ export const lab24: Lab = {
             <ul>
               <li>
                 <strong>What you need.</strong> The core runs in your browser
-                alone, and the signed-in bench is optional. It assumes you know
+                alone, and the signed-in bench is optional. The lab assumes you know
                 what a push and a pull request are, and Lab 23&apos;s stages and
                 gates.
               </li>
@@ -147,8 +147,8 @@ export const lab24: Lab = {
               <li>
                 <strong>What you are breaking.</strong> T014 writes{" "}
                 <code>canEnroll</code>, the course capacity rule. In the editor,
-                take the three files that are not protected: with the locked
-                one that makes four owned files. Or take <code>course.ts</code>,
+                take the three files that are not protected. With the locked
+                one, that makes four owned files. Or take <code>course.ts</code>,
                 or type a model name in <code>tier</code>. Each blocks the
                 preview until you Repair or Reset.
               </li>
@@ -170,7 +170,7 @@ export const lab24: Lab = {
                 printed <code>--dispatch</code> JSON.&rdquo;
               </li>
               <li>
-                <strong>Your repair evidence.</strong> The editor starts green,
+                <strong>How you know it is repaired.</strong> The editor starts green,
                 so break the prompt until Preview is blocked, then Repair (or
                 Reset) until the preview returns. The ✓ Step complete badge
                 records the funnel above only, not this editor.
@@ -379,9 +379,9 @@ export const lab24: Lab = {
               <code>spec-scope</code> (escalates to <code>review-spec</code> /{" "}
               <code>review-plan</code> owner before QA resumes). Always re-run{" "}
               <code>qa-review</code> in a fresh session before{" "}
-              <code>specify workflow resume</code>, cap rework at 2 rounds, and
-              on an optional live repository run install <code>contoso-sdlc</code>{" "}
-              (with its extension and presets) at the repository root using
+              <code>specify workflow resume</code>, and cap rework at 2 rounds.
+              On an optional live repository, install <code>contoso-sdlc</code>{" "}
+              (with its extension and presets) at the repository root, then run it with
               root-relative <code>manifest</code> and <code>registry</code>{" "}
               inputs.
             </p>

@@ -98,12 +98,11 @@ export const lab21: Lab = {
                 layout grants shell access.
               </p>
               <p>
-                Notice how <code>qa-reviewer</code> holds its write boundary: it
-                has{" "}
+                <code>qa-reviewer</code> has{" "}
                 <strong>
                   no <code>edit</code> tool
                 </strong>
-                , and its only sanctioned write is{" "}
+                . Its only sanctioned write is{" "}
                 <code>qa-boundary/write_verdict</code> from a bundled
                 agent-scoped MCP server that validates a lowercase{" "}
                 <code>approve</code> or <code>reject</code> verdict and writes{" "}
@@ -188,7 +187,9 @@ Skills       (lazy / on-demand)    → reusable playbooks; never hide mandatory 
 Agents       (dispatcher-mediated) → role boundaries with explicit tools: lists`}</Snippet>
               <ul>
                 <li>
-                  <strong>No first-party marketplace exemption:</strong>{" "}
+                  <strong>
+                    No documented first-party marketplace exemption:
+                  </strong>{" "}
                   <code>strictKnownMarketplaces</code> is an array of allowed
                   source objects. If your org wants GitHub&apos;s built-in
                   marketplaces (<code>github/copilot-plugins</code> and{" "}
