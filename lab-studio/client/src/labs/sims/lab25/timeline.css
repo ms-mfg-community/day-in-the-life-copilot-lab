@@ -8,6 +8,11 @@
   gap: 10px;
 }
 
+/* The union note heads the drawer of earlier records, so it needs air before the first day. */
+.qc .qc-why[data-qc="union-note"] {
+  margin-bottom: 10px;
+}
+
 .qc .qc-day {
   display: grid;
   gap: 4px;

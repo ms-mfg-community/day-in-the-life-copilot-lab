@@ -482,7 +482,7 @@ test('A1.11 the quiz asks what proves a QA rejection, and the step completes by 
 
   const options = await page.locator('.quiz label span').allInnerTexts();
   assert.deepEqual(options, [
-    'A sessions row: 2 sessions and 3.6 AIC',
+    'A sessions row: 2 sessions and 3.595 AIC',
     'The run log: review-qa finished with status paused',
     'An approval row: review-qa reject on a recorded SHA',
   ]);
