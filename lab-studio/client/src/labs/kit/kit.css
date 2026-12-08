@@ -6,6 +6,7 @@
 
 @import url("./kit-flow.css");
 @import url("./kit-flow-walk.css");
+@import url("./kit-indev.css");
 
 /* ── SimFrame ───────────────────────────────────────────────────────────────── */
 
@@ -106,54 +107,6 @@
   clip-path: inset(50%);
   border: 0;
   white-space: nowrap;
-}
-
-/* ── In Dev status header (Labs 26–27 preview pass) ─────────────────────────── */
-
-.manual .in-dev-banner {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 10px;
-  padding: 3px 10px;
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #6b4e06;
-  background: var(--sim-soft);
-  border: 1px solid rgba(184, 134, 15, 0.55);
-  border-left: 4px solid var(--sim);
-  border-radius: 6px;
-}
-
-.manual .in-dev-pill {
-  display: inline-block;
-  padding: 1px 7px;
-  margin-right: 6px;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #6b4e06;
-  background: var(--sim-soft);
-  border: 1px solid rgba(184, 134, 15, 0.55);
-  border-radius: 99px;
-  vertical-align: baseline;
-}
-
-.manual .tp-frame .sim-frame {
-  margin: 12px 0;
-}
-
-.manual .tp-frame .sim-head {
-  padding: 7px 14px;
-}
-
-.manual .tp-frame .sim-body {
-  padding: 10px 14px;
 }
 
 /* ── Drawer and BenchDrawer ───────────────────────────────────────────────────
