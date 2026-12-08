@@ -39,7 +39,10 @@ function Problems({ id, items, onRepair }: { id: string; items: readonly string[
   );
 }
 
-/** The file on the task line, always owned, and the files the learner can take on, one of which is protected. */
+/**
+ * The file on the task line, always owned, and the files the learner can take on, one of which is protected. At the limit of three it says
+ * that any further file is a 4th owned file, which is the one the validator refuses.
+ */
 export function OwnedFiles({ view, act, id }: { view: EditorView; act: Act; id: string }): JSX.Element {
   return (
     <fieldset className="ted-field" data-ted="owned_files" aria-describedby={view.ownedProblems.length > 0 ? id : undefined}>
@@ -71,6 +74,11 @@ export function OwnedFiles({ view, act, id }: { view: EditorView; act: Act; id: 
       <p className="l24-soft">
         do_not_modify: <code>{T014.do_not_modify.join(", ")}</code>
       </p>
+      {view.ownedCount === MAX_OWNED_FILES ? (
+        <p className="l24-soft" data-ted="limit">
+          Limit reached: any further file is a 4th owned file.
+        </p>
+      ) : null}
       <Problems id={id} items={view.ownedProblems} onRepair={() => act({ type: "repair", field: "owned_files" })} />
     </fieldset>
   );
@@ -104,14 +112,14 @@ export function TierField({ value, view, act, id }: { value: string; view: Edito
   );
 }
 
-/** Blocked while the validator rejects the task; otherwise the dispatch the registry resolves from the tier names. */
+/** Blocked while the validator rejects the task, and says how to get the preview back; otherwise the dispatch the registry resolves from the tier names. */
 export function Outcome({ view }: { view: EditorView }): JSX.Element {
   const preview = view.preview;
   if (!preview) {
     return (
       <div className="l24-result is-bad" data-ted="blocked">
         <p>
-          <span className="l24-tag">✕ Preview blocked.</span> Fix every fault above before moving on, or Reset.
+          <span className="l24-tag">✕ Preview blocked.</span> Fix every fault above before moving on, or Reset. Repair restores the preview.
         </p>
       </div>
     );

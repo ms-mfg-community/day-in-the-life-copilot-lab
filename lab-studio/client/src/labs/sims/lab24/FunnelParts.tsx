@@ -227,9 +227,14 @@ function PreviewBody({ state, pushed }: { state: FunnelState; pushed: PushedView
         </div>
       </dl>
       {state.finished ? (
-        <p className="fun-why" data-fun="handoff">
-          Next below: break and repair T014 before Step 2.
-        </p>
+        <>
+          <p className="fun-why" data-fun="handoff">
+            Next below: break and repair T014 before Step 2.
+          </p>
+          <p className="fun-why" data-fun="badge-note">
+            The ✓ badge records this funnel only. Add three unprotected files; see Preview blocked; restore the preview.
+          </p>
+        </>
       ) : null}
     </div>
   );
