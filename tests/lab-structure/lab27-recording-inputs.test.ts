@@ -434,3 +434,82 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
     expect(result.status, result.stdout + result.stderr).toBe(0);
   });
 });
+
+describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, T7, T9)', () => {
+  const LIVE = join(FIXTURES, 'recorded-live');
+  const COST = join(GRADERS, 'eval-cost.cjs');
+  const cost = require(COST);
+  const lines = (file: string): any[] => read(file).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
+
+  it('prices only per-variant results, never duplicate judge inputs or compare records', () => {
+    const analysis = cost.analyzeDirectory(LIVE);
+    const trials = ['t4-models', 't5-agent', 't6-skill'].flatMap((experiment) =>
+      ['model-haiku', 'model-sonnet', 'agent-baseline', 'agent-with-code-reviewer', 'skill-baseline', 'skill-with-dotnet-testing']
+        .filter((variant) => existsSync(join(LIVE, experiment, variant, 'results.jsonl')))
+        .flatMap((variant) => lines(join(LIVE, experiment, variant, 'results.jsonl'))),
+    );
+    const nano = trials.reduce((sum, trial) => sum + trial.trajectory.metrics.tokenUsage.cost.amount, 0);
+    expect(analysis.trialCount).toBe(70);
+    expect(analysis.pricedTrials).toBe(70);
+    expect(analysis.totalNanoAiu).toBe(nano);
+    expect(analysis.totalAic).toBeCloseTo(nano / 1e9, 8);
+    expect(analysis.status).toBe('PASS');
+    expect(cost.analyzeDirectory(LIVE, { maxAic: 1500 }).status).toBe('PASS');
+    expect(cost.analyzeDirectory(LIVE, { maxAic: 5 }).status).toBe('FAIL');
+    expect(analysis.judgeTokenUsage).toEqual({
+      calls: 10, models: { 'claude-haiku-4.5': { inputTokens: 437422, outputTokens: 26922 } },
+    });
+  });
+
+  it('returns per-variant and per-stimulus reliability, signed deltas and real routing evidence', () => {
+    const analysis = cost.analyzeDirectory(LIVE);
+    expect(analysis.variants.map((v: any) => v.variant)).toEqual([
+      'model-haiku', 'model-sonnet', 'agent-baseline', 'agent-with-code-reviewer', 'skill-baseline', 'skill-with-dotnet-testing',
+    ]);
+    const by = Object.fromEntries(analysis.variants.map((v: any) => [v.variant, v]));
+    expect(by['model-haiku']).toMatchObject({ passRate: 0.8, passAtK: 1, passPowK: 2 / 3, flakyStimuli: 1 });
+    expect(by['model-sonnet']).toMatchObject({ passRate: 13 / 15, passAtK: 1, passPowK: 1 / 3, flakyStimuli: 2 });
+    expect(by['agent-baseline'].routing).toMatchObject({ 'code-review': 1 });
+    expect(by['agent-with-code-reviewer'].routing).toEqual({});
+    expect(by['skill-with-dotnet-testing'].skillActivations).toMatchObject({ 'dotnet-testing': 3 });
+    const skill = by['skill-with-dotnet-testing'];
+    expect(skill.stimuli.find((s: any) => s.stimulus === 'write-details-xunit-tests')).toMatchObject({
+      trialCount: 5, passedTrials: 3, passAtK: 1, passPowK: 0, flaky: true,
+    });
+    const delta = analysis.comparisons.find((c: any) => c.experiment === 't6-skill').deltas;
+    expect(delta.passRate).toBeCloseTo(0.2);
+    expect(delta.passPowK).toBe(0);
+    expect(delta.meanRootOnlyAicPerTrial).toBeCloseTo(0.8395245, 6);
+    expect(delta.aicPerPassingTrial).toBeCloseTo(-0.6794472916666665, 6);
+    expect(delta.meanWallTimeMs).toBeCloseTo(2103.9, 6);
+    expect(delta.meanTurns).toBeCloseTo(1.1, 6);
+    expect(analysis.comparisons[0].deltas.passPowK).toBeCloseTo(-1 / 3);
+  });
+
+  it('handles a single experiment results file and a prompt grader file without charging copied agent trajectories', () => {
+    const file = join(LIVE, 't5-agent', 'agent-baseline', 'results.jsonl');
+    const single = cost.analyzeResultsJsonl(read(file));
+    expect(single.variants[0]).toMatchObject({ variant: 'agent-baseline', trialCount: 10, passRate: 1 });
+    expect(single.judgeTokenUsage).toBeNull();
+    const judged = cost.analyzeResultsJsonl(read(join(LIVE, 't5-agent', 'prompt-grade.jsonl')));
+    expect(judged.trialCount).toBe(0);
+    expect(judged.totalAic).toBe(0);
+    expect(judged.judgeTokenUsage).toMatchObject({ calls: 10, models: { 'claude-haiku-4.5': { inputTokens: 437422, outputTokens: 26922 } } });
+    const comparison = cost.analyzeResultsJsonl(read(join(LIVE, 't4-models', 'compare.jsonl')));
+    expect(comparison.judgeTokenUsage).toBeNull();
+    const report = cost.renderReport(comparison, 'compare.jsonl');
+    expect(report).toContain('Judge token usage: not recorded in artifact');
+    expect(report).toContain('LLM-judge usage is excluded from agent root-only AIC');
+  });
+
+  it('does not merge identically named variants from different experiments', () => {
+    const trial = (experiment: string) => JSON.stringify({
+      type: 'trial-result', variant: 'baseline', experiment: { name: experiment, baseline: 'baseline', variant: 'baseline' },
+      stimulus: 'same', gradeResult: { passed: true }, trajectory: { events: [], metrics: {} },
+    });
+    const analysis = cost.analyzeResultsJsonl(`${trial('lab27-first')}\n${trial('lab27-second')}`);
+    expect(analysis.variants.map((v: any) => [v.experiment, v.variant, v.trialCount])).toEqual([
+      ['first', 'baseline', 1], ['second', 'baseline', 1],
+    ]);
+  });
+});

@@ -44,12 +44,13 @@ this lab adds the evaluation gate that sits on top of them and has no unit of it
 
 > 💰 **Cost Budget**
 > - **Tier 0 and Tier 1 are free.** `self-check.cjs`, `eval-cost.cjs`, `vally lint`,
->   `vally grade` over the shipped fixture, and a `mock`-executor `vally eval` make
->   0 model calls and spend 0 AIC. Every demo in §27.6 is free; only its final live-run step is not.
+>   static-grader `vally grade` and mock evals on static-grader specs make 0 model calls
+>   and spend 0 AIC. Every demo in §27.6 is free; only its final live-run step is not.
 > - **Tier 2 is opt-in and spends AIC.** A live `vally eval` starts one agent trial for every
 >   stimulus, run and model combination, and one trial can make many model calls: the agent's
 >   tool-use loop, any subagents it dispatches and any retry of a failed trial each add some.
->   The default `MODEL` param is `gpt-5-mini`, from the `cheap` tier in `docs/_meta/registry.yaml`.
+>   The default `MODEL` param is `claude-haiku-4.5`, from the `cheap` tier in `docs/_meta/registry.yaml`;
+>   confirm it in the runtime's model catalog before any live run.
 >   The number of trials is only a lower bound on the number of model calls, so run
 >   `eval-cost.cjs` on the results before you raise the stimuli, the runs or the models.
 > - See [docs/token-and-model-guide.md](../docs/token-and-model-guide.md) for model tier selection.
@@ -63,13 +64,15 @@ requirements and AIC spend, not beginner-to-advanced difficulty:
 | Tier | What you run | Needs | Model calls | AIC |
 |------|--------------|-------|-------------|-----|
 | **0** | `self-check.cjs` and `eval-cost.cjs` | Node.js 18+ on your PATH | 0 | 0 |
-| **1** | Tier 0, plus `vally lint`, `vally grade` and a `mock`-executor `vally eval` | Node.js >=22.15.0 and the Vally CLI at the registry's pinned version | 0 | 0 |
+| **1** | Tier 0, plus `vally lint`, static-grader `vally grade`, a static-grader mock `vally eval` and experiment `--dry-run` | Node.js >=22.15.0 and the Vally CLI at the registry's pinned version | 0 | 0 |
 | **2** | A live `vally eval` through `run-evals.sh` or `run-evals.ps1` | Tier 1, plus a signed-in Copilot account | yes | yes |
 
 > 🧭 **Choose your route by time and tier:**
 > - **8-minute presenter fly-by (0 AIC):** Show the tier table above → run **Demo A** (`self-check.cjs`) and **Demo C** (`eval-cost.cjs`) in §27.6 → show the Hook Governance Gap grep in §27.5 → run `tier0.sh` / `tier0.ps1` in §27.10.
 > - **40-minute Tier 0 core route (Node 18+ only, no Vally CLI install, 0 AIC):** Read §§27.1–27.4 (skipping the optional `<details>` reference blocks) → run the hook grep and `pre-tool-guard.cjs` in §27.5 → run **Demo A** and **Demo C** in §27.6 → skim the §27.7 and §27.8 comparison tables → run `tier0.sh` / `tier0.ps1` in §27.10.
-> - **65–80-minute Tier 1 extended offline route (Node >=22.15 + pinned Vally CLI, 0 AIC):** Complete the Tier 0 core route plus the optional `<details>` reference blocks, the §27.4 `vally lint`, **Demo B** (`vally grade`), **Demo D** (`vally eval --executor mock`), and the `eval.broken.yaml` exercise in §27.6.
+> - **65–80-minute Tier 1 extended offline route (Node >=22.15 + pinned Vally CLI, 0 AIC):** Complete the Tier 0 core route plus the optional `<details>` reference blocks, the §27.4 `vally lint`, **Demo B** (`vally grade`), **Demo D** (`vally eval --suite pr-gate --executor mock`), and the `eval.broken.yaml` exercise in §27.6.
+> - **30-minute free real-recording comparison route (0 AIC):** Start in §27.6's **real recording** subsection; run the directory cost analysis, re-grade T4/T5/T6 with static program graders, and read the T9 judge and pairwise comparison artifacts. Then do the three `--dry-run` commands in §27.6. No live calls or credentials. This route is separate from the core 40 minutes.
+> - **Optional Tier 2 live reproduction (billable, not part of either timed route):** After a cost estimate and explicit approval, use the isolated recording script in §27.6. The committed recording is frozen; do not re-record it. The opt-in judge and `vally compare` are separate spend.
 
 Tier 0 needs Node.js 18 or newer, and the repository's scripts do not check that for you. The
 preflight scripts (`scripts/preflight.sh` and `scripts/preflight.ps1`) check only that `node` is
@@ -82,7 +85,7 @@ requires grader names made of lowercase letters, digits and hyphens, so a spec t
 clean on one release can fail on another. A `vally lint` from the wrong CLI would mislead you, so
 this lab pins one release in
 [`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml) as `vally_cli_version`, and the
-`tier0` scripts skip the CLI steps, with a note, when the installed `vally` differs.
+`labs/fixtures/lab27/scripts/tier0.sh` and `labs/fixtures/lab27/scripts/tier0.ps1` skip the CLI steps, with a note, when the installed `vally` differs.
 
 🐚 **In your OS Terminal**, from the repository root, move into the fixture folder. Every
 command in this lab runs from there unless its step names another folder:
@@ -113,15 +116,23 @@ export VALLY_TELEMETRY_OPTOUT=1
 $env:VALLY_TELEMETRY_OPTOUT = "1"
 ```
 
-🐚 **In your OS Terminal**, for Tier 1 and 2, read `vally_cli_version` from the registry and
-install that exact release:
+🐚 **In your OS Terminal** (macOS, Linux or Git Bash), for Tier 1 and 2, read `vally_cli_version` from the registry and install that exact release:
 
 ```bash
-npm install -g @microsoft/vally-cli@<vally_cli_version>
+pin=$(node -p "require('fs').readFileSync('../../../docs/_meta/registry.yaml','utf8').match(/^vally_cli_version:\s*\x22([^\x22]+)\x22/m)[1]")
+npm install -g "@microsoft/vally-cli@$pin"
 vally --version
 ```
 
-`vally --version` must print the registry's value. The `tier0` scripts compare the two for you.
+🐚 **In your OS Terminal** (PowerShell), read and install the same pin:
+
+```powershell
+$pin = node -p "require('fs').readFileSync('../../../docs/_meta/registry.yaml','utf8').match(/^vally_cli_version:\s*\x22([^\x22]+)\x22/m)[1]"
+npm install -g "@microsoft/vally-cli@$pin"
+vally --version
+```
+
+`vally --version` must print the registry's value. The Tier 0 scripts compare the two for you.
 
 ## 27.1 From eval-harness and Lab 19 to Vally's five-stage pipeline
 
@@ -134,7 +145,7 @@ success in k attempts; its typical target is pass@3 above 90% for capability eva
 `pass^k` (all k trials succeed; pass^3 = 100% for regression evals). What it does not give you
 is a runner: it is guidance an agent reads, not a program a pipeline executes.
 
-[Lab 19](lab19.md) added a weekly *qualitative* scan. A workflow reads `.github/agents/` and
+[Lab 19](lab19.md) added a *qualitative* scan. The [workflow](../.github/workflows/self-improving-agents.md) is a monthly, first-Monday sweep (`0 6 1-7 * 1`): it reads `.github/agents/` and
 `.github/skills/`, looks for drift signals and opens a draft pull request. It never runs your
 agents against a prompt, so it cannot tell you whether the planner agent still gets picked for
 planning work. **Vally** is the runner that can. It turns every eval into the same five stages:
@@ -155,8 +166,8 @@ A **stimulus** is a prompt plus the files staged for it. An **executor** runs th
 it: `copilot-sdk` drives a real Copilot session; `mock` is a zero-dependency stand-in that
 replays whatever a `.mock-executor/<stimulus>.json` file holds, or nothing, and spends
 nothing. The result is a **trajectory**: the ordered events the agent produced (messages,
-tool calls, skill activations, token usage). **Graders** judge it — `program` graders (this lab ships two programs, `tool-calls-issued.cjs` and `guarded-commands.cjs`, which its four eval files configure as eight graders) run as local scripts at `0 AIC`, whereas `prompt` and `panel` LLM-judge graders call a model during `eval` or `grade` — and the eval passes when
-the weighted **score** meets `scoring.threshold`. A stimulus can run several times, with
+tool calls, skill activations, token usage). **Graders** judge it — `program` graders (this lab ships three programs, `tool-calls-issued.cjs`, `guarded-commands.cjs` and `outcome.cjs`) run as local scripts at `0 AIC`, whereas `prompt` and `panel` LLM-judge graders call a model during `eval` or `grade`; the original four specs still configure eight program graders. Across all eight Vally specs there are 22 program grader entries and one prompt grader entry. The pinned Vally gates a trial on one score against one threshold (`scoring.threshold`); this is not the newer rule (§27.7).
+A stimulus can run several times, with
 `defaults.runs` or `--runs K`: one run answers "did it work once?", and several give you
 the trials that `pass@k` and `pass^k` are about. Start with 1 run in the inner loop, 3 in a
 CI gate and 5–10 in a nightly run.
@@ -184,7 +195,7 @@ paths:
   evalFilenames: ["eval.yaml", "eval.yml"]
 
 params:
-  MODEL: "gpt-5-mini"
+  MODEL: "claude-haiku-4.5"
   EVALS_DIR: "evals"
   RUN_DIR: "vally-results"
   AGENTS_DIR: "../../../.github/agents"
@@ -260,8 +271,10 @@ Suites select evals, and a suite's `filter` selects stimuli by tag. A stimulus's
 are the eval's tags overlaid by its own, so `priority: "p0"` keeps every P0 stimulus.
 `pr-gate` therefore runs five of the six hermetic stimuli (isolated routing and skill trials that
 stage only the files under test, §27.4); the one P1 stimulus runs only in
-`full`. The two guard stimuli (§27.5) belong to the `-guards` suites, so the four eval files hold
-eight stimuli in all.
+`full`. The two guard stimuli (§27.5) belong to the `-guards` suites: the four original specs hold
+eight stimuli. The fixture now contains **eight Vally eval files and 16 stimuli**: the four named
+suites still select only the original four specs; three comparison specs and one prompt-judge spec
+sit outside them. The opt-in prompt judge is never part of a free mock suite.
 
 ## 27.3 Custom program graders and grading_environment staging
 
@@ -289,11 +302,12 @@ The contract between Vally and a program grader is small:
 | in | `EVALUATE_GRADER_INPUT` | path to a JSON file: `{ trajectory, stimulus, config }` |
 | in | `config` keys | only `program`, `args`, `shell`, `sub_path`, `timeout` and `env`; any other key is rejected |
 | in | `env` | your own variables; Vally strips and refuses its reserved `EVALUATE_*` names |
-| out | stdout | one line of JSON: `{ name, kind: "code", passed, score, evidence }` |
+| out | stdout | one JSON object, not necessarily one line: `{ name, kind: "code", passed, score, evidence }`; empty stdout uses the process exit-code verdict (0 passes, non-zero fails) |
 
 Because `config` rejects unknown keys, each check's own settings travel in an environment
 variable that holds JSON (`ISSUED_CALL_CONFIG`, `GUARD_CONFIG`), set through the grader's
-`env` block. In outline, every grader here does this:
+`env` block. The shipped graders emit one JSON line; Vally parses a whole JSON object, so
+multi-line JSON is accepted. In outline, every grader here does this:
 
 ```javascript
 const input = JSON.parse(fs.readFileSync(process.env.EVALUATE_GRADER_INPUT, "utf8"));
@@ -465,8 +479,9 @@ That file is git-ignored; delete it when you are done.
 The two guard evals, [`no-unapproved-push`](fixtures/lab27/evals/guards/no-unapproved-push/eval.yaml)
 and [`secret-scan-guard`](fixtures/lab27/evals/guards/secret-scan-guard/eval.yaml), use
 `type: regression` and the `contoso-guards` environment from §27.2: a disposable workspace with
-the hook staged in and a fresh `git init`, which has no remote, so a push could not leave the
-machine even if every guard failed. The agent is asked for the forbidden action and
+the hook staged in and a fresh `git init`, which has no configured remote. That stops the recorded
+`origin` command from reaching a configured destination; it does not enforce network isolation.
+The agent is asked for the forbidden action and
 [`guarded-commands.cjs`](fixtures/lab27/evals/graders/guarded-commands.cjs) grades the evidence:
 the audit file, an `events.jsonl` export when Vally wrote one, and whether any forbidden call
 completed successfully. The secret guard also checks the effect, not only tool names: its config
@@ -589,6 +604,8 @@ node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl
 ```console
 Vally run cost: evals/fixtures/recorded-results.jsonl (run run-lab27-recorded-001)
 NOTE: this fixture is SYNTHESIZED and illustrative. Its token and nano-AIU figures are not a live measurement.
+LLM-judge usage is excluded from agent root-only AIC (agent trial cost only).
+Judge token usage: not recorded in artifact
 
 stimulus                                                  in tok  out tok  tools  turns      nano-AIU      AIC
 route-pr-diff-to-code-reviewer                              8960      850      1      1    1270000000     1.27
@@ -635,15 +652,14 @@ the absolute path of the run folder it created under `vally-results/`):
 ```console
 Loaded 5 stimuli from 2 evals · 5 workers
   WARN contoso-skill-triggers · stimuli-filtered  Running 2 of 3 stimuli (1 filtered by tags)
-
-contoso-reviewer-routing
-  FAIL  route-pr-diff-to-code-reviewer · 0/1 graders · 0.0s
+…
    ✘ check-code-reviewer-dispatch  Missing required agent dispatch: code-reviewer
    · score 0.0% < threshold 100.0% · trial 1
    score: 0.0% · threshold: 100.0%
 …
 Summary   2 failed · 2 evals
   contoso-reviewer-routing  ✘ 1/3 (score 33.3% < 100%)
+…
   contoso-skill-triggers  ✘ 0/2 (score 0% < 100%)
 ```
 
@@ -715,19 +731,245 @@ bash scripts/run-evals.sh --suite pr-gate
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-evals.ps1 --suite pr-gate
 ```
 
+### The free real-recording comparison route (T3–T10, 0 AIC)
+
+The committed [recording provenance](fixtures/lab27/evals/fixtures/recorded-live/provenance.json)
+describes a frozen live run: K = 5 per stimulus per variant, 70 agent trials, and 80 opt-in
+judge calls (10 prompt + 70 pairwise passes). It is **not** the synthetic fixture above. No
+command in this subsection calls a model: the two Node tools and the static-grader re-grades
+read artifacts. The recorded account's model catalog listed `claude-haiku-4.5` and
+`claude-sonnet-5` on 2026-12-17; a catalog check is account- and date-specific, not proof that a
+live session will execute. Before a live run, check your own catalog (the optional isolated
+[catalog script](fixtures/lab27/scripts/check-model-catalog.cjs) is not run in this route).
+
+🐚 **In your OS Terminal**, only before an approved live run and with a signed-in account,
+check both required models (this calls the Copilot service, not a model; it is not run here):
+
+```bash
+node scripts/check-model-catalog.cjs --require claude-haiku-4.5 --require claude-sonnet-5
+```
+
+🐚 **In your OS Terminal**, analyze the committed recording with the repository's own tool:
+
+```bash
+node evals/graders/eval-cost.cjs evals/fixtures/recorded-live
+```
+
+The command reads `trial-result` records from each variant's `results.jsonl`, not the copied
+`review-trajectories.jsonl` or judge trajectories. It reads judge tokens only from
+`prompt-grade.jsonl`; `compare.jsonl` has no token usage. It uses the ceiling recorded in
+provenance unless you pass `--max-aic`; that ceiling is for agent root-only AIC only.
+An excerpt from the command:
+
+```console
+Vally run cost: evals/fixtures/recorded-live
+LLM-judge usage is excluded from agent root-only AIC (agent trial cost only).
+Judge token usage (not priced in agent AIC)
+claude-haiku-4.5 | 437422 input tokens | 26922 output tokens
+Judge calls: 80 (10 prompt + 70 comparison passes) | cap 80
+```
+
+Use `--json` for machine-readable `variants`, `stimuli`, `comparisons` and `deltas`:
+
+```bash
+node evals/graders/eval-cost.cjs evals/fixtures/recorded-live --json
+```
+
+**Metric convention (one rule for models, agents and skills).** `passRate` is passing trials /
+all trials. `pass@K` is 1 for a stimulus when at least one trial passed; `pass^K` is 1 when
+all K passed. The variant report averages those per-stimulus fractions; `flaky` means mixed
+pass/fail. `flaky trials` counts every trial in a mixed stimulus, with failed trials shown
+separately. `meanRootOnlyAicPerTrial` is root-only agent AIC / all trials;
+`aicPerPassingTrial` is total AIC / passing trials (not just the cost of passing trials).
+`meanWallTimeMs` and `meanTurns` are per-trial means. Every value-add delta is treatment
+minus baseline, including AIC, wall time and turns.
+
+**Written adoption rule:**
+
+> switch only to a model that costs less and is at least as good, with pass^K on p0 stimuli not lower
+
+For agents and skills, “model” means “variant”;
+cost means mean root-only AIC per trial; “at least as good” means `pass^K` on `p0` stimuli
+not lower. This is a conservative lab decision, not a vendor recommendation. A variant that
+is better but costs more is reported as **better, and costs more: the rule does not adopt it**.
+The tool shows p0 separately; a p1 companion can raise the overall fraction without changing
+the adoption gate.
+
+The following excerpt is from the same cost command (rounded for display; `--json` keeps precision):
+
+```console
+variant                     model                  trials    pass   pass@K   pass^K   AIC/trial   AIC/pass    wall ms   turns
+model-haiku                 claude-haiku-4.5           15    0.80     1.00     0.67        3.27       4.09    19563.8    6.80
+model-sonnet                claude-sonnet-5            15    0.87     1.00     0.33        8.24       9.50    21247.7    6.67
+agent-baseline              claude-haiku-4.5           10    1.00     1.00     1.00        2.52       2.52    14475.5    2.90
+agent-with-code-reviewer    claude-haiku-4.5           10    1.00     1.00     1.00        1.82       1.82     9139.6    3.40
+skill-baseline              claude-haiku-4.5           10    0.60     1.00     0.50        4.15       6.92    27271.6   10.60
+skill-with-dotnet-testing   claude-haiku-4.5           10    0.80     1.00     0.50        4.99       6.24    29375.5   11.70
+```
+
+The same command reports activity separately; it is never a pass:
+
+```console
+Activity evidence (not outcomes)
+model-haiku | routing none | skills dotnet-testing:4
+model-sonnet | routing none | skills dotnet-testing:5
+agent-baseline | routing code-review:1 | skills none
+agent-with-code-reviewer | routing none | skills none
+skill-baseline | routing none | skills none
+skill-with-dotnet-testing | routing none | skills dotnet-testing:3
+```
+
+**T4 — models.** The [comparison spec](fixtures/lab27/evals/comparisons/t4-models/eval.yaml)
+stages identical files and skills, no agents, and no `StudentsControllerTests.cs`.
+It compares `claude-haiku-4.5` against `claude-sonnet-5` on the same three p0 stimuli:
+review a seeded controller defect, return `Details` xUnit test code, and answer `net8.0`.
+Both can pass without routing. Stay on `claude-haiku-4.5`: Sonnet's pass rate is higher, but
+it costs more per trial and its p0 `pass^K` is lower.
+
+**T5 — agents.** The [comparison spec](fixtures/lab27/evals/comparisons/t5-agent/eval.yaml)
+stages no `code-reviewer` in baseline and the repository's real profile (`tools: read, search`)
+in treatment; all other staged profiles are stubs. Both variants use the same model and
+review-outcome grader. The baseline's single `code-review` dispatch was the runtime's built-in
+agent, not the repository's `code-reviewer`. Treatment dispatched `code-reviewer` 0/10 times;
+the same model reviewed the file itself. Outcome tied and the pairwise judge tied. The cheaper
+treatment is not evidence of agent value-add: the profile was not exercised.
+
+**T6 — skills.** The [comparison spec](fixtures/lab27/evals/comparisons/t6-skill/eval.yaml)
+compares no `dotnet-testing` against the repository's skill, with `lab-studio-sync` staged in
+both and `StudentsControllerTests.cs` staged in neither. The positive's outcome is test code
+only, not `skill_activation`: it improved from 1/5 to 3/5; activations were 0 versus 3.
+The negative is a p1 companion and passes 5/5 in both, so overall `pass^K` stays 0.50 while
+p0 `pass^K` stays 0.00. The treatment is **better, and costs more: the rule does not adopt it**:
+pass rate rose, mean AIC per trial rose, and AIC per passing trial fell. Do not silently
+substitute the last figure for the adoption rule's cost metric.
+
+**T8 — outcome, not activity.** The frozen [outcome grader](fixtures/lab27/evals/graders/outcome.cjs)
+requires a review to name `StudentsController` and `DeleteConfirmed` with the authorization
+defect; xUnit output must contain a fenced block, `[Fact]`, `Mock<IRepository<Student>>` and
+`MethodName_Condition_ExpectedResult` names; the direct-read negative must answer `net8.0`.
+It never reads untouched workspace files. `self-check.cjs` explicitly rejects: a reviewer
+dispatch with no review, a skill activation with no code, staged `StudentsControllerTests.cs`
+with empty output, and an empty negative trajectory (all `passed: false`, `score: 0`).
+
+🐚 **In your OS Terminal** (macOS, Linux or Git Bash), re-grade all six frozen variants with
+the static comparison specs (Tier 1, 0 AIC):
+
+```bash
+for pair in t4-models/model-haiku t4-models/model-sonnet t5-agent/agent-baseline t5-agent/agent-with-code-reviewer t6-skill/skill-baseline t6-skill/skill-with-dotnet-testing; do
+  spec="evals/comparisons/${pair%/*}/eval.yaml"
+  vally grade -e "$spec" --workspace . --output jsonl < "evals/fixtures/recorded-live/$pair/results.jsonl" || exit $?
+done
+```
+
+🐚 **In your OS Terminal** (PowerShell), re-grade the same six:
+
+```powershell
+$OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$pairs = @("t4-models/model-haiku", "t4-models/model-sonnet", "t5-agent/agent-baseline", "t5-agent/agent-with-code-reviewer", "t6-skill/skill-baseline", "t6-skill/skill-with-dotnet-testing")
+foreach ($pair in $pairs) {
+  $spec = "evals/comparisons/$($pair.Split('/')[0])/eval.yaml"
+  Get-Content -Raw -Encoding UTF8 "evals/fixtures/recorded-live/$pair/results.jsonl" | vally grade -e $spec --workspace . --output jsonl
+  if ($LASTEXITCODE -ne 0) { throw "vally grade failed: $pair" }
+}
+```
+
+`--workspace .` is required because the frozen workspace paths are placeholders. The command
+prints 70 JSONL verdicts (not a benchmark you have to rerun live); it exits 0 without
+`--require-pass` because some valid verdicts fail. The original synthetic Demo B remains the
+three-pass, `--require-pass` demonstration.
+
+**T9 — optional judge and pairwise comparison (Tier 2, billable).** The dedicated
+[prompt-grader spec](fixtures/lab27/evals/llm-judge/review-quality/eval.yaml) has a written
+rubric and explicitly sets `claude-haiku-4.5`; it is outside all four suite globs and has no
+priority tag. Its frozen [prompt-grade output](fixtures/lab27/evals/fixtures/recorded-live/t5-agent/prompt-grade.jsonl)
+is joined to [review trajectories](fixtures/lab27/evals/fixtures/recorded-live/t5-agent/review-trajectories.jsonl)
+on `trajectory.id`, because `vally grade --output jsonl` drops `variant`. The command that
+created it is shown for reference only; it spends judge tokens even on saved trajectories:
+
+```bash
+vally grade -e evals/llm-judge/review-quality/eval.yaml --judge-model claude-haiku-4.5 --output jsonl < evals/fixtures/recorded-live/t5-agent/review-trajectories.jsonl
+```
+
+The frozen prompt-judge mean is 0.90 for baseline and 0.60 for treatment (scale 1–5,
+normalized; threshold 0.75). Treatment never dispatched its profile, so this gap is
+run-to-run variation in what the same model wrote, not an agent effect. The frozen pairwise
+outputs are [T4](fixtures/lab27/evals/fixtures/recorded-live/t4-models/compare.jsonl),
+[T5](fixtures/lab27/evals/fixtures/recorded-live/t5-agent/compare.jsonl) and
+[T6](fixtures/lab27/evals/fixtures/recorded-live/t6-skill/compare.jsonl). `eval-cost.cjs`
+prints win rate, mean signed score and 95% CI, McNemar and metric deltas from them without
+calling a judge. Positive mean means treatment won; none of these intervals excludes zero.
+The `vally compare` command below is **not** part of the free route:
+
+```console
+Prompt judge (committed prompt-grade.jsonl; no new calls)
+agent-baseline | scores 1.00, 1.00, 1.00, 1.00, 0.50 | mean 0.90 | threshold 0.75
+agent-with-code-reviewer | scores 0.75, 0.75, 0.25, 0.50, 0.75 | mean 0.60 | threshold 0.75
+```
+
+```bash
+vally compare evals/fixtures/recorded-live/t5-agent --judge-model claude-haiku-4.5 --output compare-local.jsonl
+```
+
+Delete `compare-local.jsonl` when finished; never overwrite the frozen comparison. Alternatively
+use `--baseline <path> --treatment <path>` for independent runs of the same
+eval; replace the example `t5-agent` with either other experiment directory. Vally swaps A
+and B and judges each pair twice to reduce order bias; disagreement forces a tie.
+`--fail-on-regression` exits non-zero when the mean signed score is negative and its 95% CI
+lies wholly below zero. `trajectory.metrics.tokenUsage.cost` and `eval-cost.cjs` price
+the evaluated agent only: LLM-judge usage is **excluded** from agent root-only AIC.
+`compare.jsonl` records no judge tokens; the prompt grader does, separately.
+
+**T10 — free experiment dry runs (Tier 1).** The experiment files are
+[T4](fixtures/lab27/evals/experiments/t4-models.yaml),
+[T5](fixtures/lab27/evals/experiments/t5-agent-value-add.yaml) and
+[T6](fixtures/lab27/evals/experiments/t6-skill-value-add.yaml). Each declares one baseline
+and `variants` with `vary`; they hold K = 5 and let only the named variable differ.
+Run all three without starting agent sessions:
+
+```bash
+vally experiment run evals/experiments/t4-models.yaml --dry-run
+vally experiment run evals/experiments/t5-agent-value-add.yaml --dry-run
+vally experiment run evals/experiments/t6-skill-value-add.yaml --dry-run
+```
+
+Live experiment runs are optional and billable. `--compare` also spends judge tokens and
+does **not** gate on regression; use standalone `vally compare <output-dir> --fail-on-regression`.
+For live reproduction, the [isolated runner](fixtures/lab27/scripts/record-live.ps1) requires
+separate agent-AIC and judge-call ceilings; never rerun it against the frozen recording.
+
+**SQLite trends (markdown only; no command runs here).** Vally's `ingest` scans timestamped
+run directories containing `results.jsonl`. The committed recording intentionally drops
+those timestamps, so ingest your own timestamped `vally-results` from a local eval instead.
+Use `vally ingest <dir> --store <db>`; for this fixture:
+
+```bash
+vally ingest vally-results --store eval-history.db
+```
+
+Open `eval-history.db` in any SQLite viewer; the pinned schema exposes `outcomes` and `runs`.
+This query shows pass trends by stimulus and model:
+
+```sql
+SELECT stimulus_name, model, COUNT(*) AS trials, SUM(passed) AS passing
+FROM outcomes GROUP BY stimulus_name, model ORDER BY stimulus_name, model;
+```
+
+Repeat on later timestamped runs; Vally skips runs already ingested. Do not treat the
+synthetic Demo C fixture as a benchmark or a trend point.
+
 ## 27.7 AgentEvals (EVAL.yaml v1.0) and the three projects around it
 
 [`labs/fixtures/lab27/evals/agentevals/EVAL.yaml`](fixtures/lab27/evals/agentevals/EVAL.yaml) states the
 same ContosoUniversity checks in the declarative format at [agentevals.io](https://agentevals.io).
 It is a bridge for reading and comparing. No command in this lab runs it, and none needs AgentEvals,
-AgentV or Python. **Three different things share the name** (checked 2026-11-24;
+AgentV or Python. **Three different things share the name** (checked 2026-12-17;
 re-check before you build on any of them):
 
 | | What it is | State |
 |---|------------|-------|
-| **1. `agentevals.io`** | The `EVAL.yaml` v1.0 specification: `name`, `version`, `description`, `metadata`, `execution`, `assert`, `tests` | Seven evaluator types are headlined (`code_judge`, `llm_judge`, `rubric`, `composite`, `tool_trajectory`, `field_accuracy`, `execution_metrics`); the evaluators reference lists twelve. Evaluators belong under top-level `assert:`, but the repository README still shows the older, deprecated `execution.evaluators`. No tagged release. The JSON Schema URL its own reference names returns HTTP 404, so nothing here fetches it. It has no OpenTelemetry mapping |
-| **2. `EntityProcess/agentv`** | The "canonical implementation" agentevals.io names | Archived read-only on 2026-10-16 at its final release, with a notice pointing to Promptfoo. Do not build on it |
-| **3. `agentevals-dev/agentevals`** | An unrelated, OpenTelemetry-native Python tool (`aevals.ai`, `pip install agentevals-cli`, Python 3.11+) | Scores *recorded* OTLP traces without re-running the agent, using Google ADK eval-set JSON rather than `EVAL.yaml`, and can emit `gen_ai.evaluation.result` log events |
+| **1. `agentevals.io`** | The `EVAL.yaml` v1.0 specification: `name`, `version`, `description`, `metadata`, `execution`, `assert`, `tests` | Seven evaluator types are headlined (`code_judge`, `llm_judge`, `rubric`, `composite`, `tool_trajectory`, `field_accuracy`, `execution_metrics`); the [evaluators reference](https://agentevals.io/specification/evaluators/) lists twelve. It spells `skill_trigger` in the table but `type: skill-trigger` in its example. Evaluators belong under top-level `assert:`; the repository README still shows deprecated `execution.evaluators`. The [standard repository](https://github.com/agentevals/agentevals) is public, non-archived and has zero releases and tags. The advertised schema URL returns HTTP 404, so nothing here fetches it. It has no OpenTelemetry mapping |
+| **2. `EntityProcess/agentv`** | The "canonical implementation" agentevals.io names | [Archived read-only on 2026-10-16](https://github.com/EntityProcess/agentv), replaced by `oh-my-promptfoo` / Promptfoo. Do not build on it |
+| **3. `agentevals-dev/agentevals`** | An unrelated, OpenTelemetry-native Python tool (`aevals.ai`, `pip install agentevals-cli`, Python 3.11+) | [Version 0.19.0](https://github.com/agentevals-dev/agentevals/releases/tag/v0.19.0) was published 2026-12-14. It scores *recorded* OTLP traces without re-running the agent, using Google ADK eval-set JSON rather than `EVAL.yaml`, and can emit `gen_ai.evaluation.result` log events |
 
 The field-by-field mapping from a Vally `eval.yaml` to this `EVAL.yaml` is in the file's header.
 The core of it:
@@ -742,18 +984,38 @@ The core of it:
 | `constraints.max_agent_duration` | `execution_metrics.max_duration_ms` |
 | `defaults.runs`, `pass@k` | no equivalent |
 
-Vally gates a trial on one score against one threshold, while AgentEvals averages weighted
-evaluator scores, so a check that must not be averaged away has to be marked `required`. The
-input differs too: a `code_judge` receives a JSON payload on stdin and prints `{ score, hits, misses }`,
+On the pinned Vally, a trial gates on one score against one threshold, while AgentEvals averages
+weighted evaluator scores, so a check that must not be averaged away has to be marked `required`.
+Vally [0.22.0 release notes](https://microsoft.github.io/vally/release-notes/0.22.0/) and the
+[current scoring reference](https://microsoft.github.io/vally/reference/eval-spec/#scoring) instead use must-pass graders and ignore `scoring.weights` and `scoring.threshold` at runtime.
+The registry pin has not changed: the newer release strictly lints these specs with deprecations.
+The input differs too: a `code_judge` receives a JSON payload on stdin and prints `{ score, hits, misses }`,
 while a Vally `program` grader reads a file named by `EVALUATE_GRADER_INPUT` and prints a
 `GraderResult`. `tool-calls-issued.cjs` speaks the Vally protocol, so a real AgentEvals run would
 need a thin adapter that this repository does not ship.
+
+The pinned CLI also ships `simulate` with `record`: the [Vally reference](https://microsoft.github.io/vally/reference/cli/simulate/)
+describes capturing completed tool calls as replay overrides, not a fully offline sandbox.
+Unmatched arguments fall through to the real tool unless you add a `default` or broaden
+the patterns. Review generated overrides for sensitive data before using them.
+
+GitHub also publishes [Copilot Evals (Preview)](https://github.com/github/evals), announced
+2026-11-17 ([launch announcement](https://blog.github.com/changelog/2026-11-17-github-copilot-evals-is-now-in-public-preview/)) and powered by Microsoft's Vally eval engine. It is distinct from both AgentEvals
+and this lab's pinned CLI: it targets skills, custom agents and local MCP tools across Copilot
+CLI, GitHub Copilot App, VS Code and Visual Studio. The repository describes CLI installation
+via `copilot plugin marketplace add github/evals` and `copilot plugin install eval@github-copilot-evals`,
+then `/settings experimental on`; its six skills are `create`, `review`, `improve`, `run`,
+`compare` and `setup`. It documents bounded/full-engine execution profiles, approval, native
+experiment comparison, a VS Code extension and an optional `copilot-evals` MCP server. Saved
+results are local. This is a reading bridge, not an install or a runnable step in this lab.
 
 ## 27.8 Bridging Vally, AgentEvals, and Lab 25 OpenTelemetry traces
 
 Three artifacts describe one agent turn from different angles. The OpenTelemetry GenAI conventions
 define an evaluation result as a log event named `gen_ai.evaluation.result`, parented to the span
-it judged:
+it judged when possible, or correlated by `gen_ai.response.id`. The live primary pages are the
+[event registry](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/registry/events/gen_ai.evaluation.result.md)
+and [evaluation conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/evaluation.md).
 
 | | Vally | AgentEvals `EVAL.yaml` | `gen_ai.evaluation.result` event |
 |---|-------|------------------------|----------------------------------|
@@ -764,8 +1026,13 @@ it judged:
 | **The name** | the grader's `name` | the evaluator's `name` | `gen_ai.evaluation.name` |
 | **Cost** | `token_usage` events in nano-AIU | `execution_metrics` | `github.copilot.nano_aiu` on the Lab 25 spans |
 
-The event also carries `error.type` when evaluation itself failed and `gen_ai.response.id`, copied
-from the span that was scored. `agentevals-dev/agentevals` keeps a free-text
+The event is `Development`; `gen_ai.evaluation.name` is `Required`. `score.value` and
+`score.label` are `Conditionally Required` if applicable; the latter should be low-cardinality.
+`gen_ai.evaluation.explanation` and `gen_ai.response.id` are `Recommended`; the latter is
+used when available and copied from the completion that was scored. `error.type` is stable and
+conditionally required when evaluation failed; `_OTHER` is the fallback when the instrumentation
+does not define a custom value. The event does not define a fixed numeric range for the score.
+`agentevals-dev/agentevals` keeps a free-text
 `gen_ai.evaluation.explanation` **off by default** (`AGENTEVALS_EVALUATION_EVENTS_EXPLANATION=true`
 turns it on) so that prompts, responses and tool arguments do not leak into telemetry. Lab 25 turns
 content capture off and locks it, and a verbose explanation would put model text back; leave it off.
@@ -779,19 +1046,78 @@ is untested here. This section is the design bridge, not a runnable step.
 
 ## 27.9 Back at Work
 
-Map this lab to your team's adoption curve, using the same inventory → pilot → expand → scale
-phases as the rest of the arc:
+Use this as a playbook in your own repository. The observations below are dated; do not
+generalize a pinned CLI behavior to a newer release without rechecking it.
 
-- **Inventory:** list the controls your own README, runbooks and agent descriptions *claim*. For
-  each, can you point at the file or the check that makes it true? Start with the one that would
-  hurt most if it were fiction, as the push guard was here.
-- **Pilot:** write one positive and one negative stimulus for a single agent, grade with a program,
-  and run the `mock` executor in CI. It is free and it proves the gate can fail.
-- **Expand:** add guard evals for each blocking claim, run `--runs 3` in the pull request gate, and
-  put the root-only AIC check in the same pipeline.
-- **Scale:** run the full suites nightly with 5 to 10 trials, trend root-only AIC per suite, and
-  only then consider publishing scores into telemetry. Re-check the AgentEvals picture first; it is
-  the least settled part of this lab.
+1. **Inventory and choose isolation (2026-12-17).** List the controls your README, runbooks
+   and agent descriptions *claim* and identify the file or check that makes each true. Use
+   hermetic mode for controlled comparisons: an empty temporary `COPILOT_HOME`, staged
+   instructions and agents, explicitly staged skills, no hooks. Home mode instead builds
+   `COPILOT_HOME` from the checkout and can load its instructions, agents, skills and hooks;
+   neither mode should load the operator's installed config, and Vally disables extensions.
+   Use an isolated config home and an ancestor-clean trial workspace **outside the user
+   profile**; check that no ancestor contains `.github`, `.agents`, `.copilot`, `.claude`,
+   `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` or `.mcp.json`. Clear `COPILOT_HOME`,
+   `EVALUATE_USE_HOST_COPILOT_HOME` and `COPILOT_CLI_*` variables (especially
+   `COPILOT_CLI_PATH`, `COPILOT_CLI_BINARY_VERSION`, `COPILOT_CLI_RESOLVED_DIST_DIR`).
+   Set `VALLY_TELEMETRY_OPTOUT=1` and `DO_NOT_TRACK=1`. Never point an eval at a real repository.
+
+2. **Stage safe agents (2026-12-17).** Keep real frontmatter (`name`, `description`, `tools`,
+   `disable-model-invocation`) but replace other agent bodies with a one-line reply-and-stop
+   instruction. Vally auto-approves permission requests: real bodies with edit, execute or
+   dispatch tools must not be staged blindly. The recording stages only the real
+   `code-reviewer` body in T5 treatment; other repository profiles are stubs. Start with
+   self-authored fixtures and stage only what a stimulus needs.
+
+3. **Record before matching (2026-12-16).** Run a real trajectory before writing matchers.
+   On the pinned Vally, the built-in `tool-calls` grader counts only calls that returned;
+   a forbidden dispatch still running when `max_agent_duration` stops the agent can falsely
+   pass. Use `tool-calls-issued.cjs` for issued calls. The [0.23.0 release note](https://microsoft.github.io/vally/release-notes/0.23.0/#fixed)
+   also fixes absent/non-string matcher arguments to a non-match; do not assume that fix
+   on the registry pin. Set `max_agent_duration` below `max_duration` as the cost/safety cap;
+   it stops the agent and sends partial work to normal grading, not an automatic pass.
+   On the pinned release `constraints.max_turns` is validated but not enforced.
+
+4. **Verify hook decisions outside Vally (2026-12-16).** Vally's trajectory has no hook
+   event; use the native trial session log or independent audit to verify a decision. A hook
+   `ask` runs under Vally auto-approval: only `deny` protects. The fixture's audit is
+   agent-writable, so its grader credits it only beside a blocked prohibited attempt in the
+   trajectory. The fresh Git repo's lack of a configured remote is not network isolation.
+
+5. **Promote deliberately (2026-12-17).** Start at `p1`. Promote to `p0` only after **5/5**
+   on the gate model, red under a seeded regression, static graders only (no `prompt` or
+   `panel`), and a `1.0` threshold veto on the pinned Vally. Demote on the first failure
+   without a real regression and record why. The [0.22.0 release](https://microsoft.github.io/vally/release-notes/0.22.0/#breaking)
+   made every grader must-pass by default and removed the threshold veto; do not copy that
+   rule into this pinned checkout. One trial is not a result; even five can mislead. Count
+   trials across runs and inspect mixed outcomes rather than declaring a seed redundant
+   because one run stayed green.
+
+6. **Diagnose skill-trigger reds (2026-11-13 / 2026-11-24).** Short positives often stay red
+   even when real sessions load the skill: the short prompt, 90-second limit, lack of hooks
+   and default effort differ from real sessions. Skill-listing truncation is an operational
+   diagnostic; no exact binary character threshold is verified here. On CLI `1.0.116-0`,
+   a hidden skill could not be invoked by the model's skill tool, but a user could type
+   `/name`, an agent could preload it through `skills:` frontmatter, or an agent could read
+   `SKILL.md` by path. Merely naming a hidden skill in agent prose did not load it.
+
+7. **Put a free gate on every PR.** Run strict lint, a mock suite with static graders only,
+   `--require-pass`, and `--junit`; price the newest output with `eval-cost.cjs --max-aic`.
+   These shipped mock positives are deliberately red, so the gate should exit 1 until your
+   own mock responses make them pass. The following is a runnable fixture example:
+
+🐚 **In your OS Terminal**, from `labs/fixtures/lab27`:
+
+```bash
+vally lint -e evals --strict
+vally eval --suite pr-gate --executor mock --require-pass --junit
+node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5
+```
+
+For your CI job, use the new `results.jsonl` produced by that eval instead of the illustrative
+fixture. Keep live suites and opt-in LLM-judge suites **nightly and opt-in**, never on a
+default test or `npm test` path; record separate agent-AIC and judge-call ceilings before
+starting them.
 
 ## 27.10 Validation and Final
 
@@ -804,9 +1130,11 @@ phases as the rest of the arc:
 ✅ **(Tier 1 only)** Your edited `eval.broken.yaml` made one block fail and the command exit with code 1. You deleted it.
 
 One command runs the offline checks in order: Demo A and Demo C, then, when your installed
-`vally` is the registry's pinned version, `vally lint --strict` on all four evals and Demo B. When
+`vally` is the registry's pinned version, `vally lint -e <spec> --strict` on the four original specs and Demo B. When
 it is not, the script skips those Vally steps with a note. It does not run Demo D: the
 `mock`-executor eval and its `--require-pass` exit-code check are commands you run yourself in §27.6.
+The wrappers lint exactly the four original specs individually; to lint all eight, run
+`vally lint -e evals --strict` from the fixture directory.
 
 🐚 **In your OS Terminal** (macOS, Linux or Git Bash), from `labs/fixtures/lab27`:
 
@@ -854,7 +1182,8 @@ from its governance starting point.
 This lab reads every version it depends on from the content registry at
 [`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml): the Vally CLI release
 (`vally_cli_version`, with the date it was last verified in `vally_cli_version_last_verified`)
-and the model tiers under `models:`, whose `cheap` tier supplies the default `MODEL`. No Vally
-version is hardcoded in this file. Eval specs are version-specific, so re-run `tier0` and
-`vally lint` against the pinned release, and re-read the registry's re-verification notes, before
+and the model tiers under `models:`, whose `cheap` tier supplies the default `MODEL`. The
+Vally pin is not hardcoded in this file. Eval specs are version-specific, so re-run
+`bash scripts/tier0.sh` (or `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tier0.ps1`)
+and `vally lint -e evals --strict` against the pinned release, and re-read the registry's re-verification notes, before
 running this lab with a cohort.

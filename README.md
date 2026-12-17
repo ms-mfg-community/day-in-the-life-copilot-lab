@@ -618,9 +618,9 @@ The 27 labs are organized into **five learning tracks**. Lab numbers and file na
 | [Lab 24](labs/lab24.md) | The Notification Funnel & Executable Tasks | Stage-transition notification routing, tasks projected to issues, task-as-prompt format |
 | [Lab 25](labs/lab25.md) | Telemetry, Log Analytics & the Improvement Loop | Copilot OpenTelemetry export, offline file-exporter path, Logs Ingestion API, KQL pack and Workbook |
 | [Lab 26](labs/lab26.md) | Copilot App Canvases for Applied SDLC Operations | Project-scoped canvas extension, SDLC board, code-aware workbench, dry-run release composer |
-| [Lab 27](labs/lab27.md) | Evaluating Agents, Skills, and Models with Vally and AgentEvals | Vally eval specs, issued tool-call program graders, preToolUse hook guard evals, AgentEvals EVAL.yaml, OTel evaluation events |
+| [Lab 27](labs/lab27.md) | Evaluating Agents, Skills, and Models with Vally and AgentEvals | Pinned Vally, frozen model/agent/skill comparisons, outcome graders, opt-in judges, root-only AIC, hook guards, AgentEvals and OTel |
 
-**Total: ~7 hours** for a 1-day workshop (Track 1 Labs 01–07 + selected modules from Tracks 2–4; ~2 hours for presenter demonstrations across the 20 live workshop modules, or ~17.1 hours of self-paced hands-on execution across all 27 labs)
+**Total: ~7 hours** for a 1-day workshop (Track 1 Labs 01–07 + selected modules from Tracks 2–4; ~2 hours for presenter demonstrations across the 20 live workshop modules, or ~17.1 hours of self-paced hands-on execution across all 27 labs). Lab 27's optional 30-minute free recording comparison is separate.
 
 > 🧭 **Learning path.** Take the tracks in order: each one assumes the one before it. Because a track is a reading order, Track 2 runs Lab 10 → 12 → 15 and Lab 11 sits in Track 3.
 >
