@@ -36,8 +36,10 @@
  *
  * --check exits 1 when a file still holds a host path, a token or a raw identifier,
  * when scrubbing it again would change it, or when its SHA-256 digest differs from
- * provenance.json. It checks names only when given --user, --host or --redact; the
- * repository's privacy contract test checks the author's names.
+ * provenance.json. Digests and comparisons use LF line endings, so a Windows checkout
+ * that git converted to CRLF still checks clean. It checks names only when given
+ * --user, --host or --redact; the repository's privacy contract test checks the
+ * author's names.
  */
 
 const crypto = require("node:crypto");
@@ -178,8 +180,13 @@ function layoutPlan(rawRoot) {
   return plan.sort(function (a, b) { return a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0; });
 }
 
+/** SHA-256 of the text with LF line endings, so a checkout that git converted to CRLF still matches. */
 function sha256(text) {
-  return crypto.createHash("sha256").update(text, "utf8").digest("hex");
+  return crypto.createHash("sha256").update(lf(text), "utf8").digest("hex");
+}
+
+function lf(text) {
+  return text.replace(/\r\n/g, "\n");
 }
 
 function writeText(file, text) {
@@ -236,7 +243,7 @@ function checkRecording(options) {
   const files = walk(dir, dir).filter(function (rel) { return rel !== PROVENANCE; });
   let wouldChange = 0;
   files.forEach(function (rel) {
-    const text = fs.readFileSync(path.join(dir, rel), "utf8");
+    const text = lf(fs.readFileSync(path.join(dir, rel), "utf8"));
     problems.push.apply(problems, residualProblems(rel, text, ctx));
     if (scrubFileText(rel, text, ctx) !== text) wouldChange += 1;
   });

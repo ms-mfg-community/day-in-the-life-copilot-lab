@@ -422,4 +422,15 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
     expect(again.status, again.stdout + again.stderr).toBe(0);
     expect(again.stdout).toMatch(/0 files would change/);
   });
+
+  it('accepts a checkout whose line endings git turned into CRLF (core.autocrlf=true)', () => {
+    const out = join(scratch('lab27-scrub-out-'), 'recorded-live');
+    expect(scrubTo(rawRecording(), out).status).toBe(0);
+    for (const rel of ['t5-agent/agent-baseline/results.jsonl', 't5-agent/report.md', 'provenance.json']) {
+      const file = join(out, rel);
+      writeFileSync(file, read(file).replace(/\n/g, '\r\n'));
+    }
+    const result = check(out);
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+  });
 });

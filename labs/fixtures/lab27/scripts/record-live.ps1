@@ -333,6 +333,8 @@ try {
     # --- provenance and the committed copy -------------------------------------------------------
     $summary = [ordered]@{
         recordedAt = (Get-Date).ToUniversalTime().ToString("o")
+        recordingInputsCommit = "$(& git -C $RepoRoot rev-parse HEAD 2>$null)".Trim()
+        recordingInputsDirty = [bool]("$(& git -C $RepoRoot status --porcelain -- labs/fixtures/lab27/evals 2>$null)".Trim())
         vallyCliVersion = $Pinned
         copilotSdkVersion = $catalog.copilotSdkVersion
         bundledCopilotRuntimeVersion = $catalog.runtimeVersion
