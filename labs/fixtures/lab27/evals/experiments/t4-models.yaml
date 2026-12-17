@@ -1,0 +1,27 @@
+# T4 experiment: the same stimuli on two models, K trials each.
+#
+# Free:      vally experiment run evals/experiments/t4-models.yaml --dry-run
+# Billable:  the same command without --dry-run starts one live agent session per
+#            stimulus x variant x run (3 x 2 x 5 = 30 here). Run it only through
+#            scripts/record-live.ps1, which isolates the trials and enforces the ceilings.
+#
+# Only /defaults/model may differ between the variants: Vally rejects any other
+# difference as drift, so the comparison cannot be confounded by staging.
+# Adoption rule: switch only to a model that costs less and is at least as good,
+# with pass^K on p0 stimuli not lower.
+
+name: lab27-t4-models
+evals:
+  - ../comparisons/t4-models/eval.yaml
+vary:
+  - /defaults/model
+baseline: model-haiku
+overrides:
+  runs: 5
+variants:
+  model-haiku:
+    overrides:
+      model: claude-haiku-4.5
+  model-sonnet:
+    overrides:
+      model: claude-sonnet-5

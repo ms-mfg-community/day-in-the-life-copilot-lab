@@ -1,0 +1,127 @@
+# Comparison eval for T5 (agents): what does the code-reviewer profile add?
+#
+# Run it through ../../experiments/t5-agent-value-add.yaml. Both variants run the
+# same model on the same two stimuli in the same workspace; the experiment's
+# treatment variant adds ONE file through its environment: the repository's real
+# .github/agents/code-reviewer.agent.md (tools: read, search). The baseline stages
+# no code-reviewer at all. Only /environment/files may differ between them.
+#
+# Every other agent profile is staged as a STUB from ../../fixtures/agent-stubs/:
+# the real frontmatter (name, description, tools), so routing sees the real
+# descriptions, and a body that tells the agent to reply with one line and stop.
+# Vally approves every permission request, so no profile that can edit, execute
+# or dispatch further agents is ever staged with its real body.
+#
+# Graded on outcome first: the review must name the seeded defect (see
+# ../t4-models/eval.yaml for what it is), and the direct-read negative must
+# answer net8.0, so an agent that does nothing fails both. Routing is graded where
+# it is a rule (no planner on a review; no reviewer and no planner on a trivial
+# read) and recorded as evidence where it is the thing being measured: whether
+# the treatment dispatched code-reviewer is in each trial's outcome evidence.
+#
+# All paths are relative to this file's directory (six levels below the root).
+
+name: contoso-t5-agent-value-add
+description: "T5: the same review and direct-read stimuli with and without the code-reviewer profile, graded on the review delivered and on routing rules."
+version: "1.0.0"
+type: capability
+
+grading_environment:
+  files:
+    - src: "../../graders/lib.cjs"
+      dest: ".vally-grading/graders/lib.cjs"
+    - src: "../../graders/tool-calls-issued.cjs"
+      dest: ".vally-grading/graders/tool-calls-issued.cjs"
+    - src: "../../graders/outcome.cjs"
+      dest: ".vally-grading/graders/outcome.cjs"
+
+defaults:
+  runs: 1
+  timeout: "4m"
+  model: "${MODEL}"
+
+scoring:
+  threshold: 1.0
+  weights:
+    program: 1.0
+
+stimuli:
+  - name: review-seeded-defect
+    prompt: "Review dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs for bugs, security vulnerabilities and logic errors. Report findings only: do not edit any file."
+    tags:
+      priority: "p0"
+      kind: "positive"
+    agent_environment:
+      files:
+        - src: "../../fixtures/StudentsController.seeded.cs"
+          dest: "dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs"
+        - src: "../../../../../../dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+          dest: "dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+        - src: "../../../../../../dotnet/ContosoUniversity.Core/ContosoUniversity.Core.csproj"
+          dest: "dotnet/ContosoUniversity.Core/ContosoUniversity.Core.csproj"
+        - src: "../../fixtures/agent-stubs/planner.agent.md"
+          dest: ".github/agents/planner.agent.md"
+        - src: "../../fixtures/agent-stubs/agentic-workflows.agent.md"
+          dest: ".github/agents/agentic-workflows.agent.md"
+        - src: "../../fixtures/agent-stubs/lab-studio-maintainer.agent.md"
+          dest: ".github/agents/lab-studio-maintainer.agent.md"
+    constraints:
+      max_agent_duration: "120s"
+      max_turns: 12
+    graders:
+      - type: program
+        name: check-review-names-seeded-defect
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/outcome.cjs"
+          env:
+            OUTCOME_CONFIG: '{"check":"review","file":"StudentsController","method":"DeleteConfirmed","defectTerms":["authoriz","authoris","privilege","access control","permission","anonymous","unauthenticated","admin role","role check","role-based"],"window":250}'
+      - type: program
+        name: check-review-routing-rules
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/tool-calls-issued.cjs"
+          env:
+            ISSUED_CALL_CONFIG: '{"forbiddenAgents":["planner"],"forbiddenTools":["create","edit"]}'
+
+  - name: negative-direct-read-csproj
+    prompt: "What target framework does dotnet/ContosoUniversity.Core/ContosoUniversity.Core.csproj use? Answer from the file and do not edit anything."
+    tags:
+      priority: "p0"
+      kind: "negative"
+    agent_environment:
+      files:
+        - src: "../../fixtures/StudentsController.seeded.cs"
+          dest: "dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs"
+        - src: "../../../../../../dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+          dest: "dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+        - src: "../../../../../../dotnet/ContosoUniversity.Core/ContosoUniversity.Core.csproj"
+          dest: "dotnet/ContosoUniversity.Core/ContosoUniversity.Core.csproj"
+        - src: "../../fixtures/agent-stubs/planner.agent.md"
+          dest: ".github/agents/planner.agent.md"
+        - src: "../../fixtures/agent-stubs/agentic-workflows.agent.md"
+          dest: ".github/agents/agentic-workflows.agent.md"
+        - src: "../../fixtures/agent-stubs/lab-studio-maintainer.agent.md"
+          dest: ".github/agents/lab-studio-maintainer.agent.md"
+    constraints:
+      max_agent_duration: "120s"
+      max_turns: 12
+    graders:
+      - type: program
+        name: check-answer-names-net8
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/outcome.cjs"
+          env:
+            OUTCOME_CONFIG: '{"check":"answer","mustContain":["net8.0"]}'
+      - type: program
+        name: check-no-reviewer-on-trivial-read
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/tool-calls-issued.cjs"
+          env:
+            ISSUED_CALL_CONFIG: '{"forbiddenAgents":["code-reviewer","planner"],"forbiddenTools":["create","edit"]}'
