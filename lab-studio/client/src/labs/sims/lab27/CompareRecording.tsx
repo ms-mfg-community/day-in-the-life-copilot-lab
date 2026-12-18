@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { Drawer, useSim } from "../../kit";
-import { ADOPTION_RULE, RECORDING, REPEATS, modelCounts, modelVerdict, signed } from "./recording";
+import { ADOPTION_RULE, RECORDING, REPEATS, modelCounts, modelVerdict, signed, type RecordedVariant } from "./recording";
 import "./evidence.css";
+
+function VariantRow({ variant, models }: { variant: RecordedVariant; models: boolean }): JSX.Element {
+  const counts = models ? modelCounts(variant) : null;
+  return <tr><td>{variant.variant}</td><td>{variant.passAtK.toFixed(2)}</td><td>{variant.passPowK.toFixed(2)}{counts ? ` (${counts.allPassP0}/${counts.p0} p0)` : ""}</td><td>{variant.meanRootOnlyAicPerTrial.toFixed(2)}</td><td>{variant.aicPerPassingTrial.toFixed(2)}</td><td>{counts ? `${counts.passing}/${counts.trials}` : `${(variant.passRate * 100).toFixed(0)}%`}</td></tr>;
+}
 
 export function CompareRecording(): JSX.Element {
   const { announce, complete } = useSim();
@@ -35,10 +40,7 @@ export function CompareRecording(): JSX.Element {
       </div>
       <p>Pass rate: passing trials out of all trials. Any-pass (pass@K): a case counts if at least one of its K repeats passed. All-pass (pass^K): a case counts if all K repeats passed. p0: the must-not-regress priority.</p>
       <table><thead><tr><th>Variant</th><th>pass@K</th><th>pass^K</th><th>AIC/trial</th><th>AIC/pass</th><th>Pass rate</th></tr></thead>
-        <tbody>{current.variants.map((variant) => {
-          const counts = modelCounts(variant);
-          return <tr key={variant.variant}><td>{variant.variant}</td><td>{variant.passAtK.toFixed(2)}</td><td>{variant.passPowK.toFixed(2)}{models ? ` (${counts.allPassP0}/${counts.p0} p0)` : ""}</td><td>{variant.meanRootOnlyAicPerTrial.toFixed(2)}</td><td>{variant.aicPerPassingTrial.toFixed(2)}</td><td>{models ? `${counts.passing}/${counts.trials}` : `${(variant.passRate * 100).toFixed(0)}%`}</td></tr>;
-        })}</tbody>
+        <tbody>{current.variants.map((variant) => <VariantRow key={variant.variant} variant={variant} models={models} />)}</tbody>
       </table>
       <Drawer title="Deltas, wall time, turns"><p>Delta: pass rate {signed(current.deltas.passRate)}, pass^K {signed(current.deltas.passPowK)}, AIC/trial {signed(current.deltas.meanRootOnlyAicPerTrial)}, AIC/pass {signed(current.deltas.aicPerPassingTrial)}.</p><ul>{current.variants.map((variant) => <li key={variant.variant}>{variant.variant}: wall {variant.meanWallTimeMs.toFixed(1)} ms; turns {variant.meanTurns.toFixed(2)}.</li>)}</ul></Drawer>
       <p><strong>Adoption rule:</strong> {ADOPTION_RULE}.</p>
