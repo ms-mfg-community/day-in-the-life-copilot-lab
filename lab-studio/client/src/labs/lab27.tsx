@@ -665,7 +665,7 @@ export const lab27: Lab = {
       verifyId: "lab27/compare",
       simCompletes: true,
       body: <>
-        <SimFrame title="Frozen comparison deltas" completesStep="lab27/compare"><CompareRecording /></SimFrame>
+        <SimFrame title="Real recording: nothing runs now" completesStep="lab27/compare"><CompareRecording /></SimFrame>
         <LiveEvals />
         <BenchDrawer>
           <p>Static re-grading is free. Verify checks that the re-grade reproduces the frozen verdicts by trajectory id. The recording is read-only; it is not re-recorded.</p>

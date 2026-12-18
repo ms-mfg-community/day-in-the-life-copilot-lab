@@ -1,33 +1,54 @@
 import { useState } from "react";
 import { Drawer, useSim } from "../../kit";
-import { ADOPTION_RULE, RECORDING, signed } from "./recording";
+import { ADOPTION_RULE, RECORDING, REPEATS, modelCounts, modelVerdict, signed } from "./recording";
 import "./evidence.css";
 
 export function CompareRecording(): JSX.Element {
   const { announce, complete } = useSim();
   const [selected, setSelected] = useState(0);
   const [seen, setSeen] = useState([0]);
+  const [choice, setChoice] = useState<"stay" | "switch" | null>(null);
+  const [revealed, setRevealed] = useState(false);
   const current = RECORDING[selected] ?? RECORDING[0]!;
+  const models = selected === 0;
   const choose = (index: number): void => {
     setSelected(index);
     const next = [...new Set([...seen, index])];
     setSeen(next);
-    announce(RECORDING[index]?.adoption ?? "");
-    if (next.length === RECORDING.length) complete();
+    announce(index === 0 ? (revealed ? modelVerdict() : "Models: choose an adoption decision before the verdict.") : (RECORDING[index]?.adoption ?? ""));
+    if (next.length === RECORDING.length && revealed) complete();
   };
+  const showVerdict = (): void => {
+    if (!choice) return;
+    setRevealed(true);
+    announce(modelVerdict());
+    if (seen.length === RECORDING.length) complete();
+  };
+  const skill = current.variants;
   return (
     <div className="tp-evidence">
-      <p>Frozen live recording, K = 5. Read it free; do not treat a synthetic replay as a benchmark.</p>
+      <p>K = {REPEATS}; read the frozen comparison free.</p>
       <div className="tp-evidence-controls" role="group" aria-label="Frozen comparisons">
         {["Models", "Agents", "Skills"].map((label, index) => <button key={label} type="button" aria-pressed={selected === index} onClick={() => choose(index)}>{label}</button>)}
       </div>
-      <table><thead><tr><th>Variant</th><th>pass@K</th><th>pass^K</th><th>AIC/trial</th><th>AIC/pass</th></tr></thead>
-        <tbody>{current.variants.map((variant) => <tr key={variant.variant}><td>{variant.variant}</td><td>{variant.passAtK.toFixed(2)}</td><td>{variant.passPowK.toFixed(2)}</td><td>{variant.meanRootOnlyAicPerTrial.toFixed(2)}</td><td>{variant.aicPerPassingTrial.toFixed(2)}</td></tr>)}</tbody>
+      <p>Pass rate: passing trials out of all trials. Any-pass (pass@K): a case counts if at least one of its K repeats passed. All-pass (pass^K): a case counts if all K repeats passed. p0: the must-not-regress priority.</p>
+      <table><thead><tr><th>Variant</th><th>pass@K</th><th>pass^K</th><th>AIC/trial</th><th>AIC/pass</th><th>Pass rate</th></tr></thead>
+        <tbody>{current.variants.map((variant) => {
+          const counts = modelCounts(variant);
+          return <tr key={variant.variant}><td>{variant.variant}</td><td>{variant.passAtK.toFixed(2)}</td><td>{variant.passPowK.toFixed(2)}{models ? ` (${counts.allPassP0}/${counts.p0} p0)` : ""}</td><td>{variant.meanRootOnlyAicPerTrial.toFixed(2)}</td><td>{variant.aicPerPassingTrial.toFixed(2)}</td><td>{models ? `${counts.passing}/${counts.trials}` : `${(variant.passRate * 100).toFixed(0)}%`}</td></tr>;
+        })}</tbody>
       </table>
-      <Drawer title="Variant detail: pass rate, wall time and turns"><ul>{current.variants.map((variant) => <li key={variant.variant}>{variant.variant}: pass rate {(variant.passRate * 100).toFixed(0)}%; wall {variant.meanWallTimeMs.toFixed(1)} ms; turns {variant.meanTurns.toFixed(2)}.</li>)}</ul></Drawer>
-      <p>Delta: pass rate {signed(current.deltas.passRate)}, pass^K {signed(current.deltas.passPowK)}, AIC/trial {signed(current.deltas.meanRootOnlyAicPerTrial)}, AIC/pass {signed(current.deltas.aicPerPassingTrial)}.</p>
-      <p><strong>{current.adoption}</strong></p>
+      <Drawer title="Variant detail: deltas, wall time and turns"><p>Delta: pass rate {signed(current.deltas.passRate)}, pass^K {signed(current.deltas.passPowK)}, AIC/trial {signed(current.deltas.meanRootOnlyAicPerTrial)}, AIC/pass {signed(current.deltas.aicPerPassingTrial)}.</p><ul>{current.variants.map((variant) => <li key={variant.variant}>{variant.variant}: wall {variant.meanWallTimeMs.toFixed(1)} ms; turns {variant.meanTurns.toFixed(2)}.</li>)}</ul></Drawer>
       <p><strong>Adoption rule:</strong> {ADOPTION_RULE}.</p>
+      {models ? <>
+        <fieldset className="tp-evidence-choice"><legend>Adoption decision: what would you choose?</legend>
+          <label><input type="radio" name="model-decision" value="stay" checked={choice === "stay"} onChange={() => { setChoice("stay"); setRevealed(false); }} /> Stay on claude-haiku-4.5</label>
+          <label><input type="radio" name="model-decision" value="switch" checked={choice === "switch"} onChange={() => { setChoice("switch"); setRevealed(false); }} /> Switch to claude-sonnet-5</label>
+        </fieldset>
+        <button type="button" disabled={!choice} onClick={showVerdict}>Show verdict</button>
+        {revealed ? <p className="tp-evidence-outcome"><strong>{modelVerdict()}</strong> {choice === "stay" ? "Matches the recording." : "Your choice: switch. The recording supports staying."}</p> : null}
+      </> : <p><strong>{current.adoption}</strong></p>}
+      {selected === 2 ? <p>Costs more per trial ({skill[1]!.meanRootOnlyAicPerTrial.toFixed(2)} vs {skill[0]!.meanRootOnlyAicPerTrial.toFixed(2)} AIC); costs less per passing trial ({skill[1]!.aicPerPassingTrial.toFixed(2)} vs {skill[0]!.aicPerPassingTrial.toFixed(2)} AIC).</p> : null}
     </div>
   );
 }

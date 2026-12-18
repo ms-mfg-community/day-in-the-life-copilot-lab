@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { costBudget, guardDecision, guardEvidence } from "../../client/src/labs/sims/lab27/guard-cost.js";
-import { ADOPTION_RULE, RECORDING } from "../../client/src/labs/sims/lab27/recording.js";
+import { ADOPTION_RULE, RECORDING, modelCounts, modelVerdict } from "../../client/src/labs/sims/lab27/recording.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = resolve(here, "../../../labs/fixtures/lab27");
@@ -49,5 +49,11 @@ describe("Lab 27 guard and cost parity", () => {
       }
       for (const key of ["passRate", "passPowK", "meanRootOnlyAicPerTrial", "aicPerPassingTrial"] as const) expect(comparison.deltas[key]).toBe(oracle.deltas[key]);
     }
+  });
+
+  it("derives the model decision and p0 counts from the frozen rates", () => {
+    expect(modelCounts(RECORDING[0]!.variants[0]!)).toEqual({ passing: 12, trials: 15, allPassP0: 2, p0: 3 });
+    expect(modelCounts(RECORDING[0]!.variants[1]!)).toEqual({ passing: 13, trials: 15, allPassP0: 1, p0: 3 });
+    expect(modelVerdict()).toBe("Stay on claude-haiku-4.5. Sonnet passes 13/15 trials against haiku's 12/15, but its all-pass on p0 cases falls to 1 of 3 against 2 of 3, and it costs about 2.5 times as much per trial.");
   });
 });

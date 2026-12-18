@@ -5,6 +5,8 @@
 .tp-evidence-controls button[aria-pressed="true"] { color: #fff; background: var(--ink); }
 .tp-evidence-controls button:focus-visible { outline: 3px solid var(--live-deep); outline-offset: 2px; }
 .tp-evidence-outcome { padding: 6px; border-left: 3px solid var(--live-deep); }
+.tp-evidence-choice { display: grid; gap: 4px; min-width: 0; margin: 0; }
+.tp-evidence-choice label { display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
 .tp-evidence table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .tp-evidence th, .tp-evidence td { padding: 3px; border-bottom: 1px solid var(--paper-edge); overflow-wrap: anywhere; text-align: left; }
 .tp-snippet pre { white-space: pre-wrap; overflow-wrap: anywhere; }
