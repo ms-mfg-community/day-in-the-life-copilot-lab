@@ -19,7 +19,7 @@ import {
 } from "./sim-actions.js";
 import { loadGitHub, mutateGitHub, type SimRuleset } from "./sim-github.js";
 import { commandHistory, recordVallyExit, runTerminalLine, type TermBlock } from "./sim-terminal.js";
-import { runVallyCommand, studioMode, type LiveOptIn } from "./vally-runner.js";
+import { runVallyCommand, studioMode, type LiveOptIn, type StudioMode } from "./vally-runner.js";
 import { runVerify } from "./verify.js";
 import { SANDBOX_DIR } from "./sandbox.js";
 
@@ -82,7 +82,7 @@ function metaSummaryBlocks(): TermBlock[] {
   ];
 }
 
-export function registerRoutes(app: FastifyInstance): void {
+export function registerRoutes(app: FastifyInstance, deploymentMode: StudioMode = studioMode()): void {
   app.get("/api/health", async () => {
     ensureSandbox();
     return {
@@ -90,8 +90,8 @@ export function registerRoutes(app: FastifyInstance): void {
       sandboxReady: true,
       sessionActive: bridge.hasSession,
       busy: bridge.isBusy,
-      hosted: studioMode() === "hosted",
-      liveEvalsAvailable: studioMode() === "local",
+      hosted: deploymentMode === "hosted",
+      liveEvalsAvailable: deploymentMode === "local",
     };
   });
 
@@ -154,7 +154,7 @@ export function registerRoutes(app: FastifyInstance): void {
       const stdinFile = at >= 0 ? tokens[at + 1] : undefined;
       const args = at >= 0 ? tokens.slice(0, at) : tokens;
       commandHistory.push({ line: line.trim(), mode, at: Date.now() });
-      const output = await runVallyCommand({ args, stdinFile, mode: studioMode(), root: SANDBOX_DIR });
+      const output = await runVallyCommand({ args, stdinFile, mode: deploymentMode, root: SANDBOX_DIR });
       recordVallyExit(line.trim(), output.exitCode);
       return { blocks: output.blocks, mode, exitCode: output.exitCode };
     }
@@ -172,7 +172,7 @@ export function registerRoutes(app: FastifyInstance): void {
 
     switch (result.action) {
       case "vally-run": {
-        const output = await runVallyCommand({ args: result.args, stdinFile: result.stdinFile, liveOptIn: liveOptIn ?? result.liveOptIn, mode: studioMode(), root: SANDBOX_DIR });
+        const output = await runVallyCommand({ args: result.args, stdinFile: result.stdinFile, liveOptIn: liveOptIn ?? result.liveOptIn, mode: deploymentMode, root: SANDBOX_DIR });
         recordVallyExit(line.trim(), output.exitCode);
         return { blocks: output.blocks, mode, exitCode: output.exitCode, ...(output.estimate ? { estimate: output.estimate } : {}), ...(output.optIn ? { optIn: true } : {}) };
       }
@@ -312,7 +312,7 @@ export function registerRoutes(app: FastifyInstance): void {
 
   app.post<{ Body: { id: string } }>("/api/verify", async (req) => {
     ensureSandbox();
-    return await runVerify(req.body.id);
+    return await runVerify(req.body.id, deploymentMode);
   });
 
   // ------------------------------------------------- simulated GitHub surface

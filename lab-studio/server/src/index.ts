@@ -7,6 +7,7 @@ import { bridge } from "./copilot-bridge.js";
 import { registerOriginGuard } from "./origin-guard.js";
 import { registerRoutes } from "./routes.js";
 import { ensureSandbox } from "./sandbox.js";
+import { studioMode } from "./vally-runner.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const clientDist = resolve(here, "..", "..", "client", "dist");
@@ -31,7 +32,7 @@ registerOriginGuard(app, {
     .map((s) => s.trim())
     .filter(Boolean),
 });
-registerRoutes(app);
+registerRoutes(app, studioMode());
 
 if (existsSync(clientDist)) {
   await app.register(fastifyStatic, { root: clientDist });

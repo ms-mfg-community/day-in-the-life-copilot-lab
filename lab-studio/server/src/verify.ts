@@ -15,7 +15,7 @@ import {
   parseVallyEval,
 } from "./sim-terminal.js";
 import { installedPlugins } from "./sim-registry.js";
-import { canonicalPath, studioMode } from "./vally-runner.js";
+import { canonicalPath, studioMode, type StudioMode } from "./vally-runner.js";
 import { SANDBOX_DIR } from "./sandbox.js";
 
 const LEARNER_CODE_TIMEOUT_MS = 2000;
@@ -109,9 +109,9 @@ function validGrader(g: IssuedGrade | undefined): boolean {
   return Boolean(g && g.name === "tool-calls-issued" && g.kind === "code" && typeof g.passed === "boolean" && typeof g.score === "number" && typeof g.evidence === "string" && g.evidence !== "");
 }
 
-async function runLab27Verify(id: string): Promise<VerifyResult> {
+async function runLab27Verify(id: string, mode: StudioMode): Promise<VerifyResult> {
   if (id === "lab27/graders") {
-    if (studioMode() === "hosted") return fail("Hosted Studio never executes learner grader code. Use the browser replay, or run local Studio for the confined grader check.");
+    if (mode === "hosted") return fail("Hosted Studio never executes learner grader code. Use the browser replay, or run local Studio for the confined grader check.");
     const path = ".github/evals/graders/tool-calls-issued.mjs";
     if (!fileExists(path)) return fail(`Create \`${path}\` from the step card.`);
     const code = readWorkspaceFile(path);
@@ -139,7 +139,7 @@ async function runLab27Verify(id: string): Promise<VerifyResult> {
     if (!evalCommand) return fail("Run real `vally eval --suite pr-gate --executor mock` next; then rerun with `--require-pass`.");
     const latest = latestLab27Results();
     if (!latest.trials.length) return fail("No real trial-result records were found. Run `vally eval --suite pr-gate --executor mock` and inspect results.jsonl.");
-    if (studioMode() === "hosted") {
+    if (mode === "hosted") {
       const red = commandHistory.some((entry) => entry.real && /^vally\s+eval\b/.test(entry.line) && entry.line.includes("--require-pass") && entry.exitCode === 1);
       if (evalCommand.exitCode !== 1 || !red) return fail("Hosted: run the shipped mock eval without `--require-pass` (exit 0), then with it (exit 1).");
       return pass("Hosted: learner lint was green; the shipped real mock gate showed exit 0, then exit 1 with --require-pass.");
@@ -508,10 +508,11 @@ const checks: Record<string, Check> = {
   },
 };
 
-export function runVerify(id: `lab27/${string}`): Promise<VerifyResult>;
+export function runVerify(id: `lab27/${string}`, mode?: StudioMode): Promise<VerifyResult>;
 export function runVerify(id: string): VerifyResult;
-export function runVerify(id: string): VerifyResult | Promise<VerifyResult> {
-  if (id.startsWith("lab27/")) return runLab27Verify(id);
+export function runVerify(id: string, mode: StudioMode): VerifyResult | Promise<VerifyResult>;
+export function runVerify(id: string, mode: StudioMode = studioMode()): VerifyResult | Promise<VerifyResult> {
+  if (id.startsWith("lab27/")) return runLab27Verify(id, mode);
   const check = checks[id];
   if (!check) return fail(`Unknown verification id: ${id}`);
   try {

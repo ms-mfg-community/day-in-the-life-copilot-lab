@@ -112,6 +112,11 @@ describe("Lab 27 real Vally and honest Verify", () => {
     expect((await runVerify("lab27/compare")).message).toMatch(/Run real.*grade/);
   });
 
+  it("hosted Verify refuses learner code even when a grader file exists", async () => {
+    writeWorkspaceFile(GRADER_PATH, VALID_GRADER);
+    expect(await runVerify("lab27/graders", "hosted")).toMatchObject({ pass: false, message: expect.stringMatching(/Hosted Studio never executes learner grader code/) });
+  });
+
   it("static config failures still give the next concrete fix", async () => {
     expect((await runVerify("lab27/eval-spec")).message).toContain(".vally.yaml");
     writeWorkspaceFile(VALLY_PATH, VALID_VALLY.replace("  RUN_DIR:", "  RUN_FOLDER:"));
