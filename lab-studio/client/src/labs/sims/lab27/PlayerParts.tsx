@@ -62,7 +62,7 @@ export function TrialNote({ state }: { state: ReplayState }): JSX.Element {
     <div className="tp-lead-block">
       <p className="tp-lead">
         <span className="tp-cue" data-tp="cue">
-          Dispatch, Cut (PASS), Require (FAIL), Reset.
+          Finish: Cut (PASS), Require (FAIL), Reset.
         </span>
       </p>
       <p className="tp-note">{caseById(state.caseId).note}</p>

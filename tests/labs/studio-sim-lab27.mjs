@@ -482,7 +482,7 @@ test('lab27.a1.4.resetRestoresThePassAndCompletesTheStepWithNoVerifyCallAndNoBen
   assert.equal((await verdict(page)).headline, 'FAIL');
   assert.deepEqual(await progress(page), {});
   assert.match(await page.locator('.verify-card').first().innerText(), /Finish the simulation above/);
-  assert.equal(await sim(page).locator('[data-tp="cue"]').innerText(), 'Dispatch, Cut (PASS), Require (FAIL), Reset.');
+  assert.equal(await sim(page).locator('[data-tp="cue"]').innerText(), 'Finish: Cut (PASS), Require (FAIL), Reset.');
 
   await button(page, 'Reset rule').click();
 
@@ -1027,6 +1027,8 @@ test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsActionsAboveBothCards
   const commands = await drawer.locator('.snippet').filter({ has: drawer.getByRole('button', { name: 'Run it ▸', exact: true }) }).locator('pre').allTextContents();
   assert.ok(commands.every((line) => line.split('\n').length === 1), 'each Run it runs exactly one command');
   assert.match(await drawer.innerText(), /Hosted: shipped mock sequence/);
+  assert.match(await drawer.innerText(), /learner grader code is never run/);
+  assert.match(await drawer.innerText(), /Insert Step 1's grader locally/);
   assert.match(await drawer.innerText(), /The last terminal line shows the exit code/);
   assert.equal(await drawer.locator('details', { hasText: 'Files to insert' }).getAttribute('open'), null);
   await drawer.locator('details', { hasText: 'Files to insert' }).locator(':scope > summary').click();
@@ -1319,6 +1321,9 @@ test('lab27.compare.signedOutShowsFrozenDeltasAdoptionAndHostedBoundary', async 
   await frame.getByRole('button', { name: 'Skills', exact: true }).click();
   assert.match(await frame.innerText(), /costs more per trial.*costs less per passing trial/i);
   assert.match(await frame.innerText(), /4\.99 vs 4\.15 AIC.*6\.24 vs 6\.92 AIC/s);
+  assert.match(await frame.innerText(), /Better, and costs more per trial: the rule does not adopt it/);
+  assert.match(await frame.innerText(), /rule uses mean root-only AIC per trial, not per passing trial/i);
+  assert.match(await frame.innerText(), /Skills pass\^K is overall; the negative is p1/);
   assert.match(await frame.locator('.tp-evidence-progress').innerText(), /1 left/);
   assert.equal((await progress(page))[COMPARE], undefined, 'visiting the tabs is not the model decision');
   await frame.getByRole('button', { name: 'Models', exact: true }).click();
@@ -1422,6 +1427,59 @@ test('lab27.compare.aStalePreviewCannotEnableConfirmationForNewInputs', async (t
   assert.equal(await confirm.isDisabled(), true);
   assert.equal(await page.getByText(/2 stimuli × 1 runs/).count(), 0);
   assert.deepEqual(requests, [{ line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', mode: 'shell' }]);
+});
+
+test('lab27.compare.formatsOptionalVariantEstimatesLikeTheServer', async (t) => {
+  if (benchOnly(t)) return;
+  await context.route('**/api/terminal', async (route) => {
+    await route.fulfill({ json: { blocks: [{ text: 'Explicit live opt-in is required' }], estimate: { stimuli: 2, runs: 3, models: 3, trials: 18, judgePasses: 0, variants: 2 }, optIn: true, exitCode: 403 } });
+  });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill('3');
+  await page.getByRole('button', { name: 'Preview live cost' }).click();
+  await page.getByText('2 stimuli × 3 runs × 2 variants (3 model runs) = 18 trials; judge passes: 0. Agent AIC budget: 5. Judge usage is separate.', { exact: true }).waitFor();
+});
+
+test('lab27.compare.aConfirmedRunKeepsItsResultWhenInputsChange', async (t) => {
+  if (benchOnly(t)) return;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const requests = [];
+  await context.route('**/api/terminal', async (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (body.liveOptIn) {
+      await held;
+      await route.fulfill({ json: { blocks: [{ text: 'Budget status: FAIL' }], exitCode: 1 } });
+    } else {
+      await route.fulfill({ json: { blocks: [{ text: 'Explicit live opt-in is required' }], estimate: { stimuli: 2, runs: 1, models: 1, trials: 2, judgePasses: 0 }, optIn: true, exitCode: 403 } });
+    }
+  });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  const preview = page.getByRole('button', { name: 'Preview live cost' });
+  const confirm = page.getByRole('button', { name: 'Confirm live opt-in' });
+  await preview.click();
+  await page.getByText(/2 stimuli × 1 runs/).waitFor();
+  const sent = page.waitForRequest((request) => request.url().endsWith('/api/terminal') && request.postDataJSON()?.liveOptIn);
+  await confirm.click();
+  await sent;
+  assert.equal(await preview.isDisabled(), true, 'no overlapping preview while a live run is active');
+  assert.equal(await confirm.isDisabled(), true);
+  await page.getByText(/Live run in progress/).waitFor();
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill('2');
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('claude-sonnet-5');
+  await page.getByRole('spinbutton', { name: 'Agent AIC budget (checked after the run; it does not stop spending)' }).fill('3');
+  const answered = page.waitForResponse((response) => response.url().endsWith('/api/terminal') && response.request().postDataJSON()?.liveOptIn);
+  release();
+  await answered;
+  await page.getByText('Budget status: FAIL', { exact: true }).waitFor();
+  assert.equal(await page.getByText('vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', { exact: true }).count(), 1);
+  assert.equal(await preview.isEnabled(), true);
+  assert.equal(await confirm.isDisabled(), true);
+  assert.deepEqual(requests, [
+    { line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', mode: 'shell' },
+    { line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', mode: 'shell', liveOptIn: { confirmLive: true, maxAic: 5 } },
+  ]);
 });
 
 test('lab27.compare.benchRegradesTheFrozenVariantAndVerifyPasses', async (t) => {

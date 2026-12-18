@@ -354,10 +354,18 @@ const MOCK_STAGE = `    agent_environment:
         - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"
           dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"`;
 
+function estimateSize(estimate: VallyEstimate): string {
+  const models = estimate.variants !== undefined
+    ? `${estimate.variants} variants${estimate.models !== estimate.variants ? ` (${estimate.models} model runs)` : ""}`
+    : `${estimate.models} models`;
+  return `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${models} = ${estimate.trials} trials; judge passes: ${estimate.judgePasses}`;
+}
+
 function LiveEvals(): JSX.Element {
   const [hosted, setHosted] = useState<boolean | null>(null);
   const [previewed, setPreviewed] = useState<{ line: string; budget: number; estimate: VallyEstimate } | null>(null);
   const [message, setMessage] = useState("");
+  const [run, setRun] = useState<{ line: string; running: boolean; message: string } | null>(null);
   const [runs, setRuns] = useState(1);
   const [budget, setBudget] = useState(5);
   const [model, setModel] = useState("claude-haiku-4.5");
@@ -365,13 +373,15 @@ function LiveEvals(): JSX.Element {
   useEffect(() => { void api.health().then((health) => setHosted(health.hosted ?? !health.liveEvalsAvailable)).catch(() => setHosted(null)); }, []);
   const command = `vally eval --suite pr-gate --runs ${runs} --model ${model}`;
   const estimate = previewed?.line === command && previewed.budget === budget ? previewed.estimate : null;
-  const clear = (): void => {
+  const clearPreview = (): void => {
     revision.current += 1;
     setPreviewed(null);
     setMessage("");
   };
   const preview = (): void => {
-    clear();
+    if (run?.running) return;
+    clearPreview();
+    setRun(null);
     const request = revision.current;
     void api.terminal(command, "shell").then((result) => {
       if (request !== revision.current) return;
@@ -380,27 +390,28 @@ function LiveEvals(): JSX.Element {
     }).catch((error: unknown) => { if (request === revision.current) setMessage(String(error)); });
   };
   const confirm = (): void => {
-    if (hosted !== false || !previewed || !estimate || !Number.isFinite(budget) || budget <= 0) return;
-    const { line } = previewed;
-    clear();
-    const request = revision.current;
-    void api.terminal(line, "shell", { confirmLive: true, maxAic: budget }).then((result) => {
-      if (request === revision.current) setMessage(result.blocks.map((block) => block.text).join("\n"));
-    }).catch((error: unknown) => { if (request === revision.current) setMessage(String(error)); });
+    if (hosted !== false || !previewed || !estimate || run?.running || !Number.isFinite(budget) || budget <= 0) return;
+    const { line, budget: previewBudget } = previewed;
+    clearPreview();
+    setRun({ line, running: true, message: "Live run in progress; the budget is checked after the run." });
+    void api.terminal(line, "shell", { confirmLive: true, maxAic: previewBudget }).then((result) => {
+      setRun({ line, running: false, message: result.blocks.map((block) => block.text).join("\n") });
+    }).catch((error: unknown) => setRun({ line, running: false, message: String(error) }));
   };
   return (
     <div>
       <p>{hosted ? "Hosted: billable commands are refused. Recording or local Studio." : "Local: billable commands need opt-in; judge usage is separate."}</p>
       {hosted === false ? <>
-        <label>Runs <input type="number" min="1" max="10" value={runs} onChange={(e) => { clear(); setRuns(Number(e.target.value)); }} /></label>{" "}
-        <label>Model <select value={model} onChange={(e) => { clear(); setModel(e.target.value); }}><option>claude-haiku-4.5</option><option>claude-sonnet-5</option></select></label>{" "}
-        <label>Agent AIC budget (checked after the run; it does not stop spending) <input type="number" min="0.01" step="0.01" value={budget} onChange={(e) => { clear(); setBudget(Number(e.target.value)); }} /></label>
-        <button type="button" disabled={!Number.isInteger(runs) || runs < 1 || runs > 10 || !Number.isFinite(budget) || budget <= 0} onClick={preview}>Preview live cost</button>
-        {estimate ? <p>{estimate.stimuli} stimuli × {estimate.runs} runs × {estimate.models} models = {estimate.trials} trials; judge passes: {estimate.judgePasses}. Agent AIC budget: {budget}. Judge usage is separate.{estimate.variants !== undefined ? ` Variants: ${estimate.variants}.` : null}</p> : null}
-        <button type="button" disabled={!estimate || !Number.isFinite(budget) || budget <= 0} onClick={confirm}>Confirm live opt-in</button>
+        <label>Runs <input type="number" min="1" max="10" value={runs} onChange={(e) => { clearPreview(); setRuns(Number(e.target.value)); }} /></label>{" "}
+        <label>Model <select value={model} onChange={(e) => { clearPreview(); setModel(e.target.value); }}><option>claude-haiku-4.5</option><option>claude-sonnet-5</option></select></label>{" "}
+        <label>Agent AIC budget (checked after the run; it does not stop spending) <input type="number" min="0.01" step="0.01" value={budget} onChange={(e) => { clearPreview(); setBudget(Number(e.target.value)); }} /></label>
+        <button type="button" disabled={run?.running || !Number.isInteger(runs) || runs < 1 || runs > 10 || !Number.isFinite(budget) || budget <= 0} onClick={preview}>Preview live cost</button>
+        {estimate ? <p>{estimateSize(estimate)}. Agent AIC budget: {budget}. Judge usage is separate.</p> : null}
+        <button type="button" disabled={run?.running || !estimate || !Number.isFinite(budget) || budget <= 0} onClick={confirm}>Confirm live opt-in</button>
         <p>Judge usage is separate; a mock eval with an LLM judge still bills.</p>
       </> : null}
       {message ? <p role="status">{message}</p> : null}
+      {run ? <><p>Run: <code>{run.line}</code></p><p role="status">{run.message}</p></> : null}
     </div>
   );
 }
@@ -599,10 +610,10 @@ export const lab27: Lab = {
           <BenchDrawer>
             <Note><strong>Real Vally.</strong> The bench runs pinned <code>@microsoft/vally-cli</code>. Mock output is real Vally output, never badged simulated. The last terminal line shows the exit code.</Note>
             <p>
-              Local: follow this order. Hosted: use the same lint loop, then the shipped mock sequence below; never stage learner grader code.
+              Local: follow this order. Hosted: use the same lint loop, then the shipped mock sequence below; learner grader code is never run.
             </p>
             <ol>
-              <li>Insert Step 1&apos;s grader, then open <strong>Files to insert</strong> below and insert both YAML cards.</li>
+              <li>Insert Step 1&apos;s grader locally, then open <strong>Files to insert</strong> below and insert both YAML cards.</li>
               <li>Open <code>evals/hermetic/reviewer-routing/eval.yaml</code> in Files; change <code>threshold: 1.0</code> to <code>1.5</code>, save, then lint (red, exit 1).
                 <Cmd label="Lint the broken threshold (red)" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
               </li>

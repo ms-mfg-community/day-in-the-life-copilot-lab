@@ -34,7 +34,7 @@ export const RECORDING: RecordedComparison[] = [
   { experiment: "t6-skill", baseline: "skill-baseline", treatment: "skill-with-dotnet-testing", variants: [
     { variant: "skill-baseline", model: "claude-haiku-4.5", passRate: 0.6, passAtK: 1, passPowK: 0.5, meanRootOnlyAicPerTrial: 4.149247, aicPerPassingTrial: 6.9154116666666665, meanWallTimeMs: 27271.6, meanTurns: 10.6 },
     { variant: "skill-with-dotnet-testing", model: "claude-haiku-4.5", passRate: 0.8, passAtK: 1, passPowK: 0.5, meanRootOnlyAicPerTrial: 4.9887715, aicPerPassingTrial: 6.235964375, meanWallTimeMs: 29375.5, meanTurns: 11.7 },
-  ], deltas: { passRate: 0.20000000000000007, passPowK: 0, meanRootOnlyAicPerTrial: 0.8395245000000005, aicPerPassingTrial: -0.6794472916666665 }, adoption: "Better; the rule does not adopt it. The skill activated 3/5; activity is not the outcome." },
+  ], deltas: { passRate: 0.20000000000000007, passPowK: 0, meanRootOnlyAicPerTrial: 0.8395245000000005, aicPerPassingTrial: -0.6794472916666665 }, adoption: "Better, and costs more per trial: the rule does not adopt it. The skill activated 3/5; activity is not the outcome." },
 ];
 
 export const signed = (value: number): string => `${value > 0 ? "+" : ""}${value.toFixed(2)}`;

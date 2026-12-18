@@ -52,7 +52,7 @@ export function CompareRecording(): JSX.Element {
         <button type="button" disabled={!choice} onClick={showVerdict}>Show verdict</button>
         {revealed ? <p className="tp-evidence-outcome"><strong>{modelVerdict()}</strong> {choice === "stay" ? "Matches the recording." : "Your choice: switch. The recording supports staying."}</p> : null}
       </> : <p><strong>{current.adoption}</strong></p>}
-      {selected === 2 ? <p>Costs more per trial ({skill[1]!.meanRootOnlyAicPerTrial.toFixed(2)} vs {skill[0]!.meanRootOnlyAicPerTrial.toFixed(2)} AIC); costs less per passing trial ({skill[1]!.aicPerPassingTrial.toFixed(2)} vs {skill[0]!.aicPerPassingTrial.toFixed(2)} AIC).</p> : null}
+      {selected === 2 ? <><p>Costs more per trial ({skill[1]!.meanRootOnlyAicPerTrial.toFixed(2)} vs {skill[0]!.meanRootOnlyAicPerTrial.toFixed(2)} AIC); costs less per passing trial ({skill[1]!.aicPerPassingTrial.toFixed(2)} vs {skill[0]!.aicPerPassingTrial.toFixed(2)} AIC).</p><p>The rule uses mean root-only AIC per trial, not per passing trial. Skills pass^K is overall; the negative is p1.</p></> : null}
     </div>
   );
 }

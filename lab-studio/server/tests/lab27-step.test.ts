@@ -316,7 +316,7 @@ describe("the replay player's markup, state by state", () => {
     expect(markup).toMatch(/aria-pressed="false"[^>]*>Cut before result</);
     expect(markup).toMatch(/aria-pressed="false"[^>]*>Require completion</);
     expect(markup).toMatch(/<button[^>]*>Reset rule<\/button>/);
-    expect(markup).toContain("Dispatch, Cut (PASS), Require (FAIL), Reset.");
+    expect(markup).toContain("Finish: Cut (PASS), Require (FAIL), Reset.");
   });
 
   it("start.makesTheEventListOneTabStopWithAnAccessibleNameThatTellsTheKeys", () => {
