@@ -578,7 +578,8 @@ export const lab27: Lab = {
               Break the threshold, run strict lint, fix it and rerun. The mock
               gate is red without a mock dispatch; stage the supplied fixture
               below to make the learner spec green. Hosted Studio lints your spec
-              but runs the shipped mock gate instead; it never executes learner code.
+              but runs the shipped mock gate instead; it exits 0, then 1 with
+              <code>--require-pass</code>, and never executes learner code.
             </p>
             <Note><strong>Real Vally.</strong> The bench runs pinned <code>@microsoft/vally-cli</code>. Mock output is real Vally output, never badged simulated.</Note>
             <FileCard
@@ -605,6 +606,7 @@ export const lab27: Lab = {
                 "vally --version",
                 "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict",
                 "vally eval --suite pr-gate --executor mock",
+                "vally eval --suite pr-gate --executor mock --require-pass",
                 "vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl",
               ]}
             />

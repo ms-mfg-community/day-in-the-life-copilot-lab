@@ -461,7 +461,7 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     expect(markup.indexOf("Run it ▸")).toBeGreaterThan(markup.indexOf('class="kit-drawer bench-drawer"'));
   });
 
-  it("bench.theCmdKeepsItsFourVallyLinesAndLabel", () => {
+  it("bench.theCmdKeepsItsFiveVallyLinesAndLabel", () => {
     const cmd = elements(step(EVAL_SPEC).body).find((element) => Array.isArray(element.props.lines));
 
     expect(cmd?.props.label).toBe("Lint, evaluate, and re-grade in the bench terminal");
@@ -469,6 +469,7 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
       "vally --version",
       "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict",
       "vally eval --suite pr-gate --executor mock",
+      "vally eval --suite pr-gate --executor mock --require-pass",
       "vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl",
     ]);
   });
