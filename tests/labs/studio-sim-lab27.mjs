@@ -1085,11 +1085,15 @@ test('lab27.bench.theBenchDrawerKeepsTheGraderCardAndTheOptionalVerifyStillPasse
   await specPage.close();
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   await page.getByLabel('Terminal input').fill('vally eval --suite pr-gate --executor mock');
+  const evaluated = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('vally eval'), { timeout: 60_000 });
   await page.getByLabel('Terminal input').press('Enter');
-  await page.locator('.terminal .term-line', { hasText: 'Saved' }).waitFor({ timeout: 60_000 });
+  const evalResult = await (await evaluated).json();
+  assert.equal(evalResult.exitCode, 0, evalResult.blocks.map((block) => block.text).join('\n'));
   await page.getByLabel('Terminal input').fill('vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl');
+  const graded = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('vally grade'), { timeout: 60_000 });
   await page.getByLabel('Terminal input').press('Enter');
-  await page.locator('.terminal .term-line', { hasText: 'PASSED (threshold: 100.0%)' }).waitFor({ timeout: 60_000 });
+  const gradeResult = await (await graded).json();
+  assert.equal(gradeResult.exitCode, 0, gradeResult.blocks.map((block) => block.text).join('\n'));
   await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
   await page.locator('.verify-msg.pass').waitFor();
   assert.match(await page.locator('.verify-msg.pass').innerText(), /confined worker.*real Vally/);
