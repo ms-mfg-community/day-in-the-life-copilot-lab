@@ -297,7 +297,7 @@ function copyHostedFixture(root: string): { cwd: string; copy: string } {
   const copy = mkdtempSync(join(root, ".vally-hosted-"));
   const project = join(copy, "labs/fixtures/lab27");
   mkdirSync(dirname(project), { recursive: true });
-  cpSync(SHIPPED_ROOT, project, { recursive: true, filter: (source) => !source.includes(`${sep}vally-results`) });
+  cpSync(SHIPPED_ROOT, project, { recursive: true, filter: (source) => !source.includes(`${sep}vally-results`) && !source.includes(`${sep}recorded-live`) });
   for (const part of [".github/agents", ".github/skills"]) {
     const source = resolve(SHIPPED_ROOT, "../../..", part);
     if (existsSync(source)) cpSync(source, join(copy, part), { recursive: true });
@@ -420,9 +420,9 @@ function copyRecording(root: string, path: string): string | undefined {
   if (!frozen && !known) return undefined;
   const source = canonicalPath(SHIPPED_ROOT, normalized);
   const destination = canonicalPath(root, normalized);
-  if (!existsSync(destination) && existsSync(source)) {
+  if (existsSync(source) && (!existsSync(destination) || frozen)) {
     mkdirSync(dirname(destination), { recursive: true });
-    cpSync(source, destination, { recursive: true });
+    cpSync(source, destination, { recursive: true, force: true });
   }
   return destination;
 }

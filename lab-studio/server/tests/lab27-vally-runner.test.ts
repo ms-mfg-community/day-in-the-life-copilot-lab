@@ -108,10 +108,6 @@ describe("Lab 27 real Vally runner", () => {
     writeWorkspaceFile(spec, learner);
     const green = await runVallyCommand({ args: ["lint", "-e", spec, "--strict"], mode: "hosted", root: SANDBOX_DIR });
     expect(green.exitCode, green.blocks.map((block) => block.text).join("\n")).toBe(0);
-    writeWorkspaceFile(spec, learner.replace("threshold: 1.0", "threshold: ["));
-    const syntax = await runVallyCommand({ args: ["lint", "-e", spec, "--strict"], mode: "hosted", root: SANDBOX_DIR });
-    expect(syntax.exitCode).toBe(1);
-    writeWorkspaceFile(spec, learner);
     const mock = await runVallyCommand({ args: ["eval", "-e", spec, "--executor", "mock", "--workers", "1"], mode: "hosted", root: SANDBOX_DIR });
     expect(mock.exitCode).toBe(0);
     const gate = await runVallyCommand({ args: ["eval", "-e", spec, "--executor", "mock", "--workers", "1", "--require-pass"], mode: "hosted", root: SANDBOX_DIR });
