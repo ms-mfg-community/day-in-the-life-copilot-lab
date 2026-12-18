@@ -326,7 +326,7 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
   const RUN_ID = '3f2b8c1e-5d4a-4b6c-9e8f-0a1b2c3d4e5f';
   const SESSION_ID = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 
-  function rawRecording(): string {
+  function rawRecording(root = repoRoot, sep = SLASH): string {
     const raw = scratch('lab27-scrub-raw-');
     const run = join(raw, 't5-agent', '2026-12-17T10-00-00-000Z');
     for (const variant of ['agent-baseline', 'agent-with-code-reviewer']) {
@@ -334,7 +334,7 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
       const record = {
         type: 'trial-result',
         runId: RUN_ID,
-        evalFilePath: [repoRoot, 'labs', 'fixtures', 'lab27', 'evals', 'comparisons', 't5-agent', 'eval.yaml'].join(SLASH),
+        evalFilePath: [root, 'labs', 'fixtures', 'lab27', 'evals', 'comparisons', 't5-agent', 'eval.yaml'].join(sep),
         variant,
         stimulus: 'review-seeded-defect',
         status: 'success',
@@ -351,14 +351,14 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
       writeFileSync(join(run, variant, 'results.jsonl'), JSON.stringify(record) + '\n');
       writeFileSync(join(run, variant, 'run-summary.jsonl'), JSON.stringify({ type: 'experiment-run-summary', runId: RUN_ID }) + '\n');
     }
-    writeFileSync(join(run, 'report.md'), `## Eval Results\n\nRun on ${HOST} from ${repoRoot}\n`);
+    writeFileSync(join(run, 'report.md'), `## Eval Results\n\nRun on ${HOST} from ${root}\n`);
     writeFileSync(join(run, 'otel-spans.jsonl'), '{"never":"copied"}\n');
     writeFileSync(join(raw, 't5-agent', 'compare.jsonl'), JSON.stringify({ type: 'comparison', runId: RUN_ID }) + '\n');
     return raw;
   }
 
-  const scrubTo = (raw: string, out: string, extra: string[] = []) =>
-    spawnSync(process.execPath, [SCRUB, '--from', raw, '--to', out, '--repo-root', repoRoot, '--user', USER, '--host', HOST, ...extra], { encoding: 'utf8' });
+  const scrubTo = (raw: string, out: string, extra: string[] = [], root = repoRoot) =>
+    spawnSync(process.execPath, [SCRUB, '--from', raw, '--to', out, '--repo-root', root, '--user', USER, '--host', HOST, ...extra], { encoding: 'utf8' });
   const check = (dir: string) => spawnSync(process.execPath, [SCRUB, '--check', dir, '--user', USER, '--host', HOST], { encoding: 'utf8' });
   const allText = (dir: string): string =>
     ['t5-agent/agent-baseline/results.jsonl', 't5-agent/agent-with-code-reviewer/results.jsonl', 't5-agent/report.md', 't5-agent/compare.jsonl', 'provenance.json']
@@ -387,6 +387,15 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
     const compare = JSON.parse(read(join(out, 't5-agent/compare.jsonl')).trim());
     expect(compare.runId).toBe(record.runId);
     expect(record.runId).toMatch(/^00000000-0000-4000-8000-\d{12}$/);
+  });
+
+  it('maps a POSIX repository root as well as a Windows one, whichever OS runs the scrub', () => {
+    const posixRoot = ['', 'ho' + 'me', USER, 'src', 'contoso'].join('/');
+    const out = join(scratch('lab27-scrub-out-'), 'recorded-live');
+    expect(scrubTo(rawRecording(posixRoot, '/'), out, [], posixRoot).status).toBe(0);
+    const record = JSON.parse(read(join(out, 't5-agent/agent-baseline/results.jsonl')).trim());
+    expect(record.evalFilePath).toBe('/workspace/contoso-university/labs/fixtures/lab27/evals/comparisons/t5-agent/eval.yaml');
+    expect(read(join(out, 't5-agent/report.md'))).toContain('from /workspace/contoso-university');
   });
 
   it('writes provenance with a SHA-256 digest of every copied file, and --check verifies them', () => {

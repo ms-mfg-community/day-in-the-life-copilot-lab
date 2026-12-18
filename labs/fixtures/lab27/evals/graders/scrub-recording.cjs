@@ -75,8 +75,10 @@ function escapeRegex(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// A recording made on one OS can be scrubbed on another, so a root resolves by its own shape, not the host's.
 function normalizeRoot(dir) {
-  return path.resolve(dir).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  const flavor = /^(?:[A-Za-z]:[\\/]|\\\\)/.test(dir) ? path.win32 : dir.startsWith("/") ? path.posix : path;
+  return flavor.resolve(dir).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 }
 
 function makeContext(options) {
