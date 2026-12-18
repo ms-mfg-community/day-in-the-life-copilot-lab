@@ -1262,6 +1262,7 @@ test('lab27.cost.signedOutBudgetPassFailDoubleCountAndEmptyMock', async () => {
   await frame.getByRole('button', { name: 'Empty mock', exact: true }).click();
   assert.equal(await frame.locator('.tp-evidence-outcome').innerText(), 'UNKNOWN');
   assert.match(await frame.innerText(), /An empty mock records no usage, so it cannot be priced/);
+  await liveSays(page, 'An empty mock records no usage');
   assert.equal((await frame.innerText()).match(/UNKNOWN/g)?.length, 1);
   assert.match(await frame.locator('.tp-evidence-progress').innerText(), /0 left/);
   assert.equal((await progress(page))[COST], true);

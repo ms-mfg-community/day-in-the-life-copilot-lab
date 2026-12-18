@@ -18,7 +18,7 @@ export function CostBudget(): JSX.Element {
     const nextSeen = [...new Set([...seen, id])];
     setSeen(nextSeen);
     const result = costBudget(next, twice, mock);
-    announce(`${result.total ?? "UNKNOWN"} ${result.status}${twice ? " — double count" : ""}`);
+    announce(mock ? "An empty mock records no usage, so it cannot be priced." : `${result.total} ${result.status}${twice ? " — double count" : ""}`);
     if (CASES.every((key) => nextSeen.includes(key))) complete();
   };
   return (
