@@ -399,13 +399,14 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
   const snippet = (): ReactElement<Props> | undefined => elements(step(EVAL_SPEC).body).find((element) => element.props.title === "Excerpt: threshold, rule and stimuli");
   const benchOf = (markup: string): string => /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
 
-  it("step.keepsItsVerifyIdAndStillHasNoSimCompletes", () => {
-    expect(step(EVAL_SPEC)).toMatchObject({ kind: "mixed", verifyId: EVAL_SPEC });
-    expect(step(EVAL_SPEC).simCompletes).toBeFalsy();
+  it("step.keepsItsVerifyIdAndCompletesTheReadRouteInTheBrowser", () => {
+    expect(step(EVAL_SPEC)).toMatchObject({ kind: "mixed", verifyId: EVAL_SPEC, simCompletes: true });
   });
 
-  it("body.hasNoSimFrameBecauseItsSimulationIsReleaseB", () => {
-    expect(html(step(EVAL_SPEC).body)).not.toContain('<section class="sim-frame"');
+  it("body.bindsThePredictionToItsOwnStepAndLabelsItApartFromTheBench", () => {
+    const frame = elements(step(EVAL_SPEC).body).find((element) => element.props.completesStep === EVAL_SPEC);
+    expect(frame?.props.title).toBe("Read-route prediction");
+    expect(textOf(html(step(EVAL_SPEC).body))).toContain("Read-route outcome; separate from the real bench loop.");
   });
 
   it("body.leadsWithSignedOutGuidanceAndTheTwoHalvesBeforeTheExcerptAndConfig", () => {
@@ -413,9 +414,9 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     const at = (needle: string): number => markup.indexOf(needle);
 
     expect(at("Compare the two test cases and predict")).toBeGreaterThanOrEqual(0);
-    expect(at("Signed out: read the excerpt below and choose")).toBeGreaterThan(at("Compare the two test cases and predict"));
+    expect(at("Signed out: predict the outcome below")).toBeGreaterThan(at("Compare the two test cases and predict"));
     expect(textOf(markup)).toContain("Verify needs real command history and output");
-    expect(at("Excerpt: threshold, rule and stimuli")).toBeGreaterThan(at("Signed out: read the excerpt below"));
+    expect(at("Excerpt: threshold, rule and stimuli")).toBeGreaterThan(at("Signed out: predict the outcome below"));
     expect(at("<summary>Why this matters</summary>")).toBeGreaterThan(at("Excerpt: threshold, rule and stimuli"));
     expect(at("sets paths, parameters and suite filters")).toBeGreaterThan(at("<summary>Why this matters</summary>"));
     expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("sets paths, parameters and suite filters"));

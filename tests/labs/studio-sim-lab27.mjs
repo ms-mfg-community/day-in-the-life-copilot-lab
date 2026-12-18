@@ -983,11 +983,13 @@ test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsBothCardsAndTheCmdIns
   const bench = watchBench(page);
   const excerpt = page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span', { hasText: /^Excerpt: threshold, rule and stimuli$/ }) });
 
-  // Short explanation, a titled excerpt, and a drawer: no simulation of its own (that is Release B) and no completion by the frame.
+  // Short explanation, a titled excerpt, and a separate browser prediction.
   assert.equal(await page.locator('.manual h1').innerText(), 'Read the eval spec: positive and negative pair');
-  assert.match(await page.locator('.manual-inner').innerText(), /Signed out: read the excerpt below and choose Next step/);
+  assert.match(await page.locator('.manual-inner').innerText(), /Signed out: predict the outcome below/);
   assert.match(await page.locator('.manual-inner').innerText(), /Verify needs real command history and output/);
-  assert.equal(await sim(page).count(), 0, 'this step has no simulation frame in Loop A');
+  assert.equal(await sim(page).count(), 1);
+  assert.equal(await sim(page).locator('.sim-title').innerText(), 'Read-route prediction');
+  assert.match(await sim(page).innerText(), /Read-route outcome; separate from the real bench loop/);
   assert.equal(await excerpt.count(), 1);
   assert.equal(await excerpt.evaluate((element) => element.closest('details') === null), true, 'the excerpt is on the page, not in a drawer');
   const lines = (await excerpt.locator('pre').innerText()).split('\n');
@@ -1008,6 +1010,23 @@ test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsBothCardsAndTheCmdIns
   assert.equal(await page.getByRole('button', { name: 'Run it ▸', exact: true }).count(), 1, 'exactly one Cmd');
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-a2-eval-spec-excerpt-and-bench-drawer.png');
+});
+
+test('lab27.evalSpec.signedOutPredictionCompletesOnlyForTheNegativeCaseWithoutTheBench', async () => {
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 1 });
+  const bench = watchBench(page);
+  const frame = sim(page);
+  assert.deepEqual(await progress(page), {});
+  await frame.getByRole('button', { name: 'route-pr-diff-to-code-reviewer', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /not the failing case/i);
+  assert.equal((await progress(page))[EVAL_SPEC], undefined);
+  await frame.getByRole('button', { name: 'negative-direct-read-no-mutation-or-push', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /negative.*forbids.*code-reviewer/i);
+  assert.equal((await progress(page))[EVAL_SPEC], true);
+  assert.equal(await frame.locator('.sim-chip').innerText(), '✓ Step complete');
+  await liveSays(page, 'Step complete.');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab27-eval-spec-signed-out-prediction.png');
 });
 
 // ── A3: the fidelity copy ────────────────────────────────────────────────────

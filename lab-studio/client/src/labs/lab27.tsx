@@ -6,6 +6,7 @@ import { BenchDrawer, Drawer, SimFrame } from "./kit";
 import { CompareRecording } from "./sims/lab27/CompareRecording";
 import { CostBudget } from "./sims/lab27/CostBudget";
 import { GuardEvidence } from "./sims/lab27/GuardEvidence";
+import { ReadRoutePrediction } from "./sims/lab27/ReadRoutePrediction";
 import { TrajectoryPlayer } from "./sims/lab27/TrajectoryPlayer";
 import type { VallyEstimate } from "../types";
 import type { Lab } from "./types";
@@ -544,6 +545,7 @@ export const lab27: Lab = {
       title: "Read the eval spec: positive and negative pair",
       kind: "mixed",
       verifyId: "lab27/eval-spec",
+      simCompletes: true,
       body: (
         <>
           <p>
@@ -553,10 +555,12 @@ export const lab27: Lab = {
             never routing.
           </p>
           <p>
-            Signed out: read the excerpt below and choose <strong>Next step</strong>.
-            Real Vally runs in the bench; Verify needs real command history and output.
+            Signed out: predict the outcome below to complete this step. Real Vally runs in the bench; Verify needs real command history and output.
           </p>
           <div className="tp-snippet"><Snippet title="Excerpt: threshold, rule and stimuli">{EVAL_EXCERPT}</Snippet></div>
+          <SimFrame title="Read-route prediction" completesStep="lab27/eval-spec">
+            <ReadRoutePrediction positive="route-pr-diff-to-code-reviewer" negative="negative-direct-read-no-mutation-or-push" />
+          </SimFrame>
           <Drawer title="Why this matters">
             <p>
               The two halves catch opposite failures: a negative case passes if
