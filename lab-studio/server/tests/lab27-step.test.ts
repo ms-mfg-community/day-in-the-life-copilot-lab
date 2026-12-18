@@ -175,6 +175,7 @@ describe("lab27/graders is a simulation that completes the step", () => {
   it("bench.theVerifyParagraph.countsTheFourTrajectoriesTheServerChecksAndNeverClaimsTheReplayRunsTypedCode", () => {
     const drawer = /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(html(step(GRADERS).body))?.[1] ?? "";
 
+    expect(textOf(drawer)).toContain("Insert now; Verify after Step 2's eval");
     expect(textOf(drawer)).toContain("against four trajectories");
     expect(textOf(drawer)).toContain("the replay above never runs code you type.");
   });
@@ -448,7 +449,7 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     expect(text).toContain("negative-direct-read-no-mutation-or-push");
   });
 
-  it("bench.holdsTheTwoUnchangedFileCardsInOrderThenTheCmdAndIsTheOnlyDrawer", () => {
+  it("bench.holdsTheTwoUnchangedFileCardsInASeparateDrawerBelowTheActions", () => {
     const markup = html(step(EVAL_SPEC).body);
     const all = elements(step(EVAL_SPEC).body);
     const cards = all.filter((element) => typeof element.props.path === "string");
@@ -456,23 +457,27 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
 
     expect(markup.match(/class="kit-drawer bench-drawer"/g)).toHaveLength(1);
     expect(cards.map((card) => card.props.path)).toEqual([".vally.yaml", "evals/hermetic/reviewer-routing/eval.yaml"]);
-    expect(all.findIndex((element) => element.props.path === "evals/hermetic/reviewer-routing/eval.yaml")).toBeLessThan(cmdAt);
-    expect(all.filter((element) => Array.isArray(element.props.lines))).toHaveLength(1);
+    expect(all.findIndex((element) => element.props.path === "evals/hermetic/reviewer-routing/eval.yaml")).toBeGreaterThan(cmdAt);
+    expect(markup.indexOf("<summary>Files to insert</summary>")).toBeGreaterThan(markup.indexOf("Rerun the mock gate"));
+    expect(all.filter((element) => Array.isArray(element.props.lines)).every((element) => element.props.lines?.length === 1)).toBe(true);
     expect(benchOf(markup)).toContain("Run it ▸");
     expect(markup.indexOf("Run it ▸")).toBeGreaterThan(markup.indexOf('class="kit-drawer bench-drawer"'));
   });
 
-  it("bench.theCmdKeepsItsFiveVallyLinesAndLabel", () => {
-    const cmd = elements(step(EVAL_SPEC).body).find((element) => Array.isArray(element.props.lines));
+  it("bench.ordersSeparateLocalCommandsAndTheHostedShippedMockSequence", () => {
+    const cmds = elements(step(EVAL_SPEC).body).filter((element) => Array.isArray(element.props.lines));
+    const lint = "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict";
+    const mock = "vally eval --suite pr-gate --executor mock";
+    const gate = `${mock} --require-pass`;
 
-    expect(cmd?.props.label).toBe("Lint, evaluate, and re-grade in the bench terminal");
-    expect(cmd?.props.lines).toEqual([
-      "vally --version",
-      "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict",
-      "vally eval --suite pr-gate --executor mock",
-      "vally eval --suite pr-gate --executor mock --require-pass",
-      "vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl",
+    expect(cmds.map((cmd) => cmd.props.lines)).toEqual([
+      [lint], [lint], [gate], [gate], [mock], [gate],
+      ["vally --version"], ["vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl"],
     ]);
+    expect(textOf(html(step(EVAL_SPEC).body))).toContain("Hosted: shipped mock sequence");
+    expect(textOf(html(step(EVAL_SPEC).body))).toContain("The last terminal line shows the exit code");
+    expect(textOf(html(step(EVAL_SPEC).body))).toContain("four spaces");
+    expect(textOf(html(step(EVAL_SPEC).body))).toContain("before tags");
   });
 
   it.each([

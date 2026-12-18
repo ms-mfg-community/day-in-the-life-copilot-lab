@@ -345,10 +345,10 @@ gen_ai.response.id:            <copied from the span that was scored>
 
 # Cost: sum github.copilot.nano_aiu on the ROOT invoke_agent span only.`;
 
-const MOCK_STAGE = `agent_environment:
-  files:
-    - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"
-      dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"`;
+const MOCK_STAGE = `    agent_environment:
+      files:
+        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"
+          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"`;
 
 function LiveEvals(): JSX.Element {
   const [hosted, setHosted] = useState<boolean | null>(null);
@@ -539,8 +539,7 @@ export const lab27: Lab = {
           </Drawer>
           <BenchDrawer>
             <p>
-              Create the grader in the workspace and click <strong>Verify</strong>
-              . The server runs your <code>gradeIssuedToolCalls(trajectory,
+              Insert now; Verify after Step 2&apos;s eval. The server runs your <code>gradeIssuedToolCalls(trajectory,
               config)</code> in a confined child process against four trajectories: a
               subagent dispatched and a skill activated but cut off before any{" "}
               <code>tool_result</code> (must pass), a plain read, a{" "}
@@ -593,46 +592,39 @@ export const lab27: Lab = {
             </p>
           </Drawer>
           <BenchDrawer>
+            <Note><strong>Real Vally.</strong> The bench runs pinned <code>@microsoft/vally-cli</code>. Mock output is real Vally output, never badged simulated. The last terminal line shows the exit code.</Note>
             <p>
-              Insert Step 1&apos;s grader card first, then both YAML cards.
-              Break the threshold, run strict lint, fix it and rerun. The mock
-              gate is red without a mock dispatch; stage the supplied fixture
-              below to make the learner spec green. Hosted Studio lints your spec
-              but runs the shipped mock gate instead; it exits 0, then 1 with
-              <code>--require-pass</code>, and never executes learner code.
+              Local: follow this order. Hosted: use the same lint loop, then the shipped mock sequence below; never stage learner grader code.
             </p>
-            <Note><strong>Real Vally.</strong> The bench runs pinned <code>@microsoft/vally-cli</code>. Mock output is real Vally output, never badged simulated.</Note>
-            <FileCard
-              path=".vally.yaml"
-              content={VALLY_CONFIG_YAML}
-              label=".vally.yaml"
-            />
-            <FileCard
-              path="evals/hermetic/reviewer-routing/eval.yaml"
-              content={REVIEWER_ROUTING_EVAL_YAML}
-              label="evals/hermetic/reviewer-routing/eval.yaml"
-            />
+            <ol>
+              <li>Insert Step 1&apos;s grader, then open <strong>Files to insert</strong> below and insert both YAML cards.</li>
+              <li>Open <code>evals/hermetic/reviewer-routing/eval.yaml</code> in Files; change <code>threshold: 1.0</code> to <code>1.5</code>, save, then lint (red, exit 1).
+                <Cmd label="Lint the broken threshold (red)" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
+              </li>
+              <li>Restore <code>threshold: 1.0</code>, save, then lint (green, exit 0).
+                <Cmd label="Lint the restored threshold (green)" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
+              </li>
+              <li>Local: run the mock gate with <code>--require-pass</code> before staging the fixture (red, exit 1).
+                <Cmd label="Mock gate before staging (red)" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
+              </li>
+              <li>Local: stage the supplied fixture under the positive stimulus <code>route-pr-diff-to-code-reviewer</code>, after <code>prompt</code> and before <code>tags</code>. Use four spaces for <code>agent_environment</code>, six for <code>files</code>, eight for <code>- src</code>, and ten for <code>dest</code>; save.
+                <div className="tp-snippet"><Snippet title="Positive stimulus mock fixture">{MOCK_STAGE}</Snippet></div>
+              </li>
+              <li>Local: rerun with <code>--require-pass</code> (green, exit 0), then Verify.
+                <Cmd label="Rerun the mock gate (green)" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
+              </li>
+            </ol>
+            <p><strong>Hosted: shipped mock sequence.</strong> After lint red → green, run the shipped mock without <code>--require-pass</code> (exit 0), then with it (exit 1); skip the local fixture, then Verify.</p>
+            <Cmd label="Hosted: shipped mock without require-pass (exit 0)" lines={["vally eval --suite pr-gate --executor mock"]} />
+            <Cmd label="Hosted: shipped mock with require-pass (exit 1)" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
             <p>
-              Offline <code>vally grade</code> re-grades saved trajectories from
-              standard input with no agent and no model. Its{" "}
-              <code>--workspace .</code> flag points file-based graders at a
-              real folder and overrides every trajectory&apos;s recorded{" "}
-              <code>workDir</code>; the grader here reads only the trajectory,
-              so the flag changes nothing but the warning it prints.
+              Optional: show the pinned version, or re-grade saved trajectories offline with no agent and no model. <code>--workspace .</code> points file-based graders at this folder; this grader reads only the trajectory.
             </p>
-            <Cmd
-              label="Lint, evaluate, and re-grade in the bench terminal"
-              lines={[
-                "vally --version",
-                "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict",
-                "vally eval --suite pr-gate --executor mock",
-                "vally eval --suite pr-gate --executor mock --require-pass",
-                "vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl",
-              ]}
-            />
-            <Drawer title="Fix the local mock: stage the supplied dispatch">
-              <p>Add this under the positive stimulus in the learner spec. The fixture is already in the sandbox; it is not a live agent.</p>
-              <div className="tp-snippet"><Snippet title="Positive stimulus mock fixture">{MOCK_STAGE}</Snippet></div>
+            <Cmd label="Show the pinned Vally version" lines={["vally --version"]} />
+            <Cmd label="Optional: re-grade saved results offline" lines={["vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl"]} />
+            <Drawer title="Files to insert">
+              <FileCard path=".vally.yaml" content={VALLY_CONFIG_YAML} label=".vally.yaml" />
+              <FileCard path="evals/hermetic/reviewer-routing/eval.yaml" content={REVIEWER_ROUTING_EVAL_YAML} label="evals/hermetic/reviewer-routing/eval.yaml" />
             </Drawer>
           </BenchDrawer>
         </>
