@@ -1201,3 +1201,23 @@ test('lab27.compare.signedOutShowsFrozenDeltasAdoptionAndHostedBoundary', async 
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-compare-frozen.png');
 });
+
+test('lab27.compare.benchRegradesTheFrozenVariantAndVerifyPasses', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  await page.locator('details.bench-drawer > summary').click();
+  const cmd = page.locator('.manual .snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
+  assert.equal(await cmd.count(), 1);
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  const response = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('evals/comparisons/t4-models/eval.yaml'), { timeout: 60_000 });
+  await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  const graded = await (await response).json();
+  assert.equal(graded.exitCode, 0, graded.blocks.map((block) => block.text).join('\n'));
+  assert.equal(graded.blocks.filter((block) => { try { return JSON.parse(block.text).status === 'success'; } catch { return false; } }).length, 15);
+  assert.equal(graded.blocks.some((block) => block.sim === true), false);
+  await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
+  await page.locator('.verify-msg.pass').waitFor();
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /Real static Vally grading/);
+  assert.equal((await progress(page))[COMPARE], true);
+  await shot(page, 'lab27-compare-bench.png');
+});
