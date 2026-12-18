@@ -1476,6 +1476,9 @@ test('lab27.compare.aConfirmedRunKeepsItsResultWhenInputsChange', async (t) => {
   assert.equal(await page.getByText('vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', { exact: true }).count(), 1);
   assert.equal(await preview.isEnabled(), true);
   assert.equal(await confirm.isDisabled(), true);
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill('3');
+  assert.equal(await page.getByText('Budget status: FAIL', { exact: true }).count(), 1, 'editing after completion also keeps the labelled result');
+  assert.equal(await page.getByText('vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', { exact: true }).count(), 1);
   assert.deepEqual(requests, [
     { line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', mode: 'shell' },
     { line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', mode: 'shell', liveOptIn: { confirmLive: true, maxAic: 5 } },
