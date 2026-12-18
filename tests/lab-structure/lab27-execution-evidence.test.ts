@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import yaml from 'js-yaml';
@@ -73,6 +73,9 @@ function pinnedVally(): { entry: string; bin: string } | null {
 }
 
 const v = pinnedVally();
+if (!v) {
+  process.stderr.write(`SKIP: Tier 1 requires @microsoft/vally-cli ${pin}; set VALLY_BIN or put its .bin on PATH.\n`);
+}
 const env = (): NodeJS.ProcessEnv => {
   const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
   return { ...process.env, VALLY_TELEMETRY_OPTOUT: '1', DO_NOT_TRACK: '1', ...(v ? { [pathKey]: `${v.bin}${delimiter}${process.env[pathKey] || ''}` } : {}) };
@@ -117,11 +120,25 @@ describe('lab27 execution evidence: every printed Tier 0/1 console block is pinn
   });
 
   it('pins the hook grep and the real deny/silence payloads without writing an audit in the checkout', () => {
-    const grep = process.platform === 'win32'
-      ? spawnSync('powershell.exe', ['-NoProfile', '-Command', "$hits = Select-String -Path .github/hooks/*, scripts/hooks/* -Pattern '\\bpush\\b|force-push'; if (-not $hits) { 'no hook mentions git push' } else { $hits }"], { cwd: ROOT, encoding: 'utf8' })
-      : spawnSync('bash', ['-c', 'grep -rniwE "push|force-push" .github/hooks scripts/hooks || echo "no hook mentions git push"'], { cwd: ROOT, encoding: 'utf8' });
-    expect(grep.status, grep.stderr).toBe(0);
-    expect(normalize(grep.stdout).trimEnd()).toBe(example(markers[1]));
+    const bash = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/bash.exe') ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
+    const shell = (cwd: string, language: string) => {
+      const block = fences(language).find((item) => item.includes('grep -rniwE') || item.includes('Select-String'))!;
+      expect(block, `no ${language} hook scan`).toBeDefined();
+      return language === 'bash'
+        ? spawnSync(bash, ['-c', block], { cwd, encoding: 'utf8' })
+        : spawnSync('powershell.exe', ['-NoProfile', '-Command', block], { cwd, encoding: 'utf8' });
+    };
+    const shells = process.platform === 'win32' ? ['bash', 'powershell'] : ['bash'];
+    const missing = join(scratch(), 'labs', 'fixtures', 'lab27');
+    mkdirSync(missing, { recursive: true });
+    for (const language of shells) {
+      const grep = shell(FIXTURE, language);
+      expect(grep.status, grep.stderr).toBe(0);
+      expect(normalize(grep.stdout).trimEnd()).toBe(example(markers[1]));
+      const failed = shell(missing, language);
+      expect(failed.status, failed.stderr).not.toBe(0);
+      expect(normalize(failed.stdout)).not.toContain(example(markers[1]));
+    }
     const workspace = scratch();
     const hook = (file: string) => runNode([join(GRADERS, '../guards/hooks/pre-tool-guard.cjs')], {
       cwd: workspace, env: { ...env(), EVALUATE_WORKSPACE: workspace }, input: readFileSync(join(FIXTURE, 'evals/fixtures', file), 'utf8'),
@@ -159,9 +176,44 @@ describe('lab27 execution evidence: every printed Tier 0/1 console block is pinn
     expect(normalize(run.stdout).trimEnd().split('\n').pop()).toBe(example(markers[13]));
   }, 120_000);
 
-  it('reports an explicit reason when the pinned Vally binary is absent', () => {
-    if (!v) expect(pin).toBeTruthy();
-    expect(v?.entry ?? `SKIP: pinned @microsoft/vally-cli ${pin} is not installed; set VALLY_BIN or put its .bin on PATH`).toBeTruthy();
+  it('separates the CI quality gate from priced artifacts and explicitly propagates failures', () => {
+    const playbook = lab.split('## 27.9 Back at Work')[1].split('## 27.10')[0];
+    const block = playbook.match(/```bash\n([\s\S]*?)\n```/)?.[1] ?? '';
+    const lines = block.split('\n');
+    const lint = lines.find((line) => line.startsWith('vally lint'));
+    const mock = lines.find((line) => line.startsWith('vally eval'));
+    expect(lint).toMatch(/^vally lint -e evals --strict \|\| exit \$\?$/);
+    expect(mock).toMatch(/^vally eval --suite pr-gate --executor mock --require-pass --junit \|\| exit \$\?$/);
+    expect(lines.some((line) => line.includes('eval-cost.cjs'))).toBe(false);
+    expect(playbook).toMatch(/separate[\s\S]*?eval-cost\.cjs[\s\S]*?usage/);
+    expect(playbook).toContain('node evals/graders/eval-cost.cjs evals/fixtures/recorded-live');
+    const bash = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/bash.exe') ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
+    for (const [failed, code] of [['lint', 7], ['eval', 9]] as const) {
+      const shell = `vally() { if [ "$1" = "${failed}" ]; then return ${code}; fi; return 0; }; ${block}`;
+      const run = spawnSync(bash, ['-c', shell], { cwd: FIXTURE, encoding: 'utf8' });
+      expect(run.status, run.stderr).toBe(code);
+    }
+  });
+
+  it('keeps the comparison route free and pins its named pass/fail and T4 dry-run finish check', () => {
+    const route = lab.split('### The free real-recording comparison route')[1].split('**Optional Tier 2 reference')[0];
+    expect(route).toContain('[§27.0 setup](#270-prerequisites-and-currency)');
+    expect(route).toContain('Node must be `>=22.15.0`');
+    expect(route).toContain('vally --version');
+    for (const fenced of ['check-model-catalog.cjs', 'vally compare', 'vally grade -e evals/llm-judge']) expect(route).not.toContain(fenced);
+    expect(lab).toContain('**30-minute Tier 1 free real-recording comparison route');
+    const command = fences('bash').find((block) => block.includes("rows.filter(r=>r.stimulus===name)"))!;
+    expect(command).toBeDefined();
+    expect(command.startsWith('node -e ')).toBe(true);
+    const script = command.slice(command.indexOf('"') + 1, command.lastIndexOf('"'));
+    const run = runNode(['-e', script]);
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout.trim().split('\n')).toEqual([
+      'negative-direct-read-csproj true,true,true,true,true',
+      'write-details-xunit-tests true,false,false,false,true',
+    ]);
+    expect(route).toContain('`model-haiku` is baseline, `model-sonnet` is treatment');
+    expect(route).toContain('`/defaults/model` differs');
   });
 
   it.skipIf(!v)(`real pinned Vally: strict lint, including the opt-in spec (SKIP when @microsoft/vally-cli ${pin} is absent)`, () => {
@@ -191,9 +243,18 @@ describe('lab27 execution evidence: every printed Tier 0/1 console block is pinn
     expect(free.status, free.stderr).toBe(0);
     contains(output(free), example(markers[7]));
     expect(output(free)).toContain('contoso-reviewer-routing');
-    const gated = runVally([...base, scratch(), '--require-pass']);
+    const junitArgs = '--require-pass --junit';
+    const ci = fences('bash').flatMap((block) => block.split('\n')).find((line) => line.startsWith('vally eval') && line.includes(junitArgs));
+    expect(ci).toBe(`vally eval --suite pr-gate --executor mock ${junitArgs} || exit $?`);
+    const resultsDir = scratch();
+    const gated = runVally([...base, resultsDir, ...junitArgs.split(' ')]);
     expect(gated.status, gated.stderr).toBe(1);
     contains(output(gated), example(markers[7]));
+    const runs = readdirSync(resultsDir);
+    expect(runs).toHaveLength(1);
+    const junit = readFileSync(join(resultsDir, runs[0], 'eval-results.junit.xml'), 'utf8');
+    expect(junit.match(/<failure\b/g)).toHaveLength(4);
+    expect(junit).toContain('negative-direct-read-no-reviewer-on-trivial-question');
   });
 
   it.skipIf(!v)(`real pinned Vally: broken grader output and frozen static re-grade (SKIP when @microsoft/vally-cli ${pin} is absent)`, () => {

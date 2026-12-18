@@ -9,8 +9,9 @@
  * It reads plain vally eval results (trial-result, then run-summary), experiment
  * per-variant results, or a recorded-live directory. Directory mode prices only
  * results.jsonl, reads judge tokens only from prompt-grade.jsonl, and never prices
- * the copied review-trajectories.jsonl or judge trajectories. No model, no network
- * and no install: Tier 0.
+ * the copied review-trajectories.jsonl or judge trajectories. Single-file mode
+ * also reads prompt usage on ordinary trial-result records without charging it to
+ * agent AIC. No model, no network and no install: Tier 0.
  *
  * Where the numbers live in a Vally trajectory:
  *   trajectory.metrics.tokenUsage          inputTokens, outputTokens, totalTokens,
@@ -167,11 +168,16 @@ function summarizeTrial(record) {
   };
 }
 
+function isJudgeDetail(detail) {
+  return detail && (detail.graderType === "prompt" || detail.kind === "llm");
+}
+
 function judgeUsage(records) {
   const usage = { calls: 0, models: {} };
   records.forEach(function (record) {
     const details = record.gradeResult && record.gradeResult.details || [];
     details.forEach(function (detail) {
+      if (!isJudgeDetail(detail)) return;
       const metadata = detail.metadata || {};
       const tokens = metadata.token_usage;
       if (!tokens || !Number.isFinite(tokens.inputTokens) || !Number.isFinite(tokens.outputTokens)) return;
@@ -190,8 +196,9 @@ function judgeUsage(records) {
 function judgeScores(records, variants) {
   const groups = new Map();
   records.forEach(function (record) {
-    const variant = variants.get(record.trajectory && record.trajectory.id) || "(unlabelled)";
-    const detail = (record.gradeResult.details || []).find(function (item) { return item.graderType === "prompt" || item.kind === "llm"; });
+    const variant = record.variant || (record.experiment && record.experiment.variant) ||
+      variants.get(record.trajectory && record.trajectory.id) || "(unlabelled)";
+    const detail = (record.gradeResult.details || []).find(isJudgeDetail);
     if (!detail) return;
     if (!groups.has(variant)) groups.set(variant, { variant, scores: [], passed: 0, threshold: detail.metadata && detail.metadata.threshold });
     const group = groups.get(variant);
@@ -304,12 +311,12 @@ function analyzeRecords(records, options) {
       if (record.trajectory && record.trajectory.id) judgeVariants.set(record.trajectory.id, record.variant);
       return;
     }
-    if (record.type === "trial-result") trials.push(summarizeTrial(record));
-    else if (record.type === "run-summary" || record.type === "experiment-run-summary") {
+    if (record.type === "trial-result" && (!opts.directory || entry.role === "results.jsonl")) trials.push(summarizeTrial(record));
+    if (record.type === "run-summary" || record.type === "experiment-run-summary") {
       if (record.type === "run-summary" || !runSummary) runSummary = record;
-    } else if (record.type === "comparison") comparisonRecords.push(record);
-    else if (record.gradeResult && Array.isArray(record.gradeResult.details) &&
-      record.gradeResult.details.some(function (detail) { return detail.graderType === "prompt" || detail.kind === "llm"; })) {
+    } else if (record.type === "comparison" && (!opts.directory || entry.role === "compare.jsonl")) comparisonRecords.push(record);
+    if ((!opts.directory || entry.role === "prompt-grade.jsonl") &&
+      record.gradeResult && Array.isArray(record.gradeResult.details) && record.gradeResult.details.some(isJudgeDetail)) {
       judgeRecords.push(record);
     }
   });
@@ -496,9 +503,11 @@ function renderReport(analysis, source) {
     });
   } else lines.push("Judge token usage: not recorded in artifact");
   if (analysis.judgeCalls && analysis.judgeCalls.total) {
-    lines.push("Judge calls: " + analysis.judgeCalls.total + " (" + analysis.judgeCalls.promptGradeRecords + " prompt + " +
-      analysis.judgeCalls.plannedComparePasses + " comparison passes)" +
+    const promptLabel = analysis.judgeCalls.promptGradeRecords === 1 ? " prompt record + " : " prompt records + ";
+    lines.push("Judge calls: " + analysis.judgeCalls.total + " (" + analysis.judgeCalls.promptGradeRecords + promptLabel +
+      analysis.judgeCalls.plannedComparePasses + " planned comparison passes)" +
       (analysis.approvedJudgePassCap === null ? "" : " | cap " + analysis.approvedJudgePassCap));
+    if (analysis.judgeCalls.plannedComparePasses) lines.push("Actual judge calls: unknown (comparison retries are not recorded)");
   }
   lines.push("");
   if (analysis.variants.length) {

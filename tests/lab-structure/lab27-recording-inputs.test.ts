@@ -502,6 +502,44 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
     expect(report).toContain('LLM-judge usage is excluded from agent root-only AIC');
   });
 
+  it('reads inline prompt usage in ordinary trial-result records without charging the judge or losing agent pricing', () => {
+    const agent = lines(join(LIVE, 't5-agent', 'agent-baseline', 'results.jsonl'))[0];
+    const judged = lines(join(LIVE, 't5-agent', 'prompt-grade.jsonl'))[0];
+    const detail = judged.gradeResult.details[0];
+    const trial = {
+      ...agent,
+      gradeResult: { ...agent.gradeResult, details: [agent.gradeResult.details[0], detail] },
+    };
+    const report = cost.analyzeResultsJsonl(JSON.stringify(trial) + '\n{"type":"run-summary"}');
+
+    expect(report.trialCount).toBe(1);
+    expect(report.totalNanoAiu).toBe(agent.trajectory.metrics.tokenUsage.cost.amount);
+    expect(report.judgeTokenUsage).toEqual({
+      calls: 1, models: { 'claude-haiku-4.5': { inputTokens: 40946, outputTokens: 2271 } },
+    });
+    expect(report.judgeCalls.promptGradeRecords).toBe(1);
+    expect(report.promptJudgeScores).toMatchObject([{ variant: 'agent-baseline', scores: [detail.score] }]);
+    expect(cost.renderReport(report, 'results.jsonl')).toContain('40946 input tokens | 2271 output tokens');
+    expect(cost.renderReport(report, 'results.jsonl')).not.toContain('Judge token usage: not recorded in artifact');
+  });
+
+  it('keeps judge usage and pricing tied to their directory file roles', () => {
+    const dir = scratch('lab27-cost-roles-');
+    const agent = lines(join(LIVE, 't5-agent', 'agent-baseline', 'results.jsonl'))[0];
+    const prompt = lines(join(LIVE, 't5-agent', 'prompt-grade.jsonl'))[0];
+    const write = (name: string, record: object) => writeFileSync(join(dir, name), JSON.stringify(record) + '\n');
+    const priced = agent.trajectory.metrics.tokenUsage.cost.amount;
+    write('results.jsonl', agent);
+    write('review-trajectories.jsonl', agent);
+    write('run-summary.jsonl', { ...agent, gradeResult: prompt.gradeResult });
+    write('compare.jsonl', { type: 'comparison', gradeResult: prompt.gradeResult });
+    expect(cost.analyzeDirectory(dir)).toMatchObject({ trialCount: 1, totalNanoAiu: priced, judgeTokenUsage: null });
+    write('prompt-grade.jsonl', prompt);
+    expect(cost.analyzeDirectory(dir)).toMatchObject({
+      trialCount: 1, totalNanoAiu: priced, judgeTokenUsage: { calls: 1 },
+    });
+  });
+
   it('does not merge identically named variants from different experiments', () => {
     const trial = (experiment: string) => JSON.stringify({
       type: 'trial-result', variant: 'baseline', experiment: { name: experiment, baseline: 'baseline', variant: 'baseline' },
@@ -511,5 +549,27 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
     expect(analysis.variants.map((v: any) => [v.experiment, v.variant, v.trialCount])).toEqual([
       ['first', 'baseline', 1], ['second', 'baseline', 1],
     ]);
+  });
+
+  it('adopts a cheaper variant at equal p0 reliability but not at equal cost', () => {
+    const oneAic = 1_000_000_000;
+    const trial = (variant: string, priority: 'p0' | 'p1', passed: boolean, amount: number) => ({
+      type: 'trial-result', variant, experiment: { name: 'lab27-pricing-control', baseline: 'baseline', variant },
+      stimulus: `${priority}-control`, gradeResult: { passed },
+      trajectory: {
+        events: [], stimulus: { tags: { priority } },
+        metrics: { tokenUsage: { cost: { provider: 'github-copilot', unit: 'nano-aiu', amount } } },
+      },
+    });
+    const compare = (treatmentCost: number) => cost.analyzeResultsJsonl([
+      trial('baseline', 'p0', true, oneAic), trial('baseline', 'p1', true, oneAic),
+      trial('treatment', 'p0', true, treatmentCost), trial('treatment', 'p1', false, treatmentCost),
+    ].map((row) => JSON.stringify(row)).join('\n')).comparisons[0];
+    expect(compare(oneAic / 2)).toMatchObject({
+      adoption: 'adopt', p0Delta: 0, deltas: { meanRootOnlyAicPerTrial: -0.5, passPowK: -0.5 },
+    });
+    expect(compare(oneAic)).toMatchObject({
+      adoption: 'do not adopt', p0Delta: 0, deltas: { meanRootOnlyAicPerTrial: 0 },
+    });
   });
 });

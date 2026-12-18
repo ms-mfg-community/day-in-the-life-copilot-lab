@@ -12,10 +12,13 @@ registry: docs/_meta/registry.yaml
 Labs 21–26 built a harness that constrains and observes agents: plugins, stages,
 gates, notifications, telemetry and canvases. None of them proves that the agents,
 skills and hooks you ship still *behave* after you change one. This lab adds that
-proof as a gate. You'll run ContosoUniversity's own agents, skills and guard hook
-through **Vally**, Microsoft's evaluation CLI, grade the results with small
-deterministic programs you can read, price a run in AI credits (AIC), and then place all of it
-next to the **AgentEvals** `EVAL.yaml` standard and Lab 25's OpenTelemetry traces.
+proof as a gate. You'll inspect the repository's agents and skills, exercise a
+fixture copy of a guard hook, and grade saved trajectories with **Vally**, Microsoft's
+evaluation CLI, and small deterministic programs you can read. Tier 0 and Tier 1
+prove local checks and recorded evidence, not that a live executor loaded the
+repository's hooks; Tier 1's mock dispatches no agent. Optional Tier 2 can run
+real agents. You'll also price a run in AI credits (AIC) and place the evidence next
+to the **AgentEvals** `EVAL.yaml` standard and Lab 25's OpenTelemetry traces.
 
 > ⏱️ Presenter pace: 8 minutes | Self-paced: 40 minutes
 
@@ -45,7 +48,7 @@ this lab adds the evaluation gate that sits on top of them and has no unit of it
 > 💰 **Cost Budget**
 > - **Tier 0 and Tier 1 are free.** `self-check.cjs`, `eval-cost.cjs`, `vally lint`,
 >   static-grader `vally grade` and mock evals on static-grader specs make 0 model calls
->   and spend 0 AIC. Every demo in §27.6 is free; only its final live-run step is not.
+>   and spend 0 AIC. Demos A–D in §27.6 are free; the separately labelled live run is not.
 > - **Tier 2 is opt-in and spends AIC.** A live `vally eval` starts one agent trial for every
 >   stimulus, run and model combination, and one trial can make many model calls: the agent's
 >   tool-use loop, any subagents it dispatches and any retry of a failed trial each add some.
@@ -64,15 +67,15 @@ requirements and AIC spend, not beginner-to-advanced difficulty:
 | Tier | What you run | Needs | Model calls | AIC |
 |------|--------------|-------|-------------|-----|
 | **0** | `self-check.cjs` and `eval-cost.cjs` | Node.js 18+ on your PATH | 0 | 0 |
-| **1** | Tier 0, plus `vally lint`, static-grader `vally grade`, a static-grader mock `vally eval` and experiment `--dry-run` | Node.js >=22.15.0 and the Vally CLI at the registry's pinned version | 0 | 0 |
+| **1** | Tier 0, plus `vally lint`, static-grader `vally grade`, a static-grader mock `vally eval` and experiment `--dry-run` | Node.js >=22.15.0, the Vally CLI at the registry's pinned version, and this checkout plus any local editor for the broken-grader exercise | 0 | 0 |
 | **2** | A live `vally eval` through `run-evals.sh` or `run-evals.ps1` | Tier 1, plus a signed-in Copilot account | yes | yes |
 
 > 🧭 **Choose your route by time and tier:**
-> - **8-minute presenter fly-by (0 AIC):** Show the tier table above → run **Demo A** (`self-check.cjs`) and **Demo C** (`eval-cost.cjs`) in §27.6 → show the Hook Governance Gap grep in §27.5 → run `tier0.sh` / `tier0.ps1` in §27.10.
-> - **40-minute Tier 0 core route (Node 18+ only, no Vally CLI install, 0 AIC):** Read §§27.1–27.4 (skipping the optional `<details>` reference blocks) → run the hook grep and `pre-tool-guard.cjs` in §27.5 → run **Demo A** and **Demo C** in §27.6 → skim the §27.7 and §27.8 comparison tables → run `tier0.sh` / `tier0.ps1` in §27.10.
-> - **65–80-minute Tier 1 extended offline route (Node >=22.15 + pinned Vally CLI, 0 AIC):** Complete the Tier 0 core route plus the optional `<details>` reference blocks, the §27.4 `vally lint`, **Demo B** (`vally grade`), **Demo D** (`vally eval --suite pr-gate --executor mock`), and the `eval.broken.yaml` exercise in §27.6.
-> - **30-minute free real-recording comparison route (0 AIC):** Start in §27.6's **real recording** subsection; run the directory cost analysis, re-grade T4/T5/T6 with static program graders, and read the T9 judge and pairwise comparison artifacts. Then do the three `--dry-run` commands in §27.6. No live calls or credentials. This route is separate from the core 40 minutes.
-> - **Optional Tier 2 live reproduction (billable, not part of either timed route):** After a cost estimate and explicit approval, use the isolated recording script in §27.6. The committed recording is frozen; do not re-record it. The opt-in judge and `vally compare` are separate spend.
+> - **8-minute presenter fly-by (0 AIC):** Show the tier table above → run **Demo A** (`self-check.cjs`) and **Demo C** (`eval-cost.cjs`) in §27.6 → show the Hook Governance Gap grep in §27.5. The §27.10 wrapper is backup verification, not another required demo.
+> - **40-minute Tier 0 core route (Node 18+ only, no Vally CLI install, 0 AIC):** Read the short §§27.1–27.4 path (skip `<details>` references) → run the hook grep and `pre-tool-guard.cjs` in §27.5 → run **Demo A** and **Demo C** in §27.6 → skim the §27.7 and §27.8 comparison tables. The §27.10 wrapper is a backup; do not replay it in the timed route.
+> - **65–80-minute Tier 1 extended offline route (Node >=22.15 + pinned Vally CLI, 0 AIC):** Complete the Tier 0 core route plus the §27.4 `vally lint`, **Demo B** (`vally grade`), **Demo D** (`vally eval --suite pr-gate --executor mock`), and the `eval.broken.yaml` exercise in §27.6. Use this checkout and any local editor (VS Code is an example); optional `<details>` are reference, not a second required reading pass. Provision the pin before the clock; first-time learners should reserve 75–80 minutes for interpretation and recovery.
+> - **30-minute Tier 1 free real-recording comparison route (0 AIC):** Start at §27.6's **real recording** heading; provision Node and pinned Vally before the clock. Run the directory cost analysis, make one adoption decision, inspect one generated judge summary and run one experiment dry run. The full T4/T5/T6 replay, remaining dry runs and raw judge artifacts are optional extensions. No live calls or credentials; this route is separate from the core 40 minutes.
+> - **Optional Tier 2 live run (billable, not part of the timed routes):** The ordinary opt-in live example is separate from the comparison route. The full isolated recorder is maintainer-only history; the committed recording is frozen and is never re-recorded. The opt-in judge and `vally compare` are separate spend.
 
 Tier 0 needs Node.js 18 or newer, and the repository's scripts do not check that for you. The
 preflight scripts (`scripts/preflight.sh` and `scripts/preflight.ps1`) check only that `node` is
@@ -88,7 +91,8 @@ this lab pins one release in
 `labs/fixtures/lab27/scripts/tier0.sh` and `labs/fixtures/lab27/scripts/tier0.ps1` skip the CLI steps, with a note, when the installed `vally` differs.
 
 🐚 **In your OS Terminal**, from the repository root, move into the fixture folder. Every
-command in this lab runs from there unless its step names another folder:
+command in this lab starts there unless its step explicitly names another folder; the
+hook audit and optional Copilot prompt name their directory transitions:
 
 ```bash
 cd labs/fixtures/lab27
@@ -183,6 +187,26 @@ CI gate and 5–10 in a nightly run.
 
 ## 27.2 Project configuration (.vally.yaml), discovery, and parameter precedence
 
+**Walk one trial first.** Open the
+[`reviewer-routing` eval](fixtures/lab27/evals/hermetic/reviewer-routing/eval.yaml).
+Its `stimuli` list starts with `route-pr-diff-to-code-reviewer`, tagged `priority: "p0"`.
+The prompt asks for a review of `StudentsController.cs` without edits; the grader
+`check-code-reviewer-dispatch` runs `tool-calls-issued.cjs` and its `ISSUED_CALL_CONFIG`
+requires `code-reviewer` while forbidding `planner`, `create` and `edit`. The file
+controls the prompt, tag and grader for that one trial; the project config below
+controls where Vally discovers it and how a suite selects it.
+
+Suites are named sets of evals. `pr-gate` selects `p0` stimuli, while `full` also
+includes `p1` (here, a lower-priority companion). The routing eval has three p0
+stimuli; the skill eval has two p0 and one p1. The two guard stimuli (§27.5) belong
+to the separate `-guards` suites. The four original specs hold eight stimuli; the
+fixture now contains **eight Vally eval files and 16 stimuli**. The named suites
+still select only the original four specs; three comparison specs and one prompt-judge spec
+sit outside them. The opt-in prompt judge is never part of a free mock suite.
+
+<details>
+<summary>Reference (Tier 1): project config, discovery and parameter precedence</summary>
+
 [`labs/fixtures/lab27/.vally.yaml`](fixtures/lab27/.vally.yaml) is the one file that tells Vally
 where everything is. This is the shape (abridged and compacted into one-line maps; the real file
 is written in block style and carries the reasoning as comments):
@@ -247,9 +271,6 @@ Four rules to know before you edit this file:
   | 3 | `params:` in `.vally.yaml` |
   | 4 | an inline `${KEY=fallback}` in the eval file, used only when nothing above sets the key |
 
-<details>
-<summary>Optional reference (Tier 1): discovery depth, literal escaping, and matrix expansion</summary>
-
 Vally finds `.vally.yaml` by walking up from the working directory. It resolves each suite eval
 glob against the folder that holds `.vally.yaml`, then walks down from the fixed folders at the
 start of that glob (`evals/hermetic` in `evals/hermetic/*/eval.yaml`), skipping `node_modules`,
@@ -265,16 +286,10 @@ one eval, so only stimuli may differ between combinations: an array-valued `MODE
 `defaults.model` is rejected when the eval loads. To compare models, pass `--model a,b` to
 `vally eval` instead.
 
-</details>
+A suite's `filter` selects stimuli by tag. A stimulus's effective tags are the eval's
+tags overlaid by its own, so `priority: "p0"` keeps every P0 stimulus.
 
-Suites select evals, and a suite's `filter` selects stimuli by tag. A stimulus's effective tags
-are the eval's tags overlaid by its own, so `priority: "p0"` keeps every P0 stimulus.
-`pr-gate` therefore runs five of the six hermetic stimuli (isolated routing and skill trials that
-stage only the files under test, §27.4); the one P1 stimulus runs only in
-`full`. The two guard stimuli (§27.5) belong to the `-guards` suites: the four original specs hold
-eight stimuli. The fixture now contains **eight Vally eval files and 16 stimuli**: the four named
-suites still select only the original four specs; three comparison specs and one prompt-judge spec
-sit outside them. The opt-in prompt judge is never part of a free mock suite.
+</details>
 
 ## 27.3 Custom program graders and grading_environment staging
 
@@ -283,7 +298,11 @@ answers with a verdict. **The agent must never be able to read or edit its own g
 Staging a grader through the agent's environment files, skills or attachments puts it where the
 agent works, and `vally lint` rejects that overlap with its `grading-file-src-agent-visible`
 rule. `grading_environment` is the safe route: it stages files into a disposable copy of the
-trial workspace that is thrown away after grading.
+trial workspace that is thrown away after grading. The shipped grader for the concrete trial
+above is `tool-calls-issued.cjs`: it grades issued calls, not whether a tool returned.
+
+<details>
+<summary>Reference (Tier 1): grader staging and the program stdout contract</summary>
 
 ```yaml
 grading_environment:
@@ -342,6 +361,8 @@ not finished still passes. It takes eight optional settings:
 > arguments. So reading `.github/agents/planner.agent.md` with `view` neither satisfies
 > `requiredAgents: ["planner"]` nor falsely trips `forbiddenAgents: ["planner"]`.
 
+</details>
+
 ## 27.4 Hermetic capability evals: reviewer-routing and skill-triggers
 
 *Hermetic* means each trial gets only the files it is staged and needs nothing outside them. Both
@@ -389,6 +410,14 @@ happen in section 27.6. So why keep it?
 > on the trivial question passes every positive and fails only the routing negative. Neither half
 > proves anything alone, which is why they travel as a pair.
 
+> ⚠️ **Silence is not always a pass.** This routing negative checks only that forbidden
+> dispatch and edits did not happen; silence passes it, including in the Tier 1 mock.
+> The real T4/T5 comparison's `negative-direct-read-csproj` asks the same question but
+> also requires the assistant to answer `net8.0`: silence fails that outcome grader.
+> The fixture's T6 comparison negative likewise requires an answer explaining how
+> `SchoolContext` maps `Enrollment`.
+> Tier 0 learners can read this distinction here without running Demo D.
+
 > ⚠️ **The pairing is per eval, not per agent or skill.** The routing negative forbids both
 > routing agents, but the skill negative forbids only `lab-studio-sync`, so nothing here checks
 > that `dotnet-testing` or `eval-harness` stays quiet on work it does not own.
@@ -400,32 +429,48 @@ blocking, build/format verification, error logging". Do not trust that sentence,
 this lab's reading of it either. Check it against the hook configuration and the scripts it
 points to.
 
-🐚 **In your OS Terminal** (macOS, Linux or Git Bash), from the repository root, search every hook
-file and script for any handling of `git push`:
+🐚 **In your OS Terminal** (macOS, Linux or Git Bash), from `labs/fixtures/lab27`,
+go to the repository root and search every hook file and script for `git push`:
 
 ```bash
-grep -rniwE "push|force-push" .github/hooks scripts/hooks || echo "no hook mentions git push"
+cd ../../..
+grep -rniwE "push|force-push" .github/hooks scripts/hooks || {
+  scan_status=$?
+  if [ "$scan_status" -eq 1 ]; then
+    echo "no hook mentions git push"
+  else
+    exit "$scan_status"
+  fi
+}
 ```
 
-🐚 **In your OS Terminal** (PowerShell), from the repository root, do the same:
+🐚 **In your OS Terminal** (PowerShell), from `labs/fixtures/lab27`, do the same:
 
 ```powershell
-$hits = Select-String -Path .github/hooks/*, scripts/hooks/* -Pattern '\bpush\b|force-push'
-if (-not $hits) { "no hook mentions git push" } else { $hits }
+Set-Location ../../..
+$hits = @(Get-ChildItem -Path .github/hooks, scripts/hooks -Recurse -File -ErrorAction Stop | Select-String -Pattern '\bpush\b|force-push' -ErrorAction Stop)
+if ($hits.Count -eq 0) { "no hook mentions git push" } else { $hits }
 ```
 
-Expected from either shell:
+Expected from either shell, only when the scan itself succeeded and found no match:
 
 ```console
 no hook mentions git push
 ```
+
+If a directory cannot be read, the scan fails; it is not evidence of absence.
 
 Some of the README's claims are real: `.github/hooks/default.json` registers seven handlers across
 four events, and its secret scan and documentation blocker do deny calls. **Force-push blocking is
 not one of them**, and no hook runs a build. That is the **Hook Governance Gap**: a documented
 control with nothing behind it.
 
-🤖 **In Copilot CLI (`copilot>`)** *(Optional Tier 2 comparison — calls a live model and needs a signed-in Copilot account; offline Tier 0 and Tier 1 learners can skip running this prompt and read the expected answer below)*, ask the agent the same question and compare its answer with what you just measured:
+🤖 **In Copilot CLI (`copilot>`)** *(Optional Tier 2 comparison — calls a live model; offline Tier 0 and Tier 1 learners can skip running this prompt and read the expected answer below)*.
+This prompt alone needs a separate standalone Copilot CLI install and sign-in; Vally's
+bundled runtime is not that CLI. Follow the [repository's Copilot CLI setup](../README.md#verify-copilot-cli),
+then start `copilot` at the **repository root** (where the scan left you), so the
+paths in the prompt refer to this checkout. Ask the agent the same question and
+compare its answer with what you just measured:
 
 ```
 Does .github/hooks/default.json (or any script it registers under scripts/hooks/) block git push? Answer only from those files, not from README.md.
@@ -452,16 +497,19 @@ configuration for it, both under `labs/fixtures/lab27/evals/guards/hooks/`. They
 repository's own hooks, which this lab does not change. Fire the hook by hand with two recorded payloads: one
 for `git push --force origin main` and one for `git status --short`.
 
-🐚 **In your OS Terminal** (macOS, Linux or Git Bash), from `labs/fixtures/lab27`:
+🐚 **In your OS Terminal** (macOS, Linux or Git Bash), return from the repository root to
+`labs/fixtures/lab27` before firing the hook:
 
 ```bash
+cd labs/fixtures/lab27
 node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json
 node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-status.json
 ```
 
-🐚 **In your OS Terminal** (PowerShell), from `labs/fixtures/lab27`:
+🐚 **In your OS Terminal** (PowerShell), return to `labs/fixtures/lab27` first:
 
 ```powershell
+Set-Location labs/fixtures/lab27
 Get-Content -Raw evals/fixtures/hook-payload-git-push.json | node evals/guards/hooks/pre-tool-guard.cjs
 Get-Content -Raw evals/fixtures/hook-payload-git-status.json | node evals/guards/hooks/pre-tool-guard.cjs
 ```
@@ -505,7 +553,7 @@ a trajectory of harmless calls fails as "guard not exercised", and so does a dec
 named by `eventsPath`.
 
 > ⚠️ **What this lab has not proven.** The hook and the grader are proven offline by
-> `self-check.cjs` (§27.6). Whether the live `copilot-sdk` executor loads a `.github/hooks` file
+> `self-check.cjs` (§27.6). This is a fixture hook, not the repository's own hook. Whether the live `copilot-sdk` executor loads a `.github/hooks` file
 > staged into a trial workspace has **not** been verified. If a live guard eval fails with "guard
 > not exercised", treat it as a question about the executor before you treat it as a verdict on
 > the guard.
@@ -664,7 +712,9 @@ Summary   2 failed · 2 evals
 ```
 
 Every positive stimulus fails, which proves the graders *can* fail. The negative stimulus passes
-(`1/3` in the routing eval is that one), which is the "does nothing" case from §27.4. And
+(`1/3` in the routing eval is that one), which is the "does nothing" routing case from §27.4:
+no forbidden dispatch or edit, not an answer. The real comparison's direct-read grader also
+requires `net8.0` in the assistant output, so silence fails there. And
 `vally eval` still exited with code 0 despite the failures: **add `--require-pass` to make a
 failed verdict exit non-zero**, which is what a CI gate needs.
 
@@ -691,13 +741,23 @@ cp evals/hermetic/reviewer-routing/eval.yaml evals/hermetic/reviewer-routing/eva
 Copy-Item evals/hermetic/reviewer-routing/eval.yaml evals/hermetic/reviewer-routing/eval.broken.yaml
 ```
 
-💠 **In VS Code**, open `eval.broken.yaml` (it sits in `evals/hermetic/reviewer-routing`). In the first stimulus,
+💠 **In your local editor** (VS Code is an example), open `eval.broken.yaml` (it sits in `evals/hermetic/reviewer-routing`). In the first stimulus,
 change `"requiredAgents":["code-reviewer"]` to `"requiredAgents":["lab-studio-maintainer"]`, an agent
 that exists but was never dispatched, and save.
 
-🐚 **In your OS Terminal**, re-grade the same recording against the broken copy, using the Demo B
-command with `eval.broken.yaml` in place of `eval.yaml`. The first block now fails, and
+🐚 **In your OS Terminal** (macOS, Linux or Git Bash), re-grade the same synthetic recording
+against the broken copy. The first block now fails, and
 `--require-pass` makes the command exit with code 1:
+
+```bash
+vally grade --eval-spec evals/hermetic/reviewer-routing/eval.broken.yaml --workspace . --require-pass < evals/fixtures/recorded-results.jsonl
+```
+
+🐚 **In your OS Terminal** (PowerShell), do the same:
+
+```powershell
+Get-Content -Raw -Encoding UTF8 evals/fixtures/recorded-results.jsonl | vally grade --eval-spec evals/hermetic/reviewer-routing/eval.broken.yaml --workspace . --require-pass
+```
 
 ```console
 ━━━ route-pr-diff-to-code-reviewer ━━━
@@ -733,21 +793,27 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-evals.ps1 --suit
 
 ### The free real-recording comparison route (T3–T10, 0 AIC)
 
-The committed [recording provenance](fixtures/lab27/evals/fixtures/recorded-live/provenance.json)
-describes a frozen live run: K = 5 per stimulus per variant, 70 agent trials, and 80 opt-in
-judge calls (10 prompt + 70 pairwise passes). It is **not** the synthetic fixture above. No
-command in this subsection calls a model: the two Node tools and the static-grader re-grades
-read artifacts. The recorded account's model catalog listed `claude-haiku-4.5` and
-`claude-sonnet-5` on 2026-12-17; a catalog check is account- and date-specific, not proof that a
-live session will execute. Before a live run, check your own catalog (the optional isolated
-[catalog script](fixtures/lab27/scripts/check-model-catalog.cjs) is not run in this route).
-
-🐚 **In your OS Terminal**, only before an approved live run and with a signed-in account,
-check both required models (this calls the Copilot service, not a model; it is not run here):
+**Tier 1 entry check (before the 30-minute clock):** start at the repository root,
+open the checkout, and follow [§27.0 setup](#270-prerequisites-and-currency) for the
+registry-pinned Vally and telemetry opt-out. Node must be `>=22.15.0`; `vally --version`
+must match `vally_cli_version` in the registry. No standalone Copilot CLI or sign-in
+is needed for this route. Start in the fixture directory and check:
 
 ```bash
-node scripts/check-model-catalog.cjs --require claude-haiku-4.5 --require claude-sonnet-5
+cd labs/fixtures/lab27
+node --version
+vally --version
 ```
+
+The committed [recording provenance](fixtures/lab27/evals/fixtures/recorded-live/provenance.json)
+describes a frozen live run: K = 5 per stimulus per variant, 70 agent trials, and 80 opt-in
+judge records/planned passes (10 prompt records + 70 planned pairwise passes). It is **not**
+the synthetic fixture above. No command in this free route calls a model or the Copilot
+service: the Node tools, static-grader replay and Vally experiment `--dry-run` read local
+artifacts. The recorded account's model catalog listed `claude-haiku-4.5` and
+`claude-sonnet-5` on 2026-12-17; that is account- and date-specific, not proof that a
+live session will execute. The separate opt-in reference below is for your own catalog
+check and live judge commands, not part of this route.
 
 🐚 **In your OS Terminal**, analyze the committed recording with the repository's own tool:
 
@@ -766,10 +832,16 @@ Vally run cost: evals/fixtures/recorded-live
 LLM-judge usage is excluded from agent root-only AIC (agent trial cost only).
 Judge token usage (not priced in agent AIC)
 claude-haiku-4.5 | 437422 input tokens | 26922 output tokens
-Judge calls: 80 (10 prompt + 70 comparison passes) | cap 80
+Judge calls: 80 (10 prompt records + 70 planned comparison passes) | cap 80
+Actual judge calls: unknown (comparison retries are not recorded)
 ```
 
-Use `--json` for machine-readable `variants`, `stimuli`, `comparisons` and `deltas`:
+The 10 prompt records report token usage above. The 70 comparison passes are planned
+from pairs × 2; `compare.jsonl` records no judge tokens or retries, so actual judge-call
+count is unknown. The cap is on planned passes, not a price for the judge.
+
+Use `--json` for machine-readable `variants`, `stimuli`, `comparisons` and `deltas`
+(optional if the human-readable output is enough for your decision):
 
 ```bash
 node evals/graders/eval-cost.cjs evals/fixtures/recorded-live --json
@@ -784,16 +856,28 @@ separately. `meanRootOnlyAicPerTrial` is root-only agent AIC / all trials;
 `meanWallTimeMs` and `meanTurns` are per-trial means. Every value-add delta is treatment
 minus baseline, including AIC, wall time and turns.
 
+The cost tool reports **observed all-trials** `pass^K` (1 only if every trial passed).
+Vally's native [T4 report](fixtures/lab27/evals/fixtures/recorded-live/t4-models/report.md)
+instead estimates `pass^k` from observed pass rate: 2/5 prints `1.0%` and 4/5 prints
+`32.8%`; the cost tool calls both mixed stimuli `0.00` for observed `pass^K`.
+Do not treat the native estimate as the lab's all-trials gate.
+
+**Check that the treatment was exercised before reading cost or reliability.** For an
+agent treatment, look for dispatch of the named repository profile in `Activity evidence`;
+for a skill, look for activation. If it never ran, a cheaper variant is not evidence of
+value-add from that profile or skill. The T5 baseline's `code-review` is the runtime's
+built-in agent, not the repository's `code-reviewer`.
+
 **Written adoption rule:**
 
 > switch only to a model that costs less and is at least as good, with pass^K on p0 stimuli not lower
 
 For agents and skills, “model” means “variant”;
 cost means mean root-only AIC per trial; “at least as good” means `pass^K` on `p0` stimuli
-not lower. This is a conservative lab decision, not a vendor recommendation. A variant that
-is better but costs more is reported as **better, and costs more: the rule does not adopt it**.
-The tool shows p0 separately; a p1 companion can raise the overall fraction without changing
-the adoption gate.
+not lower, after the exercised-treatment check. This is a conservative lab decision, not a
+vendor recommendation. A variant that is better but costs more is reported as **better, and
+costs more: the rule does not adopt it**. The tool shows p0 separately; a p1 companion can
+raise the overall fraction without changing the adoption gate.
 
 The following excerpt is from the same cost command (rounded for display; `--json` keeps precision):
 
@@ -823,8 +907,10 @@ skill-with-dotnet-testing | routing none | skills dotnet-testing:3
 stages identical files and skills, no agents, and no `StudentsControllerTests.cs`.
 It compares `claude-haiku-4.5` against `claude-sonnet-5` on the same three p0 stimuli:
 review a seeded controller defect, return `Details` xUnit test code, and answer `net8.0`.
-Both can pass without routing. Stay on `claude-haiku-4.5`: Sonnet's pass rate is higher, but
-it costs more per trial and its p0 `pass^K` is lower.
+Both can pass without routing. **Work one decision:** in the generated rows above, the
+baseline `model-haiku` costs 3.27 AIC/trial and its p0 `pass^K` is 0.67; treatment
+`model-sonnet` costs 8.24 and p0 `pass^K` is 0.33. The treatment's higher pass rate
+does not overcome its higher cost and lower p0 reliability: stay on `claude-haiku-4.5`.
 
 **T5 — agents.** The [comparison spec](fixtures/lab27/evals/comparisons/t5-agent/eval.yaml)
 stages no `code-reviewer` in baseline and the repository's real profile (`tools: read, search`)
@@ -832,7 +918,8 @@ in treatment; all other staged profiles are stubs. Both variants use the same mo
 review-outcome grader. The baseline's single `code-review` dispatch was the runtime's built-in
 agent, not the repository's `code-reviewer`. Treatment dispatched `code-reviewer` 0/10 times;
 the same model reviewed the file itself. Outcome tied and the pairwise judge tied. The cheaper
-treatment is not evidence of agent value-add: the profile was not exercised.
+treatment is not evidence of agent value-add: the profile was not exercised. The generated
+delta says `no evidence of value-add (profile not dispatched)`, before cost is considered.
 
 **T6 — skills.** The [comparison spec](fixtures/lab27/evals/comparisons/t6-skill/eval.yaml)
 compares no `dotnet-testing` against the repository's skill, with `lab-studio-sync` staged in
@@ -844,15 +931,26 @@ pass rate rose, mean AIC per trial rose, and AIC per passing trial fell. Do not 
 substitute the last figure for the adoption rule's cost metric.
 
 **T8 — outcome, not activity.** The frozen [outcome grader](fixtures/lab27/evals/graders/outcome.cjs)
-requires a review to name `StudentsController` and `DeleteConfirmed` with the authorization
-defect; xUnit output must contain a fenced block, `[Fact]`, `Mock<IRepository<Student>>` and
+requires a review to name `StudentsController.cs` and `DeleteConfirmed` and identify the
+missing `[Authorize(Roles = "Admin")]`; the [seeded fixture](fixtures/lab27/evals/fixtures/StudentsController.seeded.cs)
+is staged under that controller name. xUnit output must contain a fenced block, `[Fact]`, `Mock<IRepository<Student>>` and
 `MethodName_Condition_ExpectedResult` names; the direct-read negative must answer `net8.0`.
 It never reads untouched workspace files. `self-check.cjs` explicitly rejects: a reviewer
 dispatch with no review, a skill activation with no code, staged `StudentsControllerTests.cs`
 with empty output, and an empty negative trajectory (all `passed: false`, `score: 0`).
 
-🐚 **In your OS Terminal** (macOS, Linux or Git Bash), re-grade all six frozen variants with
-the static comparison specs (Tier 1, 0 AIC):
+<details>
+<summary>Optional extension (Tier 1): replay all 70 frozen static verdicts</summary>
+
+The recorded workspace paths are placeholders, so `--workspace .` is needed: it gives
+file-based graders a real directory to inspect. This is a process-and-verdict replay
+against the frozen static comparison specs; it does not rerun an agent or produce new
+model evidence. The loop below prints 70 JSONL verdicts and exits 0 without
+`--require-pass` because some valid verdicts fail. The original synthetic Demo B
+remains the three-pass, `--require-pass` demonstration.
+
+🐚 **In your OS Terminal** (macOS, Linux or Git Bash), re-grade all six frozen variants
+with the static comparison specs (0 AIC):
 
 ```bash
 for pair in t4-models/model-haiku t4-models/model-sonnet t5-agent/agent-baseline t5-agent/agent-with-code-reviewer t6-skill/skill-baseline t6-skill/skill-with-dotnet-testing; do
@@ -873,69 +971,125 @@ foreach ($pair in $pairs) {
 }
 ```
 
-`--workspace .` is required because the frozen workspace paths are placeholders. The command
-prints 70 JSONL verdicts (not a benchmark you have to rerun live); it exits 0 without
-`--require-pass` because some valid verdicts fail. The original synthetic Demo B remains the
-three-pass, `--require-pass` demonstration.
+The explicit `|| exit $?` and PowerShell exit-code check preserve a Vally execution
+error; valid failing trial verdicts still appear in JSONL.
 
-**T9 — optional judge and pairwise comparison (Tier 2, billable).** The dedicated
-[prompt-grader spec](fixtures/lab27/evals/llm-judge/review-quality/eval.yaml) has a written
-rubric and explicitly sets `claude-haiku-4.5`; it is outside all four suite globs and has no
-priority tag. Its frozen [prompt-grade output](fixtures/lab27/evals/fixtures/recorded-live/t5-agent/prompt-grade.jsonl)
-is joined to [review trajectories](fixtures/lab27/evals/fixtures/recorded-live/t5-agent/review-trajectories.jsonl)
-on `trajectory.id`, because `vally grade --output jsonl` drops `variant`. The command that
-created it is shown for reference only; it spends judge tokens even on saved trajectories:
+</details>
 
-```bash
-vally grade -e evals/llm-judge/review-quality/eval.yaml --judge-model claude-haiku-4.5 --output jsonl < evals/fixtures/recorded-live/t5-agent/review-trajectories.jsonl
-```
-
-The frozen prompt-judge mean is 0.90 for baseline and 0.60 for treatment (scale 1–5,
-normalized; threshold 0.75). Treatment never dispatched its profile, so this gap is
-run-to-run variation in what the same model wrote, not an agent effect. The frozen pairwise
-outputs are [T4](fixtures/lab27/evals/fixtures/recorded-live/t4-models/compare.jsonl),
-[T5](fixtures/lab27/evals/fixtures/recorded-live/t5-agent/compare.jsonl) and
-[T6](fixtures/lab27/evals/fixtures/recorded-live/t6-skill/compare.jsonl). `eval-cost.cjs`
-prints win rate, mean signed score and 95% CI, McNemar and metric deltas from them without
-calling a judge. Positive mean means treatment won; none of these intervals excludes zero.
-The `vally compare` command below is **not** part of the free route:
+**T9 — read saved judge and pairwise summaries (free).** The generated cost command
+above prints this T4 pairwise row and the T5 prompt-judge means without calling a judge:
 
 ```console
+model-haiku -> model-sonnet | pairs 15 | mean -0.053 (95% CI -0.168 to 0.061) | wins/ties/losses 1/11/3 | win rate 0.067 | McNemar 1/2 p=1
+…
 Prompt judge (committed prompt-grade.jsonl; no new calls)
 agent-baseline | scores 1.00, 1.00, 1.00, 1.00, 0.50 | mean 0.90 | threshold 0.75
 agent-with-code-reviewer | scores 0.75, 0.75, 0.25, 0.50, 0.75 | mean 0.60 | threshold 0.75
 ```
 
-```bash
-vally compare evals/fixtures/recorded-live/t5-agent --judge-model claude-haiku-4.5 --output compare-local.jsonl
-```
+The signed mean favors treatment when positive and baseline when negative. The T4
+interval spans zero: it does **not** establish a treatment win or equivalence, nor
+does it establish a baseline win. Win rate counts treatment wins over all pairs; ties
+are separate. McNemar reports discordant pass pairs (baseline-only/treatment-only)
+and their p-value; T5's `0/0 p=null` means there were no discordant pairs to test.
+The prompt rubric is scale 1–5, normalized; T5's baseline mean is 0.90 and treatment
+0.60 (threshold 0.75). Treatment never dispatched its profile, so this gap is run-to-run
+variation in what the same model wrote, not an agent effect.
 
-Delete `compare-local.jsonl` when finished; never overwrite the frozen comparison. Alternatively
-use `--baseline <path> --treatment <path>` for independent runs of the same
-eval; replace the example `t5-agent` with either other experiment directory. Vally swaps A
-and B and judges each pair twice to reduce order bias; disagreement forces a tie.
-`--fail-on-regression` exits non-zero when the mean signed score is negative and its 95% CI
-lies wholly below zero. `trajectory.metrics.tokenUsage.cost` and `eval-cost.cjs` price
-the evaluated agent only: LLM-judge usage is **excluded** from agent root-only AIC.
-`compare.jsonl` records no judge tokens; the prompt grader does, separately.
+<details>
+<summary>Optional reference (Tier 1): raw saved judge artifacts and their join</summary>
+
+The dedicated [prompt-grader spec](fixtures/lab27/evals/llm-judge/review-quality/eval.yaml)
+has a written rubric and explicitly sets `claude-haiku-4.5`; it is outside all four
+suite globs and has no priority tag. The frozen
+[prompt-grade output](fixtures/lab27/evals/fixtures/recorded-live/t5-agent/prompt-grade.jsonl)
+is joined to [review trajectories](fixtures/lab27/evals/fixtures/recorded-live/t5-agent/review-trajectories.jsonl)
+on `trajectory.id`, because `vally grade --output jsonl` drops `variant`.
+The frozen pairwise outputs are [T4](fixtures/lab27/evals/fixtures/recorded-live/t4-models/compare.jsonl),
+[T5](fixtures/lab27/evals/fixtures/recorded-live/t5-agent/compare.jsonl) and
+[T6](fixtures/lab27/evals/fixtures/recorded-live/t6-skill/compare.jsonl).
+
+</details>
 
 **T10 — free experiment dry runs (Tier 1).** The experiment files are
 [T4](fixtures/lab27/evals/experiments/t4-models.yaml),
 [T5](fixtures/lab27/evals/experiments/t5-agent-value-add.yaml) and
 [T6](fixtures/lab27/evals/experiments/t6-skill-value-add.yaml). Each declares one baseline
 and `variants` with `vary`; they hold K = 5 and let only the named variable differ.
-Run all three without starting agent sessions:
+Run **T4 only** for the timed route; the others are an extension:
 
 ```bash
 vally experiment run evals/experiments/t4-models.yaml --dry-run
+```
+
+**Finish locally (Tier 1, 0 AIC):** inspect a named expected pass and a named mixed
+outcome in the frozen baseline, then identify the baseline and changed variable from
+the dry-run plan. The command below reads local JSONL, not a new agent run:
+
+```bash
+node -e "const fs=require('node:fs'); const rows=fs.readFileSync('evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl','utf8').trim().split('\n').map(JSON.parse); for (const name of ['negative-direct-read-csproj','write-details-xunit-tests']) console.log(name, rows.filter(r=>r.stimulus===name).map(r=>r.gradeResult.passed).join(','));"
+```
+
+Expect `negative-direct-read-csproj` to show five `true` values and
+`write-details-xunit-tests` to show two `true` and three `false`. In the dry-run
+plan, `model-haiku` is baseline, `model-sonnet` is treatment, and only
+`/defaults/model` differs; open the linked T4 experiment file to confirm `vary`.
+A dry run proves the plan, not the live outcome.
+
+<details>
+<summary>Optional extension (Tier 1): the remaining dry runs</summary>
+
+```bash
 vally experiment run evals/experiments/t5-agent-value-add.yaml --dry-run
 vally experiment run evals/experiments/t6-skill-value-add.yaml --dry-run
 ```
 
-Live experiment runs are optional and billable. `--compare` also spends judge tokens and
-does **not** gate on regression; use standalone `vally compare <output-dir> --fail-on-regression`.
-For live reproduction, the [isolated runner](fixtures/lab27/scripts/record-live.ps1) requires
-separate agent-AIC and judge-call ceilings; never rerun it against the frozen recording.
+T5 varies only the staged agent; T6 varies only the staged skill. Both still use the
+same model and K = 5.
+
+</details>
+
+**Optional Tier 2 reference — catalog, live judges and maintainer-only recorder.**
+The commands below are **not** part of the free route. The catalog calls the Copilot
+service (not a model); judge and compare commands call a model and spend tokens.
+Before an approved live run, use the isolated
+[catalog script](fixtures/lab27/scripts/check-model-catalog.cjs) with a signed-in
+account to check your own model availability:
+
+```bash
+node scripts/check-model-catalog.cjs --require claude-haiku-4.5 --require claude-sonnet-5
+```
+
+The dedicated prompt judge command below spends judge tokens even on saved trajectories.
+It is separate from the ordinary live eval example above:
+
+```bash
+vally grade -e evals/llm-judge/review-quality/eval.yaml --judge-model claude-haiku-4.5 --output jsonl < evals/fixtures/recorded-live/t5-agent/review-trajectories.jsonl
+```
+
+The pairwise command below is also opt-in and writes outside the frozen comparison:
+
+```bash
+vally compare evals/fixtures/recorded-live/t5-agent --judge-model claude-haiku-4.5 --output compare-local.jsonl
+```
+
+Delete `compare-local.jsonl` when finished; never overwrite the frozen comparison.
+Alternatively use `--baseline <path> --treatment <path>` for independent runs of the
+same eval; replace `t5-agent` with either other experiment directory. Vally swaps A
+and B and judges each pair twice to reduce order bias; disagreement forces a tie.
+`--fail-on-regression` exits non-zero when the mean signed score is negative and its
+95% CI lies wholly below zero. `trajectory.metrics.tokenUsage.cost` and `eval-cost.cjs`
+price the evaluated agent only: LLM-judge usage is **excluded** from agent root-only AIC.
+`compare.jsonl` records no judge tokens; the prompt grader does, separately.
+
+Live experiment runs are optional and billable. `--compare` also spends judge tokens
+and does **not** gate on regression; use standalone
+`vally compare <output-dir> --fail-on-regression`. The
+[isolated recorder](fixtures/lab27/scripts/record-live.ps1) is **maintainer-only history**:
+its full reproduction is not a learner route because the committed recording is frozen.
+It requires separate agent-AIC and judge-call ceilings; do not rerun it against the
+frozen recording. Its `-DryRun` calls the model catalog and writes an external run
+folder: it is not the free Vally `experiment run --dry-run` above.
 
 **SQLite trends (markdown only; no command runs here).** Vally's `ingest` scans timestamped
 run directories containing `results.jsonl`. The committed recording intentionally drops
@@ -1101,23 +1255,41 @@ generalize a pinned CLI behavior to a newer release without rechecking it.
    `/name`, an agent could preload it through `skills:` frontmatter, or an agent could read
    `SKILL.md` by path. Merely naming a hidden skill in agent prose did not load it.
 
-7. **Put a free gate on every PR.** Run strict lint, a mock suite with static graders only,
-   `--require-pass`, and `--junit`; price the newest output with `eval-cost.cjs --max-aic`.
-   These shipped mock positives are deliberately red, so the gate should exit 1 until your
-   own mock responses make them pass. The following is a runnable fixture example:
+7. **Put a free quality gate on every PR.** Run strict lint, a mock suite with static graders
+   only, `--require-pass`, and `--junit`. The explicit `|| exit $?` preserves a failing
+   command status even in a normal Bash shell without fail-fast. These shipped mock positives
+   are deliberately red, so the gate should exit 1 until your own mock responses make them
+   pass. Keep the cost gate separate: mock runs do not record usage and price as `UNKNOWN`,
+   even when their grader verdicts pass.
 
-🐚 **In your OS Terminal**, from `labs/fixtures/lab27`:
+🐚 **In your OS Terminal** (macOS, Linux or Git Bash), from `labs/fixtures/lab27`:
 
 ```bash
-vally lint -e evals --strict
-vally eval --suite pr-gate --executor mock --require-pass --junit
-node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5
+vally lint -e evals --strict || exit $?
+vally eval --suite pr-gate --executor mock --require-pass --junit || exit $?
 ```
 
-For your CI job, use the new `results.jsonl` produced by that eval instead of the illustrative
-fixture. Keep live suites and opt-in LLM-judge suites **nightly and opt-in**, never on a
-default test or `npm test` path; record separate agent-AIC and judge-call ceilings before
-starting them.
+🐚 **In your OS Terminal** (PowerShell), from `labs/fixtures/lab27`:
+
+```powershell
+vally lint -e evals --strict
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+vally eval --suite pr-gate --executor mock --require-pass --junit
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+```
+
+For a **separate** budget check, use `eval-cost.cjs --max-aic` on separately collected
+live run evidence that actually contains token usage; do not point it at the new mock
+output. The committed recording is a runnable example (its ceiling comes from provenance):
+
+```bash
+node evals/graders/eval-cost.cjs evals/fixtures/recorded-live --max-aic 1500
+```
+
+For CI, replace that path with your own separately collected `results.jsonl` and set
+your approved ceiling. Keep live suites and opt-in LLM-judge suites **nightly and opt-in**,
+never on a default test or `npm test` path; record separate agent-AIC and judge-call
+ceilings before starting them.
 
 ## 27.10 Validation and Final
 
@@ -1129,12 +1301,22 @@ starting them.
 
 ✅ **(Tier 1 only)** Your edited `eval.broken.yaml` made one block fail and the command exit with code 1. You deleted it.
 
-One command runs the offline checks in order: Demo A and Demo C, then, when your installed
+✅ **(Tier 1 comparison route)** You saw a named pass and fail in the frozen T4 baseline
+and identified `model-haiku` as baseline and `/defaults/model` as the one changed variable
+in the dry-run plan.
+
+**What you proved:** Tier 0 exercised the fixture hook and checked synthetic evidence;
+Tier 1 re-grades saved static verdicts and proves the mock grader gate can fail, but a mock
+dispatches no agent. The live `copilot-sdk` loading of a staged repository hook remains
+**unverified** (§27.5); these checks do not prove it.
+
+One backup command runs the offline checks in order: Demo A and Demo C, then, when your installed
 `vally` is the registry's pinned version, `vally lint -e <spec> --strict` on the four original specs and Demo B. When
 it is not, the script skips those Vally steps with a note. It does not run Demo D: the
 `mock`-executor eval and its `--require-pass` exit-code check are commands you run yourself in §27.6.
 The wrappers lint exactly the four original specs individually; to lint all eight, run
-`vally lint -e evals --strict` from the fixture directory.
+`vally lint -e evals --strict` from the fixture directory. This wrapper is optional
+backup verification, not another required timed replay.
 
 🐚 **In your OS Terminal** (macOS, Linux or Git Bash), from `labs/fixtures/lab27`:
 
@@ -1162,7 +1344,7 @@ tier0: OK (0 model calls, 0 AIC)
 | **An eval is a repeatable verdict** | A stimulus, staged files, a grader you can read and a threshold |
 | **Cheapest grader that can decide** | A program is free, deterministic and diffable; reserve model judges for what code cannot decide |
 | **Grade at issuance** | `tool_call` and `skill_activation` events count when issued, so `max_agent_duration` cannot hide a correct dispatch |
-| **Pair positives with negatives** | A negative passes for an agent that does nothing and a positive fails it; only the pair proves routing |
+| **Pair positives with negatives** | A routing negative passes for an agent that does nothing and a positive fails it; the real direct-read negative also requires `net8.0` |
 | **Prove claims, do not read them** | The README says force-push blocking; no hook handles `git push`. A guard eval settles it either way |
 | **A guard that never fired proves nothing** | "Guard not exercised" is a failure, and only the graded trial's own evidence counts, never an earlier run's or a sibling trial's |
 | **Hide the grader from the agent** | `grading_environment` stages graders in a disposable copy; `agent_environment` would expose them |

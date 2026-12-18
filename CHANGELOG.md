@@ -13,8 +13,10 @@ demo app).
   K = 5 recording at 0 AIC: models, agents and skills share pass rate, `pass@K`, `pass^K`,
   root-only AIC per trial and per passing trial, wall time and turns. Deterministic outcome
   graders reject empty activity; an opt-in prompt judge and pairwise comparison are documented
-  separately from agent AIC. The registry retains the Vally pin and records why the newer
-  release was not adopted; the 8/40 core pacing and M6b deck are unchanged.
+  separately from agent AIC. The standalone Tier 1 comparison route budgets 30 minutes; the
+  free PR quality gate propagates failures and keeps mock verdicts separate from priced usage.
+  The registry retains the Vally pin and records why the newer release was not adopted; the
+  8/40 core pacing and M6b deck are unchanged.
 - **Workshop diagrams, described once and drawn in the Teaching SPA and the Reveal.js deck.** The
   seven diagrams the module slides carried as box-drawing text (M1 memory
   layers and the `.github/` tree, M2 MCP configuration layers, M5b runtime
