@@ -1,0 +1,17 @@
+{
+  "output": "Mock: the reviewer was dispatched.",
+  "events": [
+    {
+      "type": "tool_call",
+      "data": {
+        "toolName": "task",
+        "toolCallId": "mock-reviewer",
+        "arguments": { "agent_type": "code-reviewer" }
+      }
+    },
+    {
+      "type": "skill_activation",
+      "data": { "name": "contoso-testing" }
+    }
+  ]
+}

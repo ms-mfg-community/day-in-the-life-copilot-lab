@@ -176,7 +176,7 @@ describe("lab27/graders is a simulation that completes the step", () => {
     const drawer = /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(html(step(GRADERS).body))?.[1] ?? "";
 
     expect(textOf(drawer)).toContain("against four trajectories");
-    expect(textOf(drawer)).toContain("The replay above never runs code you type.");
+    expect(textOf(drawer)).toContain("the replay above never runs code you type.");
   });
 
   it("reference.theRuleTable.saysOnlyStructuredDispatchFieldsNameAnAgentAndNeverASubstring", () => {
@@ -255,11 +255,7 @@ describe("lab27/graders is a simulation that completes the step", () => {
   });
 });
 
-describe("the kit's completion chip may wrap inside Lab 27's frame", () => {
-  // ghcp-was-here: kit bug. SimFrame's .sim-chip is white-space: nowrap, so "✓ Step complete" is wider than the frame's head in the
-  // 190 px manual column of a 390 px phone and the frame scrolls sideways once the step is complete. A stylesheet cannot be laid
-  // out here, so this checks the pair the workaround is made of (the wrapper and the rule scoped to it); the browser test in
-  // tests/labs/studio-sim-lab27.mjs measures that the frame fits.
+describe("the kit's completion chip wraps without a Lab 27 workaround", () => {
   const rulesTouchingTheChip = (): { selector: string; declarations: string }[] => {
     const css = readFileSync(resolve(client, "labs/sims/lab27/player.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -267,19 +263,18 @@ describe("the kit's completion chip may wrap inside Lab 27's frame", () => {
       .filter((rule) => rule.selector.includes("sim-chip"));
   };
 
-  it("body.theSimFrame.sitsDirectlyInsideTheWrapperTheChipRuleIsScopedTo", () => {
+  it("body.theSimFrame.sitsDirectlyInsideTheCompactFrameWrapper", () => {
     expect(html(step(GRADERS).body)).toContain('<div class="tp-frame"><section class="sim-frame"');
   });
 
-  it("css.theChipRule.letsTheChipWrapAndBreakAnywhere", () => {
-    const [rule] = rulesTouchingTheChip();
-
-    expect(rule?.declarations).toMatch(/white-space:\s*normal/);
-    expect(rule?.declarations).toMatch(/overflow-wrap:\s*anywhere/);
+  it("css.theKitChipWrapsAndTheLocalWorkaroundIsGone", () => {
+    const kit = readFileSync(resolve(client, "labs/kit/kit.css"), "utf8");
+    expect(rulesTouchingTheChip()).toEqual([]);
+    expect(kit).toMatch(/\.sim-chip\s*\{[^}]*overflow-wrap:\s*anywhere/);
   });
 
-  it("css.theChipRule.reachesOnlyTheChipInsideLab27sOwnWrapperAndNeverAnotherLabsFrame", () => {
-    expect(rulesTouchingTheChip().map((rule) => rule.selector)).toEqual([".manual .tp-frame .sim-chip"]);
+  it("css.theCompactWrapperDoesNotStyleAnotherLabsFrame", () => {
+    expect(rulesTouchingTheChip()).toEqual([]);
   });
 });
 
@@ -405,7 +400,7 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
   const benchOf = (markup: string): string => /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
 
   it("step.keepsItsVerifyIdAndStillHasNoSimCompletes", () => {
-    expect(step(EVAL_SPEC)).toMatchObject({ kind: "sim", verifyId: EVAL_SPEC });
+    expect(step(EVAL_SPEC)).toMatchObject({ kind: "mixed", verifyId: EVAL_SPEC });
     expect(step(EVAL_SPEC).simCompletes).toBeFalsy();
   });
 
@@ -419,7 +414,7 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
 
     expect(at("Compare the two test cases and predict")).toBeGreaterThanOrEqual(0);
     expect(at("Signed out: read the excerpt below and choose")).toBeGreaterThan(at("Compare the two test cases and predict"));
-    expect(textOf(markup)).toContain("optional signed-in practice, so this step stays unmarked without the bench");
+    expect(textOf(markup)).toContain("Verify needs real command history and output");
     expect(at("Excerpt: threshold, rule and stimuli")).toBeGreaterThan(at("Signed out: read the excerpt below"));
     expect(at("<summary>Why this matters</summary>")).toBeGreaterThan(at("Excerpt: threshold, rule and stimuli"));
     expect(at("sets paths, parameters and suite filters")).toBeGreaterThan(at("<summary>Why this matters</summary>"));
@@ -473,8 +468,8 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     expect(cmd?.props.lines).toEqual([
       "vally --version",
       "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict",
-      "vally eval --suite pr-gate",
-      "vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/2026-11-24T15-00-00Z/results.jsonl",
+      "vally eval --suite pr-gate --executor mock",
+      "vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl",
     ]);
   });
 
@@ -486,11 +481,11 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     expect(createHash("sha256").update(cardOf(path).replace(/\r\n/g, "\n")).digest("hex")).toBe(digest);
   });
 
-  it("bench.theSimulatedNote.nameThePackageAsItIsInstalled", () => {
-    const note = /<div class="note sim-note">[\s\S]*?<\/div>/.exec(benchOf(html(step(EVAL_SPEC).body)))?.[0] ?? "";
+  it("bench.theRealNote.namesThePackageAsItIsInstalled", () => {
+    const note = /<div class="note">[\s\S]*?<\/div>/.exec(benchOf(html(step(EVAL_SPEC).body)))?.[0] ?? "";
 
     expect(textOf(note)).toContain("@microsoft/vally-cli");
-    expect(html(step(EVAL_SPEC).body).match(/<div class="note sim-note">/g)).toHaveLength(1);
+    expect(textOf(note)).toContain("never badged simulated");
   });
 
   it("body.visibleWords.stayWithinTheBudgetWithRoomForTheManualsOwnWords", () => {

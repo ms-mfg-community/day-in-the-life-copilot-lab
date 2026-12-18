@@ -350,22 +350,21 @@
   margin-left: auto;
 }
 
-/* ── the kit's completion chip ────────────────────────────────────────────────
-   ghcp-was-here: kit bug. SimFrame's ".sim-chip" is white-space: nowrap, so "✓ Step complete" is about 132 px wide whatever room
-   the frame's head has. At 390 px the studio leaves the manual about 190 px and the head about 108 px, so the chip sticks out of
-   the frame and the frame scrolls sideways once the step is complete. Inside this lab's frame (lab27.tsx wraps it in .tp-frame) the
-   chip may wrap instead. It is one line wherever it fits. Drop this rule and the wrapper when the kit's chip wraps by itself. */
-
-.manual .tp-frame .sim-chip {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: center;
-}
-
 /* On a phone the studio leaves the manual about 190 px beside its rail, so the events give up their padding. */
 @media (max-width: 640px) {
   .tp .tp-event {
     padding-right: 6px;
+  }
+
+  @media (max-width: 1300px) {
+    .manual .tp { gap: 2px; }
+    .tp .tp-event { padding-top: 0; padding-bottom: 0; }
+    .tp .tp-line { font-size: 11px; line-height: 1.2; }
+    .tp .tp-head { padding-top: 2px; padding-bottom: 2px; }
+    .tp .tp-button { min-height: 28px; }
+    .tp .tp-verdict { padding-top: 2px; padding-bottom: 2px; }
+    .tp .tp-chain { gap: 2px 0; }
+    .tp .tp-link { padding-top: 0; padding-bottom: 0; }
   }
 
   .tp .tp-button.tp-reset {

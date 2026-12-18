@@ -17,7 +17,7 @@ async function json<T>(res: Response): Promise<T> {
 export const api = {
   health: () =>
     fetch("/api/health").then((r) =>
-      json<{ ok: boolean; sessionActive: boolean; busy: boolean }>(r),
+      json<{ ok: boolean; sessionActive: boolean; busy: boolean; hosted: boolean; liveEvalsAvailable: boolean }>(r),
     ),
 
   resetSandbox: () =>
@@ -40,16 +40,19 @@ export const api = {
       body: JSON.stringify({ path, content }),
     }).then((r) => json<{ ok: boolean }>(r)),
 
-  terminal: (line: string, mode: "shell" | "copilot") =>
+  terminal: (line: string, mode: "shell" | "copilot", liveOptIn?: { confirmLive: boolean; maxAic: number }) =>
     fetch("/api/terminal", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ line, mode }),
+      body: JSON.stringify({ line, mode, ...(liveOptIn ? { liveOptIn } : {}) }),
     }).then((r) =>
       json<{
         blocks: TermBlock[];
         mode: "shell" | "copilot";
         streaming?: boolean;
+        exitCode?: number;
+        optIn?: boolean;
+        estimate?: { stimuli: number; runs: number; models: number; trials: number; judgePasses: number };
       }>(r),
     ),
 

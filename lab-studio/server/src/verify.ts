@@ -521,7 +521,7 @@ export function runVerify(id: string): VerifyResult | Promise<VerifyResult> {
   }
 }
 
-export const VERIFY_IDS = Object.keys(checks);
+export const VERIFY_IDS = [...Object.keys(checks), "lab27/graders", "lab27/eval-spec", "lab27/guard", "lab27/cost", "lab27/compare"];
 
 // Checks for labs 06-20 live in this registry too. They consult the same
 // sources: workspace files, terminal history, bridge session state, and the

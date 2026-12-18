@@ -1,0 +1,10 @@
+.tp-evidence { display: grid; gap: 8px; min-width: 0; }
+.tp-evidence p { margin: 0; overflow-wrap: anywhere; }
+.tp-evidence-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.tp-evidence-controls button { min-height: 32px; max-width: 100%; padding: 4px 8px; color: var(--ink); background: var(--paper-raise); border: 1px solid #8794a1; border-radius: 6px; overflow-wrap: anywhere; }
+.tp-evidence-controls button[aria-pressed="true"] { color: #fff; background: var(--ink); }
+.tp-evidence-controls button:focus-visible { outline: 3px solid var(--live-deep); outline-offset: 2px; }
+.tp-evidence-outcome { padding: 6px; border-left: 3px solid var(--live-deep); }
+.tp-evidence table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tp-evidence th, .tp-evidence td { padding: 3px; border-bottom: 1px solid var(--paper-edge); overflow-wrap: anywhere; text-align: left; }
+.tp-snippet pre { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -125,8 +125,8 @@ export const RECORDED_EVENTS: readonly TrialEvent[] = [
 ];
 
 /**
- * Studio case: a subagent dispatched through `dispatch_agent` (named in launchedAgentIds, the other structured field the rule
- * reads) and a skill activated while it runs. The self-check's own timed-out case has exactly this shape.
+ * Studio case: a subagent dispatched through `dispatch_agent` (named in launchedAgentIds) and a skill activated while it runs.
+ * It follows the self-check's timed-out case; the Studio's event sequence is its own.
  */
 const SKILL_CONFIG_TEXT =
   '{"requiredAgents":["code-reviewer"],"requiredSkills":["contoso-testing"],"forbiddenArgSubstrings":[{"toolName":"bash","substring":"git push"}]}';

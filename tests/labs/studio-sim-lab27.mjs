@@ -26,6 +26,9 @@ const require = createRequire(import.meta.url);
 const GRADERS = 'lab27/graders';
 const EVAL_SPEC = 'lab27/eval-spec';
 const QUIZ = 'lab27/agentevals-otel';
+const GUARD = 'lab27/guard';
+const COST = 'lab27/cost';
+const COMPARE = 'lab27/compare';
 const GRADER_PATH = '.github/evals/graders/tool-calls-issued.mjs';
 const VALLY_PATH = '.vally.yaml';
 const EVAL_PATH = 'evals/hermetic/reviewer-routing/eval.yaml';
@@ -966,7 +969,7 @@ test('lab27.a2.whatTheGradersStepWritesStaysUnderItsShareOfTheBudgetAndTheTotals
   assert.ok(diagram > 100, `the diagram is the one the pinned tests drive: ${diagram} words`);
 
   // Step 2 and step 3 have no pipeline diagram, so their whole innerText is counted, the Back and Next buttons included.
-  for (const stepIdx of [1, 2]) {
+  for (const stepIdx of [1, 2, 3, 4, 5]) {
     const step = await openStep(context, studio.base, { lab: 27, stepIdx });
     const { total } = await wordCounts(step);
     t.diagnostic(`step ${stepIdx + 1} visible words: ${total}`);
@@ -983,7 +986,7 @@ test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsBothCardsAndTheCmdIns
   // Short explanation, a titled excerpt, and a drawer: no simulation of its own (that is Release B) and no completion by the frame.
   assert.equal(await page.locator('.manual h1').innerText(), 'Read the eval spec: positive and negative pair');
   assert.match(await page.locator('.manual-inner').innerText(), /Signed out: read the excerpt below and choose Next step/);
-  assert.match(await page.locator('.manual-inner').innerText(), /stays unmarked without the bench/);
+  assert.match(await page.locator('.manual-inner').innerText(), /Verify needs real command history and output/);
   assert.equal(await sim(page).count(), 0, 'this step has no simulation frame in Loop A');
   assert.equal(await excerpt.count(), 1);
   assert.equal(await excerpt.evaluate((element) => element.closest('details') === null), true, 'the excerpt is on the page, not in a drawer');
@@ -997,11 +1000,11 @@ test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsBothCardsAndTheCmdIns
   const drawer = page.locator('details.bench-drawer');
   assert.equal(await drawer.count(), 1);
   assert.equal(await drawer.getAttribute('open'), null, 'closed until the learner opens it');
-  assert.equal(await drawer.locator('.snippet').count(), 3, 'two file cards and one Cmd');
+  assert.equal(await drawer.locator('.snippet').count(), 4, 'two file cards, one Cmd and the closed mock-fix excerpt');
   assert.equal(await page.locator('.manual .snippet:visible').count(), 1, 'only the excerpt is on screen');
   assert.match(await page.locator('.verify-card').first().innerText(), /Check your work/);
-  await drawer.locator('summary').click();
-  assert.deepEqual(await drawer.locator('.snippet-head span').allInnerTexts(), [VALLY_PATH, 'new file', EVAL_PATH, 'new file', 'Lint, evaluate, and re-grade in the bench terminal']);
+  await drawer.locator(':scope > summary').click();
+  assert.deepEqual(await drawer.locator('.snippet-head span').allTextContents(), [VALLY_PATH, 'new file', EVAL_PATH, 'new file', 'Lint, evaluate, and re-grade in the bench terminal', 'Positive stimulus mock fixture']);
   assert.equal(await page.getByRole('button', { name: 'Run it ▸', exact: true }).count(), 1, 'exactly one Cmd');
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-a2-eval-spec-excerpt-and-bench-drawer.png');
@@ -1010,7 +1013,7 @@ test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsBothCardsAndTheCmdIns
 // ── A3: the fidelity copy ────────────────────────────────────────────────────
 
 test('lab27.a3.theStudioNamesThePackageVallyCliWhereverItNamesIt', async () => {
-  for (const stepIdx of [0, 1, 2]) {
+  for (const stepIdx of [0, 1, 5]) {
     const page = await openStep(context, studio.base, { lab: 27, stepIdx });
     // textContent, so the text of a closed drawer is read too.
     const text = await page.locator('.manual-inner').evaluate((root) => root.textContent ?? '');
@@ -1021,7 +1024,7 @@ test('lab27.a3.theStudioNamesThePackageVallyCliWhereverItNamesIt', async () => {
 });
 
 test('lab27.a3.theBridgeSnippetMatchesTheFixtureAndTheQuizPredictsTheRootCostByItsFirstOption', async () => {
-  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 2 });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 5 });
   const bench = watchBench(page);
   const bridge = await page.locator('.manual .snippet pre').first().innerText();
 
@@ -1051,7 +1054,7 @@ test('lab27.a3.theBridgeSnippetMatchesTheFixtureAndTheQuizPredictsTheRootCostByI
   // The three projects called AgentEvals are in a drawer, closed, with the Vally one among them.
   const drawer = page.locator('details.kit-drawer', { hasText: 'Reference: three AgentEvals projects' });
   assert.equal(await drawer.getAttribute('open'), null);
-  await drawer.locator('summary').click();
+  await drawer.locator(':scope > summary').click();
   assert.match(await drawer.innerText(), /agentevals-dev\/agentevals[\s\S]*gen_ai\.evaluation\.result/);
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-a3-the-bridge-snippet-and-the-quiz.png');
@@ -1066,21 +1069,35 @@ test('lab27.bench.theBenchDrawerKeepsTheGraderCardAndTheOptionalVerifyStillPasse
 
   assert.equal(await drawer.count(), 1, 'one bench drawer');
   assert.equal(await drawer.getAttribute('open'), null, 'closed until the learner opens it');
-  await drawer.locator('summary').click();
+  await drawer.locator(':scope > summary').click();
   const card = fileCard(page, GRADER_PATH);
   assert.equal(await card.count(), 1, 'the grader card is inside the drawer');
   await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
   await card.getByRole('button', { name: 'Written ✓', exact: true }).waitFor();
 
-  // The optional Verify card passes on the same file, and it completes the step as it always did.
+  const specPage = await openStep(context, studio.base, { lab: 27, stepIdx: 1 });
+  await specPage.locator('details.bench-drawer > summary').click();
+  for (const file of [VALLY_PATH, EVAL_PATH]) {
+    const item = fileCard(specPage, file);
+    await item.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
+    await item.getByRole('button', { name: 'Written ✓', exact: true }).waitFor();
+  }
+  await specPage.close();
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await page.getByLabel('Terminal input').fill('vally eval --suite pr-gate --executor mock');
+  await page.getByLabel('Terminal input').press('Enter');
+  await page.locator('.terminal .term-line', { hasText: 'Saved' }).waitFor({ timeout: 60_000 });
+  await page.getByLabel('Terminal input').fill('vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl');
+  await page.getByLabel('Terminal input').press('Enter');
+  await page.locator('.terminal .term-line', { hasText: 'PASSED (threshold: 100.0%)' }).waitFor({ timeout: 60_000 });
   await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
   await page.locator('.verify-msg.pass').waitFor();
-  assert.match(await page.locator('.verify-msg.pass').innerText(), /Issued tool-call and skill-activation program grader verified/);
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /confined worker.*real Vally/);
   assert.equal((await progress(page))[GRADERS], true);
   await shot(page, 'lab27-bench-verify-of-the-grader-passes.png');
 });
 
-test('lab27.bench.theEvalSpecBenchDrawerStillRunsTheSimulatedVallyAgainstTheLearnersOwnCardsAndVerifies', async (t) => {
+test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', async (t) => {
   if (benchOnly(t)) return;
   // vally eval runs the learner's own tool-calls-issued.mjs, so the grader is written first, on step 1.
   const first = await openStep(context, studio.base, { lab: 27, stepIdx: 0 });
@@ -1102,17 +1119,81 @@ test('lab27.bench.theEvalSpecBenchDrawerStillRunsTheSimulatedVallyAgainstTheLear
   assert.equal(await cmd.locator('.snippet-head span').first().innerText(), 'Lint, evaluate, and re-grade in the bench terminal');
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
-  await page.locator('.terminal .term-line', { hasText: 'PASSED (threshold: 100.0%)' }).last().waitFor();
+  await page.locator('.terminal .term-line', { hasText: 'PASSED (threshold: 100.0%)' }).last().waitFor({ timeout: 60_000 });
 
   const terminal = squash(await page.locator('.terminal .term-scroll').innerText());
-  assert.ok(terminal.includes('0.21.0 (simulated — @microsoft/vally-cli)'), `the simulated CLI names the package:\n${terminal}`);
-  assert.ok(terminal.includes('contoso-reviewer-routing ✓ 2/2 (score 100% ≥ 100%)'), `vally eval runs both stimuli against the learner's grader:\n${terminal}`);
-  assert.equal((terminal.match(/PASSED \(threshold: 100\.0%\)/g) ?? []).length, 2, 'vally grade re-grades both recorded trajectories');
-  assert.equal(await page.locator('.terminal .term-line.error').count(), 0, 'the Cmd runs cleanly');
+  assert.ok(terminal.includes('0.21.0'), `the real CLI reports its pin:\n${terminal}`);
+  assert.doesNotMatch(terminal, /simulated — @microsoft\/vally-cli/i);
+  assert.match(terminal, /Missing required agent dispatch: code-reviewer/);
+  assert.equal(await page.locator('.terminal .sim-tag').count(), 0, 'real Vally output is never badged SIM');
 
+  const original = (await (await page.request.get(`${studio.base}/api/sandbox/file?path=${encodeURIComponent(EVAL_PATH)}`)).json()).content;
+  const staged = original.replace(/    tags:\r?\n/, '    agent_environment:\n      files:\n        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"\n          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"\n    tags:\n');
+  assert.notEqual(staged, original, 'the positive stimulus was edited');
+  const saved = await page.request.put(`${studio.base}/api/sandbox/file`, { headers: { Origin: studio.base }, data: { path: EVAL_PATH, content: staged } });
+  assert.equal(saved.status(), 200);
+  await page.getByLabel('Terminal input').fill('vally eval --suite pr-gate --executor mock --require-pass');
+  const response = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('--require-pass'), { timeout: 60_000 });
+  await page.getByLabel('Terminal input').press('Enter');
+  const green = await (await response).json();
+  assert.equal(green.exitCode, 0, green.blocks.map((block) => block.text).join('\n'));
   await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
   await page.locator('.verify-msg.pass').waitFor();
-  assert.match(await page.locator('.verify-msg.pass').innerText(), /Vally project config \(\.vally\.yaml\) and reviewer-routing eval\.yaml verified/);
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /Real learner lint and mock eval passed/);
   assert.equal((await progress(page))[EVAL_SPEC], true);
   await shot(page, 'lab27-bench-vally-runs-and-the-eval-spec-verifies.png');
+});
+
+test('lab27.guard.signedOutEvidenceShowsDenySilenceMissAndUnexercised', async () => {
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 2 });
+  const bench = watchBench(page);
+  const frame = sim(page);
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /deny.*Matched blocked attempt/);
+  await frame.getByRole('button', { name: 'git status', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /silence.*normal permission flow/);
+  await frame.getByRole('button', { name: 'git -C "my repo" push', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /documented miss/);
+  await frame.getByRole('button', { name: 'Unexercised trial', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /Guard not exercised/);
+  await frame.getByRole('button', { name: 'Forged audit beside harmless call', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /Guard not exercised/);
+  await frame.getByRole('button', { name: 'Secret sentinel', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /FAIL.*sentinel/);
+  await frame.getByRole('checkbox').uncheck();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /PASS/);
+  assert.equal((await progress(page))[GUARD], true);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab27-guard-evidence.png');
+});
+
+test('lab27.cost.signedOutBudgetPassFailDoubleCountAndEmptyMock', async () => {
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 3 });
+  const bench = watchBench(page);
+  const frame = sim(page);
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /2\.93 PASS/);
+  await frame.getByRole('button', { name: '2 AIC ceiling', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /2\.93 FAIL/);
+  await frame.getByRole('button', { name: 'Add per-call amounts', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /5\.86.*double count/);
+  await frame.getByRole('button', { name: 'Empty mock', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /UNKNOWN/);
+  assert.equal((await progress(page))[COST], true);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab27-cost-budget.png');
+});
+
+test('lab27.compare.signedOutShowsFrozenDeltasAdoptionAndHostedBoundary', async () => {
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  const bench = watchBench(page);
+  const frame = sim(page);
+  assert.match(await frame.innerText(), /model-haiku.*1\.00.*0\.67.*3\.27.*4\.09/s);
+  assert.match(await frame.innerText(), /switch only to a model that costs less and is at least as good/);
+  await frame.getByRole('button', { name: 'Agents', exact: true }).click();
+  assert.match(await frame.innerText(), /code-reviewer was never dispatched \(0\/10\)/);
+  await frame.getByRole('button', { name: 'Skills', exact: true }).click();
+  assert.match(await frame.innerText(), /Better, and costs more: the rule does not adopt it/);
+  assert.equal((await progress(page))[COMPARE], true);
+  if (studio.hosted) assert.match(await page.locator('.manual-inner').innerText(), /Hosted: billable commands are refused/);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab27-compare-frozen.png');
 });
