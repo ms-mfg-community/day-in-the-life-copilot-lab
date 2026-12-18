@@ -1047,6 +1047,7 @@ test('lab27.evalSpec.signedOutPredictionCompletesOnlyForTheNegativeCaseWithoutTh
   assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /negative.*forbids.*code-reviewer/i);
   assert.equal((await progress(page))[EVAL_SPEC], true);
   assert.equal(await frame.locator('.sim-chip').innerText(), '✓ Step complete');
+  await liveSays(page, 'The negative case fails');
   await liveSays(page, 'Step complete.');
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-eval-spec-signed-out-prediction.png');

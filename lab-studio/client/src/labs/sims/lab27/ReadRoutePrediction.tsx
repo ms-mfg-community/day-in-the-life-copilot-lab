@@ -10,8 +10,8 @@ export function ReadRoutePrediction({ positive, negative }: { positive: string; 
     : "Not the failing case: the positive case requires code-reviewer.";
   const choose = (name: string): void => {
     setSelected(name);
+    announce(outcome(name));
     if (name === negative) complete();
-    else announce(outcome(name));
   };
   return (
     <div className="tp-evidence">
