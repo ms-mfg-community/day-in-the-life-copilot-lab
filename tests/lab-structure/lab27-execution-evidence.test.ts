@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
@@ -172,15 +172,21 @@ describe('lab27 execution evidence: every printed Tier 0/1 console block is pinn
     expect(data.comparisons).toHaveLength(3);
   });
 
-  it('pins the final Tier 0 wrapper line in either shell', () => {
+  it('pins the final Tier 0 wrapper line in either shell', async () => {
     const script = process.platform === 'win32' ? 'powershell.exe' : 'bash';
     const args = process.platform === 'win32'
       ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/tier0.ps1']
       : ['scripts/tier0.sh'];
-    const run = spawnSync(script, args, { cwd: FIXTURE, env: env(), encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
+    // Async, so a slow wrapper under full-suite load never blocks the Vitest worker; about 30 s alone.
+    const run = await new Promise<{ status: number | null; stdout: string; stderr: string }>((resolveRun) => {
+      execFile(script, args, { cwd: FIXTURE, env: env(), encoding: 'utf8', timeout: 300_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+        const code = (error as { code?: unknown } | null)?.code;
+        resolveRun({ status: error ? (typeof code === 'number' ? code : null) : 0, stdout, stderr });
+      });
+    });
     expect(run.status, run.stderr).toBe(0);
     expect(normalize(run.stdout).trimEnd().split('\n').pop()).toBe(example(markers[13]));
-  }, 120_000);
+  }, 320_000);
 
   it('separates the CI quality gate from priced artifacts and explicitly propagates failures', () => {
     const playbook = lab.split('## 27.9 Back at Work')[1].split('## 27.10')[0];

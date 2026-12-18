@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -29,23 +29,29 @@ function record(line: string, exitCode: number): void {
   recordVallyExit(line, exitCode);
 }
 
-function childRun(args: string[], stdinFile: string, mode: "local" | "hosted"): { status: number | null; stderr: string; result?: { exitCode: number; text: string } } {
+/** Async on purpose: a synchronous spawn blocks the Vitest worker, whose RPC to the main process then times out under load. */
+function childRun(args: string[], stdinFile: string, mode: "local" | "hosted"): Promise<{ status: number | null; stderr: string; result?: { exitCode: number; text: string } }> {
   const script = `import { runVallyCommand } from "./src/vally-runner.ts";
 const result = await runVallyCommand({ args: JSON.parse(process.argv[2]), stdinFile: process.argv[3], mode: process.argv[4], root: process.argv[1] });
 process.stdout.write(JSON.stringify({ exitCode: result.exitCode, text: result.blocks.map((block) => block.text).join("\\n") }));`;
-  const child = spawnSync(process.execPath, ["--import", pathToFileURL(require.resolve("tsx")).href, "--input-type=module", "-e", script, SANDBOX_DIR, JSON.stringify(args), stdinFile, mode], {
-    // Above the runner's own bounded grade allowance, so the runner, not this harness, decides a timeout.
-    cwd: resolve(here, ".."), encoding: "utf8", timeout: VALLY_LIMITS.gradeTimeout + 30_000,
-    env: { ...process.env, VALLY_TELEMETRY_OPTOUT: "1", DO_NOT_TRACK: "1" },
+  return new Promise((resolveRun) => {
+    execFile(process.execPath, ["--import", pathToFileURL(require.resolve("tsx")).href, "--input-type=module", "-e", script, SANDBOX_DIR, JSON.stringify(args), stdinFile, mode], {
+      // Above the runner's own bounded grade allowance, so the runner, not this harness, decides a timeout.
+      cwd: resolve(here, ".."), encoding: "utf8", timeout: VALLY_LIMITS.gradeTimeout + 30_000, maxBuffer: 16 * 1024 * 1024,
+      env: { ...process.env, VALLY_TELEMETRY_OPTOUT: "1", DO_NOT_TRACK: "1" },
+    }, (error, stdout, stderr) => {
+      const code = (error as { code?: unknown } | null)?.code;
+      const status = error ? (typeof code === "number" ? code : null) : 0;
+      resolveRun({ status, stderr, ...(status === 0 && stdout ? { result: JSON.parse(stdout) } : {}) });
+    });
   });
-  return { status: child.status, stderr: child.stderr, ...(child.status === 0 && child.stdout ? { result: JSON.parse(child.stdout) } : {}) };
 }
 
 describe("Lab 27 Vally round-two regressions", () => {
-  it("contains an early stdin EOF without crashing the process or hiding the Vally error", () => {
+  it("contains an early stdin EOF without crashing the process or hiding the Vally error", async () => {
     const input = "large-input.jsonl";
     writeFileSync(join(SANDBOX_DIR, input), "x".repeat(1024 * 1024), "utf8");
-    const child = childRun(["grade", "-e", "missing.yaml", "--output", "jsonl"], input, "local");
+    const child = await childRun(["grade", "-e", "missing.yaml", "--output", "jsonl"], input, "local");
     expect(child.status, child.stderr).toBe(0);
     const result = child.result!;
     expect(result.exitCode).toBe(1);
@@ -54,7 +60,7 @@ describe("Lab 27 Vally round-two regressions", () => {
   }, 180_000);
 
   it("re-grades the frozen T4 variant locally and Verify sees the real verdicts", async () => {
-    const child = childRun(compareArgs, recording, "local");
+    const child = await childRun(compareArgs, recording, "local");
     expect(child.status, child.stderr).toBe(0);
     const result = child.result!;
     record(compareLine, result.exitCode);
