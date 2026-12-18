@@ -40,9 +40,14 @@ function finish(callback: ChildCallback, error: ChildError | null, stdout = "") 
   return { stdin };
 }
 
-function writeTrial(args: string[]): string {
-  const output = args[args.indexOf("--output-dir") + 1]!;
-  const artifact = join(output, "example-run", "results.jsonl");
+/** Like Vally: each run that has an output folder writes a new run folder in it; `compare` has none. */
+function writeTrial(args: string[]): string | undefined {
+  const at = args.indexOf("--output-dir");
+  if (at < 0) return undefined;
+  const output = args[at + 1]!;
+  let name = "example-run";
+  for (let index = 2; existsSync(join(output, name)); index++) name = `example-run-${index}`;
+  const artifact = join(output, name, "results.jsonl");
   mkdirSync(dirname(artifact), { recursive: true });
   writeFileSync(artifact, results);
   return artifact;
@@ -317,5 +322,74 @@ describe("Lab 27 Vally child-process boundary", () => {
     expect(preview).toMatchObject({ exitCode: 403, optIn: true, estimate: { stimuli: 3, runs: 5, variants: 2, trials: 30 } });
     expect(preview.blocks.map((block) => block.text).join("\n")).toContain("30 trials");
     expect(execFile).not.toHaveBeenCalled();
+  });
+
+  it("asks again when the spec or project config behind a previewed command changes", async () => {
+    execFile.mockImplementation((_node, args: string[], _options, callback: ChildCallback) => {
+      if (String(args[0]).endsWith("eval-cost.cjs")) return finish(callback, null, "Budget status: PASS\n");
+      writeTrial(args);
+      return finish(callback, null, "An approved trial completed.\n");
+    });
+    const args = ["eval", "-e", spec, "--model", "claude-haiku-4.5"];
+    const liveOptIn = { confirmLive: true, maxAic: costCeiling };
+    expect((await runVallyCommand({ args, root, mode: "local" })).estimate).toMatchObject({ trials: 1 });
+    const stimuli = Array.from({ length: 10 }, (_, index) => `  - name: s${index}\n    prompt: Read the example.\n`).join("");
+    writeFileSync(join(root, spec), `name: example\ndefaults:\n  runs: 10\nstimuli:\n${stimuli}`);
+    const grown = await runVallyCommand({ args, root, mode: "local", liveOptIn });
+    expect(grown, "the same text no longer describes the same work").toMatchObject({ exitCode: 403, optIn: true, estimate: { trials: 100 } });
+    expect(execFile).not.toHaveBeenCalled();
+    writeFileSync(join(root, ".vally.yaml"), "params:\n  MODEL: claude-haiku-4.5\n");
+    expect((await runVallyCommand({ args, root, mode: "local", liveOptIn })).exitCode, "a changed project config needs a fresh preview").toBe(403);
+    expect(execFile).not.toHaveBeenCalled();
+    expect((await runVallyCommand({ args, root, mode: "local", liveOptIn })).exitCode, "the work just previewed runs").toBe(0);
+  });
+
+  it("prices only this live experiment's own run folder, never older runs beside it", async () => {
+    for (const path of ["evals/experiments/t4-models.yaml", "evals/comparisons/t4-models/eval.yaml"]) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), readFileSync(join(SHIPPED_ROOT, path), "utf8"));
+    }
+    mkdirSync(join(root, "vally-results", "older-mock-run"), { recursive: true });
+    writeFileSync(join(root, "vally-results", "older-mock-run", "results.jsonl"), results);
+    let priced = "";
+    execFile.mockImplementation((_node, args: string[], _options, callback: ChildCallback) => {
+      if (String(args[0]).endsWith("eval-cost.cjs")) { priced = args[1]!; return finish(callback, null, "Budget status: PASS\n"); }
+      const output = args[args.indexOf("--output-dir") + 1]!;
+      for (const variant of ["model-haiku", "model-sonnet"]) {
+        mkdirSync(join(output, "2026-12-18T00-00-00-000Z", variant), { recursive: true });
+        writeFileSync(join(output, "2026-12-18T00-00-00-000Z", variant, "results.jsonl"), results);
+      }
+      return finish(callback, null, "Experiment complete.\n");
+    });
+    const args = ["experiment", "run", "evals/experiments/t4-models.yaml"];
+    await runVallyCommand({ args, root, mode: "local" });
+
+    const run = await runVallyCommand({ args, root, mode: "local", liveOptIn: { confirmLive: true, maxAic: costCeiling } });
+
+    expect(run.exitCode).toBe(0);
+    expect(priced).toBe(join(root, "vally-results", "2026-12-18T00-00-00-000Z"));
+  });
+
+  it("applies no agent AIC budget to judge-only spend, and says so", async () => {
+    execFile.mockImplementation((_node, args: string[], _options, callback: ChildCallback) => {
+      if (String(args[0]).endsWith("eval-cost.cjs")) return finish(callback, null, "Budget status: UNKNOWN\n");
+      writeTrial(args);
+      return finish(callback, null, "Judged.\n");
+    });
+    writeFileSync(join(root, "judge.yaml"), "name: judge\nstimuli:\n  - name: one\n    prompt: Read the example.\n    graders:\n      - type: prompt\n        name: judge\n");
+    writeFileSync(join(root, "a.jsonl"), `${JSON.stringify({ type: "trial-result", stimulus: "one" })}\n`);
+    writeFileSync(join(root, "b.jsonl"), `${JSON.stringify({ type: "trial-result", stimulus: "one" })}\n`);
+    const liveOptIn = { confirmLive: true, maxAic: costCeiling };
+    for (const args of [
+      ["eval", "-e", "judge.yaml", "--executor", "mock"],
+      ["compare", "--baseline", "a.jsonl", "--treatment", "b.jsonl", "--judge-model", "claude-haiku-4.5"],
+    ]) {
+      await runVallyCommand({ args, root, mode: "local" });
+      execFile.mockClear();
+      const run = await runVallyCommand({ args, root, mode: "local", liveOptIn });
+      expect(run.exitCode, args.join(" ")).toBe(0);
+      expect(execFile, `${args[0]} must not be priced as agent AIC`).toHaveBeenCalledTimes(1);
+      expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/judge tokens only/);
+    }
   });
 });

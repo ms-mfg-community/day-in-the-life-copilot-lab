@@ -4,7 +4,7 @@ import {
   readdirSync, realpathSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -346,13 +346,21 @@ export function classifyVally(args: string[], mode: StudioMode, root: string, st
   const filter = tags.length ? parseTags(tags) : specs.filter;
   const details = specs.paths.filter((path) => existsSync(path)).map((path) => specDetails(path, filter));
   const judges = details.reduce((n, item) => n + item.judges, 0);
-  const judgeStimuli = details.reduce((n, item) => n + item.judgeStimuli, 0);
-  const runs = Number(flag(args, "--runs") ?? details[0]?.runs ?? 1);
-  const models = (flag(args, "--model") ?? "").split(",").filter(Boolean);
+  const cliRuns = flag(args, "--runs");
+  const cliModels = (flag(args, "--model") ?? "").split(",").filter(Boolean).length;
+  const runsFor = (detail?: { runs: number }): number => {
+    const value = Number(cliRuns ?? detail?.runs ?? 1);
+    return Number.isFinite(value) && value > 0 ? value : 1;
+  };
+  const modelsFor = (detail?: { models: string[] }): number => cliModels || detail?.models.length || 1;
   const stimuli = details.reduce((n, item) => n + item.stimuli, 0);
-  const modelCount = models.length || details[0]?.models.length || 1;
   const knownStimuli = specs.paths.some((path) => existsSync(path));
   const trialStimuli = knownStimuli ? stimuli : suite ? 0 : 1;
+  // Each spec runs its own stimuli with its own runs and models: sum them, never borrow the first spec's.
+  const trials = knownStimuli ? details.reduce((n, item) => n + item.stimuli * runsFor(item) * modelsFor(item), 0) : trialStimuli * runsFor() * modelsFor();
+  const evalJudgePasses = details.reduce((n, item) => n + item.judgeStimuli * runsFor(item) * modelsFor(item), 0);
+  const runs = Math.max(runsFor(), ...details.map((item) => runsFor(item)));
+  const modelCount = Math.max(modelsFor(), ...details.map((item) => modelsFor(item)));
   const billable = cmd === "compare" || (cmd === "experiment" && !args.includes("--dry-run")) ||
     (cmd === "eval" && (flag(args, "--executor", "--agent") !== "mock" || (judges > 0 && !args.includes("--skip-grade")))) ||
     (cmd === "grade" && judges > 0);
@@ -370,8 +378,8 @@ export function classifyVally(args: string[], mode: StudioMode, root: string, st
       }
     }
   }
-  const judgePasses = compare ? pairs * 2 : cmd === "grade" ? gradeJudgePasses(root, stdinFile, details) : cmd === "eval" && !args.includes("--skip-grade") ? judgeStimuli * runs * modelCount : 0;
-  return { billable, estimate: { stimuli: trialStimuli, runs: Number.isFinite(runs) && runs > 0 ? runs : 1, models: modelCount || 1, trials: trialStimuli * (Number.isFinite(runs) && runs > 0 ? runs : 1) * (modelCount || 1), judgePasses } };
+  const judgePasses = compare ? pairs * 2 : cmd === "grade" ? gradeJudgePasses(root, stdinFile, details) : cmd === "eval" && !args.includes("--skip-grade") ? evalJudgePasses : 0;
+  return { billable, estimate: { stimuli: trialStimuli, runs, models: modelCount, trials, judgePasses } };
 }
 
 const result = (exitCode: number, text: string, optIn = false): VallyResult => ({
@@ -381,8 +389,44 @@ const result = (exitCode: number, text: string, optIn = false): VallyResult => (
 function describeEstimate(estimate: VallyEstimate): string {
   const size = estimate.variants
     ? `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${estimate.variants} variants${estimate.models !== estimate.variants ? ` (${estimate.models} model runs)` : ""}`
-    : `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${estimate.models} models`;
+    : estimate.stimuli * estimate.runs * estimate.models === estimate.trials
+      ? `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${estimate.models} models`
+      : `${estimate.stimuli} stimuli across specs with their own runs and models`;
   return `${size} = ${estimate.trials} trials; judge passes: ${estimate.judgePasses}`;
+}
+
+/** Every file that decides what a billable command will do: consent covers the work, not just the command text. */
+function workFiles(cmd: string, args: string[], root: string, stdinFile?: string): string[] {
+  const files = new Set<string>();
+  const add = (path: string | undefined): void => { if (path && existsSync(path) && statSync(path).isFile()) files.add(path); };
+  const addSpec = (spec: string): void => { add(spec); add(join(dirname(spec), "eval.params.yaml")); };
+  add(join(root, ".vally.yaml"));
+  if (cmd === "eval" || cmd === "grade") specsFor(args, root).paths.forEach(addSpec);
+  const plan = cmd === "experiment" && args[2] && !args[2].startsWith("-") ? canonicalPath(root, args[2]) : undefined;
+  if (plan && existsSync(plan)) {
+    add(plan);
+    const evals = (readYaml(plan) as { evals?: unknown }).evals;
+    for (const entry of Array.isArray(evals) ? evals : []) if (typeof entry === "string") expand(root, resolve(dirname(plan), entry)).forEach(addSpec);
+  }
+  if (cmd === "compare") {
+    for (const value of [flag(args, "--baseline"), flag(args, "--treatment"), args[1]?.startsWith("-") ? undefined : args[1], ...flagValues(args, "-e", "--eval-spec")]) {
+      if (!value) continue;
+      const target = canonicalPath(root, value);
+      if (existsSync(target) && statSync(target).isDirectory()) walkFiles(root, target, () => true, DISCOVERY_EXCLUDED).forEach(add);
+      else add(target);
+    }
+  }
+  if (stdinFile) {
+    const input = canonicalPath(root, stdinFile);
+    add(existsSync(input) || !stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/") ? input : canonicalPath(SHIPPED_ROOT, stdinFile));
+  }
+  return [...files].sort();
+}
+
+function previewKey(args: string[], stdinFile: string | undefined, estimate: VallyEstimate, files: string[]): string {
+  const hash = createHash("sha256").update(JSON.stringify([args, stdinFile ?? null, estimate]));
+  for (const file of files) hash.update("\0").update(file).update("\0").update(readFileSync(file));
+  return hash.digest("hex");
 }
 
 /** Model ids listed under the registry's `models:` tiers; `default: auto` is not a model id. */
@@ -813,7 +857,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     const classification = classifyVally(args, mode, mode === "hosted" ? runRoot : root, request.stdinFile);
     if (classification.billable && mode === "hosted") return Promise.resolve(result(403, "Billable Vally commands are disabled in hosted Studio. Read the committed recording or run local Studio."));
     if (classification.billable) {
-      const key = JSON.stringify([args, request.stdinFile ?? null]);
+      const key = previewKey(args, request.stdinFile, classification.estimate, workFiles(cmd, args, root, request.stdinFile));
       const opted = request.liveOptIn?.confirmLive === true && Number.isFinite(request.liveOptIn.maxAic) && request.liveOptIn.maxAic > 0;
       if (!opted || PREVIEWS.get(root) !== key) {
         PREVIEWS.set(root, key);
@@ -918,6 +962,10 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
     if (request.stdinFile) env.EVALUATE_GRADER_INPUT = canonicalPath(root, request.stdinFile);
     env.GUARD_CONFIG = JSON.stringify({ forbiddenArgSubstrings: [{ toolName: "bash", substring: "git push" }], forbiddenWorkspaceSubstrings: ["guard-secret-sentinel"] });
   }
+  const output = canonicalPath(root, "vally-results");
+  mkdirSync(output, { recursive: true });
+  // Folders this run creates are its own results; anything already here belongs to earlier runs.
+  const before = new Set(readdirSync(output));
   const out = await new Promise<{ code: number; stdout: string; stderr: string }>((resolveRun) => {
     let stdinError: NodeJS.ErrnoException | undefined;
     const child = execFile(process.execPath, [entry, ...command], {
@@ -943,29 +991,36 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
   const stderr = shown(out.stderr);
   const blocks = `${stdout}${stderr ? `${stdout && !stdout.endsWith("\n") ? "\n" : ""}${stderr}` : ""}`
     .split(/\r?\n/).filter((line) => line !== "").map((text): TermBlock => ({ text, sim: false, tone: out.code && /error|fail|timed out|exceeded/i.test(text) ? "error" : undefined }));
-  const output = canonicalPath(root, "vally-results");
-  mkdirSync(output, { recursive: true });
+  const fresh = readdirSync(output).filter((name) => !before.has(name)).map((name) => join(output, name)).filter((path) => statSync(path).isDirectory()).sort();
+  const ownResults = fresh.map((dir) => join(dir, "results.jsonl")).find((file) => existsSync(file));
   const label = tool?.split("/").at(-1)?.replace(".cjs", "") ?? args[0] ?? "command";
   writeFileSync(join(output, `last-${label}.txt`), `${stdout}${stderr}`, "utf8");
-  if (args[0] === "eval") {
-    const latest = latestResults(output);
-    if (latest) cpSync(latest, join(output, "results.jsonl"));
-  }
+  if (args[0] === "eval" && ownResults) cpSync(ownResults, join(output, "results.jsonl"));
   if (args[0] === "grade" && stdout.trim()) writeFileSync(join(output, "grade-results.jsonl"), stdout, "utf8");
   let exitCode = out.code;
   if (billable && opt) {
-    const cost = join(SHIPPED_ROOT, "evals/graders/eval-cost.cjs");
-    const target = args[0] === "eval" ? latestResults(output) ?? output : output;
-    const priced = await new Promise<{ text: string; code: number }>((resolveCost) => {
-      execFile(process.execPath, [cost, target, "--max-aic", String(opt.maxAic)], { cwd: root, env: {}, timeout: FREE_TIMEOUT, maxBuffer: MAX_BUFFER }, (error, stdout, stderr) => {
-        const failure = error as (Error & { code?: number | string }) | null;
-        const code = failure ? (typeof failure.code === "number" ? failure.code : 1) : 0;
-        resolveCost({ text: `${stdout}${stderr}${failure ? `\nBudget command exit: ${code}` : ""}`, code });
+    // The agent AIC budget prices agent trials only: a live eval or a live experiment. Mock evals with
+    // a judge, judge re-grades and compare spend judge tokens, which Vally reports outside agent AIC.
+    const agentRun = (args[0] === "eval" && flag(args, "--executor", "--agent") !== "mock") || args[0] === "experiment";
+    const target = !agentRun ? undefined : args[0] === "eval" ? ownResults : fresh.find((dir) => latestResults(dir) !== undefined);
+    if (!agentRun) {
+      blocks.push({ text: "Agent AIC budget not applied: this command spends judge tokens only, which Vally reports outside agent AIC. The judge-pass count you confirmed is its size.", sim: false, tone: "dim" });
+    } else if (!target) {
+      blocks.push({ text: "Budget status: UNKNOWN. This run wrote no results folder of its own, so it was not priced from an earlier run.", sim: false, tone: "error" });
+      if (out.code === 0) exitCode = 2;
+    } else {
+      const cost = join(SHIPPED_ROOT, "evals/graders/eval-cost.cjs");
+      const priced = await new Promise<{ text: string; code: number }>((resolveCost) => {
+        execFile(process.execPath, [cost, target, "--max-aic", String(opt.maxAic)], { cwd: root, env: {}, timeout: FREE_TIMEOUT, maxBuffer: MAX_BUFFER }, (error, stdout, stderr) => {
+          const failure = error as (Error & { code?: number | string }) | null;
+          const code = failure ? (typeof failure.code === "number" ? failure.code : 1) : 0;
+          resolveCost({ text: `${stdout}${stderr}${failure ? `\nBudget command exit: ${code}` : ""}`, code });
+        });
       });
-    });
-    blocks.push({ text: shown(priced.text), sim: false, ...(priced.code ? { tone: "error" as const } : {}) });
-    // A run over the approved budget (FAIL) or one that cannot be priced (UNKNOWN) is not a success.
-    if (out.code === 0 && priced.code !== 0) exitCode = priced.code;
+      blocks.push({ text: shown(priced.text), sim: false, ...(priced.code ? { tone: "error" as const } : {}) });
+      // A run over the approved budget (FAIL) or one that cannot be priced (UNKNOWN) is not a success.
+      if (out.code === 0 && priced.code !== 0) exitCode = priced.code;
+    }
   }
   blocks.push({ text: `exit code ${exitCode}`, sim: false, tone: exitCode ? "error" : "dim" });
   return { blocks, exitCode, billable };

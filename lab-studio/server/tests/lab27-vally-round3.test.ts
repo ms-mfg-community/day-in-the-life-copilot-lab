@@ -78,6 +78,15 @@ describe("Lab 27 Vally round three: fail-closed consent and confinement", () => 
     expect(classifyVally(args, "hosted", SHIPPED_ROOT).estimate.trials).toBe(30);
   });
 
+  it("counts every spec's own runs and models, not the first spec's", () => {
+    writeWorkspaceFile("evals/one.yaml", "name: one\nstimuli:\n  - name: a\n    prompt: Read the file.\n");
+    const many = Array.from({ length: 5 }, (_, index) => `  - name: s${index}\n    prompt: Read the file.\n`).join("");
+    writeWorkspaceFile("evals/many.yaml", `name: many\ndefaults:\n  runs: 10\nstimuli:\n${many}`);
+    const estimate = classifyVally(["eval", "-e", "evals/one.yaml", "-e", "evals/many.yaml"], "local", SANDBOX_DIR).estimate;
+    expect(estimate).toMatchObject({ stimuli: 6, trials: 51 });
+    expect(classifyVally(["eval", "-e", "evals/one.yaml", "-e", "evals/many.yaml", "--runs", "2"], "local", SANDBOX_DIR).estimate).toMatchObject({ stimuli: 6, runs: 2, trials: 12 });
+  });
+
   it("confines a learner grader that Vally discovers by --tag or by project discovery", async () => {
     // Outside the confined VM the module's top level sees Node's process object and reports it.
     const probe = `export function gradeIssuedToolCalls(trajectory, config) {

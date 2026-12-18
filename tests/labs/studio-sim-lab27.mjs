@@ -1304,7 +1304,8 @@ test('lab27.compare.signedOutShowsFrozenDeltasAdoptionAndHostedBoundary', async 
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
   const bench = watchBench(page);
   const frame = sim(page);
-  assert.match(await frame.innerText(), /Real recording: nothing runs now/);
+  assert.match(await frame.innerText(), /Recorded results: nothing runs now/);
+  assert.doesNotMatch(await frame.innerText(), /Real recording/);
   assert.match(await frame.innerText(), /pass rate: passing trials out of all trials/i);
   assert.match(await frame.innerText(), /any-pass \(pass@K\): a case counts if at least one of its K repeats passed/i);
   assert.match(await frame.innerText(), /all-pass \(pass\^K\): a case counts if all K repeats passed/i);
