@@ -1202,6 +1202,41 @@ test('lab27.compare.signedOutShowsFrozenDeltasAdoptionAndHostedBoundary', async 
   await shot(page, 'lab27-compare-frozen.png');
 });
 
+test('lab27.compare.previews trial and judge counts before sending explicit consent', async (t) => {
+  if (benchOnly(t)) return;
+  const approval = { confirmLive: true, maxAic: 2.5 };
+  const estimate = { stimuli: 2, runs: 3, models: 1, trials: 6, judgePasses: 3 };
+  const requests = [];
+  // Never send a billable request to the server, including on an assertion failure.
+  await context.route('**/api/terminal', async (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    await route.fulfill({ json: body.liveOptIn
+      ? { blocks: [{ text: 'Budget status: PASS' }], exitCode: 0 }
+      : { blocks: [{ text: 'Explicit opt-in required' }], estimate, optIn: true, exitCode: 403 } });
+  });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  const confirm = page.getByRole('button', { name: 'Confirm live opt-in' });
+  await confirm.waitFor();
+  assert.equal(await confirm.isDisabled(), true);
+  assert.deepEqual(requests, []);
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill(String(estimate.runs));
+  await page.getByRole('spinbutton', { name: 'Agent AIC ceiling' }).fill(String(approval.maxAic));
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('claude-sonnet-5');
+  await page.getByRole('button', { name: 'Preview live cost' }).click();
+  await page.getByText('2 stimuli × 3 runs × 1 models = 6 trials; judge passes: 3. Agent AIC ceiling: 2.5. Judge usage is excluded.', { exact: true }).waitFor();
+  assert.equal(requests.length, 1);
+  assert.equal(Object.hasOwn(requests[0], 'liveOptIn'), false);
+
+  await confirm.click();
+
+  await page.getByText('Budget status: PASS', { exact: true }).waitFor();
+  assert.deepEqual(requests, [
+    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
+    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell', liveOptIn: approval },
+  ]);
+});
+
 test('lab27.compare.benchRegradesTheFrozenVariantAndVerifyPasses', async (t) => {
   if (benchOnly(t)) return;
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
@@ -1209,7 +1244,7 @@ test('lab27.compare.benchRegradesTheFrozenVariantAndVerifyPasses', async (t) => 
   const cmd = page.locator('.manual .snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
   assert.equal(await cmd.count(), 1);
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
-  const response = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('evals/comparisons/t4-models/eval.yaml'), { timeout: 60_000 });
+  const response = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('evals/comparisons/t4-models/eval.yaml'), { timeout: 150_000 });
   await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
   const graded = await (await response).json();
   assert.equal(graded.exitCode, 0, graded.blocks.map((block) => block.text).join('\n'));

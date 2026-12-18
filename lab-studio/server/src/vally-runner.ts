@@ -5,6 +5,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { TermBlock } from "./sim-terminal.js";
@@ -24,9 +25,12 @@ const MAX_BUFFER = 512 * 1024;
 // A grade emits every trajectory as JSONL: the frozen T4 variant alone is over 512 KiB.
 // Keep the ordinary cap; grade gets a separate, still bounded 2 MiB stdout/stderr allowance.
 const GRADE_MAX_BUFFER = 2 * 1024 * 1024;
+// Re-grading a frozen variant runs two program graders per trajectory: 15 trajectories took
+// about 20 s on a Windows host and over 30 s under load. Grade gets a bounded 2-minute allowance.
+const GRADE_TIMEOUT = 120_000;
 const MAX_RUNS = 10;
 const MAX_WORKERS = 16;
-export const VALLY_LIMITS = { freeTimeout: FREE_TIMEOUT, liveTimeout: LIVE_TIMEOUT, maxBuffer: MAX_BUFFER };
+export const VALLY_LIMITS = { freeTimeout: FREE_TIMEOUT, liveTimeout: LIVE_TIMEOUT, maxBuffer: MAX_BUFFER, gradeTimeout: GRADE_TIMEOUT, gradeMaxBuffer: GRADE_MAX_BUFFER };
 const NODE_SCRIPTS = new Set(["evals/guards/hooks/pre-tool-guard.cjs", "evals/graders/guarded-commands.cjs", "evals/graders/eval-cost.cjs", "evals/graders/self-check.cjs"]);
 const COMPARISON_SPECS = new Set(["evals/comparisons/t4-models/eval.yaml", "evals/comparisons/t5-agent/eval.yaml", "evals/comparisons/t6-skill/eval.yaml"]);
 const COMPARISON_GRADERS = ["lib.cjs", "outcome.cjs", "tool-calls-issued.cjs"];
@@ -44,12 +48,23 @@ const flags: Record<string, Set<string>> = {
 };
 const paths = new Set(["-e", "--eval-spec", "--workspace", "--run-dir", "--artifact-dir", "--diff-file", "--assets-dir", "--output-dir", "--baseline", "--treatment", "--eval-filter"]);
 const bools = new Set(["--strict", "--verbose", "--require-pass", "--skip-grade", "--skip-validate", "--junit", "--fail-on-regression", "--dry-run"]);
+// Vally 0.21.0's built-in grader types that never call a model: BUILTIN_CONFIG_SCHEMAS minus
+// BUILTIN_LLM_GRADER_TYPES (prompt, panel). Fail closed: any other type, including a
+// `${PARAM}` placeholder or a plugin grader, counts as a judge. A test pins this list to the installed Vally.
+export const FREE_GRADER_TYPES: ReadonlySet<string> = new Set([
+  "assistant-contains-tool-output", "completed", "custom-metrics", "diff-contains", "diff-empty", "diff-not-contains",
+  "error-count", "exit-success", "file-contains", "file-exists", "file-matches", "file-not-contains", "file-not-exists",
+  "file-not-matches", "loop-outcome", "max-repeat", "output-contains", "output-matches", "output-not-contains",
+  "output-not-matches", "program", "run-command", "skill-invocation", "step-count", "system-event", "token-budget",
+  "tool-call-count", "tool-calls", "transcript-contains", "transcript-matches", "transcript-not-contains",
+  "transcript-not-matches", "turn-count", "wall-time",
+]);
 
 export type StudioMode = "local" | "hosted";
 export interface LiveOptIn { confirmLive: boolean; maxAic: number }
 export interface VallyRequest { args: string[]; stdinFile?: string; liveOptIn?: LiveOptIn; mode?: StudioMode; root: string }
 export interface VallyResult { blocks: TermBlock[]; exitCode: number; billable?: boolean; optIn?: boolean; estimate?: VallyEstimate }
-export interface VallyEstimate { stimuli: number; runs: number; models: number; trials: number; judgePasses: number }
+export interface VallyEstimate { stimuli: number; runs: number; models: number; trials: number; judgePasses: number; variants?: number }
 
 export function studioMode(env: NodeJS.ProcessEnv = process.env): StudioMode {
   if (env.LAB_STUDIO_MODE === "local" || env.LAB_STUDIO_MODE === "hosted") return env.LAB_STUDIO_MODE;
@@ -200,15 +215,31 @@ function walk(value: unknown, visit: (node: Record<string, unknown>) => void): v
   Object.values(item).forEach((child) => walk(child, visit));
 }
 
+function isFreeGrader(grader: unknown): boolean {
+  const type = grader && typeof grader === "object" ? (grader as { type?: unknown }).type : undefined;
+  return typeof type === "string" && FREE_GRADER_TYPES.has(type);
+}
+
+/** Graders that may call a model, wherever a `graders` list appears under `value`. */
+function judgesIn(value: unknown): number {
+  let count = 0;
+  walk(value, (node) => {
+    if (Array.isArray(node.graders)) count += node.graders.filter((grader) => !isFreeGrader(grader)).length;
+  });
+  return count;
+}
+
 function specDetails(spec: string, filter: TagFilter): { judges: number; judgeStimuli: number; stimuli: number; runs: number; models: string[]; byStimulus: Map<string, number> } {
   const data = readYaml(spec);
   const stimuli = Array.isArray(data.stimuli) ? data.stimuli.filter((item) => matchesTags(data.tags, (item as { tags?: unknown }).tags, filter)) : [];
+  // Graders declared outside the stimuli list apply to every selected stimulus.
+  const shared = judgesIn({ ...data, stimuli: undefined });
   let judges = 0;
   let judgeStimuli = 0;
   const byStimulus = new Map<string, number>();
   for (const stimulus of stimuli) {
-    const item = stimulus as { name?: string; graders?: { type?: string }[] };
-    const inStimulus = (item.graders ?? []).filter((grader) => grader.type === "prompt" || grader.type === "panel").length;
+    const item = stimulus as { name?: string };
+    const inStimulus = judgesIn(stimulus) + shared;
     if (item.name) byStimulus.set(item.name, inStimulus);
     judges += inStimulus;
     if (inStimulus) judgeStimuli += inStimulus;
@@ -256,8 +287,46 @@ function gradeJudgePasses(root: string, stdinFile: string | undefined, details: 
   }, 0);
 }
 
+/** A live experiment runs every selected variant: stimuli × runs × models for each one. */
+function experimentEstimate(args: string[], root: string): VallyEstimate | undefined {
+  const value = args[2];
+  if (!value || value.startsWith("-")) return undefined;
+  const file = canonicalPath(root, value);
+  if (!existsSync(file)) return undefined;
+  type Overrides = { overrides?: { runs?: unknown; model?: unknown } };
+  const plan = readYaml(file) as { evals?: unknown; variants?: Record<string, Overrides> } & Overrides;
+  const only = flag(args, "--variant");
+  const variants = Object.entries(plan.variants ?? {}).filter(([name]) => !only || name === only);
+  const evals = (Array.isArray(plan.evals) ? plan.evals : []).filter((entry): entry is string => typeof entry === "string");
+  const details = evals.flatMap((entry) => expand(root, resolve(dirname(file), entry))).filter((path) => existsSync(path)).map((path) => specDetails(path, emptyFilter()));
+  const stimuli = details.reduce((n, item) => n + item.stimuli, 0);
+  const judges = details.reduce((n, item) => n + item.judgeStimuli, 0);
+  const cliRuns = Number(flag(args, "--runs") ?? 0);
+  const cliModels = (flag(args, "--model") ?? "").split(",").filter(Boolean).length;
+  let trials = 0;
+  let judgePasses = 0;
+  let runs = 1;
+  let models = 0;
+  const entries: [string, Overrides][] = variants.length ? variants : [["plan", {}]];
+  for (const [, variant] of entries) {
+    // A consent preview must never understate the work, so take the largest run count on offer.
+    const variantRuns = Math.max(1, cliRuns, Number(variant.overrides?.runs ?? 0), Number(plan.overrides?.runs ?? 0), details[0]?.runs ?? 1);
+    const model = variant.overrides?.model ?? plan.overrides?.model;
+    const variantModels = Math.max(1, cliModels, Array.isArray(model) ? model.length : 1);
+    trials += stimuli * variantRuns * variantModels;
+    judgePasses += judges * variantRuns * variantModels;
+    runs = Math.max(runs, variantRuns);
+    models += variantModels;
+  }
+  return { stimuli, runs, models, trials, judgePasses, variants: Math.max(1, variants.length) };
+}
+
 export function classifyVally(args: string[], mode: StudioMode, root: string, stdinFile?: string): { billable: boolean; estimate: VallyEstimate } {
   const cmd = args[0] ?? "";
+  if (cmd === "experiment") {
+    const plan = experimentEstimate(args, root);
+    if (plan) return { billable: !args.includes("--dry-run"), estimate: plan };
+  }
   const suite = flag(args, "--suite");
   const tags = flagValues(args, "--tag");
   const specs = cmd === "eval" || cmd === "grade" ? specsFor(args, root) : { paths: [], filter: emptyFilter() };
@@ -295,6 +364,31 @@ export function classifyVally(args: string[], mode: StudioMode, root: string, st
 const result = (exitCode: number, text: string, optIn = false): VallyResult => ({
   exitCode, optIn, blocks: [{ text, tone: exitCode ? "error" : "normal", sim: false }],
 });
+
+function describeEstimate(estimate: VallyEstimate): string {
+  const size = estimate.variants
+    ? `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${estimate.variants} variants${estimate.models !== estimate.variants ? ` (${estimate.models} model runs)` : ""}`
+    : `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${estimate.models} models`;
+  return `${size} = ${estimate.trials} trials; judge passes: ${estimate.judgePasses}`;
+}
+
+/** Model ids listed under the registry's `models:` tiers; `default: auto` is not a model id. */
+function registryModels(): Set<string> {
+  const registry = yaml.parse(readFileSync(resolve(SHIPPED_ROOT, "../../../docs/_meta/registry.yaml"), "utf8")) as { models?: Record<string, unknown> } | null;
+  const ids = new Set<string>();
+  for (const tier of Object.values(registry?.models ?? {})) {
+    if (Array.isArray(tier)) for (const id of tier) if (typeof id === "string") ids.add(id);
+  }
+  return ids;
+}
+
+/** Any `plugins` entry in the learner's project config: Studio never loads Vally plugins. */
+function declaresPlugins(root: string): boolean {
+  let plugins: unknown;
+  try { plugins = readYaml(join(root, ".vally.yaml")).plugins; } catch { return false; }
+  if (plugins === undefined || plugins === null) return false;
+  return !(typeof plugins === "object" && Object.keys(plugins).length === 0);
+}
 
 function validate(args: string[]): string | undefined {
   const cmd = args[0] ?? "";
@@ -356,6 +450,9 @@ function validateSpecPaths(root: string, spec: string): void {
         canonicalPath(root, value);
       }
       if (key === "skills" && Array.isArray(value)) for (const entry of value) if (typeof entry === "string") canonicalPath(root, resolve(dirname(spec), entry));
+      if (key === "assets" || key === "artifact_dir" || key === "diff_file") {
+        for (const entry of Array.isArray(value) ? value : [value]) if (typeof entry === "string") canonicalPath(root, resolve(dirname(spec), entry));
+      }
     }
   });
 }
@@ -429,8 +526,9 @@ function copyComparisonProject(root: string): void {
   }
 }
 
-function copyHostedFixture(root: string): { cwd: string; copy: string } {
-  const copy = mkdtempSync(join(root, ".vally-hosted-"));
+function copyHostedFixture(): { cwd: string; copy: string } {
+  // Outside the learner sandbox: the sandbox file APIs must never reach the shipped graders mid-run.
+  const copy = mkdtempSync(join(tmpdir(), "lab27-vally-hosted-"));
   const project = copyStaticProject(copy);
   return { cwd: project, copy };
 }
@@ -494,7 +592,7 @@ function confinedSpecs(args: string[], root: string): { args: string[]; cleanup:
   if (cmd !== "eval" && cmd !== "grade") return { args, cleanup: [] };
   const explicit = specValues(args);
   const suite = flag(args, "--suite");
-  const selected = explicit.length ? explicit : suite ? specsFor(args, root).paths : [];
+  const selected = explicit.length ? explicit : cmd === "eval" ? specsFor(args, root).paths : [];
   const cleanup: string[] = [];
   const replacements = new Map<string, string>();
   for (const selectedPath of selected) {
@@ -544,13 +642,21 @@ function confinedSpecs(args: string[], root: string): { args: string[]; cleanup:
       if (token.includes("=")) mapped[index] = `${token.split("=")[0]}=${replacement}`;
       else mapped[index + 1] = replacement;
     }
-  } else if (suite) {
-    const suiteIndex = args.indexOf("--suite");
-    if (suiteIndex >= 0) mapped.splice(suiteIndex, 2);
-    const config = readYaml(join(root, ".vally.yaml"));
-    const entry = ((config.suites ?? {}) as Record<string, { filter?: Record<string, string> }>)[suite];
+  } else {
+    // --suite, --tag or project discovery: hand Vally the same specs explicitly, so each
+    // confined copy replaces its original instead of Vally discovering the unconfined one.
+    for (let index = mapped.length - 1; index >= 0; index--) {
+      const token = mapped[index] ?? "";
+      if (token === "--suite") mapped.splice(index, 2);
+      else if (token.startsWith("--suite=")) mapped.splice(index, 1);
+    }
     for (const selectedPath of selected) mapped.push("-e", replacements.get(selectedPath) ?? selectedPath);
-    for (const [key, value] of Object.entries(entry?.filter ?? {})) mapped.push("--tag", `${key}=${value}`);
+    if (suite) {
+      const config = readYaml(join(root, ".vally.yaml"));
+      const filter = suiteFilter(((config.suites ?? {}) as Record<string, { filter?: unknown }>)[suite]?.filter);
+      for (const [key, values] of Object.entries(filter.include)) mapped.push("--tag", `${key}=${values.join(",")}`);
+      for (const [key, values] of Object.entries(filter.exclude)) mapped.push("--tag", `${key}!=${values.join(",")}`);
+    }
   }
   return { args: mapped, cleanup };
 }
@@ -604,7 +710,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
   try {
     if (cmd === "node") {
       const tool = args[1] ?? "";
-      if (mode === "hosted") ({ cwd: runRoot, copy: temp } = copyHostedFixture(root));
+      if (mode === "hosted") ({ cwd: runRoot, copy: temp } = copyHostedFixture());
       const script = join(mode === "hosted" ? runRoot : SHIPPED_ROOT, tool);
       if (tool.endsWith("eval-cost.cjs")) {
         const input = args[2] ?? "";
@@ -621,7 +727,10 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
       ACTIVE.add(root);
       return await execute([script, ...args.slice(2)], runRoot, root, request, false, undefined, tool);
     }
-    if (mode === "hosted") ({ cwd: runRoot, copy: temp } = copyHostedFixture(root));
+    if (mode === "local" && cmd !== "--version" && cmd !== "-V" && declaresPlugins(root)) {
+      return result(403, "Lab Studio never loads Vally plugins. Remove `plugins` from .vally.yaml and run again.");
+    }
+    if (mode === "hosted") ({ cwd: runRoot, copy: temp } = copyHostedFixture());
     const specs = specValues(args);
     const localComparisons = new Map<string, string>();
     for (const spec of specs) {
@@ -643,13 +752,13 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     const classification = classifyVally(args, mode, mode === "hosted" ? runRoot : root, request.stdinFile);
     if (classification.billable && mode === "hosted") return Promise.resolve(result(403, "Billable Vally commands are disabled in hosted Studio. Read the committed recording or run local Studio."));
     if (classification.billable && (!request.liveOptIn?.confirmLive || !Number.isFinite(request.liveOptIn.maxAic) || request.liveOptIn.maxAic <= 0)) {
-      return Promise.resolve({ ...result(403, "Explicit live opt-in is required. Confirm the trial and judge-pass counts and set a positive agent AIC ceiling. Judge usage is outside agent AIC.", true), billable: true, estimate: classification.estimate });
+      return Promise.resolve({ ...result(403, `Explicit live opt-in is required: ${describeEstimate(classification.estimate)}. Confirm these counts and set a positive agent AIC ceiling. Judge usage is outside agent AIC.`, true), billable: true, estimate: classification.estimate });
     }
-    if (classification.billable && (flag(args, "--model") || flag(args, "--judge-model") || flag(args, "--param")?.startsWith("MODEL="))) {
-      const registry = readFileSync(resolve(SHIPPED_ROOT, "../../../docs/_meta/registry.yaml"), "utf8");
-      const modelBlock = /(^models:[\s\S]*?)(?=^[a-z_]+:|\s*$)/m.exec(registry)?.[1] ?? "";
-      const raw = [flag(args, "--model"), flag(args, "--judge-model"), flag(args, "--param")?.replace(/^MODEL=/, "")].filter((value): value is string => Boolean(value)).flatMap((value) => value.split(","));
-      if (raw.some((model) => !modelBlock.includes(model))) return Promise.resolve(result(403, "Only registry model IDs may be used for live Studio runs."));
+    const requested = [flag(args, "--model"), flag(args, "--judge-model"), ...flagValues(args, "--param").filter((value) => value.startsWith("MODEL=")).map((value) => value.slice("MODEL=".length))]
+      .filter((value): value is string => Boolean(value)).flatMap((value) => value.split(",")).map((value) => value.trim());
+    if (classification.billable && requested.length) {
+      const models = registryModels();
+      if (requested.some((model) => !models.has(model))) return Promise.resolve(result(403, "Only registry model IDs may be used for live Studio runs."));
     }
     let mapped = pathArgs(args, root);
     if (localComparisons.size) mapped = replaceSpecArgs(mapped, new Map([...localComparisons].map(([spec, target]) => [canonicalPath(root, spec), target])));
@@ -718,6 +827,7 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
   const command = tool ? args.slice(1) : args;
   const env = envFor(root);
   const cap = args[0] === "grade" ? GRADE_MAX_BUFFER : MAX_BUFFER;
+  const timeout = billable ? LIVE_TIMEOUT : args[0] === "grade" ? GRADE_TIMEOUT : FREE_TIMEOUT;
   if (tool?.endsWith("pre-tool-guard.cjs")) env.EVALUATE_WORKSPACE = root;
   if (tool?.endsWith("guarded-commands.cjs")) {
     env.EVALUATE_WORKSPACE = root;
@@ -727,10 +837,10 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
   const out = await new Promise<{ code: number; stdout: string; stderr: string }>((resolveRun) => {
     let stdinError: NodeJS.ErrnoException | undefined;
     const child = execFile(process.execPath, [entry, ...command], {
-      cwd, env, timeout: billable ? LIVE_TIMEOUT : FREE_TIMEOUT, maxBuffer: cap,
+      cwd, env, timeout, maxBuffer: cap,
     }, (error, stdout, stderr) => {
       const e = error as (Error & { code?: number | string; killed?: boolean }) | null;
-      if (e?.killed || e?.code === "ETIMEDOUT") return resolveRun({ code: 124, stdout, stderr: "Vally timed out; retry with a smaller run." });
+      if (e?.killed || e?.code === "ETIMEDOUT") return resolveRun({ code: 124, stdout, stderr: `Vally timed out after ${timeout / 1000} s; retry with a smaller run.` });
       if (e?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return resolveRun({ code: 125, stdout, stderr: `Vally output exceeded the ${cap / 1024} KiB cap.` });
       if (!e && stdinError) return resolveRun({ code: 1, stdout, stderr: `Could not send Vally stdin: ${stdinError.code ?? stdinError.message}.` });
       resolveRun({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, stdout, stderr });
@@ -757,12 +867,16 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
   if (billable && opt) {
     const cost = join(SHIPPED_ROOT, "evals/graders/eval-cost.cjs");
     const target = args[0] === "eval" ? latestResults(output) ?? output : output;
-    const priced = await new Promise<string>((resolveCost) => {
+    const priced = await new Promise<{ text: string; code: number }>((resolveCost) => {
       execFile(process.execPath, [cost, target, "--max-aic", String(opt.maxAic)], { cwd: root, env: {}, timeout: FREE_TIMEOUT, maxBuffer: MAX_BUFFER }, (error, stdout, stderr) => {
-        resolveCost(`${stdout}${stderr}${error ? `\nBudget command exit: ${error.code ?? 1}` : ""}`);
+        const failure = error as (Error & { code?: number | string }) | null;
+        const code = failure ? (typeof failure.code === "number" ? failure.code : 1) : 0;
+        resolveCost({ text: `${stdout}${stderr}${failure ? `\nBudget command exit: ${code}` : ""}`, code });
       });
     });
-    blocks.push({ text: priced, sim: false });
+    blocks.push({ text: priced.text, sim: false, ...(priced.code ? { tone: "error" as const } : {}) });
+    // A run over the approved ceiling (FAIL) or one that cannot be priced (UNKNOWN) is not a success.
+    if (out.code === 0 && priced.code !== 0) return { blocks, exitCode: priced.code, billable };
   }
   return { blocks, exitCode: out.code, billable };
 }

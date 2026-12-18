@@ -19,6 +19,9 @@ import { canonicalPath, studioMode, type StudioMode } from "./vally-runner.js";
 import { SANDBOX_DIR } from "./sandbox.js";
 
 const LEARNER_CODE_TIMEOUT_MS = 2000;
+/** The learner-grader worker's own process boundary, below the vm layer: Node's permission model with no fs-write, child-process or worker grant, and an empty environment object (on Windows libuv re-adds only its fixed system variables, never a secret). */
+export const WORKER_NODE_FLAGS: readonly string[] = Object.freeze(["--permission"]);
+export const WORKER_ENV: Readonly<NodeJS.ProcessEnv> = Object.freeze({});
 
 export interface VerifyResult {
   pass: boolean;
@@ -56,7 +59,7 @@ process.stdout.write(result);
 
 export function runIssuedGraderCases(code: string, cases: IssuedCase[]): Promise<IssuedRun> {
   return new Promise((resolveRun) => {
-    const child = execFile(process.execPath, ["--permission", "-e", WORKER], { env: {}, timeout: 5_000, maxBuffer: 512 * 1024 }, (error, stdout, stderr) => {
+    const child = execFile(process.execPath, [...WORKER_NODE_FLAGS, "-e", WORKER], { env: { ...WORKER_ENV }, timeout: 5_000, maxBuffer: 512 * 1024 }, (error, stdout, stderr) => {
       if (error) {
         const message = `${stderr}${error.message}`;
         const timedOut = /ERR_SCRIPT_EXECUTION_TIMEOUT|Script execution timed out|ETIMEDOUT|timed out/i.test(message) || (error as { killed?: boolean }).killed === true;
@@ -140,8 +143,11 @@ async function runLab27Verify(id: string, mode: StudioMode): Promise<VerifyResul
     const latest = latestLab27Results();
     if (!latest.trials.length) return fail("No real trial-result records were found. Run `vally eval --suite pr-gate --executor mock` and inspect results.jsonl.");
     if (mode === "hosted") {
-      const red = commandHistory.some((entry) => entry.real && /^vally\s+eval\b/.test(entry.line) && entry.line.includes("--require-pass") && entry.exitCode === 1);
-      if (evalCommand.exitCode !== 1 || !red) return fail("Hosted: run the shipped mock eval without `--require-pass` (exit 0), then with it (exit 1).");
+      const runs = commandHistory.filter((entry) => entry.real === true && entry.mode === "shell" && /^vally\s+eval\b/.test(entry.line));
+      let redAt = -1;
+      runs.forEach((entry, index) => { if (entry.line.includes("--require-pass") && entry.exitCode === 1) redAt = index; });
+      const greenAt = runs.findIndex((entry) => !entry.line.includes("--require-pass") && entry.exitCode === 0);
+      if (evalCommand.exitCode !== 1 || redAt < 0 || greenAt < 0 || greenAt > redAt) return fail("Hosted: run the shipped mock eval without `--require-pass` (exit 0), then with it (exit 1).");
       return pass("Hosted: learner lint was green; the shipped real mock gate showed exit 0, then exit 1 with --require-pass.");
     }
     if (evalCommand.exitCode !== 0 || latest.trials.some((r) => r.gradeResult && (r.gradeResult as { passed?: boolean }).passed !== true)) return fail("The latest learner mock eval is red. Fix the spec or its staged mock fixture, rerun with `--require-pass`, then Verify again.");

@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetSandbox, SANDBOX_DIR, writeWorkspaceFile } from "../src/sandbox.js";
 import { commandHistory, recordVallyExit } from "../src/sim-terminal.js";
-import { classifyVally, runVallyCommand, SHIPPED_ROOT } from "../src/vally-runner.js";
+import { classifyVally, runVallyCommand, SHIPPED_ROOT, VALLY_LIMITS } from "../src/vally-runner.js";
 import { runVerify } from "../src/verify.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -34,7 +34,8 @@ function childRun(args: string[], stdinFile: string, mode: "local" | "hosted"): 
 const result = await runVallyCommand({ args: JSON.parse(process.argv[2]), stdinFile: process.argv[3], mode: process.argv[4], root: process.argv[1] });
 process.stdout.write(JSON.stringify({ exitCode: result.exitCode, text: result.blocks.map((block) => block.text).join("\\n") }));`;
   const child = spawnSync(process.execPath, ["--import", pathToFileURL(require.resolve("tsx")).href, "--input-type=module", "-e", script, SANDBOX_DIR, JSON.stringify(args), stdinFile, mode], {
-    cwd: resolve(here, ".."), encoding: "utf8", timeout: 30_000,
+    // Above the runner's own bounded grade allowance, so the runner, not this harness, decides a timeout.
+    cwd: resolve(here, ".."), encoding: "utf8", timeout: VALLY_LIMITS.gradeTimeout + 30_000,
     env: { ...process.env, VALLY_TELEMETRY_OPTOUT: "1", DO_NOT_TRACK: "1" },
   });
   return { status: child.status, stderr: child.stderr, ...(child.status === 0 && child.stdout ? { result: JSON.parse(child.stdout) } : {}) };
@@ -50,7 +51,7 @@ describe("Lab 27 Vally round-two regressions", () => {
     expect(result.exitCode).toBe(1);
     expect(result.text).toMatch(/missing\.yaml|ENOENT/i);
     expect(result.text).not.toMatch(/EPIPE|write EOF|Unhandled/i);
-  }, 30_000);
+  }, 180_000);
 
   it("re-grades the frozen T4 variant locally and Verify sees the real verdicts", async () => {
     const child = childRun(compareArgs, recording, "local");
@@ -65,7 +66,7 @@ describe("Lab 27 Vally round-two regressions", () => {
     expect(rows.every((row) => row.status === "success" && row.gradeResult && row.trajectory)).toBe(true);
     expect(rows.filter((row) => row.gradeResult.passed)).toHaveLength(12);
     expect(await runVerify("lab27/compare", "local")).toMatchObject({ pass: true });
-  }, 90_000);
+  }, 180_000);
 
   it("re-grades the frozen T4 variant hosted without hitting the output cap or touching learner files", async () => {
     const result = await runVallyCommand({ args: compareArgs, stdinFile: recording, mode: "hosted", root: SANDBOX_DIR });
@@ -77,7 +78,7 @@ describe("Lab 27 Vally round-two regressions", () => {
     expect(createHash("sha256").update(readFileSync(join(SANDBOX_DIR, recording))).digest("hex"))
       .toBe(createHash("sha256").update(readFileSync(join(SHIPPED_ROOT, recording))).digest("hex"));
     expect(await runVerify("lab27/compare", "hosted")).toMatchObject({ pass: true });
-  }, 90_000);
+  }, 180_000);
 
   it("matches Vally's comma-list and exclusion tags instead of treating them as literal values", () => {
     shipJudge();
