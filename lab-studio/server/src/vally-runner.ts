@@ -91,18 +91,18 @@ function expand(root: string, pattern: string): string[] {
   return current.filter((p) => existsSync(p)).map((p) => canonicalPath(root, p));
 }
 
-function specsFor(args: string[], root: string): { paths: string[]; names: string[] } {
+function specsFor(args: string[], root: string): { paths: string[]; filter: Record<string, string> } {
   const explicit = specValues(args);
-  if (explicit.length) return { paths: explicit.flatMap((path) => expand(root, path)), names: [] };
+  if (explicit.length) return { paths: explicit.flatMap((path) => expand(root, path)), filter: {} };
   const suite = flag(args, "--suite");
   if (suite) {
     const config = readYaml(join(root, ".vally.yaml"));
-    const suites = (config.suites ?? {}) as Record<string, { evals?: string[] }>;
+    const suites = (config.suites ?? {}) as Record<string, { evals?: string[]; filter?: Record<string, string> }>;
     const entry = suites[suite];
-    if (!entry) return { paths: [], names: [] };
-    return { paths: (entry.evals ?? []).flatMap((p) => expand(root, p)), names: [] };
+    if (!entry) return { paths: [], filter: {} };
+    return { paths: (entry.evals ?? []).flatMap((p) => expand(root, p)), filter: entry.filter ?? {} };
   }
-  return { paths: [], names: [] };
+  return { paths: [], filter: {} };
 }
 
 function walk(value: unknown, visit: (node: Record<string, unknown>) => void): void {
@@ -113,13 +113,23 @@ function walk(value: unknown, visit: (node: Record<string, unknown>) => void): v
   Object.values(item).forEach((child) => walk(child, visit));
 }
 
-function specDetails(spec: string): { judges: number; stimuli: number; runs: number; models: string[] } {
+function specDetails(spec: string, filter: Record<string, string>): { judges: number; judgeStimuli: number; stimuli: number; runs: number; models: string[] } {
   const data = readYaml(spec);
+  const stimuli = Array.isArray(data.stimuli) ? data.stimuli.filter((item) => {
+    const tags = (item as { tags?: Record<string, string> }).tags ?? {};
+    return Object.entries(filter).every(([key, value]) => tags[key] === value);
+  }) : [];
   let judges = 0;
-  walk(data, (item) => { if (item.type === "prompt" || item.type === "panel") judges++; });
+  let judgeStimuli = 0;
+  for (const stimulus of stimuli) {
+    let inStimulus = 0;
+    walk(stimulus, (item) => { if (item.type === "prompt" || item.type === "panel") inStimulus++; });
+    judges += inStimulus;
+    judgeStimuli += inStimulus;
+  }
   const defaults = (data.defaults ?? {}) as { runs?: number; model?: string | string[] };
   const rawModels = defaults.model ?? "";
-  return { judges, stimuli: Array.isArray(data.stimuli) ? data.stimuli.length : 0, runs: Number(defaults.runs ?? 1), models: Array.isArray(rawModels) ? rawModels : String(rawModels).split(",").filter(Boolean) };
+  return { judges, judgeStimuli, stimuli: stimuli.length, runs: Number(defaults.runs ?? 1), models: Array.isArray(rawModels) ? rawModels : String(rawModels).split(",").filter(Boolean) };
 }
 
 function flag(args: string[], ...names: string[]): string | undefined {
@@ -143,12 +153,33 @@ function specValues(args: string[]): string[] {
   return values;
 }
 
-export function classifyVally(args: string[], mode: StudioMode, root: string): { billable: boolean; estimate: VallyEstimate } {
+function trialCount(root: string, value: string): number {
+  const target = canonicalPath(root, value);
+  if (!existsSync(target)) return 0;
+  if (statSync(target).isFile()) return readFileSync(target, "utf8").split(/\r?\n/).filter((line) => {
+    try { return (JSON.parse(line) as { type?: string }).type === "trial-result"; } catch { return false; }
+  }).length;
+  const files = readdirSync(target, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(target, entry.name);
+    return entry.isDirectory() && existsSync(join(path, "results.jsonl")) ? [join(path, "results.jsonl")] : entry.name === "results.jsonl" ? [path] : [];
+  });
+  return files.reduce((sum, file) => sum + trialCount(root, file), 0);
+}
+
+export function classifyVally(args: string[], mode: StudioMode, root: string, stdinFile?: string): { billable: boolean; estimate: VallyEstimate } {
   const cmd = args[0] ?? "";
   const suite = flag(args, "--suite");
-  const specs = specsFor(args, root).paths;
-  const details = specs.filter((path) => existsSync(path)).map(specDetails);
+  const specs = specsFor(args, root);
+  const filter = { ...specs.filter };
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--tag" && args[i + 1]?.includes("=")) {
+      const [key, value] = (args[i + 1] ?? "").split("=");
+      if (key && value) filter[key] = value;
+    }
+  }
+  const details = specs.paths.filter((path) => existsSync(path)).map((path) => specDetails(path, filter));
   const judges = details.reduce((n, item) => n + item.judges, 0);
+  const judgeStimuli = details.reduce((n, item) => n + item.judgeStimuli, 0);
   const runs = Number(flag(args, "--runs") ?? details[0]?.runs ?? 1);
   const models = (flag(args, "--model") ?? "").split(",").filter(Boolean);
   const stimuli = details.reduce((n, item) => n + item.stimuli, 0);
@@ -157,7 +188,22 @@ export function classifyVally(args: string[], mode: StudioMode, root: string): {
     (cmd === "eval" && !["mock"].includes(flag(args, "--executor", "--agent") ?? "") || (cmd === "eval" && judges > 0 && !args.includes("--skip-grade"))) ||
     (cmd === "grade" && judges > 0);
   const compare = cmd === "compare";
-  const judgePasses = compare ? stimuli * 2 : cmd === "grade" || cmd === "eval" ? stimuli * runs * modelCount * (judges || 0) : 0;
+  const inputCount = cmd === "grade" && stdinFile && existsSync(canonicalPath(root, stdinFile))
+    ? readFileSync(canonicalPath(root, stdinFile), "utf8").split(/\r?\n/).filter((line) => line.trim() !== "").length : 0;
+  let pairs = stimuli || 1;
+  if (compare) {
+    const baseline = flag(args, "--baseline");
+    const treatment = flag(args, "--treatment");
+    if (baseline && treatment) pairs = Math.min(trialCount(root, baseline), trialCount(root, treatment)) || pairs;
+    else if (args[1] && !args[1].startsWith("-")) {
+      const directory = canonicalPath(root, args[1]);
+      if (existsSync(directory) && statSync(directory).isDirectory()) {
+        const counts = readdirSync(directory, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => trialCount(root, join(directory, entry.name)));
+        if (counts.length >= 2) pairs = Math.min(...counts.filter((count) => count > 0)) || pairs;
+      }
+    }
+  }
+  const judgePasses = compare ? pairs * 2 : cmd === "grade" ? (inputCount || stimuli) * (judges || 0) : cmd === "eval" ? judgeStimuli * runs * modelCount : 0;
   return { billable, estimate: { stimuli: stimuli || (suite ? 0 : 1), runs: Number.isFinite(runs) && runs > 0 ? runs : 1, models: modelCount || 1, trials: (stimuli || (suite ? 0 : 1)) * (Number.isFinite(runs) && runs > 0 ? runs : 1) * (modelCount || 1), judgePasses } };
 }
 
@@ -171,6 +217,7 @@ function validate(args: string[]): string | undefined {
   if (cmd === "--version" || cmd === "-V") return args.length === 1 ? undefined : "Version takes no flags.";
   if (!flags[cmd]) return `Unsupported Vally command: ${cmd || "(none)"}.`;
   if (cmd === "experiment" && args[1] !== "run") return "Use vally experiment run --dry-run (live runs require opt-in).";
+  if (cmd === "experiment" && !args[2]) return "Provide an experiment file for vally experiment run.";
   if (cmd === "eval" && flag(args, "--suite") && flag(args, "-e", "--eval-spec")) return "--suite cannot be combined with --eval-spec.";
   for (let i = 1; i < args.length; i++) {
     const token = args[i] ?? "";
@@ -189,12 +236,28 @@ function validate(args: string[]): string | undefined {
     if (key === "--executor" || key === "--agent") {
       if (!["mock", "copilot-sdk", "copilot"].includes(value)) return "Unsupported Vally executor; use mock or copilot-sdk.";
     }
+    if (key === "--param" && /^(RUN_DIR|EVALS_DIR|AGENTS_DIR)=/.test(value)) {
+      const path = value.slice(value.indexOf("=") + 1);
+      if (isAbsolute(path) || path.split(/[\\/]/).some((part) => part === "..")) return "Vally path parameters must stay inside the sandbox.";
+    }
   }
   return undefined;
 }
 
 function validateSpecPaths(root: string, spec: string): void {
-  const data = readYaml(spec);
+  let data: Record<string, unknown>;
+  try { data = readYaml(spec); }
+  catch {
+    const raw = readFileSync(spec, "utf8");
+    for (const match of raw.matchAll(/(?:^|\n)\s*(?:-\s*)?(src|dest|skills|assets|artifact_dir|diff_file):\s*["']?([^"'\s#]+)/g)) {
+      const key = match[1] ?? "";
+      const value = match[2] ?? "";
+      if (key === "src" || key === "skills" || key === "assets" || key === "artifact_dir" || key === "diff_file") canonicalPath(root, resolve(dirname(spec), value));
+      else if (isAbsolute(value) || value.split(/[\\/]/).includes("..")) throw new Error("Path escapes the sandbox.");
+      else canonicalPath(root, value);
+    }
+    return;
+  }
   walk(data, (item) => {
     for (const key of ["src", "dest", "skills", "assets", "artifact_dir", "diff_file"]) {
       const value = item[key];
@@ -210,6 +273,10 @@ function validateSpecPaths(root: string, spec: string): void {
 
 function pathArgs(args: string[], root: string): string[] {
   const out = [...args];
+  const cmd = args[0] ?? "";
+  const positional = cmd === "experiment" ? 2 : cmd === "compare" || cmd === "lint" ? 1 : -1;
+  const value = positional >= 0 ? args[positional] : undefined;
+  if (value && !value.startsWith("-")) out[positional] = canonicalPath(root, value);
   for (let i = 0; i < args.length; i++) {
     const token = args[i] ?? "";
     const [key, inline] = token.split("=");
@@ -404,7 +471,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
       if (selected.length === 0 && cmd === "eval" && !flag(args, "--suite") && !specs.length) return Promise.resolve(result(403, "Hosted mode requires a shipped spec or suite."));
       if (selected.some((p) => !p.startsWith(runRoot + sep) || !existsSync(p))) return Promise.resolve(result(403, "Hosted mode runs only shipped static-grader specs."));
     }
-    const classification = classifyVally(args, mode, mode === "hosted" ? runRoot : root);
+    const classification = classifyVally(args, mode, mode === "hosted" ? runRoot : root, request.stdinFile);
     if (classification.billable && mode === "hosted") return Promise.resolve(result(403, "Billable Vally commands are disabled in hosted Studio. Read the committed recording or run local Studio."));
     if (classification.billable && (!request.liveOptIn?.confirmLive || !Number.isFinite(request.liveOptIn.maxAic) || request.liveOptIn.maxAic <= 0)) {
       return Promise.resolve({ ...result(403, "Explicit live opt-in is required. Confirm the trial and judge-pass counts and set a positive agent AIC ceiling. Judge usage is outside agent AIC.", true), billable: true, estimate: classification.estimate });
@@ -416,6 +483,12 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
       if (raw.some((model) => !modelBlock.includes(model))) return Promise.resolve(result(403, "Only registry model IDs may be used for live Studio runs."));
     }
     let mapped = pathArgs(args, root);
+    if (mode === "hosted") {
+      const positional = cmd === "experiment" ? 2 : cmd === "lint" ? 1 : -1;
+      const value = positional >= 0 ? args[positional] : undefined;
+      if (value && !value.startsWith("-") && !existsSync(canonicalPath(root, value)) && existsSync(join(runRoot, value))) mapped[positional] = join(runRoot, value);
+      if (cmd === "experiment" && value && existsSync(canonicalPath(root, value)) && !existsSync(join(runRoot, value))) return result(403, "Hosted mode runs only shipped experiment plans. Use local Studio for learner plans.");
+    }
     if (mode === "local") {
       const prepared = confinedSpecs(args, root);
       confined = prepared.cleanup;

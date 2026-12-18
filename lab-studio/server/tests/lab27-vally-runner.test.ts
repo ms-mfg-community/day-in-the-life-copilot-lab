@@ -91,6 +91,12 @@ describe("Lab 27 real Vally runner", () => {
     expect(classifyVally(["eval", "-e", "evals/static.yaml", "-e", "evals/judge.yaml", "--executor", "mock"], "local", SANDBOX_DIR).billable).toBe(true);
   });
 
+  it("counts filtered suite stimuli and explicit model/run combinations", () => {
+    writeWorkspaceFile(".vally.yaml", "suites:\n  pr-gate:\n    evals: [evals/filter.yaml]\n    filter:\n      priority: p0\n");
+    writeWorkspaceFile("evals/filter.yaml", "name: filtered\nstimuli:\n  - name: one\n    tags:\n      priority: p0\n  - name: two\n    tags:\n      priority: p1\n");
+    expect(classifyVally(["eval", "--suite", "pr-gate", "--executor", "mock", "--runs", "3", "--model", "claude-haiku-4.5,claude-sonnet-5"], "local", SANDBOX_DIR).estimate).toEqual({ stimuli: 1, runs: 3, models: 2, trials: 6, judgePasses: 0 });
+  });
+
   it("hosted lint checks the learner spec while eval uses only the shipped static spec", async () => {
     const source = readFileSync(resolve(here, "../../client/src/labs/lab27.tsx"), "utf8");
     const learner = /const REVIEWER_ROUTING_EVAL_YAML = `((?:[^`\\]|\\.)*)`;/.exec(source)?.[1] ?? "";
@@ -102,6 +108,10 @@ describe("Lab 27 real Vally runner", () => {
     writeWorkspaceFile(spec, learner);
     const green = await runVallyCommand({ args: ["lint", "-e", spec, "--strict"], mode: "hosted", root: SANDBOX_DIR });
     expect(green.exitCode, green.blocks.map((block) => block.text).join("\n")).toBe(0);
+    writeWorkspaceFile(spec, learner.replace("threshold: 1.0", "threshold: ["));
+    const syntax = await runVallyCommand({ args: ["lint", "-e", spec, "--strict"], mode: "hosted", root: SANDBOX_DIR });
+    expect(syntax.exitCode).toBe(1);
+    writeWorkspaceFile(spec, learner);
     const mock = await runVallyCommand({ args: ["eval", "-e", spec, "--executor", "mock", "--workers", "1"], mode: "hosted", root: SANDBOX_DIR });
     expect(mock.exitCode).toBe(0);
     const gate = await runVallyCommand({ args: ["eval", "-e", spec, "--executor", "mock", "--workers", "1", "--require-pass"], mode: "hosted", root: SANDBOX_DIR });
