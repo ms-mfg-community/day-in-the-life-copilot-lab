@@ -465,9 +465,15 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
           await run("vally eval --suite pr-gate --executor mock");
           await run("vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl");
         } else {
-          await run("vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict");
+          // The spec's red -> fix -> green loop: a strict-lint failure, then a red mock gate before the fixture.
           const spec = "evals/hermetic/reviewer-routing/eval.yaml";
-          writeWorkspaceFile(spec, readWorkspaceFile(spec).replace("    tags:\n", `    agent_environment:\n      files:\n        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"\n          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"\n    tags:\n`));
+          const good = readWorkspaceFile(spec);
+          writeWorkspaceFile(spec, good.replace("threshold: 1.0", "threshold: 1.5"));
+          await run("vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict");
+          writeWorkspaceFile(spec, good);
+          await run("vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict");
+          await run("vally eval --suite pr-gate --executor mock --require-pass");
+          writeWorkspaceFile(spec, good.replace("    tags:\n", `    agent_environment:\n      files:\n        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"\n          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"\n    tags:\n`));
           await run("vally eval --suite pr-gate --executor mock --require-pass");
         }
       }

@@ -5,7 +5,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { TermBlock } from "./sim-terminal.js";
@@ -28,9 +28,22 @@ const GRADE_MAX_BUFFER = 2 * 1024 * 1024;
 // Re-grading a frozen variant runs two program graders per trajectory: 15 trajectories took
 // about 20 s on a Windows host and over 30 s under load. Grade gets a bounded 2-minute allowance.
 const GRADE_TIMEOUT = 120_000;
+// A free mock eval also runs its program graders per trial (the learner's through a confined
+// worker): about 7 s alone, over 30 s under load. Same bounded allowance.
+const EVAL_TIMEOUT = 120_000;
+// A live run's process cap scales with its trials (one minute each), from LIVE_TIMEOUT up to this ceiling.
+const LIVE_TIMEOUT_MAX = 15 * 60_000;
 const MAX_RUNS = 10;
 const MAX_WORKERS = 16;
-export const VALLY_LIMITS = { freeTimeout: FREE_TIMEOUT, liveTimeout: LIVE_TIMEOUT, maxBuffer: MAX_BUFFER, gradeTimeout: GRADE_TIMEOUT, gradeMaxBuffer: GRADE_MAX_BUFFER };
+export const VALLY_LIMITS = { freeTimeout: FREE_TIMEOUT, liveTimeout: LIVE_TIMEOUT, maxBuffer: MAX_BUFFER, gradeTimeout: GRADE_TIMEOUT, gradeMaxBuffer: GRADE_MAX_BUFFER, evalTimeout: EVAL_TIMEOUT };
+// Live runs mirror the approved recording (labs/fixtures/lab27/scripts/record-live.ps1): the operator's
+// own login, an empty Copilot config home per trial, and a temp root with no configuration above it.
+const CONFIG_MARKERS = [".github", ".agents", ".copilot", ".claude", "AGENTS.md", "CLAUDE.md", "GEMINI.md", ".mcp.json"];
+const LIVE_CLEARED = ["COPILOT_HOME", "EVALUATE_USE_HOST_COPILOT_HOME", "COPILOT_CLI_PATH", "COPILOT_CLI_BINARY_VERSION", "COPILOT_CLI_RESOLVED_DIST_DIR"];
+const LIVE_OVERRIDDEN = ["LOCALAPPDATA", "TEMP", "TMP", "TMPDIR", "VALLY_TELEMETRY_OPTOUT", "DO_NOT_TRACK"];
+const REPO_ROOT = resolve(SHIPPED_ROOT, "../../..");
+// The billable command each sandbox last previewed: one preview approves exactly that command, once.
+const PREVIEWS = new Map<string, string>();
 const NODE_SCRIPTS = new Set(["evals/guards/hooks/pre-tool-guard.cjs", "evals/graders/guarded-commands.cjs", "evals/graders/eval-cost.cjs", "evals/graders/self-check.cjs"]);
 const COMPARISON_SPECS = new Set(["evals/comparisons/t4-models/eval.yaml", "evals/comparisons/t5-agent/eval.yaml", "evals/comparisons/t6-skill/eval.yaml"]);
 const COMPARISON_GRADERS = ["lib.cjs", "outcome.cjs", "tool-calls-issued.cjs"];
@@ -390,6 +403,53 @@ function declaresPlugins(root: string): boolean {
   return !(typeof plugins === "object" && Object.keys(plugins).length === 0);
 }
 
+function liveRunRoot(): string {
+  if (process.env.COPILOT_EVAL_TEMP) return resolve(process.env.COPILOT_EVAL_TEMP);
+  if (process.env.PUBLIC) return join(process.env.PUBLIC, "copilot-eval-tmp");
+  return "/tmp/copilot-eval-tmp";
+}
+
+/** Configuration the Copilot runtime would load from any folder above `path`. */
+function configAbove(path: string): string[] {
+  const found: string[] = [];
+  let dir = resolve(path);
+  for (;;) {
+    for (const marker of CONFIG_MARKERS) if (existsSync(join(dir, marker))) found.push(join(dir, marker));
+    const parent = dirname(dir);
+    if (parent === dir) return found;
+    dir = parent;
+  }
+}
+
+function liveEnv(runDir: string): NodeJS.ProcessEnv {
+  const drop = new Set([...LIVE_CLEARED, ...LIVE_OVERRIDDEN]);
+  // Windows variable names are case-insensitive: drop every spelling before setting the canonical one.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !drop.has(name.toUpperCase())));
+  const local = join(runDir, "local");
+  const temp = join(local, "Temp");
+  mkdirSync(temp, { recursive: true });
+  return { ...env, LOCALAPPDATA: local, TEMP: temp, TMP: temp, TMPDIR: temp, VALLY_TELEMETRY_OPTOUT: "1", DO_NOT_TRACK: "1" };
+}
+
+const ANSI = /\u001b\[[0-?]*[ -/]*[@-~]/g;
+
+/** Learner-facing text: no terminal escapes, and host folders replaced by short labels. */
+function displayText(text: string, folders: [string | undefined, string][]): string {
+  const forms: [string, string][] = [];
+  for (const [folder, label] of folders) {
+    if (!folder) continue;
+    const variants = new Set([folder, resolve(folder)]);
+    try { variants.add(realpathSync(folder)); } catch { /* a folder that no longer exists keeps its given spellings */ }
+    for (const variant of [...variants]) {
+      for (const form of [variant, variant.replace(/\\/g, "/"), variant.replace(/\\/g, "\\\\")]) if (form.length > 3) forms.push([form, label]);
+    }
+  }
+  forms.sort((a, b) => b[0].length - a[0].length);
+  let out = text.replace(ANSI, "");
+  for (const [form, label] of forms) out = out.split(form).join(label);
+  return out;
+}
+
 function validate(args: string[]): string | undefined {
   const cmd = args[0] ?? "";
   if (cmd === "node") return NODE_SCRIPTS.has(args[1] ?? "") ? undefined : "Only shipped Lab 27 Node tools are supported.";
@@ -707,6 +767,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
   let runRoot = root;
   let temp: string | undefined;
   let confined: string[] = [];
+  let liveDir: string | undefined;
   try {
     if (cmd === "node") {
       const tool = args[1] ?? "";
@@ -725,7 +786,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
         if (!existsSync(canonicalPath(root, request.stdinFile))) return result(1, `Input not found: ${request.stdinFile}.`);
       }
       ACTIVE.add(root);
-      return await execute([script, ...args.slice(2)], runRoot, root, request, false, undefined, tool);
+      return await execute([script, ...args.slice(2)], runRoot, root, request, { tool });
     }
     if (mode === "local" && cmd !== "--version" && cmd !== "-V" && declaresPlugins(root)) {
       return result(403, "Lab Studio never loads Vally plugins. Remove `plugins` from .vally.yaml and run again.");
@@ -751,14 +812,30 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     }
     const classification = classifyVally(args, mode, mode === "hosted" ? runRoot : root, request.stdinFile);
     if (classification.billable && mode === "hosted") return Promise.resolve(result(403, "Billable Vally commands are disabled in hosted Studio. Read the committed recording or run local Studio."));
-    if (classification.billable && (!request.liveOptIn?.confirmLive || !Number.isFinite(request.liveOptIn.maxAic) || request.liveOptIn.maxAic <= 0)) {
-      return Promise.resolve({ ...result(403, `Explicit live opt-in is required: ${describeEstimate(classification.estimate)}. Confirm these counts and set a positive agent AIC ceiling. Judge usage is outside agent AIC.`, true), billable: true, estimate: classification.estimate });
+    if (classification.billable) {
+      const key = JSON.stringify([args, request.stdinFile ?? null]);
+      const opted = request.liveOptIn?.confirmLive === true && Number.isFinite(request.liveOptIn.maxAic) && request.liveOptIn.maxAic > 0;
+      if (!opted || PREVIEWS.get(root) !== key) {
+        PREVIEWS.set(root, key);
+        return Promise.resolve({ ...result(403, `Explicit live opt-in is required: ${describeEstimate(classification.estimate)}. To run exactly this command, confirm it again with a positive agent AIC budget; the budget is checked after the run and does not stop spending. Judge usage is outside agent AIC.`, true), billable: true, estimate: classification.estimate });
+      }
+      PREVIEWS.delete(root);
     }
     const requested = [flag(args, "--model"), flag(args, "--judge-model"), ...flagValues(args, "--param").filter((value) => value.startsWith("MODEL=")).map((value) => value.slice("MODEL=".length))]
       .filter((value): value is string => Boolean(value)).flatMap((value) => value.split(",")).map((value) => value.trim());
     if (classification.billable && requested.length) {
       const models = registryModels();
       if (requested.some((model) => !models.has(model))) return Promise.resolve(result(403, "Only registry model IDs may be used for live Studio runs."));
+    }
+    if (classification.billable) {
+      const liveRoot = liveRunRoot();
+      mkdirSync(liveRoot, { recursive: true });
+      const above = configAbove(liveRoot);
+      if (above.length) {
+        const shown = (path: string) => displayText(path, [[homedir(), "~"]]);
+        return Promise.resolve(result(403, `The live run folder ${shown(liveRoot)} is not isolated: the Copilot runtime would load ${above.map(shown).join(", ")}. Set COPILOT_EVAL_TEMP to a folder with no such configuration above it.`));
+      }
+      liveDir = mkdtempSync(join(liveRoot, "studio-"));
     }
     let mapped = pathArgs(args, root);
     if (localComparisons.size) mapped = replaceSpecArgs(mapped, new Map([...localComparisons].map(([spec, target]) => [canonicalPath(root, spec), target])));
@@ -810,7 +887,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     if (cmd === "eval" && mode === "local" && flag(args, "--executor", "--agent") !== "mock" && !classification.billable) return Promise.resolve(result(403, "Live Vally evals require opt-in."));
     if (cmd === "grade" && !request.stdinFile && !flag(args, "--run-id")) return Promise.resolve(result(1, "Provide a results file on stdin, for example: vally grade -e <spec> < vally-results/results.jsonl."));
     ACTIVE.add(root);
-    return await execute(mapped, runRoot, root, request, classification.billable, request.liveOptIn).finally(() => {
+    return await execute(mapped, runRoot, root, request, { billable: classification.billable, opt: request.liveOptIn, liveDir, trials: classification.estimate.trials }).finally(() => {
       ACTIVE.delete(root);
     });
   } catch (error) {
@@ -818,16 +895,23 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
   } finally {
     if (temp) rmSync(temp, { recursive: true, force: true });
     for (const path of confined) if (existsSync(path)) rmSync(path, { recursive: true, force: true });
+    // Trial workspaces live under the isolated live folder; a still-closing runtime may hold a file briefly.
+    if (liveDir) {
+      try { rmSync(liveDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* best effort: the folder holds only disposable trial copies */ }
+    }
     ACTIVE.delete(root);
   }
 }
 
-async function execute(args: string[], cwd: string, root: string, request: VallyRequest, billable: boolean, opt?: LiveOptIn, tool?: string): Promise<VallyResult> {
+interface ExecuteOptions { billable?: boolean; opt?: LiveOptIn; tool?: string; liveDir?: string; trials?: number }
+
+async function execute(args: string[], cwd: string, root: string, request: VallyRequest, options: ExecuteOptions = {}): Promise<VallyResult> {
+  const { billable = false, opt, tool, liveDir, trials = 1 } = options;
   const entry = tool ? args[0] ?? "" : join(cliRoot, "dist/index.js");
   const command = tool ? args.slice(1) : args;
-  const env = envFor(root);
+  const env = billable && liveDir ? liveEnv(liveDir) : envFor(root);
   const cap = args[0] === "grade" ? GRADE_MAX_BUFFER : MAX_BUFFER;
-  const timeout = billable ? LIVE_TIMEOUT : args[0] === "grade" ? GRADE_TIMEOUT : FREE_TIMEOUT;
+  const timeout = billable ? Math.min(LIVE_TIMEOUT_MAX, Math.max(LIVE_TIMEOUT, trials * 60_000)) : args[0] === "grade" ? GRADE_TIMEOUT : args[0] === "eval" ? EVAL_TIMEOUT : FREE_TIMEOUT;
   if (tool?.endsWith("pre-tool-guard.cjs")) env.EVALUATE_WORKSPACE = root;
   if (tool?.endsWith("guarded-commands.cjs")) {
     env.EVALUATE_WORKSPACE = root;
@@ -853,17 +937,22 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
       child.stdin?.end(readFileSync(input));
     } else child.stdin?.end();
   });
-  const blocks = `${out.stdout}${out.stderr ? `${out.stdout && !out.stdout.endsWith("\n") ? "\n" : ""}${out.stderr}` : ""}`
+  const folders: [string | undefined, string][] = [[root, "<workspace>"], [cwd === root ? undefined : cwd, "<fixture>"], [SHIPPED_ROOT, "<fixture>"], [REPO_ROOT, "<repo>"], [liveDir, "<live-run>"], [tmpdir(), "<tmp>"], [homedir(), "~"]];
+  const shown = (text: string): string => displayText(text, folders);
+  const stdout = shown(out.stdout);
+  const stderr = shown(out.stderr);
+  const blocks = `${stdout}${stderr ? `${stdout && !stdout.endsWith("\n") ? "\n" : ""}${stderr}` : ""}`
     .split(/\r?\n/).filter((line) => line !== "").map((text): TermBlock => ({ text, sim: false, tone: out.code && /error|fail|timed out|exceeded/i.test(text) ? "error" : undefined }));
   const output = canonicalPath(root, "vally-results");
   mkdirSync(output, { recursive: true });
   const label = tool?.split("/").at(-1)?.replace(".cjs", "") ?? args[0] ?? "command";
-  writeFileSync(join(output, `last-${label}.txt`), `${out.stdout}${out.stderr}`, "utf8");
+  writeFileSync(join(output, `last-${label}.txt`), `${stdout}${stderr}`, "utf8");
   if (args[0] === "eval") {
     const latest = latestResults(output);
     if (latest) cpSync(latest, join(output, "results.jsonl"));
   }
-  if (args[0] === "grade" && out.stdout.trim()) writeFileSync(join(output, "grade-results.jsonl"), out.stdout, "utf8");
+  if (args[0] === "grade" && stdout.trim()) writeFileSync(join(output, "grade-results.jsonl"), stdout, "utf8");
+  let exitCode = out.code;
   if (billable && opt) {
     const cost = join(SHIPPED_ROOT, "evals/graders/eval-cost.cjs");
     const target = args[0] === "eval" ? latestResults(output) ?? output : output;
@@ -874,9 +963,10 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
         resolveCost({ text: `${stdout}${stderr}${failure ? `\nBudget command exit: ${code}` : ""}`, code });
       });
     });
-    blocks.push({ text: priced.text, sim: false, ...(priced.code ? { tone: "error" as const } : {}) });
-    // A run over the approved ceiling (FAIL) or one that cannot be priced (UNKNOWN) is not a success.
-    if (out.code === 0 && priced.code !== 0) return { blocks, exitCode: priced.code, billable };
+    blocks.push({ text: shown(priced.text), sim: false, ...(priced.code ? { tone: "error" as const } : {}) });
+    // A run over the approved budget (FAIL) or one that cannot be priced (UNKNOWN) is not a success.
+    if (out.code === 0 && priced.code !== 0) exitCode = priced.code;
   }
-  return { blocks, exitCode: out.code, billable };
+  blocks.push({ text: `exit code ${exitCode}`, sim: false, tone: exitCode ? "error" : "dim" });
+  return { blocks, exitCode, billable };
 }

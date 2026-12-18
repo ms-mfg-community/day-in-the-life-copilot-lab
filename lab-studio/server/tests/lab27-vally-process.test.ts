@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runVallyCommand, SHIPPED_ROOT, VALLY_LIMITS } from "../src/vally-runner.js";
@@ -72,12 +72,12 @@ describe("Lab 27 Vally child-process boundary", () => {
           VALLY_TELEMETRY_OPTOUT: "1",
           DO_NOT_TRACK: "1",
         },
-        timeout: freeTimeout,
+        timeout: VALLY_LIMITS.evalTimeout,
         maxBuffer,
       },
       expect.any(Function),
     );
-    expect(run).toMatchObject({ exitCode: 0, blocks: [{ text: "A mock trial completed.", sim: false }] });
+    expect(run).toMatchObject({ exitCode: 0, blocks: [{ text: "A mock trial completed.", sim: false }, { text: "exit code 0", sim: false }] });
     expect(readFileSync(join(root, "vally-results/results.jsonl"), "utf8")).toBe(results);
   });
 
@@ -94,8 +94,8 @@ describe("Lab 27 Vally child-process boundary", () => {
     const tooMuchOutput = await runVallyCommand(request);
     const retry = await runVallyCommand(request);
 
-    expect(timedOut).toMatchObject({ exitCode: 124, blocks: [{ text: expect.stringMatching(/timed out/), sim: false }] });
-    expect(tooMuchOutput).toMatchObject({ exitCode: 125, blocks: [{ text: expect.stringMatching(/512 KiB cap/), sim: false }] });
+    expect(timedOut).toMatchObject({ exitCode: 124, blocks: [{ text: expect.stringMatching(/timed out/), sim: false }, { text: "exit code 124", tone: "error" }] });
+    expect(tooMuchOutput).toMatchObject({ exitCode: 125, blocks: [{ text: expect.stringMatching(/512 KiB cap/), sim: false }, { text: "exit code 125", tone: "error" }] });
     expect(retry).toMatchObject({ exitCode: 0 });
     expect(readFileSync(join(root, "vally-results/last---version.txt"), "utf8")).toBe(version);
   });
@@ -135,12 +135,15 @@ describe("Lab 27 Vally child-process boundary", () => {
     });
     const liveOptIn = { confirmLive: true, maxAic: costCeiling };
     for (const model of ["claude-sonnet-5", "claude-haiku-4.5"]) {
-      const run = await runVallyCommand({ args: ["eval", "-e", spec, "--model", model], root, mode: "local", liveOptIn });
+      const args = ["eval", "-e", spec, "--model", model];
+      expect((await runVallyCommand({ args, root, mode: "local" })).exitCode, `${model} preview`).toBe(403);
+      const run = await runVallyCommand({ args, root, mode: "local", liveOptIn });
       expect(run.exitCode, model).toBe(0);
       expect(execFile.mock.calls[0]?.[1]).toEqual(expect.arrayContaining(["--model", model]));
       execFile.mockClear();
     }
     for (const args of [["--model", "gpt-5"], ["--model", "models:"], ["--judge-model", "not-a-model"]]) {
+      await runVallyCommand({ args: ["eval", "-e", spec, ...args], root, mode: "local" });
       const refused = await runVallyCommand({ args: ["eval", "-e", spec, ...args], root, mode: "local", liveOptIn });
       expect(refused.exitCode, args.join(" ")).toBe(403);
       expect(execFile).not.toHaveBeenCalled();
@@ -156,10 +159,99 @@ describe("Lab 27 Vally child-process boundary", () => {
       .mockImplementationOnce((_node, _args, _options, callback: ChildCallback) =>
         finish(callback, Object.assign(new Error("Command failed"), { code: 1 }), "Total root-only AIC: 2.93 AIC | Budget status: FAIL\n"));
 
+    await runVallyCommand({ args: ["eval", "-e", spec], root, mode: "local" });
     const run = await runVallyCommand({ args: ["eval", "-e", spec], root, mode: "local", liveOptIn: { confirmLive: true, maxAic: 2 } });
 
     expect(run.exitCode).toBe(1);
     expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/Budget status: FAIL/);
+  });
+
+  it("binds live consent to the exact command it previewed, for one run", async () => {
+    execFile.mockImplementation((_node, args: string[], _options, callback: ChildCallback) => {
+      if (String(args[0]).endsWith("eval-cost.cjs")) return finish(callback, null, "Budget status: PASS\n");
+      writeTrial(args);
+      return finish(callback, null, "An approved trial completed.\n");
+    });
+    const args = ["eval", "-e", spec, "--model", "claude-haiku-4.5"];
+    const liveOptIn = { confirmLive: true, maxAic: costCeiling };
+
+    const unseen = await runVallyCommand({ args, root, mode: "local", liveOptIn });
+    expect(unseen).toMatchObject({ exitCode: 403, optIn: true, estimate: { trials: 1 } });
+    expect(unseen.blocks.map((block) => block.text).join("\n")).toContain("1 trials");
+    expect(execFile).not.toHaveBeenCalled();
+    expect((await runVallyCommand({ args, root, mode: "local", liveOptIn })).exitCode, "the same command after its preview").toBe(0);
+    execFile.mockClear();
+    expect((await runVallyCommand({ args, root, mode: "local", liveOptIn })).exitCode, "one preview approves one run").toBe(403);
+    await runVallyCommand({ args, root, mode: "local" });
+    expect((await runVallyCommand({ args: [...args, "--runs", "3"], root, mode: "local", liveOptIn })).exitCode, "a preview never approves a different command").toBe(403);
+    expect(execFile).not.toHaveBeenCalled();
+  });
+
+  it("runs an approved live eval with the operator's login and an isolated temp root outside the profile", async () => {
+    vi.stubEnv("COPILOT_GITHUB_TOKEN", "token-for-test");
+    vi.stubEnv("COPILOT_HOME", join(root, "operator-config-home"));
+    vi.stubEnv("EVALUATE_USE_HOST_COPILOT_HOME", "1");
+    vi.stubEnv("COPILOT_CLI_PATH", join(root, "operator-cli"));
+    let env: NodeJS.ProcessEnv = {};
+    execFile.mockImplementation((_node, args: string[], options: { env: NodeJS.ProcessEnv }, callback: ChildCallback) => {
+      if (String(args[0]).endsWith("eval-cost.cjs")) return finish(callback, null, "Budget status: PASS\n");
+      env = options.env;
+      writeTrial(args);
+      return finish(callback, null, "An approved trial completed.\n");
+    });
+    const args = ["eval", "-e", spec, "--model", "claude-haiku-4.5"];
+    await runVallyCommand({ args, root, mode: "local" });
+
+    const run = await runVallyCommand({ args, root, mode: "local", liveOptIn: { confirmLive: true, maxAic: costCeiling } });
+
+    expect(run.exitCode).toBe(0);
+    expect(env).toMatchObject({ COPILOT_GITHUB_TOKEN: "token-for-test", VALLY_TELEMETRY_OPTOUT: "1", DO_NOT_TRACK: "1" });
+    for (const name of ["COPILOT_HOME", "EVALUATE_USE_HOST_COPILOT_HOME", "COPILOT_CLI_PATH", "COPILOT_CLI_BINARY_VERSION", "COPILOT_CLI_RESOLVED_DIST_DIR"]) expect(env[name], name).toBeUndefined();
+    for (const name of ["HOME", "USERPROFILE"]) if (process.env[name]) expect(env[name], name).toBe(process.env[name]);
+    const temp = env.TEMP ?? "";
+    expect(temp).not.toBe("");
+    expect([env.TMP, env.TMPDIR]).toEqual([temp, temp]);
+    expect(relative(homedir(), temp).startsWith(".."), `${temp} must be outside the user profile`).toBe(true);
+    expect(relative(root, temp).startsWith(".."), `${temp} must be outside the sandbox`).toBe(true);
+    expect(existsSync(temp), "the isolated run folder is removed after the run").toBe(false);
+  });
+
+  it("refuses an approved live run when its temp root sits under Copilot or agent configuration", async () => {
+    const marked = mkdtempSync(join(tmpdir(), "lab27-marked-"));
+    mkdirSync(join(marked, ".github"));
+    vi.stubEnv("COPILOT_EVAL_TEMP", join(marked, "evals"));
+    try {
+      const args = ["eval", "-e", spec, "--model", "claude-haiku-4.5"];
+      await runVallyCommand({ args, root, mode: "local" });
+      const run = await runVallyCommand({ args, root, mode: "local", liveOptIn: { confirmLive: true, maxAic: costCeiling } });
+      expect(run.exitCode).toBe(403);
+      expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/not isolated/);
+      expect(execFile).not.toHaveBeenCalled();
+    } finally {
+      rmSync(marked, { recursive: true, force: true });
+    }
+  });
+
+  it("shows sandbox-relative, escape-free output and ends with the exit code", async () => {
+    const home = homedir();
+    const stdout = [
+      `\u001b[32m✔\u001b[39m Saved ${join(root, "vally-results", "run-1")}`,
+      JSON.stringify({ status: "success", trajectory: { workDir: join(root, "work") }, note: join(home, "elsewhere") }),
+    ].join("\n");
+    execFile.mockImplementationOnce((_node, args: string[], _options, callback: ChildCallback) => {
+      writeTrial(args);
+      return finish(callback, Object.assign(new Error("failed"), { code: 1 }), `${stdout}\n`);
+    });
+
+    const run = await runVallyCommand({ args: mockEval, root, mode: "local" });
+
+    const text = run.blocks.map((block) => block.text).join("\n");
+    for (const hidden of [root, JSON.stringify(root).slice(1, -1), home, JSON.stringify(home).slice(1, -1)]) expect(text).not.toContain(hidden);
+    expect(text).not.toMatch(/\u001b\[/);
+    expect(text).toContain("<workspace>");
+    expect(JSON.parse(run.blocks.find((block) => block.text.startsWith("{"))!.text).trajectory.workDir).toMatch(/^<workspace>/);
+    expect(run.blocks.at(-1)).toMatchObject({ text: "exit code 1", tone: "error", sim: false });
+    expect(readFileSync(join(root, "vally-results/last-eval.txt"), "utf8")).not.toContain(root);
   });
 
   it("stages the hosted fixture copy outside the learner sandbox and removes it afterwards", async () => {
@@ -185,7 +277,7 @@ describe("Lab 27 Vally child-process boundary", () => {
 
     expect(run.exitCode).toBe(0);
     expect(execFile.mock.calls[0]?.[2]).toMatchObject({ timeout: VALLY_LIMITS.gradeTimeout, maxBuffer: VALLY_LIMITS.gradeMaxBuffer });
-    expect(VALLY_LIMITS).toMatchObject({ gradeTimeout: 120_000, gradeMaxBuffer: 2 * 1024 * 1024 });
+    expect(VALLY_LIMITS).toMatchObject({ gradeTimeout: 120_000, gradeMaxBuffer: 2 * 1024 * 1024, evalTimeout: 120_000 });
   });
 
   it("refuses a hosted lint whose spec points any path field outside the sandbox", async () => {

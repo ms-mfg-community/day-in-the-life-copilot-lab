@@ -82,7 +82,7 @@ describe("Lab 27 real Vally runner", () => {
       runVallyCommand({ args: ["--version"], mode: "local", root: SANDBOX_DIR }),
     ]);
     expect(outputs.map((out) => out.exitCode).sort()).toEqual([0, 409]);
-    expect(VALLY_LIMITS).toEqual({ freeTimeout: 30_000, liveTimeout: 120_000, maxBuffer: 512 * 1024, gradeTimeout: 120_000, gradeMaxBuffer: 2 * 1024 * 1024 });
+    expect(VALLY_LIMITS).toEqual({ freeTimeout: 30_000, liveTimeout: 120_000, maxBuffer: 512 * 1024, gradeTimeout: 120_000, gradeMaxBuffer: 2 * 1024 * 1024, evalTimeout: 120_000 });
   });
 
   it("inspects every repeated spec and refuses a local billable command without opt-in", () => {

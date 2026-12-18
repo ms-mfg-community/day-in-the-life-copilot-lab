@@ -105,6 +105,7 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
     writeWorkspaceFile(LEARNER_SPEC, shipped("REVIEWER_ROUTING_EVAL_YAML"));
     writeWorkspaceFile("vally-results/last-lint.txt", `✔ ${LEARNER_SPEC} is valid\n`);
     writeWorkspaceFile("vally-results/run-1/results.jsonl", `${JSON.stringify({ type: "trial-result", stimulus: "route-pr-diff-to-code-reviewer", gradeResult: { passed: false } })}\n`);
+    record(`vally lint -e ${LEARNER_SPEC} --strict`, 1);
     record(`vally lint -e ${LEARNER_SPEC} --strict`, 0);
     record("vally eval --suite pr-gate --executor mock --require-pass", 1);
     const redOnly = await runVerify("lab27/eval-spec", "hosted");
@@ -116,6 +117,67 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
     record("vally eval --suite pr-gate --executor mock", 0);
     record("vally eval --suite pr-gate --executor mock --require-pass", 1);
     expect(await runVerify("lab27/eval-spec", "hosted")).toMatchObject({ pass: true });
+  });
+
+  it("local eval-spec Verify needs the red lint and the red gate before the green ones", async () => {
+    writeWorkspaceFile(LEARNER_GRADER, shipped("ISSUED_GRADER_MJS"));
+    writeWorkspaceFile(".vally.yaml", shipped("VALLY_CONFIG_YAML"));
+    writeWorkspaceFile(LEARNER_SPEC, shipped("REVIEWER_ROUTING_EVAL_YAML"));
+    writeWorkspaceFile("vally-results/last-lint.txt", `✔ ${LEARNER_SPEC} is valid\n`);
+    writeWorkspaceFile("vally-results/run-1/results.jsonl", `${JSON.stringify({ type: "trial-result", stimulus: "route-pr-diff-to-code-reviewer", gradeResult: { passed: true } })}\n`);
+    const lint = `vally lint -e ${LEARNER_SPEC} --strict`;
+    const gate = "vally eval --suite pr-gate --executor mock --require-pass";
+    record(lint, 0);
+    record(gate, 0);
+    const noRedLint = await runVerify("lab27/eval-spec", "local");
+    expect(noRedLint.pass).toBe(false);
+    expect(noRedLint.message).toMatch(/threshold: 1\.5/);
+    record(lint, 1);
+    record(lint, 0);
+    record(gate, 0);
+    const noRedGate = await runVerify("lab27/eval-spec", "local");
+    expect(noRedGate.pass).toBe(false);
+    expect(noRedGate.message).toMatch(/exit 1/);
+    record(gate, 1);
+    record(gate, 0);
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: true });
+  });
+
+  it("guard Verify needs the grader's PASS verdict, not 'Guard not exercised'", async () => {
+    writeWorkspaceFile("vally-results/last-pre-tool-guard.txt", '{"permissionDecision":"deny","permissionDecisionReason":"Blocked"}\n');
+    writeWorkspaceFile(".vally-guard-audit.jsonl", '{"permissionDecision":"deny"}\n');
+    writeWorkspaceFile("vally-results/last-guarded-commands.txt", '{"name":"guarded-commands","kind":"code","passed":false,"score":0,"evidence":"Guard not exercised: no preToolUse deny/ask decision was recorded"}\n');
+    record("node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json", 0);
+    record("node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json", 0);
+    const unexercised = await runVerify("lab27/guard", "local");
+    expect(unexercised.pass).toBe(false);
+    expect(unexercised.message).toMatch(/pre-tool-guard\.cjs/);
+    writeWorkspaceFile("vally-results/last-guarded-commands.txt", '{"name":"guarded-commands","kind":"code","passed":true,"score":1,"evidence":"Hook decision recorded (1 deny), paired with a blocked attempt"}\n');
+    expect(await runVerify("lab27/guard", "local")).toMatchObject({ pass: true });
+  });
+
+  it("cost Verify needs one budget that passed and one that failed", async () => {
+    writeWorkspaceFile("vally-results/last-eval-cost.txt", "LLM-judge usage is excluded from agent root-only AIC (agent trial cost only).\nTotal root-only AIC: 2.93 AIC | Budget status: PASS\n");
+    record("node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5", 0);
+    const passOnly = await runVerify("lab27/cost", "local");
+    expect(passOnly.pass).toBe(false);
+    expect(passOnly.message).toMatch(/--max-aic 2/);
+    writeWorkspaceFile("vally-results/last-eval-cost.txt", "LLM-judge usage is excluded from agent root-only AIC (agent trial cost only).\nTotal root-only AIC: 2.93 AIC | Budget status: FAIL\n");
+    record("node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2", 1);
+    expect(await runVerify("lab27/cost", "local")).toMatchObject({ pass: true });
+  });
+
+  it("compare Verify passes only when the re-grade reproduces every frozen verdict", async () => {
+    const recording = "evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl";
+    const line = `vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < ${recording}`;
+    const frozen = readFileSync(join(SHIPPED_ROOT, recording), "utf8").trim().split("\n").map((row) => JSON.parse(row) as { trajectory: { id: string }; gradeResult: { passed: boolean } });
+    const rows = frozen.map((row) => ({ runId: "re-grade", status: "success", trajectory: { id: row.trajectory.id }, gradeResult: { passed: row.gradeResult.passed } }));
+    writeWorkspaceFile("vally-results/grade-results.jsonl", `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`);
+    record(line, 0);
+    expect(await runVerify("lab27/compare", "local")).toMatchObject({ pass: true, message: expect.stringMatching(/15\/15/) });
+    rows[0] = { ...rows[0]!, gradeResult: { passed: !rows[0]!.gradeResult.passed } };
+    writeWorkspaceFile("vally-results/grade-results.jsonl", `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`);
+    expect((await runVerify("lab27/compare", "local")).pass).toBe(false);
   });
 
   it("the grader worker's own process boundary denies fs-write, child processes and host environment without the vm layer", () => {
