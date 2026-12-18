@@ -591,6 +591,35 @@ describe("lab27/agentevals-otel follows the fixture and asks a question the lear
   });
 });
 
+describe("Lab 27 bench copy matches what Verify proves", () => {
+  it("guard runs the hook before the grader and names the PASS evidence", () => {
+    const guard = step("lab27/guard");
+    const cmd = elements(guard.body).find((element) => Array.isArray(element.props.lines));
+    expect(cmd?.props.lines).toEqual([
+      "node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json",
+      "node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json",
+    ]);
+    expect(textOf(html(guard.body))).toContain("Run the hook first, then the grader; expect PASS");
+    expect(textOf(html(guard.body))).toContain("a deny paired with a blocked attempt");
+  });
+
+  it("cost offers 5 then 2 as separate command lines and names the failed budget", () => {
+    const cost = step("lab27/cost");
+    const cmd = elements(cost.body).find((element) => Array.isArray(element.props.lines));
+    expect(cmd?.props.lines).toEqual([
+      "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5",
+      "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2",
+    ]);
+    expect(textOf(html(cost.body))).toContain("expect FAIL with exit 1");
+  });
+
+  it("compare names the trajectory-id re-grade contract, not a new recording", () => {
+    const text = textOf(html(step("lab27/compare").body));
+    expect(text).toContain("Verify checks that the re-grade reproduces the frozen verdicts by trajectory id");
+    expect(text).toContain("recording is read-only");
+  });
+});
+
 describe("the studio names the Vally package as the lab installs it", () => {
   const sources = (): { file: string; text: string }[] =>
     ["labs/lab27.tsx", "labs/sims/lab27/fixture.ts", "labs/sims/lab27/replay-view.ts", "labs/sims/lab27/PlayerParts.tsx"].map((file) => ({

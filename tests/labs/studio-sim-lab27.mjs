@@ -1209,6 +1209,30 @@ test('lab27.guard.signedOutEvidenceShowsDenySilenceMissAndUnexercised', async ()
   await shot(page, 'lab27-guard-evidence.png');
 });
 
+test('lab27.guard.benchRunsHookThenGraderAndVerifyRequiresAPass', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 2 });
+  await page.locator('details.bench-drawer > summary').click();
+  const drawer = page.locator('details.bench-drawer');
+  assert.match(await drawer.innerText(), /Run the hook first, then the grader; expect PASS/);
+  assert.match(await drawer.innerText(), /a deny paired with a blocked attempt/);
+  const cmd = drawer.locator('.snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  const hook = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('pre-tool-guard.cjs'), { timeout: 60_000 });
+  const grader = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('guarded-commands.cjs'), { timeout: 60_000 });
+  await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  const hookResult = await (await hook).json();
+  const graderResult = await (await grader).json();
+  assert.equal(hookResult.exitCode, 0);
+  assert.equal(graderResult.exitCode, 0);
+  assert.ok(hookResult.blocks.some((block) => /"permissionDecision":"deny"/.test(block.text)));
+  assert.ok(graderResult.blocks.some((block) => /"passed":true/.test(block.text)));
+  await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
+  await page.locator('.verify-msg.pass').waitFor();
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /real hook deny was paired with a blocked attempt.*grader passed/);
+  await shot(page, 'lab27-guard-bench.png');
+});
+
 test('lab27.cost.signedOutBudgetPassFailDoubleCountAndEmptyMock', async () => {
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 3 });
   const bench = watchBench(page);
@@ -1223,6 +1247,33 @@ test('lab27.cost.signedOutBudgetPassFailDoubleCountAndEmptyMock', async () => {
   assert.equal((await progress(page))[COST], true);
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-cost-budget.png');
+});
+
+test('lab27.cost.benchRunsBudgetFiveThenTwoAndVerifyRequiresBoth', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 3 });
+  await page.locator('details.bench-drawer > summary').click();
+  const drawer = page.locator('details.bench-drawer');
+  assert.match(await drawer.innerText(), /expect FAIL with exit 1/);
+  const cmd = drawer.locator('.snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
+  assert.deepEqual((await cmd.locator('pre').innerText()).split('\n'), [
+    '$ node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5',
+    '$ node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2',
+  ]);
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  const first = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.endsWith('--max-aic 5'), { timeout: 60_000 });
+  const second = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.endsWith('--max-aic 2'), { timeout: 60_000 });
+  await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  const pass = await (await first).json();
+  const fail = await (await second).json();
+  assert.equal(pass.exitCode, 0);
+  assert.equal(fail.exitCode, 1);
+  assert.ok(pass.blocks.some((block) => /Budget status: PASS/.test(block.text)));
+  assert.ok(fail.blocks.some((block) => /Budget status: FAIL/.test(block.text)));
+  await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
+  await page.locator('.verify-msg.pass').waitFor();
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /passed at one ceiling and failed at a lower one/);
+  await shot(page, 'lab27-cost-bench.png');
 });
 
 test('lab27.compare.signedOutShowsFrozenDeltasAdoptionAndHostedBoundary', async () => {
@@ -1345,7 +1396,7 @@ test('lab27.compare.benchRegradesTheFrozenVariantAndVerifyPasses', async (t) => 
   assert.equal(graded.blocks.some((block) => block.sim === true), false);
   await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
   await page.locator('.verify-msg.pass').waitFor();
-  assert.match(await page.locator('.verify-msg.pass').innerText(), /Real static Vally grading/);
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /Real static re-grade reproduced 15\/15 frozen verdicts/);
   assert.equal((await progress(page))[COMPARE], true);
   await shot(page, 'lab27-compare-bench.png');
 });

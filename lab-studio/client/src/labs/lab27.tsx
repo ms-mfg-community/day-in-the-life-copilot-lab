@@ -639,7 +639,7 @@ export const lab27: Lab = {
       body: <>
         <SimFrame title="Guard evidence" completesStep="lab27/guard"><GuardEvidence /></SimFrame>
         <BenchDrawer>
-          <p>Run the shipped hook and grader. A deny beside a blocked attempt counts; an audit beside a harmless call does not.</p>
+          <p>Run the hook first, then the grader; expect PASS. It proves a deny paired with a blocked attempt, not an audit beside a harmless call.</p>
           <Cmd label="Real guard hook and evidence grader" lines={["node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json", "node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json"]} />
         </BenchDrawer>
       </>,
@@ -653,8 +653,8 @@ export const lab27: Lab = {
       body: <>
         <SimFrame title="Root-only AIC budget" completesStep="lab27/cost"><CostBudget /></SimFrame>
         <BenchDrawer>
-          <p>Real cost analysis is free. It reports UNKNOWN on an empty mock; judge tokens are not agent AIC.</p>
-          <Cmd label="Price the synthetic fixture with a real ceiling" lines={["node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5"]} />
+          <p>Real cost analysis is free. Run 5 first (PASS, exit 0), then 2 (expect FAIL with exit 1). Verify proves both budget outcomes; judge tokens are not agent AIC.</p>
+          <Cmd label="Price the synthetic fixture: pass, then fail" lines={["node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5", "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2"]} />
         </BenchDrawer>
       </>,
     },
@@ -668,7 +668,7 @@ export const lab27: Lab = {
         <SimFrame title="Frozen comparison deltas" completesStep="lab27/compare"><CompareRecording /></SimFrame>
         <LiveEvals />
         <BenchDrawer>
-          <p>Static re-grading is free. The frozen recording is read-only; it is not re-recorded.</p>
+          <p>Static re-grading is free. Verify checks that the re-grade reproduces the frozen verdicts by trajectory id. The recording is read-only; it is not re-recorded.</p>
           <Cmd label="Re-grade a frozen comparison for free" lines={["vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl"]} />
         </BenchDrawer>
       </>,
