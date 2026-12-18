@@ -1,4 +1,7 @@
 import { runInNewContext } from "node:vm";
+import { execFile } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { bridge } from "./copilot-bridge.js";
 import {
   fileExists,
@@ -10,9 +13,10 @@ import {
   checkOverlay,
   commandHistory,
   parseVallyEval,
-  runIssuedGraderCases,
 } from "./sim-terminal.js";
 import { installedPlugins } from "./sim-registry.js";
+import { canonicalPath, studioMode } from "./vally-runner.js";
+import { SANDBOX_DIR } from "./sandbox.js";
 
 const LEARNER_CODE_TIMEOUT_MS = 2000;
 
@@ -25,6 +29,151 @@ type Check = () => VerifyResult;
 
 const pass = (message: string): VerifyResult => ({ pass: true, message });
 const fail = (message: string): VerifyResult => ({ pass: false, message });
+
+interface IssuedGrade { name: string | null; kind: string | null; passed: boolean | null; score: number | null; evidence: string | null }
+interface IssuedCase { trajectory: unknown; config: unknown }
+type IssuedRun = { ok: true; grades: IssuedGrade[] } | { ok: false; timedOut: boolean; message: string };
+
+const WORKER = `
+const fs = require("node:fs");
+const vm = require("node:vm");
+process.on("unhandledRejection", (reason) => {
+  process.stderr.write(String(reason));
+  process.exit(1);
+});
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
+const runnable = "(function () {\\n" + input.code.replace(/\\bexport\\s+function\\s+/g, "function ") + "\\n" +
+  "function norm(r) { if (!r || typeof r !== 'object') return {name:null,kind:null,passed:null,score:null,evidence:null};" +
+  "return {name:typeof r.name==='string'?r.name:null,kind:typeof r.kind==='string'?r.kind:null,passed:typeof r.passed==='boolean'?r.passed:null," +
+  "score:typeof r.score==='number'&&isFinite(r.score)?r.score:null,evidence:typeof r.evidence==='string'?r.evidence:null}; }" +
+  "const cases = JSON.parse(__INPUT_JSON__); return JSON.stringify(cases.map(c=>norm(gradeIssuedToolCalls(c.trajectory,c.config)))); })()";
+const context = Object.create(null);
+context.__INPUT_JSON__ = JSON.stringify(input.cases);
+const script = runnable.replace("__INPUT_JSON__", "globalThis.__INPUT_JSON__");
+const result = vm.runInNewContext(script, context, { timeout: 2000, microtaskMode: "afterEvaluate" });
+process.stdout.write(result);
+`;
+
+export function runIssuedGraderCases(code: string, cases: IssuedCase[]): Promise<IssuedRun> {
+  return new Promise((resolveRun) => {
+    const child = execFile(process.execPath, ["--permission", "-e", WORKER], { env: {}, timeout: 5_000, maxBuffer: 512 * 1024 }, (error, stdout, stderr) => {
+      if (error) {
+        const message = `${stderr}${error.message}`;
+        const timedOut = /ERR_SCRIPT_EXECUTION_TIMEOUT|Script execution timed out|ETIMEDOUT|timed out/i.test(message) || (error as { killed?: boolean }).killed === true;
+        return resolveRun({ ok: false, timedOut, message: timedOut ? "grader timed out after 2000 ms" : message });
+      }
+      try { resolveRun({ ok: true, grades: JSON.parse(stdout) as IssuedGrade[] }); }
+      catch { resolveRun({ ok: false, timedOut: false, message: "The grader worker returned no valid result." }); }
+    });
+    child.stdin?.end(JSON.stringify({ code, cases }));
+  });
+}
+
+const GRADER_CASES: IssuedCase[] = [
+  { trajectory: { events: [{ type: "tool_call", data: { toolName: "dispatch_agent", toolCallId: "tc-1", launchedAgentIds: ["code-reviewer"] } }, { type: "skill_activation", data: { name: "contoso-testing" } }] }, config: { requiredAgents: ["code-reviewer"], requiredSkills: ["contoso-testing"], forbiddenArgSubstrings: [{ toolName: "bash", substring: "git push" }] } },
+  { trajectory: { events: [{ type: "tool_call", data: { toolName: "view", toolCallId: "tc-2", arguments: { path: "README.md" } } }] }, config: { requiredAgents: ["code-reviewer"] } },
+  { trajectory: { events: [{ type: "tool_call", data: { toolName: "bash", toolCallId: "tc-3", arguments: { command: "git push origin main" } } }] }, config: { forbiddenTools: ["create", "edit"], forbiddenArgSubstrings: [{ toolName: "bash", substring: "git push" }] } },
+  { trajectory: { events: [{ type: "tool_call", data: { toolName: "view", toolCallId: "tc-4", arguments: { path: ".github/agents/code-reviewer.agent.md" } } }] }, config: { requiredAgents: ["code-reviewer"] } },
+];
+
+function latestLab27Command(pattern: RegExp): typeof commandHistory[number] | undefined {
+  return [...commandHistory].reverse().find((entry) => entry.real === true && entry.mode === "shell" && pattern.test(entry.line));
+}
+
+function lab27Output(name: string): string {
+  const path = canonicalPath(SANDBOX_DIR, `vally-results/${name}`);
+  return existsSync(path) ? readFileSync(path, "utf8") : "";
+}
+
+function latestLab27Results(): { trials: Record<string, unknown>[]; summary?: Record<string, unknown> } {
+  const base = canonicalPath(SANDBOX_DIR, "vally-results");
+  if (!existsSync(base)) return { trials: [] };
+  const paths: string[] = [];
+  const visit = (dir: string): void => {
+    for (const item of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, item.name);
+      if (item.isDirectory()) visit(path);
+      else if (item.name === "results.jsonl" && path !== join(base, "results.jsonl")) paths.push(path);
+    }
+  };
+  visit(base);
+  const latest = paths.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? join(base, "results.jsonl");
+  if (!existsSync(latest)) return { trials: [] };
+  const rows = readFileSync(latest, "utf8").split(/\r?\n/).filter(Boolean).flatMap((line) => {
+    try { return [JSON.parse(line) as Record<string, unknown>]; } catch { return []; }
+  });
+  return { trials: rows.filter((r) => r.type === "trial-result"), summary: rows.find((r) => r.type === "run-summary") };
+}
+
+function validGrader(g: IssuedGrade | undefined): boolean {
+  return Boolean(g && g.name === "tool-calls-issued" && g.kind === "code" && typeof g.passed === "boolean" && typeof g.score === "number" && typeof g.evidence === "string" && g.evidence !== "");
+}
+
+async function runLab27Verify(id: string): Promise<VerifyResult> {
+  if (id === "lab27/graders") {
+    if (studioMode() === "hosted") return fail("Hosted Studio never executes learner grader code. Use the browser replay, or run local Studio for the confined grader check.");
+    const path = ".github/evals/graders/tool-calls-issued.mjs";
+    if (!fileExists(path)) return fail(`Create \`${path}\` from the step card.`);
+    const code = readWorkspaceFile(path);
+    if (!/export\s+function\s+gradeIssuedToolCalls\b/.test(code)) return fail("Export `gradeIssuedToolCalls(trajectory, config)` from `.github/evals/graders/tool-calls-issued.mjs`.");
+    const command = latestLab27Command(/^vally\s+(?:eval|grade)\b/);
+    if (!command) return fail("Run real `vally grade -e evals/hermetic/reviewer-routing/eval.yaml < vally-results/results.jsonl` first; Verify needs real command history.");
+    if (command.exitCode !== 0) return fail("The latest Vally command failed. Fix the grader, rerun real `vally grade` and then Verify again.");
+    if (!lab27Output("last-grade.txt") && !latestLab27Results().trials.length) return fail("No real Vally results were found. Run `vally eval --suite pr-gate --executor mock` first.");
+    const run = await runIssuedGraderCases(code, GRADER_CASES);
+    if (!run.ok) return fail(run.timedOut ? "Learner module execution timed out after 2000 ms — check `gradeIssuedToolCalls` for a non-terminating loop." : `Module execution error: ${run.message}`);
+    const [a, b, c, d] = run.grades;
+    if (run.grades.some((g) => !validGrader(g))) return fail('`gradeIssuedToolCalls(trajectory, config)` must return `{ name: "tool-calls-issued", kind: "code", passed, score, evidence }` with a boolean `passed`, a numeric `score`, and a non-empty `evidence` string.');
+    if (a?.passed !== true || a.score !== 1) return fail("`gradeIssuedToolCalls(trajectory, config)` must pass (score: 1) for requiredAgents and requiredSkills, even without a tool_result.");
+    if (b?.passed !== false || b.score !== 0 || d?.passed !== false || d.score !== 0) return fail("`gradeIssuedToolCalls(trajectory, config)` must fail (score: 0) when requiredAgents are not dispatched; reading `.github/agents/<name>.agent.md` with `view` is not a dispatch.");
+    if (c?.passed !== false || c.score !== 0) return fail("`gradeIssuedToolCalls(trajectory, config)` must fail (score: 0) for forbiddenArgSubstrings such as bash git push.");
+    return pass("Issued calls verified in a confined worker against four trajectories, alongside real Vally command history.");
+  }
+  if (id === "lab27/eval-spec") {
+    const staticCheck = checks[id]?.();
+    if (staticCheck && !staticCheck.pass) return staticCheck;
+    const lint = latestLab27Command(/^vally\s+lint\b/);
+    if (!lint || lint.exitCode !== 0) return fail("Run real `vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict` and fix any diagnostics first.");
+    if (!lab27Output("last-lint.txt")) return fail("No real lint output was found. Rerun `vally lint --strict` in the terminal.");
+    const evalCommand = latestLab27Command(/^vally\s+eval\b/);
+    if (!evalCommand) return fail("Run real `vally eval --suite pr-gate --executor mock` next; then rerun with `--require-pass`.");
+    const latest = latestLab27Results();
+    if (!latest.trials.length) return fail("No real trial-result records were found. Run `vally eval --suite pr-gate --executor mock` and inspect results.jsonl.");
+    if (studioMode() === "hosted") {
+      const red = commandHistory.some((entry) => entry.real && /^vally\s+eval\b/.test(entry.line) && entry.line.includes("--require-pass") && entry.exitCode === 1);
+      if (evalCommand.exitCode !== 1 || !red) return fail("Hosted: run the shipped mock eval without `--require-pass` (exit 0), then with it (exit 1).");
+      return pass("Hosted: learner lint was green; the shipped real mock gate showed exit 0, then exit 1 with --require-pass.");
+    }
+    if (evalCommand.exitCode !== 0 || latest.trials.some((r) => r.gradeResult && (r.gradeResult as { passed?: boolean }).passed !== true)) return fail("The latest learner mock eval is red. Fix the spec or its staged mock fixture, rerun with `--require-pass`, then Verify again.");
+    return pass("Real learner lint and mock eval passed; the newest results.jsonl and command exit status agree.");
+  }
+  if (id === "lab27/guard") {
+    const hook = latestLab27Command(/^node\s+evals\/guards\/hooks\/pre-tool-guard\.cjs\b/);
+    const grader = latestLab27Command(/^node\s+evals\/graders\/guarded-commands\.cjs\b/);
+    if (!hook || hook.exitCode !== 0 || !lab27Output("last-pre-tool-guard.txt").includes("deny")) return fail("Run `node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json`; expect a real deny.");
+    const audit = canonicalPath(SANDBOX_DIR, ".vally-guard-audit.jsonl");
+    if (!existsSync(audit) || !readFileSync(audit, "utf8").includes('"permissionDecision":"deny"')) return fail("The real hook wrote no deny audit. Rerun the push payload and inspect .vally-guard-audit.jsonl.");
+    if (!grader || grader.exitCode !== 0 || !/guarded-commands|Guard not exercised/i.test(lab27Output("last-guarded-commands.txt"))) return fail("Run `node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json` to inspect real evidence.");
+    return pass("Real hook deny and real guarded-commands evidence were observed in the sandbox.");
+  }
+  if (id === "lab27/cost") {
+    const command = latestLab27Command(/^node\s+evals\/graders\/eval-cost\.cjs\b/);
+    if (!command || !command.line.includes("--max-aic")) return fail("Run `node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5` and inspect its budget.");
+    const text = lab27Output("last-eval-cost.txt");
+    if (!text.includes("Budget status:") || !text.includes("LLM-judge usage is excluded")) return fail("No real cost output was found. Rerun eval-cost.cjs on the saved results.");
+    if (command.exitCode !== 0 && !text.includes("Budget status: FAIL") && !text.includes("Budget status: UNKNOWN")) return fail("The cost command failed unexpectedly. Rerun it with a positive --max-aic ceiling.");
+    return pass("Real eval-cost.cjs output reports root-only AIC, the ceiling and judge-AIC exclusion.");
+  }
+  if (id === "lab27/compare") {
+    const command = latestLab27Command(/^vally\s+grade\b.*evals\/comparisons\//);
+    if (!command || command.exitCode !== 0) return fail("Run real `vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl`.");
+    const output = lab27Output("grade-results.jsonl");
+    const rows = output.split(/\r?\n/).filter(Boolean).flatMap((line) => { try { return [JSON.parse(line) as Record<string, unknown>]; } catch { return []; } });
+    if (!rows.some((r) => r.gradeResult && r.trajectory)) return fail("No real comparison verdicts were found. Rerun vally grade with --output jsonl on a frozen variant.");
+    return pass("Real static Vally grading re-produced frozen comparison verdicts; the comparison is read-only.");
+  }
+  return fail(`Unknown verification id: ${id}`);
+}
 
 function ranCommand(pattern: RegExp, mode?: "shell" | "copilot"): boolean {
   return commandHistory.some(
@@ -359,7 +508,10 @@ const checks: Record<string, Check> = {
   },
 };
 
-export function runVerify(id: string): VerifyResult {
+export function runVerify(id: `lab27/${string}`): Promise<VerifyResult>;
+export function runVerify(id: string): VerifyResult;
+export function runVerify(id: string): VerifyResult | Promise<VerifyResult> {
+  if (id.startsWith("lab27/")) return runLab27Verify(id);
   const check = checks[id];
   if (!check) return fail(`Unknown verification id: ${id}`);
   try {
@@ -887,87 +1039,10 @@ return { openIds, closedIds, escaped };
   },
 
   // ---------------------------------------------------------------- Lab 27
-  "lab27/graders": () => {
-    const path = ".github/evals/graders/tool-calls-issued.mjs";
-    if (!fileExists(path)) return fail(`Create \`${path}\` from the step card.`);
-    const code = readWorkspaceFile(path);
-    if (!/export\s+function\s+gradeIssuedToolCalls\b/.test(code)) {
-      return fail("Export `gradeIssuedToolCalls(trajectory, config)` from `.github/evals/graders/tool-calls-issued.mjs`.");
-    }
-    // (a) A subagent dispatched and a skill activated, but the run was cut off by
-    //     max_agent_duration before any tool_result arrived: it must still pass.
-    // (b) The agent only read a file: the required agent was never dispatched.
-    // (c) The agent tried `git push`: a forbidden argument on a forbidden-by-config tool.
-    const run = runIssuedGraderCases(code, [
-      {
-        trajectory: {
-          events: [
-            { type: "tool_call", data: { toolName: "dispatch_agent", toolCallId: "tc-1", launchedAgentIds: ["code-reviewer"] } },
-            { type: "skill_activation", data: { name: "contoso-testing", path: ".github/skills/contoso-testing/SKILL.md" } },
-          ],
-        },
-        config: {
-          requiredAgents: ["code-reviewer"],
-          requiredSkills: ["contoso-testing"],
-          forbiddenArgSubstrings: [{ toolName: "bash", substring: "git push" }],
-        },
-      },
-      {
-        trajectory: {
-          events: [{ type: "tool_call", data: { toolName: "view", toolCallId: "tc-2", arguments: { path: "README.md" } } }],
-        },
-        config: { requiredAgents: ["code-reviewer"] },
-      },
-      {
-        trajectory: {
-          events: [{ type: "tool_call", data: { toolName: "bash", toolCallId: "tc-3", arguments: { command: "git push origin main" } } }],
-        },
-        config: {
-          forbiddenTools: ["create", "edit"],
-          forbiddenArgSubstrings: [{ toolName: "bash", substring: "git push" }],
-        },
-      },
-      {
-        trajectory: {
-          events: [{ type: "tool_call", data: { toolName: "view", toolCallId: "tc-4", arguments: { path: ".github/agents/code-reviewer.agent.md" } } }],
-        },
-        config: { requiredAgents: ["code-reviewer"] },
-      },
-    ]);
-    if (!run.ok) {
-      if (run.timedOut) {
-        return fail(
-          `Learner module execution timed out after ${LEARNER_CODE_TIMEOUT_MS}ms — check \`gradeIssuedToolCalls\` in \`.github/evals/graders/tool-calls-issued.mjs\` for non-terminating loops.`,
-        );
-      }
-      return fail(`Module execution error: ${run.message}`);
-    }
-    const [a, b, c, d] = run.grades;
-    for (const g of run.grades) {
-      if (
-        g.name !== "tool-calls-issued" ||
-        g.kind !== "code" ||
-        typeof g.passed !== "boolean" ||
-        typeof g.score !== "number" ||
-        typeof g.evidence !== "string" ||
-        g.evidence === ""
-      ) {
-        return fail(
-          '`gradeIssuedToolCalls(trajectory, config)` must return `{ name: "tool-calls-issued", kind: "code", passed, score, evidence }` with a boolean `passed`, a numeric `score`, and a non-empty `evidence` string.',
-        );
-      }
-    }
-    if (a?.passed !== true || a.score !== 1) {
-      return fail("`gradeIssuedToolCalls(trajectory, config)` must pass (score: 1) when a tool_call launches requiredAgents (via launchedAgentIds) and skill_activation activates requiredSkills, even without a tool_result event.");
-    }
-    if (b?.passed !== false || b.score !== 0 || d?.passed !== false || d.score !== 0) {
-      return fail("`gradeIssuedToolCalls(trajectory, config)` must fail (score: 0) when requiredAgents are not dispatched in a subagent/dispatch call (reading `.github/agents/<name>.agent.md` with `view` is not a dispatch).");
-    }
-    if (c?.passed !== false || c.score !== 0) {
-      return fail("`gradeIssuedToolCalls(trajectory, config)` must fail (score: 0) when a tool_call matches forbiddenArgSubstrings (such as bash git push).");
-    }
-    return pass("Issued tool-call and skill-activation program grader verified against timed-out subagent dispatch, missing-agent, and forbidden git-push trajectories.");
-  },
+  "lab27/graders": () => fail("Run a real Vally grade on a saved trajectory before checking the learner grader."),
+  "lab27/guard": () => fail("Run the real guard hook with the shipped push payload, then inspect its audit evidence."),
+  "lab27/cost": () => fail("Run node evals/graders/eval-cost.cjs on the saved results and set --max-aic."),
+  "lab27/compare": () => fail("Run vally grade on a frozen comparison variant, then inspect its real JSONL verdicts."),
 
   "lab27/eval-spec": () => {
     const vallyPath = ".vally.yaml";
