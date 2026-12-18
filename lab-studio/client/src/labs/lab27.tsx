@@ -390,7 +390,7 @@ function LiveEvals(): JSX.Element {
   };
   return (
     <div>
-      <p>{hosted ? "Hosted: billable commands are refused. Read the committed recording or use local Studio." : "Local: billable commands require explicit opt-in. Judge usage is outside agent AIC."}</p>
+      <p>{hosted ? "Hosted: billable commands are refused. Recording or local Studio." : "Local: billable commands need opt-in; judge usage is separate."}</p>
       {hosted === false ? <>
         <label>Runs <input type="number" min="1" max="10" value={runs} onChange={(e) => { clear(); setRuns(Number(e.target.value)); }} /></label>{" "}
         <label>Model <select value={model} onChange={(e) => { clear(); setModel(e.target.value); }}><option>claude-haiku-4.5</option><option>claude-sonnet-5</option></select></label>{" "}

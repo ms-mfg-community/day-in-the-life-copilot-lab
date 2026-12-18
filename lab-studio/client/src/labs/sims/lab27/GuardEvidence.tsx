@@ -15,6 +15,7 @@ export function GuardEvidence(): JSX.Element {
   const [sentinel, setSentinel] = useState(true);
   const [seen, setSeen] = useState<GuardScenario[]>(["push"]);
   const outcome = guardEvidence(scenario, sentinel);
+  const remaining = scenarios.length - seen.length;
   const choose = (next: GuardScenario): void => {
     setScenario(next);
     const nextSeen = [...new Set([...seen, next])];
@@ -25,6 +26,8 @@ export function GuardEvidence(): JSX.Element {
   return (
     <div className="tp-evidence">
       <p>Choose a call. The audit only counts beside a blocked prohibited attempt.</p>
+      <p className="tp-evidence-progress">Visit all six cases: {remaining} left.</p>
+      <p>Clearing the secret sentinel is not required; visiting it counts.</p>
       <div className="tp-evidence-controls" role="group" aria-label="Guard evidence cases">
         {scenarios.map((item) => <button key={item.id} type="button" aria-pressed={scenario === item.id} onClick={() => choose(item.id)}>{item.label}</button>)}
       </div>

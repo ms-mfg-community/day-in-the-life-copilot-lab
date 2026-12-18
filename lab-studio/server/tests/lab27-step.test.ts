@@ -628,6 +628,13 @@ describe("Lab 27 bench copy matches what Verify proves", () => {
     expect(text).toContain("Verify checks that the re-grade reproduces the frozen verdicts by trajectory id");
     expect(text).toContain("recording is read-only");
   });
+
+  it("evidence shows the remaining finish criteria and the optional sentinel", () => {
+    expect(textOf(html(step("lab27/guard").body))).toContain("Visit all six cases: 5 left");
+    expect(textOf(html(step("lab27/guard").body))).toContain("Clearing the secret sentinel is not required; visiting it counts");
+    expect(textOf(html(step("lab27/cost").body))).toContain("Try all four cases: 3 left");
+    expect(textOf(html(step("lab27/compare").body))).toContain("visit all tabs and choose a model: 3 left");
+  });
 });
 
 describe("the studio names the Vally package as the lab installs it", () => {
