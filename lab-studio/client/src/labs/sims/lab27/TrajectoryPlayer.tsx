@@ -1,5 +1,5 @@
 import { useReducer } from "react";
-import { useSim } from "../../kit";
+import { Drawer, useSim } from "../../kit";
 import { announcementFor } from "./announce";
 import { Chain, CaseChoice, Controls, Rules, Stage, TrialNote, Verdict, type Act } from "./PlayerParts";
 import { initialReplay, replayReducer, type ReplayState } from "./replay-state";
@@ -24,7 +24,7 @@ export function PlayerView({ state, act }: { state: ReplayState; act: Act }): JS
       <Controls state={state} act={act} />
       <Verdict verdict={view.verdict} />
       <Chain chain={view.chain} />
-      <Rules rules={view.rules} />
+      <Drawer title="Rules"><Rules rules={view.rules} /></Drawer>
       <CaseChoice state={state} act={act} />
     </div>
   );

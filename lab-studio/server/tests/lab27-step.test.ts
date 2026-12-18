@@ -124,9 +124,9 @@ describe("lab27/graders is a simulation that completes the step", () => {
 
     expect(at('<section class="sim-frame"')).toBeGreaterThanOrEqual(0);
     expect(at('<figure class="idg">')).toBeGreaterThan(at('<section class="sim-frame"'));
-    expect(at("Reference: rule matches")).toBeGreaterThan(at('<figure class="idg">'));
-    expect(at("Reference: full grader listing")).toBeGreaterThan(at("Reference: rule matches"));
-    expect(at("Why this matters")).toBeGreaterThan(at("Reference: full grader listing"));
+    expect(at("<summary>Rule matches</summary>")).toBeGreaterThan(at('<figure class="idg">'));
+    expect(at("<summary>Grader</summary>")).toBeGreaterThan(at("<summary>Rule matches</summary>"));
+    expect(at("Why this matters")).toBeGreaterThan(at("<summary>Grader</summary>"));
     expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Why this matters"));
   });
 
@@ -199,20 +199,20 @@ describe("lab27/graders is a simulation that completes the step", () => {
   it("reference.theFullGraderListing.isInAClosedDrawerOfItsOwnThatTheBenchDoesNotHold", () => {
     // A signed-out learner has no bench, so the listing they can read must not be only the bench card's.
     const markup = html(step(GRADERS).body);
-    const drawer = /<details class="kit-drawer"><summary>Reference: full grader listing<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+    const drawer = /<details class="kit-drawer"><summary>Grader<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
     const bench = /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
 
     expect(decode(drawer)).toContain("export function gradeIssuedToolCalls(trajectory, config)");
     expect(drawer).not.toContain("Insert for me");
     expect(drawer).not.toContain("Open in Files");
-    expect(markup.match(/<details class="kit-drawer"><summary>/g)).toHaveLength(3);
+    expect(markup.match(/<details class="kit-drawer"><summary>/g)).toHaveLength(4);
     expect(bench).toContain("Insert for me ▸");
   });
 
   it("reference.theFullGraderListing.isTheBenchCardsOwnTextWordForWord", () => {
     // It is the same file the card inserts, so it cannot drift from the grader the server checks.
     const markup = html(step(GRADERS).body);
-    const drawer = /<details class="kit-drawer"><summary>Reference: full grader listing<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+    const drawer = /<details class="kit-drawer"><summary>Grader<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
     const listing = decode(/<pre>([\s\S]*?)<\/pre>/.exec(drawer)?.[1] ?? "");
     const card = elements(step(GRADERS).body).find((element) => element.props.path === ".github/evals/graders/tool-calls-issued.mjs");
 
@@ -316,7 +316,7 @@ describe("the replay player's markup, state by state", () => {
     expect(markup).toMatch(/aria-pressed="false"[^>]*>Cut before result</);
     expect(markup).toMatch(/aria-pressed="false"[^>]*>Require completion</);
     expect(markup).toMatch(/<button[^>]*>Reset rule<\/button>/);
-    expect(markup).toContain("Finish: step to dispatch, Cut (PASS), Require (FAIL), Reset rule.");
+    expect(markup).toContain("Dispatch, Cut (PASS), Require (FAIL), Reset.");
   });
 
   it("start.makesTheEventListOneTabStopWithAnAccessibleNameThatTellsTheKeys", () => {
@@ -381,7 +381,7 @@ describe("the replay player's markup, state by state", () => {
     const head = textOf(/<div class="tp-head">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "");
     const controls = /<div class="tp-controls"[^>]*>([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
 
-    expect(head).toBe("events.jsonl, trimmed Step back 0 / 8 Step forward");
+    expect(head).toBe("events.jsonl Step back 0 / 8 Step forward");
     expect([...controls.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1])).toEqual(["Cut before result", "Require completion", "Reset rule"]);
   });
 
@@ -521,7 +521,17 @@ describe("lab27/agentevals-otel follows the fixture and asks a question the lear
     expect(preamble).toContain("double-counts spend");
     expect(preamble).toContain("illustrative design example");
     expect(preamble).toContain("adds no cost");
+    expect(preamble).toContain("Illustrative: a real AgentEvals run needs an adapter this repository does not ship");
     expect(snippet()).toContain("Illustrative log event (not emitted here)");
+  });
+
+  it("body.keepsAShortVisibleExampleAndMovesTheLongListingToAReferenceDrawer", () => {
+    const markup = html(bridge().body);
+    const short = elements(bridge().body).find((element) => element.props.title === "Short example: OTel result");
+    expect(String(short?.props.children).split("\n")).toHaveLength(3);
+    expect(markup.indexOf("Short example: OTel result")).toBeLessThan(markup.indexOf('<div class="quiz">'));
+    expect(markup).toContain("<summary>Reference: full YAML and OTel listing</summary>");
+    expect(markup.indexOf("Reference: full YAML and OTel listing")).toBeGreaterThan(markup.indexOf('<div class="quiz">'));
   });
 
   it("snippet.theIssuedCallCheckIsACodeJudgeAndTheTrajectoryCheckIsReviewerTrajectory", () => {

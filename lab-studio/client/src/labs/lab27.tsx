@@ -345,6 +345,10 @@ gen_ai.response.id:            <copied from the span that was scored>
 
 # Cost: sum github.copilot.nano_aiu on the ROOT invoke_agent span only.`;
 
+const BRIDGE_EXAMPLE = `gen_ai.evaluation.name: issued_tool_calls
+gen_ai.evaluation.score.value: 1.0
+gen_ai.evaluation.score.label: pass`;
+
 const MOCK_STAGE = `    agent_environment:
       files:
         - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"
@@ -431,11 +435,11 @@ export const lab27: Lab = {
               have that spec open it first. */}
           <PipelineDiagram
             id="lab27-pipeline"
-            title="Vally's five stages and the cost boundary"
+            title="Vally pipeline"
             stages={PIPELINE_STAGES}
             bands={PIPELINE_BANDS}
           />
-          <Drawer title="Reference: rule matches">
+          <Drawer title="Rule matches">
             <table>
               <thead>
                 <tr>
@@ -500,10 +504,11 @@ export const lab27: Lab = {
               </tbody>
             </table>
           </Drawer>
-          <Drawer title="Reference: full grader listing">
+          <Drawer title="Grader">
             <div className="tp-snippet"><Snippet title="tool-calls-issued.mjs, read only">{ISSUED_GRADER_MJS}</Snippet></div>
           </Drawer>
           <Drawer title="Why this matters">
+            <p>This is a synthetic fixture, not a benchmark.</p>
             <p>
               A <strong>dispatch</strong> is a tool call that launches a
               subagent (for example <code>task</code> with{" "}
@@ -685,7 +690,8 @@ export const lab27: Lab = {
             <code>invoke_agent</code> span already totals its child calls;
             adding both double-counts spend, and a result log adds no cost.
           </p>
-          <div className="tp-snippet"><Snippet title="Illustrative bridge: EVAL.yaml and OTel result">{BRIDGE_SNIPPET}</Snippet></div>
+          <p><strong>Illustrative:</strong> a real AgentEvals run needs an adapter this repository does not ship.</p>
+          <div className="tp-snippet"><Snippet title="Short example: OTel result">{BRIDGE_EXAMPLE}</Snippet></div>
           <Quiz
             stepKey="lab27/agentevals-otel"
             question="The recorded trial made two model calls, 0.48 AIC and 0.79 AIC; its root invoke_agent span carries 1.27 AIC. An evaluator attaches a 1.0 / pass result to the span it judged. What does the trial cost?"
@@ -697,6 +703,9 @@ export const lab27: Lab = {
             correct={0}
             explain="A root invoke_agent span already totals its chat children, so 0.48 + 0.79 = 1.27 AIC is summed once, from the root. A gen_ai.evaluation.result event attaches a score and a label to the span it judged; it is a result, not a cost record."
           />
+          <Drawer title="Reference: full YAML and OTel listing">
+            <div className="tp-snippet"><Snippet title="Illustrative bridge: EVAL.yaml and OTel result">{BRIDGE_SNIPPET}</Snippet></div>
+          </Drawer>
           <Drawer title="Why this matters">
             <p>
               Vally&apos;s program grader maps to an AgentEvals{" "}

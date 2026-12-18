@@ -113,7 +113,7 @@ async function verdict(page) {
 }
 
 const rules = (page) =>
-  sim(page).locator('[data-tp="rules"] li').evaluateAll((items) => items.map((item) => item.innerText.replace(/\s+/g, ' ').trim()));
+  sim(page).locator('[data-tp="rules"] li').evaluateAll((items) => items.map((item) => [...item.children].map((child) => child.textContent.trim()).join(' ')));
 const chain = (page) =>
   sim(page).locator('[data-tp="chain"] li').evaluateAll((items) =>
     items.map((item) => ({ text: (item.textContent ?? '').trim(), state: item.querySelector('[role="img"]')?.getAttribute('aria-label') })),
@@ -169,7 +169,8 @@ const wordCounts = (page) =>
     const diagram = of('figure.idg');
     const chrome = of('.eyebrow') + of('h1') + of('.verify-card') + of('.step-nav');
     const kit = of('.sim-head') + of('.sim-foot') + of('details.bench-drawer > summary');
-    return { total, diagram, chrome, kit, own: total - diagram - chrome - kit };
+    const breakdown = Object.fromEntries(['.tp-lead', '.tp-note', '.tp-head', '.tp-controls', '.tp-verdict', '[data-tp="chain"]', '.tp-rules', '.tp-cases', 'details.kit-drawer > summary'].map((selector) => [selector, of(selector)]));
+    return { total, body: total - chrome, diagram, chrome, kit, own: total - diagram - chrome - kit, breakdown };
   });
 
 // ── A1: the replay ───────────────────────────────────────────────────────────
@@ -191,7 +192,7 @@ test('lab27.a1.theStepOpensOnTheReplayAnAmberSimulationThatCompletesTheStepAndNo
     'Studio case: profile read',
   ]);
   assert.equal(await sim(page).getByRole('radio', { name: 'Recorded trial' }).isChecked(), true);
-  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Fixture trial, synthesized: not a benchmark.');
+  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Synthetic fixture');
 
   // The eight recorded events, none delivered, so nothing is judged and the rules wait.
   assert.equal(await position(page), `0 / ${RECORDED_EVENTS}`);
@@ -202,7 +203,7 @@ test('lab27.a1.theStepOpensOnTheReplayAnAmberSimulationThatCompletesTheStepAndNo
     headline: 'Not judged yet',
     score: '',
     evidence: '',
-    note: 'A missing rule is judged only when the trial ends.',
+    note: 'Missing rules wait for trial end.',
   });
   assert.deepEqual(await chain(page), [
     { text: 'tool_call', state: 'not reached' },
@@ -395,7 +396,7 @@ test('lab27.a1.2.cutBeforeResultStillPassesAtOneHundredPercentBecauseTheRuleRead
   assert.equal(result.headline, 'PASS');
   assert.equal(result.score, '100%');
   assert.match(result.evidence, PASS_EVIDENCE);
-  assert.equal(result.note, 'Cut before any tool_result and still a pass: the rule reads each call when it is issued.');
+  assert.equal(result.note, 'Issued calls still pass.');
   assert.deepEqual(await chain(page), [
     { text: 'tool_call', state: 'holds' },
     { text: 'task.arguments.agent_type: code-reviewer', state: 'holds' },
@@ -430,7 +431,7 @@ test('lab27.a1.3.requireCompletionOnTheCutTrialFailsAtZeroPercentWithTheGradersO
     headline: 'FAIL',
     score: '0%',
     evidence: MISSING,
-    note: 'A grader that requires completion never counts a call that has no tool_result.',
+    note: 'Completion requires a tool_result.',
   });
   // The dispatch is still there and still named: the rule has stopped counting it, because nothing came back.
   assert.equal(await eventRow(page, DISPATCH).getAttribute('data-tp-tone'), 'waiting');
@@ -440,7 +441,7 @@ test('lab27.a1.3.requireCompletionOnTheCutTrialFailsAtZeroPercentWithTheGradersO
     { text: 'task.arguments.agent_type: code-reviewer', state: 'holds' },
     { text: 'requiredAgents', state: 'not reached' },
   ]);
-  assert.equal(await sim(page).locator('.tp-caption').innerText(), 'Issued, but its tool_result never arrived, so it does not count.');
+  assert.equal(await sim(page).locator('.tp-caption').innerText(), 'No tool_result.');
   assert.equal((await rules(page))[0], 'requiredAgents code-reviewer missing · event 4 never completed');
   await liveSays(page, `Completion required. FAIL, 0%: ${MISSING}.`);
   assert.deepEqual(await progress(page), {}, 'a fail the learner has not yet put right is not the step');
@@ -461,7 +462,7 @@ test('lab27.a1.3.requireCompletionAloneOnTheWholeTrialStillPassesAndSaysWhyAndCu
   assert.equal(await eventRow(page, 5).locator('.tp-tag').innerText(), 'completes');
   const result = await verdict(page);
   assert.equal(result.score, '100%');
-  assert.equal(result.note, 'It passes only because this trial finished. Cut it, and the dispatch stops counting.');
+  assert.equal(result.note, 'It passes because it finished; cut it to fail.');
 
   await button(page, 'Cut before result').click();
 
@@ -481,7 +482,7 @@ test('lab27.a1.4.resetRestoresThePassAndCompletesTheStepWithNoVerifyCallAndNoBen
   assert.equal((await verdict(page)).headline, 'FAIL');
   assert.deepEqual(await progress(page), {});
   assert.match(await page.locator('.verify-card').first().innerText(), /Finish the simulation above/);
-  assert.equal(await sim(page).locator('[data-tp="cue"]').innerText(), 'Finish: step to dispatch, Cut (PASS), Require (FAIL), Reset rule.');
+  assert.equal(await sim(page).locator('[data-tp="cue"]').innerText(), 'Dispatch, Cut (PASS), Require (FAIL), Reset.');
 
   await button(page, 'Reset rule').click();
 
@@ -606,7 +607,7 @@ test('lab27.a1.5.theProfileReadCaseNeverCreditsADispatchAndCanNeverCompleteTheSt
 
   await sim(page).getByRole('radio', { name: 'Studio case: profile read' }).check();
 
-  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Not in the fixture: reads a profile, dispatches nothing.');
+  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Studio case: profile read only.');
   assert.equal(await position(page), '0 / 6');
   await events(page).focus();
   await page.keyboard.press('ArrowDown');
@@ -623,7 +624,7 @@ test('lab27.a1.5.theProfileReadCaseNeverCreditsADispatchAndCanNeverCompleteTheSt
     { text: 'view is not a dispatch tool', state: 'stops here' },
     { text: 'requiredAgents', state: 'not reached' },
   ]);
-  assert.equal(await sim(page).locator('.tp-caption').innerText(), "Not a dispatch: only a dispatch tool's own fields name an agent.");
+  assert.equal(await sim(page).locator('.tp-caption').innerText(), 'Not a dispatch: only dispatch fields name agents.');
 
   await page.keyboard.press('End');
   assert.equal(await position(page), '6 / 6');
@@ -632,7 +633,7 @@ test('lab27.a1.5.theProfileReadCaseNeverCreditsADispatchAndCanNeverCompleteTheSt
     headline: 'FAIL',
     score: '0%',
     evidence: MISSING,
-    note: 'Reading a profile is not a dispatch, so the rule credits none.',
+    note: 'Profile reads are not dispatches.',
   });
   assert.equal((await rules(page))[0], 'requiredAgents code-reviewer missing');
   assert.equal(await sim(page).locator('mark').count(), 0);
@@ -654,7 +655,7 @@ test('lab27.a1.theSkillActivationCaseIsLabelledAsAStudioCaseAndMatchesBothTheDis
 
   assert.equal(await sim(page).locator('.tp-case.is-studio').count(), 2, 'both Studio cases are marked as the Studio\'s own');
   assert.equal(await sim(page).locator('.tp-case.is-studio').first().innerText(), 'Studio case: skill activation');
-  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Not in the fixture: a dispatch and a skill.');
+  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Studio case: dispatch + skill.');
   assert.equal(await position(page), '0 / 7');
   assert.deepEqual(await rules(page), [
     'requiredAgents code-reviewer waiting',
@@ -887,7 +888,7 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
     const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const frame = document.querySelector('section.sim-frame');
     const diagram = document.querySelector('figure.idg');
-    const drawers = [...document.querySelectorAll('.manual-inner details.kit-drawer')];
+    const drawers = [...document.querySelectorAll('.manual-inner > div > details.kit-drawer')];
     return {
       frameThenDiagram: follows(frame, diagram),
       diagramThenEveryDrawer: drawers.every((drawer) => follows(diagram, drawer)),
@@ -902,8 +903,8 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
     diagramThenEveryDrawer: true,
     drawersInOrder: true,
     summaries: [
-      'Reference: rule matches',
-      'Reference: full grader listing',
+      'Rule matches',
+      'Grader',
       'Why this matters',
       'Optional · practice on the signed-in bench (Insert, Run it, Verify)',
     ],
@@ -916,7 +917,7 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
   assert.equal(await page.locator('.manual .snippet:visible').count(), 0, 'no file card is on screen until a drawer is opened');
 
   // The event-rule table and the long reasoning are in their drawers, whole.
-  const rulesDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: rule matches' });
+  const rulesDrawer = page.locator('details.kit-drawer', { has: page.locator('summary', { hasText: /^Rule matches$/ }) });
   await rulesDrawer.locator('summary').click();
   assert.match(await rulesDrawer.locator('table').innerText(), /requiredAgents \/ forbiddenAgents/);
   assert.match(await rulesDrawer.locator('table').innerText(), /forbiddenArgSubstrings/);
@@ -926,11 +927,15 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
 
   // The full grader is readable without the bench: its own reference drawer holds the listing, the bench drawer stays shut, and the
   // listing is text to read, with no card actions on it.
-  const listingDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: full grader listing' });
+  const listingDrawer = page.locator('details.kit-drawer', { has: page.locator('summary', { hasText: /^Grader$/ }) });
   await listingDrawer.locator('summary').click();
   assert.match(await listingDrawer.innerText(), /export function gradeIssuedToolCalls\(trajectory, config\)/);
   assert.match(await listingDrawer.innerText(), /Missing required agent dispatch: /);
   assert.equal(await listingDrawer.locator('.snippet button').count(), 0, 'a listing to read: nothing in it to press');
+  const inspector = sim(page).locator('details.kit-drawer', { has: page.locator('summary', { hasText: /^Rules$/ }) });
+  assert.equal(await inspector.getAttribute('open'), null);
+  await inspector.locator(':scope > summary').click();
+  assert.equal(await inspector.locator('[data-tp="rules"]').isVisible(), true);
   assert.equal(await page.locator('details.bench-drawer').getAttribute('open'), null, 'the bench drawer was never opened');
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-a2-the-reference-drawers-open.png');
@@ -961,23 +966,21 @@ test('lab27.a2.whatTheGradersStepWritesStaysUnderItsShareOfTheBudgetAndTheTotals
   const fixed = diagram + chrome + kit;
   t.diagnostic(
     `lab27/graders visible words (innerText of .manual-inner, drawers closed, live region left out): ${Object.entries(counts)
-      .map(([state, { total, own }]) => `${state} ${total} (${own} written by this lab)`)
+      .map(([state, { total, body, own }]) => `${state} ${total} whole / ${body} body (${own} written by this lab)`)
       .join('; ')}`,
   );
+  t.diagnostic(`step 1 visible parts at start: ${JSON.stringify(counts.start.breakdown)}; at peak: ${JSON.stringify(counts['cut and require, failing'].breakdown)}`);
   t.diagnostic(
     `${fixed} of those words are not this lab's to shorten: the pipeline diagram ${diagram} (pinned visible by other tests), the manual's own text ${chrome} and the kit's ${kit}. That leaves ${250 - fixed} of the spec's "about 250" for the replay and the reference drawers' titles, which are ${counts.start.own} words at the start.`,
   );
   if (studio.hosted) {
     const peak = Math.max(...Object.values(counts).map(({ total }) => total));
-    t.diagnostic(`hosted studio: the page total peaks at ${peak} words and is recorded, not capped, because the hosted manual writes text of its own around every step. What this lab writes is still capped at 125.`);
+    t.diagnostic(`hosted studio: the page total peaks at ${peak} words and is recorded, not capped, because the hosted manual writes text of its own around every step. The step body remains capped at 250.`);
   }
-  for (const [state, { total, own }] of Object.entries(counts)) {
-    // What the lab writes is held far under the spec's 250, and the whole page to a ceiling just above its largest state, so that
-    // neither grows unseen. The page cannot reach 250: the words above are fixed, and the replay's own text cannot fit in what is left.
-    assert.ok(own <= 125, `lab27/graders, ${state}: ${own} words written by this lab`);
-    // A hosted studio's own manual writes more around every step (the portfolio's adds a source-link line), so there the page total
-    // is the shell's to size, not this lab's: it is recorded above, and only what the lab writes is capped.
-    if (!studio.hosted) assert.ok(total <= 350, `lab27/graders, ${state}: ${total} visible words in all`);
+  for (const [state, { total, body, own }] of Object.entries(counts)) {
+    assert.ok(body <= 250, `lab27/graders, ${state}: ${body} visible step-body words (drawers closed)`);
+    assert.ok(own <= 85, `lab27/graders, ${state}: ${own} words written by this lab`);
+    if (!studio.hosted) assert.ok(total <= 305, `lab27/graders, ${state}: ${total} visible words in all`);
   }
   assert.ok(counts.start.own >= 60, `the count is real: ${counts.start.own} words written by this lab at the start`);
   assert.ok(diagram > 100, `the diagram is the one the pinned tests drive: ${diagram} words`);
@@ -1065,7 +1068,14 @@ test('lab27.a3.theStudioNamesThePackageVallyCliWhereverItNamesIt', async () => {
 test('lab27.a3.theBridgeSnippetMatchesTheFixtureAndTheQuizPredictsTheRootCostByItsFirstOption', async () => {
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 5 });
   const bench = watchBench(page);
-  const bridge = await page.locator('.manual .snippet pre').first().innerText();
+  const short = page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span', { hasText: /^Short example: OTel result$/ }) });
+  assert.equal(await short.isVisible(), true);
+  assert.match(await short.locator('pre').innerText(), /gen_ai\.evaluation\.score\.label: pass/);
+  assert.match(await page.locator('.manual-inner').innerText(), /Illustrative: a real AgentEvals run needs an adapter this repository does not ship/);
+  const reference = page.locator('details.kit-drawer', { hasText: 'Reference: full YAML and OTel listing' });
+  assert.equal(await reference.getAttribute('open'), null);
+  await reference.locator(':scope > summary').click();
+  const bridge = await reference.locator('.snippet pre').innerText();
 
   // The fixture's EVAL.yaml names the evaluators code_judge and tool_trajectory, and the test names are the ones the lab uses.
   assert.match(bridge, /- name: issued_tool_calls\n {4}type: code_judge\n/);

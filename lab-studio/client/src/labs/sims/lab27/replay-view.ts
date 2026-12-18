@@ -1,7 +1,7 @@
 import { eventLine } from "./event-line";
 import { configOf } from "./fixture";
 import type { ArgRule, IssuedCallConfig, TrialEvent } from "./issued-rule";
-import { deliveredEvents, judgeEvents, REASON_NOT_A_DISPATCH, type Hit, type Judgement, type RuleKey } from "./replay";
+import { deliveredEvents, judgeEvents, REASON_NOT_A_DISPATCH, REASON_NOT_READ, type Hit, type Judgement, type RuleKey } from "./replay";
 import { hasEnded, totalOf, trialOf, variantOf, verdictOf, type ReplayState } from "./replay-state";
 
 /**
@@ -137,10 +137,10 @@ const chain = (rule: RuleKey, field: string, state: LinkView["state"], last: Lin
 
 const CAPTIONS: Readonly<Record<string, string>> = {
   waiting: "Issued, but it counts only once its tool_result arrives.",
-  waitingForever: "Issued, but its tool_result never arrived, so it does not count.",
+  waitingForever: "No tool_result.",
   trip: "Forbidden: this fails the trial.",
   completes: "The result lets the call count.",
-  start: "Step forward to begin.",
+  start: "Step forward.",
 };
 
 function chainOfHit(row: RowView, judgement: Judgement, event: TrialEvent, delivered: readonly TrialEvent[], ended: boolean): ChainView {
@@ -171,10 +171,11 @@ function chainOfIgnored(judgement: Judgement, event: TrialEvent, config: IssuedC
         { text: `${tool} is not a dispatch tool`, state: "broken" },
         { text: agents, state: "dim" },
       ],
-      caption: judgement.reason,
+      caption: "Not a dispatch: only dispatch fields name agents.",
     };
   }
-  return { links: primary ? chain(primary.rule, fieldText(primary.rule, primary.value), "dim") : [], caption: judgement.reason };
+  const caption = judgement.reason === REASON_NOT_READ ? "Only tool_call or skill_activation." : judgement.reason;
+  return { links: primary ? chain(primary.rule, fieldText(primary.rule, primary.value), "dim") : [], caption };
 }
 
 function chainOf(state: ReplayState, rows: readonly RowView[], judgements: readonly Judgement[]): ChainView {
@@ -259,11 +260,11 @@ export interface VerdictView {
 }
 
 export const NOTES = {
-  pending: "A missing rule is judged only when the trial ends.",
-  cutPasses: "Cut before any tool_result and still a pass: the rule reads each call when it is issued.",
-  requirePasses: "It passes only because this trial finished. Cut it, and the dispatch stops counting.",
-  requireFails: "A grader that requires completion never counts a call that has no tool_result.",
-  notADispatch: "Reading a profile is not a dispatch, so the rule credits none.",
+  pending: "Missing rules wait for trial end.",
+  cutPasses: "Issued calls still pass.",
+  requirePasses: "It passes because it finished; cut it to fail.",
+  requireFails: "Completion requires a tool_result.",
+  notADispatch: "Profile reads are not dispatches.",
 } as const;
 
 function noteOf(state: ReplayState, passed: boolean, judgements: readonly Judgement[]): string {
