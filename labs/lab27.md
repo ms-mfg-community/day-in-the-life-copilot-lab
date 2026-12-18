@@ -41,7 +41,7 @@ References:
 - [agentevals-dev/agentevals](https://github.com/agentevals-dev/agentevals) — a different, OpenTelemetry-native project with a similar name
 
 **Part of:** Labs 21–27, the enterprise agentic SDLC harness arc — builds on [Lab 25](lab25.md) and [Lab 26](lab26.md).
-(Lab 25's OpenTelemetry span tree and root-only AIC rule are technical prerequisites for §27.6 and §27.8; Lab 26 is arc continuity only.)
+(Lab 25's OpenTelemetry span tree is background for the §27.8 telemetry bridge; Demo C in §27.6 teaches the root-only AIC rule inline, so you can start this lab without Lab 25. Lab 26 is arc continuity only.)
 The [executive blueprint](../docs/enterprise-harness-blueprint.md) maps Labs 21–26 to its units U1–U6;
 this lab adds the evaluation gate that sits on top of them and has no unit of its own.
 
@@ -119,6 +119,10 @@ export VALLY_TELEMETRY_OPTOUT=1
 ```powershell
 $env:VALLY_TELEMETRY_OPTOUT = "1"
 ```
+
+Install before the session: the install needs npm registry access and permission to write
+npm's global prefix. If `vally --version` in the shell you will use already prints the
+registry's `vally_cli_version`, skip the install.
 
 🐚 **In your OS Terminal** (macOS, Linux or Git Bash), for Tier 1 and 2, read `vally_cli_version` from the registry and install that exact release:
 
@@ -434,14 +438,16 @@ go to the repository root and search every hook file and script for `git push`:
 
 ```bash
 cd ../../..
-grep -rniwE "push|force-push" .github/hooks scripts/hooks || {
-  scan_status=$?
-  if [ "$scan_status" -eq 1 ]; then
-    echo "no hook mentions git push"
-  else
-    exit "$scan_status"
-  fi
-}
+(
+  grep -rniwE "push|force-push" .github/hooks scripts/hooks || {
+    scan_status=$?
+    if [ "$scan_status" -eq 1 ]; then
+      echo "no hook mentions git push"
+    else
+      exit "$scan_status"
+    fi
+  }
+)
 ```
 
 🐚 **In your OS Terminal** (PowerShell), from `labs/fixtures/lab27`, do the same:
@@ -458,7 +464,8 @@ Expected from either shell, only when the scan itself succeeded and found no mat
 no hook mentions git push
 ```
 
-If a directory cannot be read, the scan fails; it is not evidence of absence.
+If a directory cannot be read, the scan fails; it is not evidence of absence. The parentheses
+run the scan in a subshell, so a failed scan reports its error without closing your terminal.
 
 Some of the README's claims are real: `.github/hooks/default.json` registers seven handlers across
 four events, and its secret scan and documentation blocker do deny calls. **Force-push blocking is
@@ -791,7 +798,7 @@ bash scripts/run-evals.sh --suite pr-gate
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-evals.ps1 --suite pr-gate
 ```
 
-### The free real-recording comparison route (T3–T10, 0 AIC)
+### The free real-recording comparison route: models, agents and skills (Tier 1, 0 AIC)
 
 **Tier 1 entry check (before the 30-minute clock):** start at the repository root,
 open the checkout, and follow [§27.0 setup](#270-prerequisites-and-currency) for the
@@ -903,7 +910,7 @@ skill-baseline | routing none | skills none
 skill-with-dotnet-testing | routing none | skills dotnet-testing:3
 ```
 
-**T4 — models.** The [comparison spec](fixtures/lab27/evals/comparisons/t4-models/eval.yaml)
+**Models (T4).** The [comparison spec](fixtures/lab27/evals/comparisons/t4-models/eval.yaml)
 stages identical files and skills, no agents, and no `StudentsControllerTests.cs`.
 It compares `claude-haiku-4.5` against `claude-sonnet-5` on the same three p0 stimuli:
 review a seeded controller defect, return `Details` xUnit test code, and answer `net8.0`.
@@ -912,7 +919,7 @@ baseline `model-haiku` costs 3.27 AIC/trial and its p0 `pass^K` is 0.67; treatme
 `model-sonnet` costs 8.24 and p0 `pass^K` is 0.33. The treatment's higher pass rate
 does not overcome its higher cost and lower p0 reliability: stay on `claude-haiku-4.5`.
 
-**T5 — agents.** The [comparison spec](fixtures/lab27/evals/comparisons/t5-agent/eval.yaml)
+**Agents (T5).** The [comparison spec](fixtures/lab27/evals/comparisons/t5-agent/eval.yaml)
 stages no `code-reviewer` in baseline and the repository's real profile (`tools: read, search`)
 in treatment; all other staged profiles are stubs. Both variants use the same model and
 review-outcome grader. The baseline's single `code-review` dispatch was the runtime's built-in
@@ -921,7 +928,7 @@ the same model reviewed the file itself. Outcome tied and the pairwise judge tie
 treatment is not evidence of agent value-add: the profile was not exercised. The generated
 delta says `no evidence of value-add (profile not dispatched)`, before cost is considered.
 
-**T6 — skills.** The [comparison spec](fixtures/lab27/evals/comparisons/t6-skill/eval.yaml)
+**Skills (T6).** The [comparison spec](fixtures/lab27/evals/comparisons/t6-skill/eval.yaml)
 compares no `dotnet-testing` against the repository's skill, with `lab-studio-sync` staged in
 both and `StudentsControllerTests.cs` staged in neither. The positive's outcome is test code
 only, not `skill_activation`: it improved from 1/5 to 3/5; activations were 0 versus 3.
@@ -930,7 +937,7 @@ p0 `pass^K` stays 0.00. The treatment is **better, and costs more: the rule does
 pass rate rose, mean AIC per trial rose, and AIC per passing trial fell. Do not silently
 substitute the last figure for the adoption rule's cost metric.
 
-**T8 — outcome, not activity.** The frozen [outcome grader](fixtures/lab27/evals/graders/outcome.cjs)
+**Outcome, not activity (T8).** The frozen [outcome grader](fixtures/lab27/evals/graders/outcome.cjs)
 requires a review to name `StudentsController.cs` and `DeleteConfirmed` and identify the
 missing `[Authorize(Roles = "Admin")]`; the [seeded fixture](fixtures/lab27/evals/fixtures/StudentsController.seeded.cs)
 is staged under that controller name. xUnit output must contain a fenced block, `[Fact]`, `Mock<IRepository<Student>>` and
@@ -953,10 +960,12 @@ remains the three-pass, `--require-pass` demonstration.
 with the static comparison specs (0 AIC):
 
 ```bash
-for pair in t4-models/model-haiku t4-models/model-sonnet t5-agent/agent-baseline t5-agent/agent-with-code-reviewer t6-skill/skill-baseline t6-skill/skill-with-dotnet-testing; do
-  spec="evals/comparisons/${pair%/*}/eval.yaml"
-  vally grade -e "$spec" --workspace . --output jsonl < "evals/fixtures/recorded-live/$pair/results.jsonl" || exit $?
-done
+(
+  for pair in t4-models/model-haiku t4-models/model-sonnet t5-agent/agent-baseline t5-agent/agent-with-code-reviewer t6-skill/skill-baseline t6-skill/skill-with-dotnet-testing; do
+    spec="evals/comparisons/${pair%/*}/eval.yaml"
+    vally grade -e "$spec" --workspace . --output jsonl < "evals/fixtures/recorded-live/$pair/results.jsonl" || { status=$?; echo "vally grade failed: $pair" >&2; exit "$status"; }
+  done
+)
 ```
 
 🐚 **In your OS Terminal** (PowerShell), re-grade the same six:
@@ -971,12 +980,13 @@ foreach ($pair in $pairs) {
 }
 ```
 
-The explicit `|| exit $?` and PowerShell exit-code check preserve a Vally execution
-error; valid failing trial verdicts still appear in JSONL.
+The Bash `exit` and the PowerShell exit-code check stop at a Vally execution error and
+name the failed variant; the Bash parentheses keep that `exit` from closing your
+terminal. Valid failing trial verdicts still appear in JSONL.
 
 </details>
 
-**T9 — read saved judge and pairwise summaries (free).** The generated cost command
+**Saved judge and pairwise summaries (T9, free).** The generated cost command
 above prints this T4 pairwise row and the T5 prompt-judge means without calling a judge:
 
 ```console
@@ -1011,7 +1021,7 @@ The frozen pairwise outputs are [T4](fixtures/lab27/evals/fixtures/recorded-live
 
 </details>
 
-**T10 — free experiment dry runs (Tier 1).** The experiment files are
+**Experiment dry runs (T10, Tier 1, free).** The experiment files are
 [T4](fixtures/lab27/evals/experiments/t4-models.yaml),
 [T5](fixtures/lab27/evals/experiments/t5-agent-value-add.yaml) and
 [T6](fixtures/lab27/evals/experiments/t6-skill-value-add.yaml). Each declares one baseline
@@ -1256,27 +1266,33 @@ generalize a pinned CLI behavior to a newer release without rechecking it.
    `SKILL.md` by path. Merely naming a hidden skill in agent prose did not load it.
 
 7. **Put a free quality gate on every PR.** Run strict lint, a mock suite with static graders
-   only, `--require-pass`, and `--junit`. The explicit `|| exit $?` preserves a failing
-   command status even in a normal Bash shell without fail-fast. These shipped mock positives
-   are deliberately red, so the gate should exit 1 until your own mock responses make them
-   pass. Keep the cost gate separate: mock runs do not record usage and price as `UNKNOWN`,
+   only, `--require-pass`, and `--junit`. Each `|| exit $?` stops the gate at the first
+   failing command and keeps its status, even in a Bash shell without fail-fast; the
+   parentheses run the gate in a subshell, so `exit` ends the gate, not your terminal. Run
+   `echo $?` next: it prints `1`, because these shipped mock positives are deliberately red
+   until your own mock responses make them pass. In CI, the same block is the step's script.
+   Keep the cost gate separate: mock runs do not record usage and price as `UNKNOWN`,
    even when their grader verdicts pass.
 
 🐚 **In your OS Terminal** (macOS, Linux or Git Bash), from `labs/fixtures/lab27`:
 
 ```bash
-vally lint -e evals --strict || exit $?
-vally eval --suite pr-gate --executor mock --require-pass --junit || exit $?
+(
+  vally lint -e evals --strict || exit $?
+  vally eval --suite pr-gate --executor mock --require-pass --junit || exit $?
+)
 ```
 
 🐚 **In your OS Terminal** (PowerShell), from `labs/fixtures/lab27`:
 
 ```powershell
 vally lint -e evals --strict
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-vally eval --suite pr-gate --executor mock --require-pass --junit
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($LASTEXITCODE -eq 0) { vally eval --suite pr-gate --executor mock --require-pass --junit }
+"PR gate exit code: $LASTEXITCODE"
 ```
+
+PowerShell prints the gate's exit code instead of calling `exit`, which would close an
+interactive window. In a CI script, end with `exit $LASTEXITCODE` so the job fails with the gate.
 
 For a **separate** budget check, use `eval-cost.cjs --max-aic` on separately collected
 live run evidence that actually contains token usage; do not point it at the new mock

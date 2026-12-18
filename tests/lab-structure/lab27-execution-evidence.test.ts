@@ -139,6 +139,12 @@ describe('lab27 execution evidence: every printed Tier 0/1 console block is pinn
       expect(failed.status, failed.stderr).not.toBe(0);
       expect(normalize(failed.stdout)).not.toContain(example(markers[1]));
     }
+    // A failed scan must not close the learner's interactive shell: the status stays visible to the next command.
+    const bashScan = fences('bash').find((item) => item.includes('grep -rniwE'))!;
+    const survived = spawnSync(bash, ['-c', `${bashScan}\necho "survived:$?"`], { cwd: missing, encoding: 'utf8' });
+    expect(survived.status, survived.stderr).toBe(0);
+    expect(survived.stdout).toMatch(/survived:[1-9]/);
+    expect(fences('powershell').find((item) => item.includes('Select-String'))).not.toMatch(/(^|[;{]\s*)exit\b/m);
     const workspace = scratch();
     const hook = (file: string) => runNode([join(GRADERS, '../guards/hooks/pre-tool-guard.cjs')], {
       cwd: workspace, env: { ...env(), EVALUATE_WORKSPACE: workspace }, input: readFileSync(join(FIXTURE, 'evals/fixtures', file), 'utf8'),
@@ -179,7 +185,7 @@ describe('lab27 execution evidence: every printed Tier 0/1 console block is pinn
   it('separates the CI quality gate from priced artifacts and explicitly propagates failures', () => {
     const playbook = lab.split('## 27.9 Back at Work')[1].split('## 27.10')[0];
     const block = playbook.match(/```bash\n([\s\S]*?)\n```/)?.[1] ?? '';
-    const lines = block.split('\n');
+    const lines = block.split('\n').map((line) => line.trim());
     const lint = lines.find((line) => line.startsWith('vally lint'));
     const mock = lines.find((line) => line.startsWith('vally eval'));
     expect(lint).toMatch(/^vally lint -e evals --strict \|\| exit \$\?$/);
@@ -189,10 +195,49 @@ describe('lab27 execution evidence: every printed Tier 0/1 console block is pinn
     expect(playbook).toContain('node evals/graders/eval-cost.cjs evals/fixtures/recorded-live');
     const bash = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/bash.exe') ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
     for (const [failed, code] of [['lint', 7], ['eval', 9]] as const) {
-      const shell = `vally() { if [ "$1" = "${failed}" ]; then return ${code}; fi; return 0; }; ${block}`;
-      const run = spawnSync(bash, ['-c', shell], { cwd: FIXTURE, encoding: 'utf8' });
+      const stub = `vally() { if [ "$1" = "${failed}" ]; then return ${code}; fi; return 0; }`;
+      const run = spawnSync(bash, ['-c', `${stub}; ${block}`], { cwd: FIXTURE, encoding: 'utf8' });
       expect(run.status, run.stderr).toBe(code);
+      const failFast = spawnSync(bash, ['-ec', `${stub}; ${block}\necho after`], { cwd: FIXTURE, encoding: 'utf8' });
+      expect(failFast.status, failFast.stderr).toBe(code);
+      expect(failFast.stdout).not.toContain('after');
+      // Pasted into an interactive terminal, a failed gate must not close the shell; the next command sees its status.
+      const survived = spawnSync(bash, ['-c', `${stub}; ${block}\necho "survived:$?"`], { cwd: FIXTURE, encoding: 'utf8' });
+      expect(survived.status, survived.stderr).toBe(0);
+      expect(survived.stdout).toContain(`survived:${code}`);
     }
+    const ps = playbook.match(/```powershell\n([\s\S]*?)\n```/)?.[1] ?? '';
+    expect(ps).toContain('vally eval --suite pr-gate --executor mock --require-pass --junit');
+    expect(ps, 'exit would close an interactive PowerShell window').not.toMatch(/(^|[;{]\s*)exit\b/m);
+    if (process.platform === 'win32') {
+      for (const [failed, code, calls] of [['lint', 7, 'lint'], ['eval', 9, 'lint,eval']] as const) {
+        const stub = `$script:calls = @(); function vally { $script:calls += $args[0]; if ($args[0] -eq '${failed}') { $global:LASTEXITCODE = ${code} } else { $global:LASTEXITCODE = 0 } }`;
+        const run = spawnSync('powershell.exe', ['-NoProfile', '-Command', `${stub}\n${ps}\n'calls:' + ($script:calls -join ',')\n'survived'`], { cwd: FIXTURE, encoding: 'utf8' });
+        expect(run.status, run.stderr).toBe(0);
+        const out = normalize(run.stdout);
+        expect(out).toContain(`PR gate exit code: ${code}`);
+        expect(out).toContain(`calls:${calls}`);
+        expect(out).toContain('survived');
+      }
+    }
+  });
+
+  it('keeps the frozen replay loop from closing an interactive shell and names the failed variant', () => {
+    const loop = fences('bash').find((block) => block.includes('for pair in'))!;
+    expect(loop).toBeDefined();
+    const bash = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/bash.exe') ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
+    const pass = spawnSync(bash, ['-c', `vally() { cat >/dev/null; echo "graded $3"; }; ${loop}`], { cwd: FIXTURE, encoding: 'utf8' });
+    expect(pass.status, pass.stderr).toBe(0);
+    expect(pass.stdout.trim().split('\n')).toEqual([
+      'graded evals/comparisons/t4-models/eval.yaml', 'graded evals/comparisons/t4-models/eval.yaml',
+      'graded evals/comparisons/t5-agent/eval.yaml', 'graded evals/comparisons/t5-agent/eval.yaml',
+      'graded evals/comparisons/t6-skill/eval.yaml', 'graded evals/comparisons/t6-skill/eval.yaml',
+    ]);
+    const stub = 'n=0; vally() { cat >/dev/null; n=$((n+1)); if [ "$n" -eq 3 ]; then return 5; fi; }';
+    const failed = spawnSync(bash, ['-c', `${stub}; ${loop}\necho "survived:$?"`], { cwd: FIXTURE, encoding: 'utf8' });
+    expect(failed.status, failed.stderr).toBe(0);
+    expect(failed.stdout).toContain('survived:5');
+    expect(failed.stderr).toContain('t5-agent/agent-baseline');
   });
 
   it('keeps the comparison route free and pins its named pass/fail and T4 dry-run finish check', () => {
@@ -244,7 +289,7 @@ describe('lab27 execution evidence: every printed Tier 0/1 console block is pinn
     contains(output(free), example(markers[7]));
     expect(output(free)).toContain('contoso-reviewer-routing');
     const junitArgs = '--require-pass --junit';
-    const ci = fences('bash').flatMap((block) => block.split('\n')).find((line) => line.startsWith('vally eval') && line.includes(junitArgs));
+    const ci = fences('bash').flatMap((block) => block.split('\n')).map((line) => line.trim()).find((line) => line.startsWith('vally eval') && line.includes(junitArgs));
     expect(ci).toBe(`vally eval --suite pr-gate --executor mock ${junitArgs} || exit $?`);
     const resultsDir = scratch();
     const gated = runVally([...base, resultsDir, ...junitArgs.split(' ')]);
