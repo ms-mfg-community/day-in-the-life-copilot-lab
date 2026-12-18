@@ -3,6 +3,7 @@ import type {
   SessionMeta,
   TermBlock,
   TreeNode,
+  VallyEstimate,
   VerifyState,
 } from "./types";
 
@@ -52,7 +53,7 @@ export const api = {
         streaming?: boolean;
         exitCode?: number;
         optIn?: boolean;
-        estimate?: { stimuli: number; runs: number; models: number; trials: number; judgePasses: number };
+        estimate?: VallyEstimate;
       }>(r),
     ),
 

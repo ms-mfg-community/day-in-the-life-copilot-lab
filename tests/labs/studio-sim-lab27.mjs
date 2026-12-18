@@ -1240,20 +1240,74 @@ test('lab27.compare.previews trial and judge counts before sending explicit cons
   assert.equal(await confirm.isDisabled(), true);
   assert.deepEqual(requests, []);
   await page.getByRole('spinbutton', { name: 'Runs' }).fill(String(estimate.runs));
-  await page.getByRole('spinbutton', { name: 'Agent AIC ceiling' }).fill(String(approval.maxAic));
+  await page.getByRole('spinbutton', { name: 'Agent AIC budget (checked after the run; it does not stop spending)' }).fill(String(approval.maxAic));
   await page.getByRole('combobox', { name: 'Model' }).selectOption('claude-sonnet-5');
   await page.getByRole('button', { name: 'Preview live cost' }).click();
-  await page.getByText('2 stimuli × 3 runs × 1 models = 6 trials; judge passes: 3. Agent AIC ceiling: 2.5. Judge usage is excluded.', { exact: true }).waitFor();
+  await page.getByText('2 stimuli × 3 runs × 1 models = 6 trials; judge passes: 3. Agent AIC budget: 2.5. Judge usage is separate.', { exact: true }).waitFor();
+  assert.match(await page.locator('.manual-inner').innerText(), /Judge usage is separate; a mock eval with an LLM judge still bills/);
+  assert.equal(await confirm.isEnabled(), true);
   assert.equal(requests.length, 1);
   assert.equal(Object.hasOwn(requests[0], 'liveOptIn'), false);
+
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill('4');
+  assert.equal(await confirm.isDisabled(), true);
+  assert.equal(await page.getByText(/2 stimuli × 3 runs/).count(), 0);
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill('3');
+  assert.equal(await confirm.isDisabled(), true, 'even restoring Runs needs a fresh preview');
+  await page.getByRole('button', { name: 'Preview live cost' }).click();
+  await page.getByText(/2 stimuli × 3 runs/).waitFor();
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('claude-haiku-4.5');
+  assert.equal(await confirm.isDisabled(), true);
+  assert.equal(await page.getByText(/2 stimuli × 3 runs/).count(), 0);
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('claude-sonnet-5');
+  assert.equal(await confirm.isDisabled(), true);
+  await page.getByRole('button', { name: 'Preview live cost' }).click();
+  await page.getByText(/2 stimuli × 3 runs/).waitFor();
+  await page.getByRole('spinbutton', { name: 'Agent AIC budget (checked after the run; it does not stop spending)' }).fill('3');
+  assert.equal(await confirm.isDisabled(), true);
+  assert.equal(await page.getByText(/2 stimuli × 3 runs/).count(), 0);
+  await page.getByRole('spinbutton', { name: 'Agent AIC budget (checked after the run; it does not stop spending)' }).fill('2.5');
+  assert.equal(await confirm.isDisabled(), true);
+  await page.getByRole('button', { name: 'Preview live cost' }).click();
+  await page.getByText(/2 stimuli × 3 runs/).waitFor();
 
   await confirm.click();
 
   await page.getByText('Budget status: PASS', { exact: true }).waitFor();
+  assert.equal(await confirm.isDisabled(), true, 'a second confirmation needs another preview');
   assert.deepEqual(requests, [
+    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
+    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
+    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
     { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
     { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell', liveOptIn: approval },
   ]);
+});
+
+test('lab27.compare.aStalePreviewCannotEnableConfirmationForNewInputs', async (t) => {
+  if (benchOnly(t)) return;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const requests = [];
+  await context.route('**/api/terminal', async (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (requests.length === 1) await held;
+    await route.fulfill({ json: { blocks: [{ text: 'Explicit live opt-in is required' }], estimate: { stimuli: 2, runs: 1, models: 1, trials: 2, judgePasses: 0 }, optIn: true, exitCode: 403 } });
+  });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  const preview = page.getByRole('button', { name: 'Preview live cost' });
+  const confirm = page.getByRole('button', { name: 'Confirm live opt-in' });
+  const sent = page.waitForRequest((request) => request.url().endsWith('/api/terminal'));
+  await preview.click();
+  await sent;
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('claude-sonnet-5');
+  const answered = page.waitForResponse((response) => response.url().endsWith('/api/terminal'));
+  release();
+  await answered;
+  assert.equal(await confirm.isDisabled(), true);
+  assert.equal(await page.getByText(/2 stimuli × 1 runs/).count(), 0);
+  assert.deepEqual(requests, [{ line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', mode: 'shell' }]);
 });
 
 test('lab27.compare.benchRegradesTheFrozenVariantAndVerifyPasses', async (t) => {

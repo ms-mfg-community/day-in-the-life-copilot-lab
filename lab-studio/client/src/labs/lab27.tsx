@@ -1,5 +1,5 @@
 import { Cmd, FileCard, Note, PipelineDiagram, Quiz, Snippet } from "./content";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { PipelineBand, PipelineStage } from "./diagram-logic";
 import { BenchDrawer, Drawer, SimFrame } from "./kit";
@@ -58,7 +58,7 @@ export const PIPELINE_STAGES: PipelineStage[] = [
       free: {
         name: "recorded",
         detail:
-          "a trajectory recorded earlier, such as an events.jsonl or the results.jsonl a previous run left behind. vally grade starts here, and re-grading it costs nothing.",
+          "a trajectory recorded earlier, such as an events.jsonl or the results.jsonl a previous run left behind. vally grade starts here; re-grading it with static program graders costs nothing.",
       },
       billable: {
         name: "captured live",
@@ -85,7 +85,7 @@ export const PIPELINE_STAGES: PipelineStage[] = [
       "Combines the grader results and compares them with scoring.threshold. The cost check adds the AIC budget.",
     forms: { free: null, billable: null },
     sameInEveryTier:
-      "The same in every tier. Tiers 0–1 price recorded results (0 AIC spent); Tier 2 prices the live run, counting each trial's root total once.",
+      "The same in every tier. Tiers 0–1 price recorded results with static program graders only (0 AIC spent); Tier 2 prices the live run, counting each trial's root total once.",
   },
 ];
 
@@ -96,7 +96,7 @@ export const PIPELINE_BANDS: PipelineBand[] = [
     tiers: "Tiers 0–1",
     scope: "offline · every edit/PR",
     detail:
-      "Tier 0 tests the grader and accounting scripts directly: self-check.cjs and eval-cost.cjs. Tier 1 adds three commands. vally lint checks eval.yaml statically and touches only the Stimulus. vally grade starts at the Trajectory and runs program graders on a recorded one. vally eval with the mock executor runs all five stages offline at 0 AIC. None of them makes a model call, so you can run them on every edit and pull request.",
+      "Tier 0 tests the grader and accounting scripts directly: self-check.cjs and eval-cost.cjs. Tier 1 adds three commands. vally lint checks eval.yaml statically and touches only the Stimulus. vally grade starts at the Trajectory and runs program graders on a recorded one. vally eval with the mock executor runs all five stages offline at 0 AIC with static program graders only, so you can run them on every edit and pull request. A prompt or panel judge still bills even on mock.",
   },
   {
     id: "billable",
@@ -352,33 +352,49 @@ const MOCK_STAGE = `agent_environment:
 
 function LiveEvals(): JSX.Element {
   const [hosted, setHosted] = useState<boolean | null>(null);
-  const [estimate, setEstimate] = useState<VallyEstimate | null>(null);
+  const [previewed, setPreviewed] = useState<{ line: string; budget: number; estimate: VallyEstimate } | null>(null);
   const [message, setMessage] = useState("");
   const [runs, setRuns] = useState(1);
-  const [ceiling, setCeiling] = useState(5);
+  const [budget, setBudget] = useState(5);
   const [model, setModel] = useState("claude-haiku-4.5");
+  const revision = useRef(0);
   useEffect(() => { void api.health().then((health) => setHosted(health.hosted ?? !health.liveEvalsAvailable)).catch(() => setHosted(null)); }, []);
   const command = `vally eval --suite pr-gate --runs ${runs} --model ${model}`;
+  const estimate = previewed?.line === command && previewed.budget === budget ? previewed.estimate : null;
+  const clear = (): void => {
+    revision.current += 1;
+    setPreviewed(null);
+    setMessage("");
+  };
   const preview = (): void => {
+    clear();
+    const request = revision.current;
     void api.terminal(command, "shell").then((result) => {
-      setEstimate(result.estimate ?? null);
+      if (request !== revision.current) return;
+      if (result.estimate) setPreviewed({ line: command, budget, estimate: result.estimate });
       setMessage(result.blocks.map((block) => block.text).join("\n"));
-    }).catch((error: unknown) => setMessage(String(error)));
+    }).catch((error: unknown) => { if (request === revision.current) setMessage(String(error)); });
   };
   const confirm = (): void => {
-    if (hosted !== false || !estimate || !Number.isFinite(ceiling) || ceiling <= 0) return;
-    void api.terminal(command, "shell", { confirmLive: true, maxAic: ceiling }).then((result) => setMessage(result.blocks.map((block) => block.text).join("\n"))).catch((error: unknown) => setMessage(String(error)));
+    if (hosted !== false || !previewed || !estimate || !Number.isFinite(budget) || budget <= 0) return;
+    const { line } = previewed;
+    clear();
+    const request = revision.current;
+    void api.terminal(line, "shell", { confirmLive: true, maxAic: budget }).then((result) => {
+      if (request === revision.current) setMessage(result.blocks.map((block) => block.text).join("\n"));
+    }).catch((error: unknown) => { if (request === revision.current) setMessage(String(error)); });
   };
   return (
     <div>
       <p>{hosted ? "Hosted: billable commands are refused. Read the committed recording or use local Studio." : "Local: billable commands require explicit opt-in. Judge usage is outside agent AIC."}</p>
       {hosted === false ? <>
-        <label>Runs <input type="number" min="1" max="10" value={runs} onChange={(e) => setRuns(Number(e.target.value))} /></label>{" "}
-        <label>Model <select value={model} onChange={(e) => setModel(e.target.value)}><option>claude-haiku-4.5</option><option>claude-sonnet-5</option></select></label>{" "}
-        <label>Agent AIC ceiling <input type="number" min="0.01" step="0.01" value={ceiling} onChange={(e) => setCeiling(Number(e.target.value))} /></label>
-        <button type="button" onClick={preview}>Preview live cost</button>
-        {estimate ? <p>{estimate.stimuli} stimuli × {estimate.runs} runs × {estimate.models} models = {estimate.trials} trials; judge passes: {estimate.judgePasses}. Agent AIC ceiling: {ceiling}. Judge usage is excluded.</p> : null}
-        <button type="button" disabled={!estimate || ceiling <= 0} onClick={confirm}>Confirm live opt-in</button>
+        <label>Runs <input type="number" min="1" max="10" value={runs} onChange={(e) => { clear(); setRuns(Number(e.target.value)); }} /></label>{" "}
+        <label>Model <select value={model} onChange={(e) => { clear(); setModel(e.target.value); }}><option>claude-haiku-4.5</option><option>claude-sonnet-5</option></select></label>{" "}
+        <label>Agent AIC budget (checked after the run; it does not stop spending) <input type="number" min="0.01" step="0.01" value={budget} onChange={(e) => { clear(); setBudget(Number(e.target.value)); }} /></label>
+        <button type="button" disabled={!Number.isInteger(runs) || runs < 1 || runs > 10 || !Number.isFinite(budget) || budget <= 0} onClick={preview}>Preview live cost</button>
+        {estimate ? <p>{estimate.stimuli} stimuli × {estimate.runs} runs × {estimate.models} models = {estimate.trials} trials; judge passes: {estimate.judgePasses}. Agent AIC budget: {budget}. Judge usage is separate.{estimate.variants !== undefined ? ` Variants: ${estimate.variants}.` : null}</p> : null}
+        <button type="button" disabled={!estimate || !Number.isFinite(budget) || budget <= 0} onClick={confirm}>Confirm live opt-in</button>
+        <p>Judge usage is separate; a mock eval with an LLM judge still bills.</p>
       </> : null}
       {message ? <p role="status">{message}</p> : null}
     </div>

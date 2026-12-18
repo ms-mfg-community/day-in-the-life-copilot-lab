@@ -10,6 +10,7 @@ export interface VallyEstimate {
   models: number;
   trials: number;
   judgePasses: number;
+  variants?: number;
 }
 
 export type TermEntry =

@@ -603,4 +603,11 @@ describe("the studio names the Vally package as the lab installs it", () => {
   it("lab27.namesTheInstallPackageAtLeastOnce", () => {
     expect(sources().some(({ text }) => text.includes("@microsoft/vally-cli"))).toBe(true);
   });
+
+  it("pipeline.freeClaimsAreExplicitlyLimitedToStaticProgramGraders", async () => {
+    const { PIPELINE_BANDS } = await vi.importActual<{ PIPELINE_BANDS: { id: string; detail: string }[] }>(resolve(client, "labs/lab27.tsx"));
+    const free = PIPELINE_BANDS.find((band) => band.id === "free")?.detail ?? "";
+    expect(free).toContain("static program graders only");
+    expect(free).toContain("A prompt or panel judge still bills even on mock.");
+  });
 });
