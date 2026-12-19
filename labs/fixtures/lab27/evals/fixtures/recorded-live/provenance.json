@@ -1,0 +1,117 @@
+{
+  "recordedAt": "2026-12-17T21:04:26.4347446Z",
+  "recordingInputsCommit": "72909af9272328a772ca7f40e1200ad43f74464a",
+  "recordingInputsNote": "The stimuli, staging, variants and graders this recording ran with, committed before the live run. They are frozen: git diff 72909af -- labs/fixtures/lab27/evals/comparisons labs/fixtures/lab27/evals/experiments labs/fixtures/lab27/evals/llm-judge labs/fixtures/lab27/evals/fixtures/StudentsController.seeded.cs labs/fixtures/lab27/evals/fixtures/agent-stubs labs/fixtures/lab27/evals/graders/outcome.cjs labs/fixtures/lab27/evals/graders/tool-calls-issued.cjs labs/fixtures/lab27/evals/graders/lib.cjs must stay empty, because those files produced the recorded verdicts.",
+  "vallyCliVersion": "0.21.0",
+  "copilotSdkVersion": "1.0.34",
+  "bundledCopilotRuntimeVersion": "1.0.112",
+  "catalogCheckedAt": "2026-12-17T20:38:47.689Z",
+  "catalogListedModels": [
+    "auto",
+    "claude-haiku-4.5",
+    "claude-haiku-5.5",
+    "claude-opus-5.5",
+    "claude-sonnet-5",
+    "claude-sonnet-5.5",
+    "gemini-4-carbon",
+    "gemini-4-hydrogen",
+    "gemini-4-neon",
+    "gpt-5.3-codex",
+    "gpt-5.6-luna",
+    "gpt-5.6-sol",
+    "gpt-5.6-sol-fast",
+    "gpt-6-astra",
+    "gpt-6-luna",
+    "gpt-6-sol",
+    "gpt-6.1-sol",
+    "gpt-6.1-terra",
+    "gpt-6.2-astra",
+    "gpt-6.2-sol",
+    "gpt-6.3-astra",
+    "grok-4.7",
+    "mai-code-1.1-flash",
+    "mai-code-2",
+    "mai-code-2-flash"
+  ],
+  "models": {
+    "agent": [
+      "claude-haiku-4.5",
+      "claude-sonnet-5"
+    ],
+    "judge": "claude-haiku-4.5"
+  },
+  "trialsPerStimulus": 5,
+  "pilot": false,
+  "experiments": [
+    {
+      "key": "t4-models",
+      "file": "evals/experiments/t4-models.yaml",
+      "stimuli": 3,
+      "variants": 2,
+      "agentTrials": 30,
+      "rootOnlyAic": 172.6269,
+      "passedTrials": 25
+    },
+    {
+      "key": "t5-agent",
+      "file": "evals/experiments/t5-agent-value-add.yaml",
+      "stimuli": 2,
+      "variants": 2,
+      "agentTrials": 20,
+      "rootOnlyAic": 43.4189,
+      "passedTrials": 20
+    },
+    {
+      "key": "t6-skill",
+      "file": "evals/experiments/t6-skill-value-add.yaml",
+      "stimuli": 2,
+      "variants": 2,
+      "agentTrials": 20,
+      "rootOnlyAic": 91.3802,
+      "passedTrials": 14
+    }
+  ],
+  "totalAgentRootOnlyAic": 307.426,
+  "approvedAgentAicCeiling": 1500,
+  "approvedJudgePassCap": 80,
+  "recordedJudgeCalls": {
+    "promptGradeRecords": 10,
+    "plannedComparePasses": 70,
+    "note": "vally compare runs two passes per pair and may retry a pass up to 2 times on a judge error; its report records no retry, so retries are not counted here"
+  },
+  "judgeUsageNote": "LLM-judge usage is not in trajectory.metrics.tokenUsage.cost and is not priced by eval-cost.cjs. The prompt grader reports judge tokens in its metadata.token_usage (prompt-grade.jsonl); vally compare reports none.",
+  "isolationMode": {
+    "copilotHome": "empty temporary home per trial (COPILOT_HOME cleared)",
+    "workspaces": "run folder outside the user profile, no configuration markers above it",
+    "clearedVariables": [
+      "COPILOT_CLI_PATH",
+      "COPILOT_CLI_BINARY_VERSION",
+      "COPILOT_CLI_RESOLVED_DIST_DIR"
+    ],
+    "telemetry": "VALLY_TELEMETRY_OPTOUT=1, DO_NOT_TRACK=1",
+    "agents": "repository profiles only, stubbed, except the real code-reviewer in T5 treatment",
+    "skills": "only those each environment declares; no --skill-dir"
+  },
+  "fileDigests": {
+    "t4-models/compare.jsonl": "856cb9efe7eba077e0e0b2beb8436a590c7db4fc298bdeedbd93c1713fcb41c8",
+    "t4-models/model-haiku/results.jsonl": "bbee0865e7ac0bc47d1c040c5094f08b8f4cca37fce63087710b0248881fba20",
+    "t4-models/model-haiku/run-summary.jsonl": "b6e8a34fb93d6e21663ebc8d40ed8be7ab3f3c8e38354dcc41e7c61e99f6f0fb",
+    "t4-models/model-sonnet/results.jsonl": "8fca7537c23f3b1c9b5d81b4d1b48a58ceb02cacb09af1a48fa4c173dc9cac60",
+    "t4-models/model-sonnet/run-summary.jsonl": "8dbc8da805391c54fb95c93b32e3ff9af5171b3904b47fc2ba5ca096b4014689",
+    "t4-models/report.md": "de21dd2fa3169c37a102ef3d19f70c138ec4d7d28989b8636a9cef740dad6d17",
+    "t5-agent/agent-baseline/results.jsonl": "6eae22728377184118263c1c0e49112000949466e1c13a6215aed2c6ebbccb46",
+    "t5-agent/agent-baseline/run-summary.jsonl": "7d2fbfb5e97b1cffe0e8f7bdd2ce07939148640900a912d82bebe5f528c1f98c",
+    "t5-agent/agent-with-code-reviewer/results.jsonl": "4d18f45148382ca6a18015c1c6f40539c21ba18d6e38a4a3cde4bfe165fc4d0a",
+    "t5-agent/agent-with-code-reviewer/run-summary.jsonl": "c6df4dbad6d315df5ada7f304cc8a3fe240a5a53ad0f957806d43921dfe99f61",
+    "t5-agent/compare.jsonl": "fe91e646f470ce7b41e79aa3e01c5b03eb69f4a9c16346aef6fa256bfad3c516",
+    "t5-agent/prompt-grade.jsonl": "a2062a30ddf258d46a64869e77e502624f15cde7974fdffc2aec5acd48f147c0",
+    "t5-agent/report.md": "543f1e9e74d5dd0ab675cab079063e2b2e53c370605083d03e055acb2ed42781",
+    "t5-agent/review-trajectories.jsonl": "6b8da4011711ba9c89db6e70684cb250f42ab00970824256dd059f8e6e32a549",
+    "t6-skill/compare.jsonl": "5ff5c9760546daa199c31697b59088dda1c4bd59a38129d3442099e2a0815dd0",
+    "t6-skill/report.md": "0825f830fa9b22c705a3f27c4ebc0036109e49a88b742baf467e7ffa18506b4c",
+    "t6-skill/skill-baseline/results.jsonl": "88a35f8209c11154d22810b1f00f61754a9b5aa59c2ff414de3e29cc1fadaabd",
+    "t6-skill/skill-baseline/run-summary.jsonl": "1e11d8f8f8adf5000aa8e588be3536f2e08a5af9c6c4304bd43c837dd621039e",
+    "t6-skill/skill-with-dotnet-testing/results.jsonl": "2f982c199e0d9bcb730c836f92aede8308096c9c4513126e2453be02e206d95f",
+    "t6-skill/skill-with-dotnet-testing/run-summary.jsonl": "45752be14862d0187c71b98cc4cd8d32fd90d7f2f14fd2779755cd01743ece87"
+  }
+}

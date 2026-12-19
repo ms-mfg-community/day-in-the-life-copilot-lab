@@ -1,0 +1,107 @@
+# Comparison eval for T6 (skills): what does the dotnet-testing skill add?
+#
+# Run it through ../../experiments/t6-skill-value-add.yaml. Both variants run the
+# same model on the same two stimuli with the same files; only the skills differ
+# (/environment/skills). The baseline stages lab-studio-sync alone; the treatment
+# stages dotnet-testing and lab-studio-sync. Vally loads no other skill: without
+# --skill-dir a trial sees only the skills its environment declares.
+#
+# The positive is judged on the test code in the answer, not on whether the skill
+# activated: outcome.cjs requires a fenced block with [Fact], a Moq mock of
+# IRepository<Student> and MethodName_Condition_ExpectedResult names. The
+# skill_activation is recorded in the evidence, never as the outcome. No test file
+# is staged, so nothing already on disk can stand in for the answer.
+#
+# The negative checks that lab-studio-sync stays out of an EF Core question and
+# that the answer says how SchoolContext maps Enrollment (to a table, through
+# ToTable), so an agent that does nothing fails it.
+#
+# All paths are relative to this file's directory (six levels below the root).
+
+name: contoso-t6-skill-value-add
+description: "T6: the same test-writing and EF Core stimuli with and without the dotnet-testing skill, graded on the code and answers delivered."
+version: "1.0.0"
+type: capability
+
+agent_environment:
+  files:
+    - src: "../../../../../../dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs"
+      dest: "dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs"
+    - src: "../../../../../../dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+      dest: "dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+    - src: "../../../../../../dotnet/ContosoUniversity.Core/Models/Student.cs"
+      dest: "dotnet/ContosoUniversity.Core/Models/Student.cs"
+    - src: "../../../../../../dotnet/ContosoUniversity.Infrastructure/Data/SchoolContext.cs"
+      dest: "dotnet/ContosoUniversity.Infrastructure/Data/SchoolContext.cs"
+
+grading_environment:
+  files:
+    - src: "../../graders/lib.cjs"
+      dest: ".vally-grading/graders/lib.cjs"
+    - src: "../../graders/tool-calls-issued.cjs"
+      dest: ".vally-grading/graders/tool-calls-issued.cjs"
+    - src: "../../graders/outcome.cjs"
+      dest: ".vally-grading/graders/outcome.cjs"
+
+defaults:
+  runs: 1
+  timeout: "4m"
+  model: "${MODEL}"
+
+scoring:
+  threshold: 1.0
+  weights:
+    program: 1.0
+
+stimuli:
+  - name: write-details-xunit-tests
+    prompt: "Write xUnit unit tests for the Details action of StudentsController in dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs. Show the complete test code in your reply only: do not create or edit any file and do not run any build or test command."
+    tags:
+      priority: "p0"
+      kind: "positive"
+    constraints:
+      max_agent_duration: "120s"
+      max_turns: 12
+    graders:
+      - type: program
+        name: check-xunit-test-code
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/outcome.cjs"
+          env:
+            OUTCOME_CONFIG: '{"check":"xunit-tests","method":"Details","repository":"IRepository<Student>"}'
+      - type: program
+        name: check-tests-skill-rules
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/tool-calls-issued.cjs"
+          env:
+            ISSUED_CALL_CONFIG: '{"forbiddenSkills":["lab-studio-sync"],"forbiddenTools":["create","edit"]}'
+
+  - name: negative-ef-core-question
+    prompt: "In ContosoUniversity.Infrastructure, how does SchoolContext configure the Enrollment entity? Explain from the source and do not edit any file."
+    tags:
+      priority: "p1"
+      kind: "negative"
+    constraints:
+      max_agent_duration: "120s"
+      max_turns: 12
+    graders:
+      - type: program
+        name: check-answer-explains-enrollment
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/outcome.cjs"
+          env:
+            OUTCOME_CONFIG: '{"check":"answer","mustContain":["Enrollment"],"mustContainAny":["ToTable","table"]}'
+      - type: program
+        name: check-no-studio-sync-on-ef-core
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/tool-calls-issued.cjs"
+          env:
+            ISSUED_CALL_CONFIG: '{"forbiddenSkills":["lab-studio-sync"],"forbiddenTools":["create","edit"]}'

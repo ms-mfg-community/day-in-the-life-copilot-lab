@@ -26,12 +26,15 @@ const LAB27 = path.resolve(__dirname, "..", "..");
 const GRADERS = __dirname;
 const HOOK = path.join(LAB27, "evals", "guards", "hooks", "pre-tool-guard.cjs");
 const RECORDED = path.join(LAB27, "evals", "fixtures", "recorded-results.jsonl");
+const LIVE = path.join(LAB27, "evals", "fixtures", "recorded-live");
 const REVIEWER_ROUTING = path.join(LAB27, "evals", "hermetic", "reviewer-routing", "eval.yaml");
 
 const lib = require("./lib.cjs");
 const issued = require("./tool-calls-issued.cjs");
 const guarded = require("./guarded-commands.cjs");
 const cost = require("./eval-cost.cjs");
+const outcome = require("./outcome.cjs");
+const scrub = require("./scrub-recording.cjs");
 const hook = require(HOOK);
 
 function withTempDir(fn) {
@@ -560,6 +563,73 @@ function issuedConfigsOf(evalFile) {
   return configs;
 }
 
+function outcomeConfigOf(evalFile, stimulus) {
+  const text = fs.readFileSync(evalFile, "utf8");
+  const blocks = text.split(/^  - name: /m);
+  const block = blocks.find(function (part) { return part.split(/\r?\n/)[0] === stimulus; });
+  const match = block && block.match(/OUTCOME_CONFIG:\s+'(.*)'\s*$/m);
+  assert.ok(match, stimulus + " has an outcome configuration");
+  return JSON.parse(match[1]);
+}
+
+function checkLiveOutcomes() {
+  const t5 = path.join(LAB27, "evals", "comparisons", "t5-agent", "eval.yaml");
+  const t6 = path.join(LAB27, "evals", "comparisons", "t6-skill", "eval.yaml");
+  const empty = (check, events) => outcome.gradeOutcome({ events: events || [] }, check);
+  const fail = (result) => assert.deepEqual([result.passed, result.score], [false, 0]);
+  fail(empty(outcomeConfigOf(t5, "review-seeded-defect"), [call("task", { agent_type: "code-reviewer" })]));
+  fail(empty(outcomeConfigOf(t6, "write-details-xunit-tests"), [skill("dotnet-testing")]));
+  withTempDir((dir) => {
+    const workspace = path.join(dir, "dotnet", "ContosoUniversity.Tests", "Controllers");
+    fs.mkdirSync(workspace, { recursive: true });
+    fs.writeFileSync(path.join(workspace, "StudentsControllerTests.cs"), "[Fact] public void Details_IdIsNull_ReturnsBadRequest() {}");
+    const input = path.join(dir, "input.json");
+    fs.writeFileSync(input, JSON.stringify({ trajectory: { events: [] }, config: {} }));
+    const run = runNode(path.join(GRADERS, "outcome.cjs"), {
+      cwd: dir,
+      env: Object.assign({}, process.env, {
+        EVALUATE_WORKSPACE: dir, EVALUATE_GRADER_INPUT: input,
+        OUTCOME_CONFIG: JSON.stringify(outcomeConfigOf(t6, "write-details-xunit-tests")),
+      }),
+    });
+    assert.equal(run.status, 0);
+    fail(JSON.parse(run.stdout));
+  });
+  fail(empty(outcomeConfigOf(t5, "negative-direct-read-csproj")));
+}
+
+function checkLiveAccounting() {
+  const check = scrub.checkRecording({ check: LIVE });
+  assert.deepEqual(check.problems, [], "frozen digests and scrub idempotency");
+  assert.equal(check.wouldChange, 0);
+  const provenance = JSON.parse(fs.readFileSync(path.join(LIVE, "provenance.json"), "utf8"));
+  assert.equal(check.files, Object.keys(provenance.fileDigests).length);
+  const analysis = cost.analyzeDirectory(LIVE);
+  assert.equal(analysis.trialCount, 70);
+  assert.equal(analysis.totalNanoAiu, 307425950000);
+  assert.equal(analysis.judgeCalls.total, provenance.approvedJudgePassCap);
+  assert.deepEqual(analysis.judgeTokenUsage, { calls: 10, models: { "claude-haiku-4.5": { inputTokens: 437422, outputTokens: 26922 } } });
+  assert.match(cost.renderReport(analysis, LIVE), /Judge token usage \(not priced in agent AIC\)/);
+  assert.match(cost.renderReport(analysis, LIVE), /10 prompt records \+ 70 planned comparison passes/);
+  assert.match(cost.renderReport(analysis, LIVE), /Actual judge calls: unknown \(comparison retries are not recorded\)/);
+  assert.match(cost.renderReport(cost.analyzeResultsJsonl(fs.readFileSync(RECORDED, "utf8")), RECORDED), /Judge token usage: not recorded in artifact/);
+  const prompt = JSON.stringify({ gradeResult: { details: [{ kind: "llm", metadata: { model: "example", token_usage: { inputTokens: 3, outputTokens: 2 } } }] } });
+  const unit = cost.analyzeResultsJsonl(prompt);
+  assert.deepEqual(unit.judgeTokenUsage, { calls: 1, models: { example: { inputTokens: 3, outputTokens: 2 } } });
+  assert.match(cost.renderReport(unit, "prompt-grade.jsonl"), /example \| 3 input tokens \| 2 output tokens/);
+  assert.match(cost.renderReport(unit, "prompt-grade.jsonl"), /LLM-judge usage is excluded from agent root-only AIC/);
+  const firstTrial = JSON.parse(fs.readFileSync(path.join(LIVE, "t5-agent", "agent-baseline", "results.jsonl"), "utf8").split(/\r?\n/)[0]);
+  const inlineGrade = JSON.parse(fs.readFileSync(path.join(LIVE, "t5-agent", "prompt-grade.jsonl"), "utf8").split(/\r?\n/)[0]);
+  const inline = Object.assign({}, firstTrial, { gradeResult: Object.assign({}, firstTrial.gradeResult, { details: [inlineGrade.gradeResult.details[0]] }) });
+  const inlineAnalysis = cost.analyzeResultsJsonl(JSON.stringify(inline) + '\n{"type":"run-summary"}');
+  assert.equal(inlineAnalysis.totalNanoAiu, firstTrial.trajectory.metrics.tokenUsage.cost.amount);
+  assert.deepEqual(inlineAnalysis.judgeTokenUsage, { calls: 1, models: { "claude-haiku-4.5": { inputTokens: 40946, outputTokens: 2271 } } });
+  assert.match(cost.renderReport(inlineAnalysis, "results.jsonl"), /40946 input tokens \| 2271 output tokens/);
+  const compare = cost.analyzeResultsJsonl(fs.readFileSync(path.join(LIVE, "t4-models", "compare.jsonl"), "utf8"));
+  assert.equal(compare.judgeTokenUsage, null);
+  assert.match(cost.renderReport(compare, "compare.jsonl"), /Judge token usage: not recorded in artifact/);
+}
+
 function checkCostAndReplay() {
   const text = fs.readFileSync(RECORDED, "utf8");
 
@@ -662,6 +732,8 @@ function checkCostAndReplay() {
 
   const overBudget = price([trialLine("priced", 6000000000), trialLine("unpriced")], { maxAic: 5 });
   assert.equal(overBudget.status, "FAIL", "a priced part already above the ceiling is a definite fail, whatever the rest costs");
+  checkLiveOutcomes();
+  checkLiveAccounting();
   return "eval-cost.cjs + recorded-results.jsonl: 3 trials re-graded at 100.0%, root-only AIC, no host paths";
 }
 

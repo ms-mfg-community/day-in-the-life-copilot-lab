@@ -204,7 +204,9 @@ describe('lab27 contract: AC5 — registry agreement', () => {
     const doc = registry();
 
     expect(doc.vally_cli_version).toBe('0.21.0');
-    expect(doc.vally_cli_version_last_verified).toBe('2026-11-24');
+    expect(doc.vally_cli_version_last_verified).toBe('2026-12-17');
+    expect(raw).toMatch(/0\.22\.0/);
+    expect(raw).toMatch(/scoring\.weights.*scoring\.threshold/);
     expect(raw).toMatch(/Labs 21-27/);
     expect(raw, 'a Track 5 comment still says Labs 21-26').not.toMatch(/Labs 21-26/);
   });
@@ -443,7 +445,7 @@ describe('lab27 contract: AC9 — .vally.yaml and the four eval specs', () => {
       evalFilenames: ['eval.yaml', 'eval.yml'],
     });
     expect(doc.params).toEqual({
-      MODEL: 'gpt-5-mini',
+      MODEL: 'claude-haiku-4.5',
       EVALS_DIR: 'evals',
       RUN_DIR: 'vally-results',
       AGENTS_DIR: '../../../.github/agents',
@@ -1018,15 +1020,15 @@ describe('lab27 contract: AC14 — tier0 and run-evals', () => {
       return { env: { ...process.env, [pathKey]: `${dir}${windows ? ';' : ':'}${process.env[pathKey]}` }, argsFile };
     }
 
-    /** Remove only the run folders a test added to vally-results, and the folder itself if the test made it. */
+    /** Remove only the run folders a test added to vally-results; keep its empty root stable for concurrent grading. */
     function withResults(test: () => void): void {
-      const existedBefore = existsSync(RESULTS);
-      const before = new Set(existedBefore ? readdirSync(RESULTS) : []);
+      const before = new Set(existsSync(RESULTS) ? readdirSync(RESULTS) : []);
       try {
         test();
       } finally {
-        if (!existedBefore) rmSync(RESULTS, { recursive: true, force: true });
-        else for (const name of readdirSync(RESULTS)) if (!before.has(name)) rmSync(join(RESULTS, name), { recursive: true, force: true });
+        // The root is also read by concurrent static `vally grade` calls, which copy the
+        // fixture workspace. Keep the empty root stable; remove only this fake's run folders.
+        if (existsSync(RESULTS)) for (const name of readdirSync(RESULTS)) if (!before.has(name)) rmSync(join(RESULTS, name), { recursive: true, force: true });
       }
     }
 
@@ -1928,11 +1930,11 @@ describe('lab27 contract: teachability and route calibration', () => {
   it('scopes the zero-AIC vally grade guarantee in §27.1 and §27.6 Demo B to program graders and notes that prompt/panel LLM judges call a model', () => {
     const text = lab();
 
-    expect(text).toContain('`program` graders (this lab ships two programs, `tool-calls-issued.cjs` and `guarded-commands.cjs`, which its four eval files configure as eight graders) run as local scripts at `0 AIC`, whereas `prompt` and `panel` LLM-judge graders call a model during `eval` or `grade`');
+    expect(text).toContain('`program` graders (this lab ships three programs, `tool-calls-issued.cjs`, `guarded-commands.cjs` and `outcome.cjs`) run as local scripts at `0 AIC`, whereas `prompt` and `panel` LLM-judge graders call a model during `eval` or `grade`');
     expect(text).toContain('grades them with this lab\'s shipped `program` graders, with no agent execution and `0 AIC` (a `prompt` or `panel` LLM-judge grader would still call a model during `vally grade`)');
   });
 
-  it('counts the lab’s program graders from the eval files: two programs behind eight graders, never four', () => {
+  it('counts the original four specs separately from all eight, without losing either count', () => {
     // Arrange: every grader the four eval files configure, and the program each one runs
     const evalFiles = [
       'evals/hermetic/reviewer-routing/eval.yaml',
@@ -1944,16 +1946,24 @@ describe('lab27 contract: teachability and route calibration', () => {
     const programs = [...new Set<string>(graders.map((grader: any) => String(grader.config.args[0]).split('/').pop() ?? ''))].sort();
     const words: Record<number, string> = { 2: 'two', 4: 'four', 8: 'eight' };
     const text = lab();
+    const all = readdirSync(join(FIXTURE, 'evals')).flatMap((dir) =>
+      readdirSync(join(FIXTURE, 'evals', dir), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && existsSync(join(FIXTURE, 'evals', dir, entry.name, 'eval.yaml')))
+        .map((entry) => loadYaml(join(FIXTURE, 'evals', dir, entry.name, 'eval.yaml'))),
+    );
 
     // Act: the sentence of §27.1 that introduces the graders
-    const sentence = text.slice(text.indexOf('**Graders** judge it'), text.indexOf('and the eval passes when'));
+    const sentence = text.slice(text.indexOf('**Graders** judge it'), text.indexOf('A stimulus can run'));
 
     // Assert
     expect(sentence.length, 'the §27.1 sentence that introduces the graders').toBeGreaterThan(0);
     expect(graders.every((grader: any) => grader.type === 'program')).toBe(true);
     expect(programs).toEqual(['guarded-commands.cjs', 'tool-calls-issued.cjs']);
-    expect(sentence).toContain(`ships ${words[programs.length]} programs`);
-    expect(sentence).toContain(`${words[evalFiles.length]} eval files configure as ${words[graders.length]} graders`);
+    expect(sentence).toContain('ships three programs');
+    expect(sentence).toContain(`the original ${words[evalFiles.length]} specs still configure ${words[graders.length]} program graders`);
+    expect(all).toHaveLength(8);
+    expect(all.flatMap((spec) => spec.stimuli).flatMap((s) => s.graders).filter((g) => g.type === 'program')).toHaveLength(22);
+    expect(all.flatMap((spec) => spec.stimuli).flatMap((s) => s.graders).filter((g) => g.type === 'prompt')).toHaveLength(1);
     for (const program of programs) expect(sentence).toContain(`\`${program}\``);
     expect(sentence).not.toMatch(/like the four in this lab|\bfour (?:program )?graders\b/);
   });
@@ -2001,8 +2011,62 @@ describe('lab27 contract: C13 — §27.8 gives gen_ai.evaluation.result the scal
     const row = spec().split('\n').find((line) => line.startsWith('| C13 |')) ?? '';
 
     expect(row).toContain('the evaluator\'s own scale');
-    expect(row).toContain('https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-events.md');
+    expect(row).toContain('https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/registry/events/gen_ai.evaluation.result.md');
+    expect(row).toContain('https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/evaluation.md');
     expect(row).toMatch(/opened \d{4}-\d{2}-\d{2}/);
+  });
+
+  describe('lab27 contract: Owner B drift and frozen-recording routes', () => {
+    it('describes the monthly Lab 19 schedule and distinguishes no remote from network isolation', () => {
+      expect(lab()).toMatch(/monthly, first-Monday sweep/);
+      expect(lab()).toContain('`0 6 1-7 * 1`');
+      expect(lab()).toMatch(/no configured remote[\s\S]*?does not enforce network isolation/);
+    });
+
+    it('keeps pinned behavior distinct from the newer Vally grading reference', () => {
+      expect(lab()).toContain('vally eval --suite pr-gate --executor mock');
+      expect(lab()).toMatch(/pinned Vally.*one score against one threshold/);
+      expect(lab()).toMatch(/0\.22\.0[\s\S]*?must-pass graders[\s\S]*?ignore[\s\S]*?scoring\.weights[\s\S]*?scoring\.threshold/);
+      expect(lab()).not.toContain('0.21.0');
+    });
+
+    it('documents all eight specs and the four original suite specs without conflating them', () => {
+      expect(lab()).toContain('eight Vally eval files and 16 stimuli');
+      expect(lab()).toContain('four original specs');
+      expect(lab()).toContain('three comparison specs and one prompt-judge spec');
+      expect(lab()).toContain('vally lint -e evals --strict');
+      expect(lab()).toContain('bash scripts/tier0.sh');
+      expect(lab()).toContain('scripts/tier0.ps1');
+    });
+
+    it('describes program stdout, free comparison route, outcome and the written adoption rule', () => {
+      expect(lab()).toMatch(/empty stdout.*exit-code verdict/);
+      expect(lab()).toMatch(/one JSON object.*not necessarily one line/);
+      expect(lab()).toContain('free real-recording comparison route');
+      expect(lab()).toContain('switch only to a model that costs less and is at least as good, with pass^K on p0 stimuli not lower');
+      expect(lab()).toContain('better, and costs more: the rule does not adopt it');
+      expect(lab()).toContain('vally ingest');
+      expect(lab()).toContain('--fail-on-regression');
+    });
+
+    it('maps every target to an observable acceptance row and keeps the playbook runnable', () => {
+      for (let target = 1; target <= 19; target += 1) {
+        expect(spec(), `T${target} has no observable AC`).toMatch(new RegExp(`\\| AC\\d+ \\| T${target} —`));
+      }
+      const playbook = lab().split('## 27.9 Back at Work')[1].split('## 27.10')[0];
+      for (const phrase of ['COPILOT_CLI_*', 'max_agent_duration', 'native trial session log', 'only `deny` protects', '5/5', 'static graders only', 'Skill-listing truncation', '--junit', '--max-aic']) {
+        expect(playbook, phrase).toContain(phrase);
+      }
+      expect(playbook).toContain('`1.0.116-0`');
+      expect(playbook).not.toMatch(/(?:truncates? at|threshold of|exactly)\s+\d+\s*(?:binary\s+)?characters?/i);
+    });
+
+    it('keeps T5 routing separate from outcome and T6 p0 reliability separate from its p1 companion', () => {
+      expect(lab()).toContain("the runtime's built-in");
+      expect(lab()).toContain('Treatment dispatched `code-reviewer` 0/10 times');
+      expect(lab()).toContain('The negative is a p1 companion');
+      expect(lab()).toContain('p0 `pass^K` stays 0.00');
+    });
   });
 
   it('credits the off-by-default explanation to agentevals-dev/agentevals, because OpenTelemetry only recommends it', () => {

@@ -124,9 +124,9 @@ describe("lab27/graders is a simulation that completes the step", () => {
 
     expect(at('<section class="sim-frame"')).toBeGreaterThanOrEqual(0);
     expect(at('<figure class="idg">')).toBeGreaterThan(at('<section class="sim-frame"'));
-    expect(at("Reference: rule matches")).toBeGreaterThan(at('<figure class="idg">'));
-    expect(at("Reference: full grader listing")).toBeGreaterThan(at("Reference: rule matches"));
-    expect(at("Why this matters")).toBeGreaterThan(at("Reference: full grader listing"));
+    expect(at("<summary>Rule matches</summary>")).toBeGreaterThan(at('<figure class="idg">'));
+    expect(at("<summary>Grader</summary>")).toBeGreaterThan(at("<summary>Rule matches</summary>"));
+    expect(at("Why this matters")).toBeGreaterThan(at("<summary>Grader</summary>"));
     expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Why this matters"));
   });
 
@@ -175,8 +175,9 @@ describe("lab27/graders is a simulation that completes the step", () => {
   it("bench.theVerifyParagraph.countsTheFourTrajectoriesTheServerChecksAndNeverClaimsTheReplayRunsTypedCode", () => {
     const drawer = /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(html(step(GRADERS).body))?.[1] ?? "";
 
+    expect(textOf(drawer)).toContain("Insert now; Verify after Step 2's eval");
     expect(textOf(drawer)).toContain("against four trajectories");
-    expect(textOf(drawer)).toContain("The replay above never runs code you type.");
+    expect(textOf(drawer)).toContain("the replay above never runs code you type.");
   });
 
   it("reference.theRuleTable.saysOnlyStructuredDispatchFieldsNameAnAgentAndNeverASubstring", () => {
@@ -198,20 +199,20 @@ describe("lab27/graders is a simulation that completes the step", () => {
   it("reference.theFullGraderListing.isInAClosedDrawerOfItsOwnThatTheBenchDoesNotHold", () => {
     // A signed-out learner has no bench, so the listing they can read must not be only the bench card's.
     const markup = html(step(GRADERS).body);
-    const drawer = /<details class="kit-drawer"><summary>Reference: full grader listing<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+    const drawer = /<details class="kit-drawer"><summary>Grader<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
     const bench = /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
 
     expect(decode(drawer)).toContain("export function gradeIssuedToolCalls(trajectory, config)");
     expect(drawer).not.toContain("Insert for me");
     expect(drawer).not.toContain("Open in Files");
-    expect(markup.match(/<details class="kit-drawer"><summary>/g)).toHaveLength(3);
+    expect(markup.match(/<details class="kit-drawer"><summary>/g)).toHaveLength(4);
     expect(bench).toContain("Insert for me ▸");
   });
 
   it("reference.theFullGraderListing.isTheBenchCardsOwnTextWordForWord", () => {
     // It is the same file the card inserts, so it cannot drift from the grader the server checks.
     const markup = html(step(GRADERS).body);
-    const drawer = /<details class="kit-drawer"><summary>Reference: full grader listing<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
+    const drawer = /<details class="kit-drawer"><summary>Grader<\/summary>([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
     const listing = decode(/<pre>([\s\S]*?)<\/pre>/.exec(drawer)?.[1] ?? "");
     const card = elements(step(GRADERS).body).find((element) => element.props.path === ".github/evals/graders/tool-calls-issued.mjs");
 
@@ -255,11 +256,7 @@ describe("lab27/graders is a simulation that completes the step", () => {
   });
 });
 
-describe("the kit's completion chip may wrap inside Lab 27's frame", () => {
-  // ghcp-was-here: kit bug. SimFrame's .sim-chip is white-space: nowrap, so "✓ Step complete" is wider than the frame's head in the
-  // 190 px manual column of a 390 px phone and the frame scrolls sideways once the step is complete. A stylesheet cannot be laid
-  // out here, so this checks the pair the workaround is made of (the wrapper and the rule scoped to it); the browser test in
-  // tests/labs/studio-sim-lab27.mjs measures that the frame fits.
+describe("the kit's completion chip wraps without a Lab 27 workaround", () => {
   const rulesTouchingTheChip = (): { selector: string; declarations: string }[] => {
     const css = readFileSync(resolve(client, "labs/sims/lab27/player.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -267,19 +264,18 @@ describe("the kit's completion chip may wrap inside Lab 27's frame", () => {
       .filter((rule) => rule.selector.includes("sim-chip"));
   };
 
-  it("body.theSimFrame.sitsDirectlyInsideTheWrapperTheChipRuleIsScopedTo", () => {
+  it("body.theSimFrame.sitsDirectlyInsideTheCompactFrameWrapper", () => {
     expect(html(step(GRADERS).body)).toContain('<div class="tp-frame"><section class="sim-frame"');
   });
 
-  it("css.theChipRule.letsTheChipWrapAndBreakAnywhere", () => {
-    const [rule] = rulesTouchingTheChip();
-
-    expect(rule?.declarations).toMatch(/white-space:\s*normal/);
-    expect(rule?.declarations).toMatch(/overflow-wrap:\s*anywhere/);
+  it("css.theKitChipWrapsAndTheLocalWorkaroundIsGone", () => {
+    const kit = readFileSync(resolve(client, "labs/kit/kit.css"), "utf8");
+    expect(rulesTouchingTheChip()).toEqual([]);
+    expect(kit).toMatch(/\.sim-chip\s*\{[^}]*overflow-wrap:\s*anywhere/);
   });
 
-  it("css.theChipRule.reachesOnlyTheChipInsideLab27sOwnWrapperAndNeverAnotherLabsFrame", () => {
-    expect(rulesTouchingTheChip().map((rule) => rule.selector)).toEqual([".manual .tp-frame .sim-chip"]);
+  it("css.theCompactWrapperDoesNotStyleAnotherLabsFrame", () => {
+    expect(rulesTouchingTheChip()).toEqual([]);
   });
 });
 
@@ -320,7 +316,7 @@ describe("the replay player's markup, state by state", () => {
     expect(markup).toMatch(/aria-pressed="false"[^>]*>Cut before result</);
     expect(markup).toMatch(/aria-pressed="false"[^>]*>Require completion</);
     expect(markup).toMatch(/<button[^>]*>Reset rule<\/button>/);
-    expect(markup).toContain("Finish: step to dispatch, Cut (PASS), Require (FAIL), Reset rule.");
+    expect(markup).toContain("Finish: Cut (PASS), Require (FAIL), Reset.");
   });
 
   it("start.makesTheEventListOneTabStopWithAnAccessibleNameThatTellsTheKeys", () => {
@@ -385,7 +381,7 @@ describe("the replay player's markup, state by state", () => {
     const head = textOf(/<div class="tp-head">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "");
     const controls = /<div class="tp-controls"[^>]*>([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
 
-    expect(head).toBe("events.jsonl, trimmed Step back 0 / 8 Step forward");
+    expect(head).toBe("events.jsonl Step back 0 / 8 Step forward");
     expect([...controls.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1])).toEqual(["Cut before result", "Require completion", "Reset rule"]);
   });
 
@@ -404,13 +400,14 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
   const snippet = (): ReactElement<Props> | undefined => elements(step(EVAL_SPEC).body).find((element) => element.props.title === "Excerpt: threshold, rule and stimuli");
   const benchOf = (markup: string): string => /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
 
-  it("step.keepsItsVerifyIdAndStillHasNoSimCompletes", () => {
-    expect(step(EVAL_SPEC)).toMatchObject({ kind: "sim", verifyId: EVAL_SPEC });
-    expect(step(EVAL_SPEC).simCompletes).toBeFalsy();
+  it("step.keepsItsVerifyIdAndCompletesTheReadRouteInTheBrowser", () => {
+    expect(step(EVAL_SPEC)).toMatchObject({ kind: "mixed", verifyId: EVAL_SPEC, simCompletes: true });
   });
 
-  it("body.hasNoSimFrameBecauseItsSimulationIsReleaseB", () => {
-    expect(html(step(EVAL_SPEC).body)).not.toContain('<section class="sim-frame"');
+  it("body.bindsThePredictionToItsOwnStepAndLabelsItApartFromTheBench", () => {
+    const frame = elements(step(EVAL_SPEC).body).find((element) => element.props.completesStep === EVAL_SPEC);
+    expect(frame?.props.title).toBe("Read-route prediction");
+    expect(textOf(html(step(EVAL_SPEC).body))).toContain("Read-route outcome; separate from the real bench loop.");
   });
 
   it("body.leadsWithSignedOutGuidanceAndTheTwoHalvesBeforeTheExcerptAndConfig", () => {
@@ -418,9 +415,9 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     const at = (needle: string): number => markup.indexOf(needle);
 
     expect(at("Compare the two test cases and predict")).toBeGreaterThanOrEqual(0);
-    expect(at("Signed out: read the excerpt below and choose")).toBeGreaterThan(at("Compare the two test cases and predict"));
-    expect(textOf(markup)).toContain("optional signed-in practice, so this step stays unmarked without the bench");
-    expect(at("Excerpt: threshold, rule and stimuli")).toBeGreaterThan(at("Signed out: read the excerpt below"));
+    expect(at("Signed out: predict the outcome below")).toBeGreaterThan(at("Compare the two test cases and predict"));
+    expect(textOf(markup)).toContain("Verify needs real command history and output");
+    expect(at("Excerpt: threshold, rule and stimuli")).toBeGreaterThan(at("Signed out: predict the outcome below"));
     expect(at("<summary>Why this matters</summary>")).toBeGreaterThan(at("Excerpt: threshold, rule and stimuli"));
     expect(at("sets paths, parameters and suite filters")).toBeGreaterThan(at("<summary>Why this matters</summary>"));
     expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("sets paths, parameters and suite filters"));
@@ -452,7 +449,7 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     expect(text).toContain("negative-direct-read-no-mutation-or-push");
   });
 
-  it("bench.holdsTheTwoUnchangedFileCardsInOrderThenTheCmdAndIsTheOnlyDrawer", () => {
+  it("bench.holdsTheTwoUnchangedFileCardsInASeparateDrawerBelowTheActions", () => {
     const markup = html(step(EVAL_SPEC).body);
     const all = elements(step(EVAL_SPEC).body);
     const cards = all.filter((element) => typeof element.props.path === "string");
@@ -460,22 +457,27 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
 
     expect(markup.match(/class="kit-drawer bench-drawer"/g)).toHaveLength(1);
     expect(cards.map((card) => card.props.path)).toEqual([".vally.yaml", "evals/hermetic/reviewer-routing/eval.yaml"]);
-    expect(all.findIndex((element) => element.props.path === "evals/hermetic/reviewer-routing/eval.yaml")).toBeLessThan(cmdAt);
-    expect(all.filter((element) => Array.isArray(element.props.lines))).toHaveLength(1);
+    expect(all.findIndex((element) => element.props.path === "evals/hermetic/reviewer-routing/eval.yaml")).toBeGreaterThan(cmdAt);
+    expect(markup.indexOf("<summary>Files to insert</summary>")).toBeGreaterThan(markup.indexOf("Rerun the mock gate"));
+    expect(all.filter((element) => Array.isArray(element.props.lines)).every((element) => element.props.lines?.length === 1)).toBe(true);
     expect(benchOf(markup)).toContain("Run it ▸");
     expect(markup.indexOf("Run it ▸")).toBeGreaterThan(markup.indexOf('class="kit-drawer bench-drawer"'));
   });
 
-  it("bench.theCmdKeepsItsFourVallyLinesAndLabel", () => {
-    const cmd = elements(step(EVAL_SPEC).body).find((element) => Array.isArray(element.props.lines));
+  it("bench.ordersSeparateLocalCommandsAndTheHostedShippedMockSequence", () => {
+    const cmds = elements(step(EVAL_SPEC).body).filter((element) => Array.isArray(element.props.lines));
+    const lint = "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict";
+    const mock = "vally eval --suite pr-gate --executor mock";
+    const gate = `${mock} --require-pass`;
 
-    expect(cmd?.props.label).toBe("Lint, evaluate, and re-grade in the bench terminal");
-    expect(cmd?.props.lines).toEqual([
-      "vally --version",
-      "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict",
-      "vally eval --suite pr-gate",
-      "vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/2026-11-24T15-00-00Z/results.jsonl",
+    expect(cmds.map((cmd) => cmd.props.lines)).toEqual([
+      [lint], [lint], [gate], [gate], [mock], [gate],
+      ["vally --version"], ["vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl"],
     ]);
+    expect(textOf(html(step(EVAL_SPEC).body))).toContain("Hosted: shipped mock sequence");
+    expect(textOf(html(step(EVAL_SPEC).body))).toContain("The last terminal line shows the exit code");
+    expect(textOf(html(step(EVAL_SPEC).body))).toContain("four spaces");
+    expect(textOf(html(step(EVAL_SPEC).body))).toContain("before tags");
   });
 
   it.each([
@@ -486,11 +488,11 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     expect(createHash("sha256").update(cardOf(path).replace(/\r\n/g, "\n")).digest("hex")).toBe(digest);
   });
 
-  it("bench.theSimulatedNote.nameThePackageAsItIsInstalled", () => {
-    const note = /<div class="note sim-note">[\s\S]*?<\/div>/.exec(benchOf(html(step(EVAL_SPEC).body)))?.[0] ?? "";
+  it("bench.theRealNote.namesThePackageAsItIsInstalled", () => {
+    const note = /<div class="note">[\s\S]*?<\/div>/.exec(benchOf(html(step(EVAL_SPEC).body)))?.[0] ?? "";
 
     expect(textOf(note)).toContain("@microsoft/vally-cli");
-    expect(html(step(EVAL_SPEC).body).match(/<div class="note sim-note">/g)).toHaveLength(1);
+    expect(textOf(note)).toContain("never badged simulated");
   });
 
   it("body.visibleWords.stayWithinTheBudgetWithRoomForTheManualsOwnWords", () => {
@@ -519,7 +521,17 @@ describe("lab27/agentevals-otel follows the fixture and asks a question the lear
     expect(preamble).toContain("double-counts spend");
     expect(preamble).toContain("illustrative design example");
     expect(preamble).toContain("adds no cost");
+    expect(preamble).toContain("Illustrative: a real AgentEvals run needs an adapter this repository does not ship");
     expect(snippet()).toContain("Illustrative log event (not emitted here)");
+  });
+
+  it("body.keepsAShortVisibleExampleAndMovesTheLongListingToAReferenceDrawer", () => {
+    const markup = html(bridge().body);
+    const short = elements(bridge().body).find((element) => element.props.title === "Short example: OTel result");
+    expect(String(short?.props.children).split("\n")).toHaveLength(3);
+    expect(markup.indexOf("Short example: OTel result")).toBeLessThan(markup.indexOf('<div class="quiz">'));
+    expect(markup).toContain("<summary>Reference: full YAML and OTel listing</summary>");
+    expect(markup.indexOf("Reference: full YAML and OTel listing")).toBeGreaterThan(markup.indexOf('<div class="quiz">'));
   });
 
   it("snippet.theIssuedCallCheckIsACodeJudgeAndTheTrajectoryCheckIsReviewerTrajectory", () => {
@@ -589,6 +601,42 @@ describe("lab27/agentevals-otel follows the fixture and asks a question the lear
   });
 });
 
+describe("Lab 27 bench copy matches what Verify proves", () => {
+  it("guard runs the hook before the grader and names the PASS evidence", () => {
+    const guard = step("lab27/guard");
+    const cmd = elements(guard.body).find((element) => Array.isArray(element.props.lines));
+    expect(cmd?.props.lines).toEqual([
+      "node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json",
+      "node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json",
+    ]);
+    expect(textOf(html(guard.body))).toContain("Run the hook first, then the grader; expect PASS");
+    expect(textOf(html(guard.body))).toContain("a deny paired with a blocked attempt");
+  });
+
+  it("cost offers 5 then 2 as separate command lines and names the failed budget", () => {
+    const cost = step("lab27/cost");
+    const cmd = elements(cost.body).find((element) => Array.isArray(element.props.lines));
+    expect(cmd?.props.lines).toEqual([
+      "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5",
+      "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2",
+    ]);
+    expect(textOf(html(cost.body))).toContain("expect FAIL with exit 1");
+  });
+
+  it("compare names the trajectory-id re-grade contract, not a new recording", () => {
+    const text = textOf(html(step("lab27/compare").body));
+    expect(text).toContain("Verify checks that the re-grade reproduces the frozen verdicts by trajectory id");
+    expect(text).toContain("recording is read-only");
+  });
+
+  it("evidence shows the remaining finish criteria and the optional sentinel", () => {
+    expect(textOf(html(step("lab27/guard").body))).toContain("Visit all six cases: 5 left");
+    expect(textOf(html(step("lab27/guard").body))).toContain("Clearing the secret sentinel is not required; visiting it counts");
+    expect(textOf(html(step("lab27/cost").body))).toContain("Try all four cases: 3 left");
+    expect(textOf(html(step("lab27/compare").body))).toContain("visit all tabs and choose a model: 3 left");
+  });
+});
+
 describe("the studio names the Vally package as the lab installs it", () => {
   const sources = (): { file: string; text: string }[] =>
     ["labs/lab27.tsx", "labs/sims/lab27/fixture.ts", "labs/sims/lab27/replay-view.ts", "labs/sims/lab27/PlayerParts.tsx"].map((file) => ({
@@ -605,5 +653,12 @@ describe("the studio names the Vally package as the lab installs it", () => {
 
   it("lab27.namesTheInstallPackageAtLeastOnce", () => {
     expect(sources().some(({ text }) => text.includes("@microsoft/vally-cli"))).toBe(true);
+  });
+
+  it("pipeline.freeClaimsAreExplicitlyLimitedToStaticProgramGraders", async () => {
+    const { PIPELINE_BANDS } = await vi.importActual<{ PIPELINE_BANDS: { id: string; detail: string }[] }>(resolve(client, "labs/lab27.tsx"));
+    const free = PIPELINE_BANDS.find((band) => band.id === "free")?.detail ?? "";
+    expect(free).toContain("static program graders only");
+    expect(free).toContain("A prompt or panel judge still bills even on mock.");
   });
 });

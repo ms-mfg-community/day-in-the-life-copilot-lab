@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { resetSandbox } from "../src/sandbox.js";
-import { runVerify } from "../src/verify.js";
+import { runVerify, VERIFY_IDS } from "../src/verify.js";
 
 /**
  * Content contract for the Lab Studio adaptation of the lab markdown.
@@ -156,7 +156,7 @@ const SHIPPED_VERIFY_IDS = [
 ];
 
 const unknownToServer = (id: string): boolean =>
-  /^Unknown verification id/.test(runVerify(id).message);
+  id.startsWith("lab27/") ? !VERIFY_IDS.includes(id) : /^Unknown verification id/.test(runVerify(id).message);
 
 describe("step identity (progress tracking never resets)", () => {
   it.each(Object.entries(SHIPPED_STEP_KEYS))(

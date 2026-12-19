@@ -19,7 +19,9 @@ import {
   writeWorkspaceFile,
 } from "../src/sandbox.js";
 import { runVerify } from "../src/verify.js";
-import { runTerminalLine, type TermBlock } from "../src/sim-terminal.js";
+import { commandHistory, recordVallyExit, runTerminalLine, type TermBlock } from "../src/sim-terminal.js";
+import { runVallyCommand } from "../src/vally-runner.js";
+import { SANDBOX_DIR } from "../src/sandbox.js";
 import { formatLabRange } from "../../client/src/labs/tracks.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -389,7 +391,7 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
     expect(text).toContain("read it: they can hold prompts");
   });
 
-  it("track5Labs.insertedCards.passTheirRealServerVerifiers", () => {
+  it("track5Labs.insertedCards.passTheirRealServerVerifiers", async () => {
     resetSandbox();
     const cases: ReadonlyArray<{
       stepKey: string;
@@ -432,24 +434,53 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
       {
         stepKey: "lab27/graders",
         verifyId: "lab27/graders",
-        files: [".github/evals/graders/tool-calls-issued.mjs"],
+        files: [".github/evals/graders/tool-calls-issued.mjs", ".vally.yaml", "evals/hermetic/reviewer-routing/eval.yaml"],
       },
       {
         stepKey: "lab27/eval-spec",
         verifyId: "lab27/eval-spec",
-        files: [".vally.yaml", "evals/hermetic/reviewer-routing/eval.yaml"],
+        files: [".github/evals/graders/tool-calls-issued.mjs", ".vally.yaml", "evals/hermetic/reviewer-routing/eval.yaml"],
       },
     ];
 
     for (const c of cases) {
-      expect(runVerify(c.verifyId).pass, `${c.verifyId} should fail before writing files`).toBe(false);
-      for (const path of c.files) {
-        writeWorkspaceFile(path, card(c.stepKey, path));
+      if (c.verifyId.startsWith("lab27/")) {
+        resetSandbox();
+        commandHistory.length = 0;
       }
-      const res = runVerify(c.verifyId);
+      const before = await runVerify(c.verifyId);
+      expect(before.pass, `${c.verifyId} should fail before writing files`).toBe(false);
+      for (const path of c.files) {
+        const owner = c.verifyId === "lab27/graders" && path !== ".github/evals/graders/tool-calls-issued.mjs" ? "lab27/eval-spec" : c.verifyId === "lab27/eval-spec" && path === ".github/evals/graders/tool-calls-issued.mjs" ? "lab27/graders" : c.stepKey;
+        writeWorkspaceFile(path, card(owner, path));
+      }
+      if (c.verifyId.startsWith("lab27/")) {
+        const run = async (line: string): Promise<void> => {
+          const action = runTerminalLine(line, "shell");
+          if (!("action" in action) || action.action !== "vally-run") throw new Error(`Not a Vally action: ${line}`);
+          const out = await runVallyCommand({ args: action.args, stdinFile: action.stdinFile, mode: "local", root: SANDBOX_DIR });
+          recordVallyExit(line, out.exitCode);
+        };
+        if (c.verifyId === "lab27/graders") {
+          await run("vally eval --suite pr-gate --executor mock");
+          await run("vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl");
+        } else {
+          // The spec's red -> fix -> green loop: a strict-lint failure, then a red mock gate before the fixture.
+          const spec = "evals/hermetic/reviewer-routing/eval.yaml";
+          const good = readWorkspaceFile(spec);
+          writeWorkspaceFile(spec, good.replace("threshold: 1.0", "threshold: 1.5"));
+          await run("vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict");
+          writeWorkspaceFile(spec, good);
+          await run("vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict");
+          await run("vally eval --suite pr-gate --executor mock --require-pass");
+          writeWorkspaceFile(spec, good.replace("    tags:\n", `    agent_environment:\n      files:\n        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"\n          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"\n    tags:\n`));
+          await run("vally eval --suite pr-gate --executor mock --require-pass");
+        }
+      }
+      const res = await runVerify(c.verifyId);
       expect(res.pass, `${c.verifyId}: ${res.message}`).toBe(true);
     }
-  });
+  }, 180_000);
 });
 
 /**

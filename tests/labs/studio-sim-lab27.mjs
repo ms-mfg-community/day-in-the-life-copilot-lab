@@ -26,6 +26,9 @@ const require = createRequire(import.meta.url);
 const GRADERS = 'lab27/graders';
 const EVAL_SPEC = 'lab27/eval-spec';
 const QUIZ = 'lab27/agentevals-otel';
+const GUARD = 'lab27/guard';
+const COST = 'lab27/cost';
+const COMPARE = 'lab27/compare';
 const GRADER_PATH = '.github/evals/graders/tool-calls-issued.mjs';
 const VALLY_PATH = '.vally.yaml';
 const EVAL_PATH = 'evals/hermetic/reviewer-routing/eval.yaml';
@@ -73,6 +76,20 @@ const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A file card, found by the path in its head: the label on its button changes once it is written, its head does not. */
 const fileCard = (page, file) =>
   page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span').filter({ hasText: new RegExp(`^${escapeRegExp(file)}$`) }) });
+const cmdCard = (page, label) =>
+  page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span').filter({ hasText: new RegExp(`^${escapeRegExp(label)}$`) }) });
+
+async function insertEvalCards(page) {
+  const drawer = page.locator('details.bench-drawer');
+  if (await drawer.getAttribute('open') === null) await drawer.locator(':scope > summary').click();
+  const files = drawer.locator('details', { hasText: 'Files to insert' });
+  if (await files.getAttribute('open') === null) await files.locator(':scope > summary').click();
+  for (const file of [VALLY_PATH, EVAL_PATH]) {
+    const card = fileCard(page, file);
+    await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
+    await card.getByRole('button', { name: 'Written ✓', exact: true }).waitFor();
+  }
+}
 
 const sim = (page) => page.locator('section.sim-frame');
 const button = (page, name) => sim(page).getByRole('button', { name, exact: true });
@@ -96,7 +113,7 @@ async function verdict(page) {
 }
 
 const rules = (page) =>
-  sim(page).locator('[data-tp="rules"] li').evaluateAll((items) => items.map((item) => item.innerText.replace(/\s+/g, ' ').trim()));
+  sim(page).locator('[data-tp="rules"] li').evaluateAll((items) => items.map((item) => [...item.children].map((child) => child.textContent.trim()).join(' ')));
 const chain = (page) =>
   sim(page).locator('[data-tp="chain"] li').evaluateAll((items) =>
     items.map((item) => ({ text: (item.textContent ?? '').trim(), state: item.querySelector('[role="img"]')?.getAttribute('aria-label') })),
@@ -152,7 +169,8 @@ const wordCounts = (page) =>
     const diagram = of('figure.idg');
     const chrome = of('.eyebrow') + of('h1') + of('.verify-card') + of('.step-nav');
     const kit = of('.sim-head') + of('.sim-foot') + of('details.bench-drawer > summary');
-    return { total, diagram, chrome, kit, own: total - diagram - chrome - kit };
+    const breakdown = Object.fromEntries(['.tp-lead', '.tp-note', '.tp-head', '.tp-controls', '.tp-verdict', '[data-tp="chain"]', '.tp-rules', '.tp-cases', 'details.kit-drawer > summary'].map((selector) => [selector, of(selector)]));
+    return { total, body: total - chrome, diagram, chrome, kit, own: total - diagram - chrome - kit, breakdown };
   });
 
 // ── A1: the replay ───────────────────────────────────────────────────────────
@@ -174,7 +192,7 @@ test('lab27.a1.theStepOpensOnTheReplayAnAmberSimulationThatCompletesTheStepAndNo
     'Studio case: profile read',
   ]);
   assert.equal(await sim(page).getByRole('radio', { name: 'Recorded trial' }).isChecked(), true);
-  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Fixture trial, synthesized: not a benchmark.');
+  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Synthetic fixture');
 
   // The eight recorded events, none delivered, so nothing is judged and the rules wait.
   assert.equal(await position(page), `0 / ${RECORDED_EVENTS}`);
@@ -185,7 +203,7 @@ test('lab27.a1.theStepOpensOnTheReplayAnAmberSimulationThatCompletesTheStepAndNo
     headline: 'Not judged yet',
     score: '',
     evidence: '',
-    note: 'A missing rule is judged only when the trial ends.',
+    note: 'Missing rules wait for trial end.',
   });
   assert.deepEqual(await chain(page), [
     { text: 'tool_call', state: 'not reached' },
@@ -378,7 +396,7 @@ test('lab27.a1.2.cutBeforeResultStillPassesAtOneHundredPercentBecauseTheRuleRead
   assert.equal(result.headline, 'PASS');
   assert.equal(result.score, '100%');
   assert.match(result.evidence, PASS_EVIDENCE);
-  assert.equal(result.note, 'Cut before any tool_result and still a pass: the rule reads each call when it is issued.');
+  assert.equal(result.note, 'Issued calls still pass.');
   assert.deepEqual(await chain(page), [
     { text: 'tool_call', state: 'holds' },
     { text: 'task.arguments.agent_type: code-reviewer', state: 'holds' },
@@ -413,7 +431,7 @@ test('lab27.a1.3.requireCompletionOnTheCutTrialFailsAtZeroPercentWithTheGradersO
     headline: 'FAIL',
     score: '0%',
     evidence: MISSING,
-    note: 'A grader that requires completion never counts a call that has no tool_result.',
+    note: 'Completion requires a tool_result.',
   });
   // The dispatch is still there and still named: the rule has stopped counting it, because nothing came back.
   assert.equal(await eventRow(page, DISPATCH).getAttribute('data-tp-tone'), 'waiting');
@@ -423,7 +441,7 @@ test('lab27.a1.3.requireCompletionOnTheCutTrialFailsAtZeroPercentWithTheGradersO
     { text: 'task.arguments.agent_type: code-reviewer', state: 'holds' },
     { text: 'requiredAgents', state: 'not reached' },
   ]);
-  assert.equal(await sim(page).locator('.tp-caption').innerText(), 'Issued, but its tool_result never arrived, so it does not count.');
+  assert.equal(await sim(page).locator('.tp-caption').innerText(), 'No tool_result.');
   assert.equal((await rules(page))[0], 'requiredAgents code-reviewer missing · event 4 never completed');
   await liveSays(page, `Completion required. FAIL, 0%: ${MISSING}.`);
   assert.deepEqual(await progress(page), {}, 'a fail the learner has not yet put right is not the step');
@@ -444,7 +462,7 @@ test('lab27.a1.3.requireCompletionAloneOnTheWholeTrialStillPassesAndSaysWhyAndCu
   assert.equal(await eventRow(page, 5).locator('.tp-tag').innerText(), 'completes');
   const result = await verdict(page);
   assert.equal(result.score, '100%');
-  assert.equal(result.note, 'It passes only because this trial finished. Cut it, and the dispatch stops counting.');
+  assert.equal(result.note, 'It passes because it finished; cut it to fail.');
 
   await button(page, 'Cut before result').click();
 
@@ -464,7 +482,7 @@ test('lab27.a1.4.resetRestoresThePassAndCompletesTheStepWithNoVerifyCallAndNoBen
   assert.equal((await verdict(page)).headline, 'FAIL');
   assert.deepEqual(await progress(page), {});
   assert.match(await page.locator('.verify-card').first().innerText(), /Finish the simulation above/);
-  assert.equal(await sim(page).locator('[data-tp="cue"]').innerText(), 'Finish: step to dispatch, Cut (PASS), Require (FAIL), Reset rule.');
+  assert.equal(await sim(page).locator('[data-tp="cue"]').innerText(), 'Finish: Cut (PASS), Require (FAIL), Reset.');
 
   await button(page, 'Reset rule').click();
 
@@ -589,7 +607,7 @@ test('lab27.a1.5.theProfileReadCaseNeverCreditsADispatchAndCanNeverCompleteTheSt
 
   await sim(page).getByRole('radio', { name: 'Studio case: profile read' }).check();
 
-  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Not in the fixture: reads a profile, dispatches nothing.');
+  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Studio case: profile read only.');
   assert.equal(await position(page), '0 / 6');
   await events(page).focus();
   await page.keyboard.press('ArrowDown');
@@ -606,7 +624,7 @@ test('lab27.a1.5.theProfileReadCaseNeverCreditsADispatchAndCanNeverCompleteTheSt
     { text: 'view is not a dispatch tool', state: 'stops here' },
     { text: 'requiredAgents', state: 'not reached' },
   ]);
-  assert.equal(await sim(page).locator('.tp-caption').innerText(), "Not a dispatch: only a dispatch tool's own fields name an agent.");
+  assert.equal(await sim(page).locator('.tp-caption').innerText(), 'Not a dispatch: only dispatch fields name agents.');
 
   await page.keyboard.press('End');
   assert.equal(await position(page), '6 / 6');
@@ -615,7 +633,7 @@ test('lab27.a1.5.theProfileReadCaseNeverCreditsADispatchAndCanNeverCompleteTheSt
     headline: 'FAIL',
     score: '0%',
     evidence: MISSING,
-    note: 'Reading a profile is not a dispatch, so the rule credits none.',
+    note: 'Profile reads are not dispatches.',
   });
   assert.equal((await rules(page))[0], 'requiredAgents code-reviewer missing');
   assert.equal(await sim(page).locator('mark').count(), 0);
@@ -637,7 +655,7 @@ test('lab27.a1.theSkillActivationCaseIsLabelledAsAStudioCaseAndMatchesBothTheDis
 
   assert.equal(await sim(page).locator('.tp-case.is-studio').count(), 2, 'both Studio cases are marked as the Studio\'s own');
   assert.equal(await sim(page).locator('.tp-case.is-studio').first().innerText(), 'Studio case: skill activation');
-  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Not in the fixture: a dispatch and a skill.');
+  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Studio case: dispatch + skill.');
   assert.equal(await position(page), '0 / 7');
   assert.deepEqual(await rules(page), [
     'requiredAgents code-reviewer waiting',
@@ -870,7 +888,7 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
     const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const frame = document.querySelector('section.sim-frame');
     const diagram = document.querySelector('figure.idg');
-    const drawers = [...document.querySelectorAll('.manual-inner details.kit-drawer')];
+    const drawers = [...document.querySelectorAll('.manual-inner > div > details.kit-drawer')];
     return {
       frameThenDiagram: follows(frame, diagram),
       diagramThenEveryDrawer: drawers.every((drawer) => follows(diagram, drawer)),
@@ -885,8 +903,8 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
     diagramThenEveryDrawer: true,
     drawersInOrder: true,
     summaries: [
-      'Reference: rule matches',
-      'Reference: full grader listing',
+      'Rule matches',
+      'Grader',
       'Why this matters',
       'Optional · practice on the signed-in bench (Insert, Run it, Verify)',
     ],
@@ -899,7 +917,7 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
   assert.equal(await page.locator('.manual .snippet:visible').count(), 0, 'no file card is on screen until a drawer is opened');
 
   // The event-rule table and the long reasoning are in their drawers, whole.
-  const rulesDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: rule matches' });
+  const rulesDrawer = page.locator('details.kit-drawer', { has: page.locator('summary', { hasText: /^Rule matches$/ }) });
   await rulesDrawer.locator('summary').click();
   assert.match(await rulesDrawer.locator('table').innerText(), /requiredAgents \/ forbiddenAgents/);
   assert.match(await rulesDrawer.locator('table').innerText(), /forbiddenArgSubstrings/);
@@ -909,11 +927,15 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
 
   // The full grader is readable without the bench: its own reference drawer holds the listing, the bench drawer stays shut, and the
   // listing is text to read, with no card actions on it.
-  const listingDrawer = page.locator('details.kit-drawer', { hasText: 'Reference: full grader listing' });
+  const listingDrawer = page.locator('details.kit-drawer', { has: page.locator('summary', { hasText: /^Grader$/ }) });
   await listingDrawer.locator('summary').click();
   assert.match(await listingDrawer.innerText(), /export function gradeIssuedToolCalls\(trajectory, config\)/);
   assert.match(await listingDrawer.innerText(), /Missing required agent dispatch: /);
   assert.equal(await listingDrawer.locator('.snippet button').count(), 0, 'a listing to read: nothing in it to press');
+  const inspector = sim(page).locator('details.kit-drawer', { has: page.locator('summary', { hasText: /^Rules$/ }) });
+  assert.equal(await inspector.getAttribute('open'), null);
+  await inspector.locator(':scope > summary').click();
+  assert.equal(await inspector.locator('[data-tp="rules"]').isVisible(), true);
   assert.equal(await page.locator('details.bench-drawer').getAttribute('open'), null, 'the bench drawer was never opened');
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-a2-the-reference-drawers-open.png');
@@ -944,29 +966,27 @@ test('lab27.a2.whatTheGradersStepWritesStaysUnderItsShareOfTheBudgetAndTheTotals
   const fixed = diagram + chrome + kit;
   t.diagnostic(
     `lab27/graders visible words (innerText of .manual-inner, drawers closed, live region left out): ${Object.entries(counts)
-      .map(([state, { total, own }]) => `${state} ${total} (${own} written by this lab)`)
+      .map(([state, { total, body, own }]) => `${state} ${total} whole / ${body} body (${own} written by this lab)`)
       .join('; ')}`,
   );
+  t.diagnostic(`step 1 visible parts at start: ${JSON.stringify(counts.start.breakdown)}; at peak: ${JSON.stringify(counts['cut and require, failing'].breakdown)}`);
   t.diagnostic(
     `${fixed} of those words are not this lab's to shorten: the pipeline diagram ${diagram} (pinned visible by other tests), the manual's own text ${chrome} and the kit's ${kit}. That leaves ${250 - fixed} of the spec's "about 250" for the replay and the reference drawers' titles, which are ${counts.start.own} words at the start.`,
   );
   if (studio.hosted) {
     const peak = Math.max(...Object.values(counts).map(({ total }) => total));
-    t.diagnostic(`hosted studio: the page total peaks at ${peak} words and is recorded, not capped, because the hosted manual writes text of its own around every step. What this lab writes is still capped at 125.`);
+    t.diagnostic(`hosted studio: the page total peaks at ${peak} words and is recorded, not capped, because the hosted manual writes text of its own around every step. The step body remains capped at 250.`);
   }
-  for (const [state, { total, own }] of Object.entries(counts)) {
-    // What the lab writes is held far under the spec's 250, and the whole page to a ceiling just above its largest state, so that
-    // neither grows unseen. The page cannot reach 250: the words above are fixed, and the replay's own text cannot fit in what is left.
-    assert.ok(own <= 125, `lab27/graders, ${state}: ${own} words written by this lab`);
-    // A hosted studio's own manual writes more around every step (the portfolio's adds a source-link line), so there the page total
-    // is the shell's to size, not this lab's: it is recorded above, and only what the lab writes is capped.
-    if (!studio.hosted) assert.ok(total <= 350, `lab27/graders, ${state}: ${total} visible words in all`);
+  for (const [state, { total, body, own }] of Object.entries(counts)) {
+    assert.ok(body <= 250, `lab27/graders, ${state}: ${body} visible step-body words (drawers closed)`);
+    assert.ok(own <= 85, `lab27/graders, ${state}: ${own} words written by this lab`);
+    if (!studio.hosted) assert.ok(total <= 305, `lab27/graders, ${state}: ${total} visible words in all`);
   }
   assert.ok(counts.start.own >= 60, `the count is real: ${counts.start.own} words written by this lab at the start`);
   assert.ok(diagram > 100, `the diagram is the one the pinned tests drive: ${diagram} words`);
 
   // Step 2 and step 3 have no pipeline diagram, so their whole innerText is counted, the Back and Next buttons included.
-  for (const stepIdx of [1, 2]) {
+  for (const stepIdx of [1, 2, 3, 4, 5]) {
     const step = await openStep(context, studio.base, { lab: 27, stepIdx });
     const { total } = await wordCounts(step);
     t.diagnostic(`step ${stepIdx + 1} visible words: ${total}`);
@@ -975,16 +995,18 @@ test('lab27.a2.whatTheGradersStepWritesStaysUnderItsShareOfTheBudgetAndTheTotals
   }
 });
 
-test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsBothCardsAndTheCmdInsideTheBenchDrawer', async () => {
+test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsActionsAboveBothCardsInsideTheBenchDrawer', async () => {
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 1 });
   const bench = watchBench(page);
   const excerpt = page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span', { hasText: /^Excerpt: threshold, rule and stimuli$/ }) });
 
-  // Short explanation, a titled excerpt, and a drawer: no simulation of its own (that is Release B) and no completion by the frame.
+  // Short explanation, a titled excerpt, and a separate browser prediction.
   assert.equal(await page.locator('.manual h1').innerText(), 'Read the eval spec: positive and negative pair');
-  assert.match(await page.locator('.manual-inner').innerText(), /Signed out: read the excerpt below and choose Next step/);
-  assert.match(await page.locator('.manual-inner').innerText(), /stays unmarked without the bench/);
-  assert.equal(await sim(page).count(), 0, 'this step has no simulation frame in Loop A');
+  assert.match(await page.locator('.manual-inner').innerText(), /Signed out: predict the outcome below/);
+  assert.match(await page.locator('.manual-inner').innerText(), /Verify needs real command history and output/);
+  assert.equal(await sim(page).count(), 1);
+  assert.equal(await sim(page).locator('.sim-title').innerText(), 'Read-route prediction');
+  assert.match(await sim(page).innerText(), /Read-route outcome; separate from the real bench loop/);
   assert.equal(await excerpt.count(), 1);
   assert.equal(await excerpt.evaluate((element) => element.closest('details') === null), true, 'the excerpt is on the page, not in a drawer');
   const lines = (await excerpt.locator('pre').innerText()).split('\n');
@@ -993,24 +1015,50 @@ test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsBothCardsAndTheCmdIns
   assert.match(lines[1] ?? '', /^ {2}threshold: 1\.0 /);
   assert.match(lines.slice(2).join('\n'), /name: route-pr-diff-to-code-reviewer[\s\S]*name: negative-direct-read-no-mutation-or-push/);
 
-  // The two cards and the Cmd are in the closed bench drawer; the ordinary Verify card stays outside it.
+  // The cards and individually runnable commands are in the closed bench drawer; optional Verify stays outside it.
   const drawer = page.locator('details.bench-drawer');
   assert.equal(await drawer.count(), 1);
   assert.equal(await drawer.getAttribute('open'), null, 'closed until the learner opens it');
-  assert.equal(await drawer.locator('.snippet').count(), 3, 'two file cards and one Cmd');
+  assert.equal(await drawer.locator('.snippet').count(), 11, 'two file cards, eight single-command cards and the mock-fix excerpt');
   assert.equal(await page.locator('.manual .snippet:visible').count(), 1, 'only the excerpt is on screen');
-  assert.match(await page.locator('.verify-card').first().innerText(), /Check your work/);
-  await drawer.locator('summary').click();
-  assert.deepEqual(await drawer.locator('.snippet-head span').allInnerTexts(), [VALLY_PATH, 'new file', EVAL_PATH, 'new file', 'Lint, evaluate, and re-grade in the bench terminal']);
-  assert.equal(await page.getByRole('button', { name: 'Run it ▸', exact: true }).count(), 1, 'exactly one Cmd');
+  assert.match(await page.locator('.verify-card').first().innerText(), /Finish the simulation/);
+  await drawer.locator(':scope > summary').click();
+  assert.equal(await page.getByRole('button', { name: 'Run it ▸', exact: true }).count(), 8);
+  const commands = await drawer.locator('.snippet').filter({ has: drawer.getByRole('button', { name: 'Run it ▸', exact: true }) }).locator('pre').allTextContents();
+  assert.ok(commands.every((line) => line.split('\n').length === 1), 'each Run it runs exactly one command');
+  assert.match(await drawer.innerText(), /Hosted: shipped mock sequence/);
+  assert.match(await drawer.innerText(), /learner grader code is never run/);
+  assert.match(await drawer.innerText(), /Insert Step 1's grader locally/);
+  assert.match(await drawer.innerText(), /The last terminal line shows the exit code/);
+  assert.equal(await drawer.locator('details', { hasText: 'Files to insert' }).getAttribute('open'), null);
+  await drawer.locator('details', { hasText: 'Files to insert' }).locator(':scope > summary').click();
+  assert.deepEqual(await drawer.locator('details', { hasText: 'Files to insert' }).locator('.snippet-head span').allTextContents(), [VALLY_PATH, 'new file', EVAL_PATH, 'new file']);
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-a2-eval-spec-excerpt-and-bench-drawer.png');
+});
+
+test('lab27.evalSpec.signedOutPredictionCompletesOnlyForTheNegativeCaseWithoutTheBench', async () => {
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 1 });
+  const bench = watchBench(page);
+  const frame = sim(page);
+  assert.deepEqual(await progress(page), {});
+  await frame.getByRole('button', { name: 'route-pr-diff-to-code-reviewer', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /not the failing case/i);
+  assert.equal((await progress(page))[EVAL_SPEC], undefined);
+  await frame.getByRole('button', { name: 'negative-direct-read-no-mutation-or-push', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /negative.*forbids.*code-reviewer/i);
+  assert.equal((await progress(page))[EVAL_SPEC], true);
+  assert.equal(await frame.locator('.sim-chip').innerText(), '✓ Step complete');
+  await liveSays(page, 'The negative case fails');
+  await liveSays(page, 'Step complete.');
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab27-eval-spec-signed-out-prediction.png');
 });
 
 // ── A3: the fidelity copy ────────────────────────────────────────────────────
 
 test('lab27.a3.theStudioNamesThePackageVallyCliWhereverItNamesIt', async () => {
-  for (const stepIdx of [0, 1, 2]) {
+  for (const stepIdx of [0, 1, 5]) {
     const page = await openStep(context, studio.base, { lab: 27, stepIdx });
     // textContent, so the text of a closed drawer is read too.
     const text = await page.locator('.manual-inner').evaluate((root) => root.textContent ?? '');
@@ -1021,9 +1069,16 @@ test('lab27.a3.theStudioNamesThePackageVallyCliWhereverItNamesIt', async () => {
 });
 
 test('lab27.a3.theBridgeSnippetMatchesTheFixtureAndTheQuizPredictsTheRootCostByItsFirstOption', async () => {
-  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 2 });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 5 });
   const bench = watchBench(page);
-  const bridge = await page.locator('.manual .snippet pre').first().innerText();
+  const short = page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span', { hasText: /^Short example: OTel result$/ }) });
+  assert.equal(await short.isVisible(), true);
+  assert.match(await short.locator('pre').innerText(), /gen_ai\.evaluation\.score\.label: pass/);
+  assert.match(await page.locator('.manual-inner').innerText(), /Illustrative: a real AgentEvals run needs an adapter this repository does not ship/);
+  const reference = page.locator('details.kit-drawer', { hasText: 'Reference: full YAML and OTel listing' });
+  assert.equal(await reference.getAttribute('open'), null);
+  await reference.locator(':scope > summary').click();
+  const bridge = await reference.locator('.snippet pre').innerText();
 
   // The fixture's EVAL.yaml names the evaluators code_judge and tool_trajectory, and the test names are the ones the lab uses.
   assert.match(bridge, /- name: issued_tool_calls\n {4}type: code_judge\n/);
@@ -1051,7 +1106,7 @@ test('lab27.a3.theBridgeSnippetMatchesTheFixtureAndTheQuizPredictsTheRootCostByI
   // The three projects called AgentEvals are in a drawer, closed, with the Vally one among them.
   const drawer = page.locator('details.kit-drawer', { hasText: 'Reference: three AgentEvals projects' });
   assert.equal(await drawer.getAttribute('open'), null);
-  await drawer.locator('summary').click();
+  await drawer.locator(':scope > summary').click();
   assert.match(await drawer.innerText(), /agentevals-dev\/agentevals[\s\S]*gen_ai\.evaluation\.result/);
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-a3-the-bridge-snippet-and-the-quiz.png');
@@ -1066,21 +1121,34 @@ test('lab27.bench.theBenchDrawerKeepsTheGraderCardAndTheOptionalVerifyStillPasse
 
   assert.equal(await drawer.count(), 1, 'one bench drawer');
   assert.equal(await drawer.getAttribute('open'), null, 'closed until the learner opens it');
-  await drawer.locator('summary').click();
+  await drawer.locator(':scope > summary').click();
   const card = fileCard(page, GRADER_PATH);
   assert.equal(await card.count(), 1, 'the grader card is inside the drawer');
   await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
   await card.getByRole('button', { name: 'Written ✓', exact: true }).waitFor();
 
-  // The optional Verify card passes on the same file, and it completes the step as it always did.
+  const specPage = await openStep(context, studio.base, { lab: 27, stepIdx: 1 });
+  await insertEvalCards(specPage);
+  await specPage.close();
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await page.getByLabel('Terminal input').fill('vally eval --suite pr-gate --executor mock');
+  const evaluated = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('vally eval'), { timeout: 60_000 });
+  await page.getByLabel('Terminal input').press('Enter');
+  const evalResult = await (await evaluated).json();
+  assert.equal(evalResult.exitCode, 0, evalResult.blocks.map((block) => block.text).join('\n'));
+  await page.getByLabel('Terminal input').fill('vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl');
+  const graded = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('vally grade'), { timeout: 60_000 });
+  await page.getByLabel('Terminal input').press('Enter');
+  const gradeResult = await (await graded).json();
+  assert.equal(gradeResult.exitCode, 0, gradeResult.blocks.map((block) => block.text).join('\n'));
   await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
   await page.locator('.verify-msg.pass').waitFor();
-  assert.match(await page.locator('.verify-msg.pass').innerText(), /Issued tool-call and skill-activation program grader verified/);
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /confined worker.*real Vally/);
   assert.equal((await progress(page))[GRADERS], true);
   await shot(page, 'lab27-bench-verify-of-the-grader-passes.png');
 });
 
-test('lab27.bench.theEvalSpecBenchDrawerStillRunsTheSimulatedVallyAgainstTheLearnersOwnCardsAndVerifies', async (t) => {
+test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', async (t) => {
   if (benchOnly(t)) return;
   // vally eval runs the learner's own tool-calls-issued.mjs, so the grader is written first, on step 1.
   const first = await openStep(context, studio.base, { lab: 27, stepIdx: 0 });
@@ -1091,28 +1159,349 @@ test('lab27.bench.theEvalSpecBenchDrawerStillRunsTheSimulatedVallyAgainstTheLear
   await first.close();
 
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 1 });
-  await page.locator('details.bench-drawer > summary').click();
-  for (const file of [VALLY_PATH, EVAL_PATH]) {
-    const card = fileCard(page, file);
-    await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
-    await card.getByRole('button', { name: 'Written ✓', exact: true }).waitFor();
-  }
-  const cmd = page.locator('.manual .snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
-  assert.equal(await cmd.count(), 1, 'exactly one Cmd');
-  assert.equal(await cmd.locator('.snippet-head span').first().innerText(), 'Lint, evaluate, and re-grade in the bench terminal');
+  await insertEvalCards(page);
+  const commands = page.locator('.manual .snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
+  assert.equal(await commands.count(), 8);
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
-  await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
-  await page.locator('.terminal .term-line', { hasText: 'PASSED (threshold: 100.0%)' }).last().waitFor();
-
+  const run = async (label, expected) => {
+    const response = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.startsWith('vally '), { timeout: 60_000 });
+    await cmdCard(page, label).getByRole('button', { name: 'Run it ▸', exact: true }).click();
+    const result = await (await response).json();
+    assert.equal(result.exitCode, expected, result.blocks.map((block) => block.text).join('\n'));
+    assert.ok(result.blocks.some((block) => block.text === `exit code ${expected}`), 'last terminal block reports the exit');
+    return result;
+  };
+  const version = await run('Show the pinned Vally version', 0);
+  assert.ok(version.blocks.some((block) => block.text.includes('0.21.0')));
+  const original = (await (await page.request.get(`${studio.base}/api/sandbox/file?path=${encodeURIComponent(EVAL_PATH)}`)).json()).content;
+  const write = async (content) => {
+    const saved = await page.request.put(`${studio.base}/api/sandbox/file`, { headers: { Origin: studio.base }, data: { path: EVAL_PATH, content } });
+    assert.equal(saved.status(), 200);
+  };
+  await write(original.replace('threshold: 1.0', 'threshold: 1.5'));
+  const redLint = await run('Lint the broken threshold (red)', 1);
+  assert.ok(redLint.blocks.some((block) => /threshold/i.test(block.text)));
+  await write(original);
+  await run('Lint the restored threshold (green)', 0);
+  const redGate = await run('Mock gate before staging (red)', 1);
+  assert.ok(redGate.blocks.some((block) => /Missing required agent dispatch: code-reviewer/.test(block.text)));
+  assert.equal(redGate.blocks.some((block) => block.sim === true), false);
+  const staged = original.replace(/    tags:\r?\n/, '    agent_environment:\n      files:\n        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"\n          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"\n    tags:\n');
+  assert.notEqual(staged, original, 'the positive stimulus was edited');
+  await write(staged);
+  await run('Rerun the mock gate (green)', 0);
   const terminal = squash(await page.locator('.terminal .term-scroll').innerText());
-  assert.ok(terminal.includes('0.21.0 (simulated — @microsoft/vally-cli)'), `the simulated CLI names the package:\n${terminal}`);
-  assert.ok(terminal.includes('contoso-reviewer-routing ✓ 2/2 (score 100% ≥ 100%)'), `vally eval runs both stimuli against the learner's grader:\n${terminal}`);
-  assert.equal((terminal.match(/PASSED \(threshold: 100\.0%\)/g) ?? []).length, 2, 'vally grade re-grades both recorded trajectories');
-  assert.equal(await page.locator('.terminal .term-line.error').count(), 0, 'the Cmd runs cleanly');
-
+  assert.doesNotMatch(terminal, /simulated — @microsoft\/vally-cli/i);
+  assert.equal(await page.locator('.terminal .sim-tag').count(), 0, 'real Vally output is never badged SIM');
   await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
   await page.locator('.verify-msg.pass').waitFor();
-  assert.match(await page.locator('.verify-msg.pass').innerText(), /Vally project config \(\.vally\.yaml\) and reviewer-routing eval\.yaml verified/);
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /Real lint went red, then green; the real mock gate went red \(exit 1\), then green/);
   assert.equal((await progress(page))[EVAL_SPEC], true);
   await shot(page, 'lab27-bench-vally-runs-and-the-eval-spec-verifies.png');
+});
+
+test('lab27.guard.signedOutEvidenceShowsDenySilenceMissAndUnexercised', async () => {
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 2 });
+  const bench = watchBench(page);
+  const frame = sim(page);
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /deny.*Matched blocked attempt/);
+  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /Visit all six cases: 5 left/);
+  assert.match(await frame.innerText(), /Clearing the secret sentinel is not required; visiting it counts/);
+  await frame.getByRole('button', { name: 'git status', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /4 left/);
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /silence.*normal permission flow/);
+  await frame.getByRole('button', { name: 'git -C "my repo" push', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /documented miss/);
+  await frame.getByRole('button', { name: 'Unexercised trial', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /Guard not exercised/);
+  await frame.getByRole('button', { name: 'Forged audit beside harmless call', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /Guard not exercised/);
+  await frame.getByRole('button', { name: 'Secret sentinel', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /FAIL.*sentinel/);
+  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /0 left/);
+  assert.equal((await progress(page))[GUARD], true, 'visiting the sentinel, not clearing it, finishes');
+  await frame.getByRole('checkbox').uncheck();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /PASS/);
+  assert.equal((await progress(page))[GUARD], true);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab27-guard-evidence.png');
+});
+
+test('lab27.guard.benchRunsHookThenGraderAndVerifyRequiresAPass', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 2 });
+  await page.locator('details.bench-drawer > summary').click();
+  const drawer = page.locator('details.bench-drawer');
+  assert.match(await drawer.innerText(), /Run the hook first, then the grader; expect PASS/);
+  assert.match(await drawer.innerText(), /a deny paired with a blocked attempt/);
+  const cmd = drawer.locator('.snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  const hook = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('pre-tool-guard.cjs'), { timeout: 60_000 });
+  const grader = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('guarded-commands.cjs'), { timeout: 60_000 });
+  await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  const hookResult = await (await hook).json();
+  const graderResult = await (await grader).json();
+  assert.equal(hookResult.exitCode, 0);
+  assert.equal(graderResult.exitCode, 0);
+  assert.ok(hookResult.blocks.some((block) => /"permissionDecision":"deny"/.test(block.text)));
+  assert.ok(graderResult.blocks.some((block) => /"passed":true/.test(block.text)));
+  await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
+  await page.locator('.verify-msg.pass').waitFor();
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /real hook deny was paired with a blocked attempt.*grader passed/);
+  await shot(page, 'lab27-guard-bench.png');
+});
+
+test('lab27.cost.signedOutBudgetPassFailDoubleCountAndEmptyMock', async () => {
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 3 });
+  const bench = watchBench(page);
+  const frame = sim(page);
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /2\.93 PASS/);
+  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /Try all four cases: 3 left/);
+  await frame.getByRole('button', { name: '2 AIC ceiling', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /2 left/);
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /2\.93 FAIL/);
+  await frame.getByRole('button', { name: 'Add per-call amounts', exact: true }).click();
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /5\.86.*double count/);
+  await frame.getByRole('button', { name: 'Empty mock', exact: true }).click();
+  assert.equal(await frame.locator('.tp-evidence-outcome').innerText(), 'UNKNOWN');
+  assert.match(await frame.innerText(), /An empty mock records no usage, so it cannot be priced/);
+  await liveSays(page, 'An empty mock records no usage');
+  assert.equal((await frame.innerText()).match(/UNKNOWN/g)?.length, 1);
+  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /0 left/);
+  assert.equal((await progress(page))[COST], true);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab27-cost-budget.png');
+});
+
+test('lab27.cost.benchRunsBudgetFiveThenTwoAndVerifyRequiresBoth', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 3 });
+  await page.locator('details.bench-drawer > summary').click();
+  const drawer = page.locator('details.bench-drawer');
+  assert.match(await drawer.innerText(), /expect FAIL with exit 1/);
+  const cmd = drawer.locator('.snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
+  assert.deepEqual((await cmd.locator('pre').innerText()).split('\n'), [
+    '$ node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5',
+    '$ node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2',
+  ]);
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  const first = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.endsWith('--max-aic 5'), { timeout: 60_000 });
+  const second = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.endsWith('--max-aic 2'), { timeout: 60_000 });
+  await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  const pass = await (await first).json();
+  const fail = await (await second).json();
+  assert.equal(pass.exitCode, 0);
+  assert.equal(fail.exitCode, 1);
+  assert.ok(pass.blocks.some((block) => /Budget status: PASS/.test(block.text)));
+  assert.ok(fail.blocks.some((block) => /Budget status: FAIL/.test(block.text)));
+  await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
+  await page.locator('.verify-msg.pass').waitFor();
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /passed at one ceiling and failed at a lower one/);
+  await shot(page, 'lab27-cost-bench.png');
+});
+
+test('lab27.compare.signedOutShowsFrozenDeltasAdoptionAndHostedBoundary', async () => {
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  const bench = watchBench(page);
+  const frame = sim(page);
+  assert.match(await frame.innerText(), /Recorded results: nothing runs now/);
+  assert.doesNotMatch(await frame.innerText(), /Real recording/);
+  assert.match(await frame.innerText(), /pass rate: passing trials out of all trials/i);
+  assert.match(await frame.innerText(), /any-pass \(pass@K\): a case counts if at least one of its K repeats passed/i);
+  assert.match(await frame.innerText(), /all-pass \(pass\^K\): a case counts if all K repeats passed/i);
+  assert.match(await frame.innerText(), /p0: the must-not-regress priority/i);
+  assert.match(await frame.innerText(), /model-haiku.*1\.00.*0\.67.*3\.27.*4\.09/s);
+  assert.match(await frame.innerText(), /switch only to a model that costs less and is at least as good/);
+  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /visit all tabs and choose a model: 3 left/);
+  assert.equal(await frame.getByText(/Stay on claude-haiku-4\.5\./).count(), 0, 'the verdict waits for a decision');
+  assert.match(await frame.innerText(), /12\/15.*13\/15/s);
+  assert.match(await frame.innerText(), /2\/3 p0.*1\/3 p0/s);
+  await frame.getByRole('button', { name: 'Agents', exact: true }).click();
+  assert.match(await frame.innerText(), /code-reviewer was never dispatched \(0\/10\)/);
+  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /2 left/);
+  await frame.getByRole('button', { name: 'Skills', exact: true }).click();
+  assert.match(await frame.innerText(), /costs more per trial.*costs less per passing trial/i);
+  assert.match(await frame.innerText(), /4\.99 vs 4\.15 AIC.*6\.24 vs 6\.92 AIC/s);
+  assert.match(await frame.innerText(), /Better, and costs more per trial: the rule does not adopt it/);
+  assert.match(await frame.innerText(), /rule uses mean root-only AIC per trial, not per passing trial/i);
+  assert.match(await frame.innerText(), /Skills pass\^K is overall; the negative is p1/);
+  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /1 left/);
+  assert.equal((await progress(page))[COMPARE], undefined, 'visiting the tabs is not the model decision');
+  await frame.getByRole('button', { name: 'Models', exact: true }).click();
+  await frame.getByRole('radio', { name: 'Switch to claude-sonnet-5' }).check();
+  await frame.getByRole('button', { name: 'Show verdict', exact: true }).click();
+  assert.match(await frame.innerText(), /Stay on claude-haiku-4\.5\. Sonnet passes 13\/15 trials against haiku's 12\/15, but its all-pass on p0 cases falls to 1 of 3 against 2 of 3, and it costs about 2\.5 times as much per trial/);
+  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /0 left/);
+  await frame.getByRole('radio', { name: 'Stay on claude-haiku-4.5' }).check();
+  await frame.getByRole('button', { name: 'Show verdict', exact: true }).click();
+  assert.match(await frame.innerText(), /Matches the recording/);
+  assert.equal((await progress(page))[COMPARE], true);
+  if (studio.hosted) assert.match(await page.locator('.manual-inner').innerText(), /Hosted: billable commands are refused/);
+  bench.assertNoBenchCalls();
+  await shot(page, 'lab27-compare-frozen.png');
+});
+
+test('lab27.compare.previews trial and judge counts before sending explicit consent', async (t) => {
+  if (benchOnly(t)) return;
+  const approval = { confirmLive: true, maxAic: 2.5 };
+  const estimate = { stimuli: 2, runs: 3, models: 1, trials: 6, judgePasses: 3 };
+  const requests = [];
+  // Never send a billable request to the server, including on an assertion failure.
+  await context.route('**/api/terminal', async (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    await route.fulfill({ json: body.liveOptIn
+      ? { blocks: [{ text: 'Budget status: PASS' }], exitCode: 0 }
+      : { blocks: [{ text: 'Explicit opt-in required' }], estimate, optIn: true, exitCode: 403 } });
+  });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  const confirm = page.getByRole('button', { name: 'Confirm live opt-in' });
+  await confirm.waitFor();
+  assert.equal(await confirm.isDisabled(), true);
+  assert.deepEqual(requests, []);
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill(String(estimate.runs));
+  await page.getByRole('spinbutton', { name: 'Agent AIC budget (checked after the run; it does not stop spending)' }).fill(String(approval.maxAic));
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('claude-sonnet-5');
+  await page.getByRole('button', { name: 'Preview live cost' }).click();
+  await page.getByText('2 stimuli × 3 runs × 1 models = 6 trials; judge passes: 3. Agent AIC budget: 2.5. Judge usage is separate.', { exact: true }).waitFor();
+  assert.match(await page.locator('.manual-inner').innerText(), /Judge usage is separate; a mock eval with an LLM judge still bills/);
+  assert.equal(await confirm.isEnabled(), true);
+  assert.equal(requests.length, 1);
+  assert.equal(Object.hasOwn(requests[0], 'liveOptIn'), false);
+
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill('4');
+  assert.equal(await confirm.isDisabled(), true);
+  assert.equal(await page.getByText(/2 stimuli × 3 runs/).count(), 0);
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill('3');
+  assert.equal(await confirm.isDisabled(), true, 'even restoring Runs needs a fresh preview');
+  await page.getByRole('button', { name: 'Preview live cost' }).click();
+  await page.getByText(/2 stimuli × 3 runs/).waitFor();
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('claude-haiku-4.5');
+  assert.equal(await confirm.isDisabled(), true);
+  assert.equal(await page.getByText(/2 stimuli × 3 runs/).count(), 0);
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('claude-sonnet-5');
+  assert.equal(await confirm.isDisabled(), true);
+  await page.getByRole('button', { name: 'Preview live cost' }).click();
+  await page.getByText(/2 stimuli × 3 runs/).waitFor();
+  await page.getByRole('spinbutton', { name: 'Agent AIC budget (checked after the run; it does not stop spending)' }).fill('3');
+  assert.equal(await confirm.isDisabled(), true);
+  assert.equal(await page.getByText(/2 stimuli × 3 runs/).count(), 0);
+  await page.getByRole('spinbutton', { name: 'Agent AIC budget (checked after the run; it does not stop spending)' }).fill('2.5');
+  assert.equal(await confirm.isDisabled(), true);
+  await page.getByRole('button', { name: 'Preview live cost' }).click();
+  await page.getByText(/2 stimuli × 3 runs/).waitFor();
+
+  await confirm.click();
+
+  await page.getByText('Budget status: PASS', { exact: true }).waitFor();
+  assert.equal(await confirm.isDisabled(), true, 'a second confirmation needs another preview');
+  assert.deepEqual(requests, [
+    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
+    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
+    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
+    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
+    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell', liveOptIn: approval },
+  ]);
+});
+
+test('lab27.compare.aStalePreviewCannotEnableConfirmationForNewInputs', async (t) => {
+  if (benchOnly(t)) return;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const requests = [];
+  await context.route('**/api/terminal', async (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (requests.length === 1) await held;
+    await route.fulfill({ json: { blocks: [{ text: 'Explicit live opt-in is required' }], estimate: { stimuli: 2, runs: 1, models: 1, trials: 2, judgePasses: 0 }, optIn: true, exitCode: 403 } });
+  });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  const preview = page.getByRole('button', { name: 'Preview live cost' });
+  const confirm = page.getByRole('button', { name: 'Confirm live opt-in' });
+  const sent = page.waitForRequest((request) => request.url().endsWith('/api/terminal'));
+  await preview.click();
+  await sent;
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('claude-sonnet-5');
+  const answered = page.waitForResponse((response) => response.url().endsWith('/api/terminal'));
+  release();
+  await answered;
+  assert.equal(await confirm.isDisabled(), true);
+  assert.equal(await page.getByText(/2 stimuli × 1 runs/).count(), 0);
+  assert.deepEqual(requests, [{ line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', mode: 'shell' }]);
+});
+
+test('lab27.compare.formatsOptionalVariantEstimatesLikeTheServer', async (t) => {
+  if (benchOnly(t)) return;
+  await context.route('**/api/terminal', async (route) => {
+    await route.fulfill({ json: { blocks: [{ text: 'Explicit live opt-in is required' }], estimate: { stimuli: 2, runs: 3, models: 3, trials: 18, judgePasses: 0, variants: 2 }, optIn: true, exitCode: 403 } });
+  });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill('3');
+  await page.getByRole('button', { name: 'Preview live cost' }).click();
+  await page.getByText('2 stimuli × 3 runs × 2 variants (3 model runs) = 18 trials; judge passes: 0. Agent AIC budget: 5. Judge usage is separate.', { exact: true }).waitFor();
+});
+
+test('lab27.compare.aConfirmedRunKeepsItsResultWhenInputsChange', async (t) => {
+  if (benchOnly(t)) return;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const requests = [];
+  await context.route('**/api/terminal', async (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (body.liveOptIn) {
+      await held;
+      await route.fulfill({ json: { blocks: [{ text: 'Budget status: FAIL' }], exitCode: 1 } });
+    } else {
+      await route.fulfill({ json: { blocks: [{ text: 'Explicit live opt-in is required' }], estimate: { stimuli: 2, runs: 1, models: 1, trials: 2, judgePasses: 0 }, optIn: true, exitCode: 403 } });
+    }
+  });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  const preview = page.getByRole('button', { name: 'Preview live cost' });
+  const confirm = page.getByRole('button', { name: 'Confirm live opt-in' });
+  await preview.click();
+  await page.getByText(/2 stimuli × 1 runs/).waitFor();
+  const sent = page.waitForRequest((request) => request.url().endsWith('/api/terminal') && request.postDataJSON()?.liveOptIn);
+  await confirm.click();
+  await sent;
+  assert.equal(await preview.isDisabled(), true, 'no overlapping preview while a live run is active');
+  assert.equal(await confirm.isDisabled(), true);
+  await page.getByText(/Live run in progress/).waitFor();
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill('2');
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('claude-sonnet-5');
+  await page.getByRole('spinbutton', { name: 'Agent AIC budget (checked after the run; it does not stop spending)' }).fill('3');
+  const answered = page.waitForResponse((response) => response.url().endsWith('/api/terminal') && response.request().postDataJSON()?.liveOptIn);
+  release();
+  await answered;
+  await page.getByText('Budget status: FAIL', { exact: true }).waitFor();
+  assert.equal(await page.getByText('vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', { exact: true }).count(), 1);
+  assert.equal(await preview.isEnabled(), true);
+  assert.equal(await confirm.isDisabled(), true);
+  await page.getByRole('spinbutton', { name: 'Runs' }).fill('3');
+  assert.equal(await page.getByText('Budget status: FAIL', { exact: true }).count(), 1, 'editing after completion also keeps the labelled result');
+  assert.equal(await page.getByText('vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', { exact: true }).count(), 1);
+  assert.deepEqual(requests, [
+    { line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', mode: 'shell' },
+    { line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-4.5', mode: 'shell', liveOptIn: { confirmLive: true, maxAic: 5 } },
+  ]);
+});
+
+test('lab27.compare.benchRegradesTheFrozenVariantAndVerifyPasses', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  await page.locator('details.bench-drawer > summary').click();
+  const cmd = page.locator('.manual .snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
+  assert.equal(await cmd.count(), 1);
+  await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  const response = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('evals/comparisons/t4-models/eval.yaml'), { timeout: 150_000 });
+  await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
+  const graded = await (await response).json();
+  assert.equal(graded.exitCode, 0, graded.blocks.map((block) => block.text).join('\n'));
+  assert.equal(graded.blocks.filter((block) => { try { return JSON.parse(block.text).status === 'success'; } catch { return false; } }).length, 15);
+  assert.equal(graded.blocks.some((block) => block.sim === true), false);
+  await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
+  await page.locator('.verify-msg.pass').waitFor();
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /Real static re-grade reproduced 15\/15 frozen verdicts/);
+  assert.equal((await progress(page))[COMPARE], true);
+  await shot(page, 'lab27-compare-bench.png');
 });

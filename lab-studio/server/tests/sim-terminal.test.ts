@@ -2006,7 +2006,7 @@ describe("a shell command typed inside a Copilot session", () => {
     ]) {
       expect(textOf(run(line, "shell")), line).not.toContain("is a shell command");
     }
-    expect(textOf(run("vally --version", "shell"))).toContain("0.21.0");
+    expect(run("vally --version", "shell")).toMatchObject({ action: "vally-run", args: ["--version"] });
     expect(allSimulated(run("specify preset list", "shell"))).toBe(true);
   });
 

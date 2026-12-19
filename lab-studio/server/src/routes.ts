@@ -18,12 +18,15 @@ import {
   triggerBranchCreate,
 } from "./sim-actions.js";
 import { loadGitHub, mutateGitHub, type SimRuleset } from "./sim-github.js";
-import { runTerminalLine, type TermBlock } from "./sim-terminal.js";
+import { commandHistory, recordVallyExit, runTerminalLine, type TermBlock } from "./sim-terminal.js";
+import { runVallyCommand, studioMode, type LiveOptIn, type StudioMode } from "./vally-runner.js";
 import { runVerify } from "./verify.js";
+import { SANDBOX_DIR } from "./sandbox.js";
 
 interface TerminalBody {
   line: string;
   mode: "shell" | "copilot";
+  liveOptIn?: LiveOptIn;
 }
 
 /** Run a learner-authored hook script for real, with the event JSON on stdin. */
@@ -79,7 +82,7 @@ function metaSummaryBlocks(): TermBlock[] {
   ];
 }
 
-export function registerRoutes(app: FastifyInstance): void {
+export function registerRoutes(app: FastifyInstance, deploymentMode: StudioMode = studioMode()): void {
   app.get("/api/health", async () => {
     ensureSandbox();
     return {
@@ -87,12 +90,17 @@ export function registerRoutes(app: FastifyInstance): void {
       sandboxReady: true,
       sessionActive: bridge.hasSession,
       busy: bridge.isBusy,
+      hosted: deploymentMode === "hosted",
+      liveEvalsAvailable: deploymentMode === "local",
     };
   });
 
   app.post("/api/sandbox/reset", async () => {
     await bridge.endSession();
     resetSandbox();
+    for (let i = commandHistory.length - 1; i >= 0; i--) {
+      if (/^(vally|node evals\/(?:guards|graders)\/)/.test(commandHistory[i]?.line ?? "")) commandHistory.splice(i, 1);
+    }
     return { ok: true };
   });
 
@@ -139,7 +147,17 @@ export function registerRoutes(app: FastifyInstance): void {
 
   app.post<{ Body: TerminalBody }>("/api/terminal", async (req) => {
     ensureSandbox();
-    const { line, mode } = req.body;
+    const { line, mode, liveOptIn } = req.body;
+    if (mode === "shell" && /^node\s+evals\/(?:guards\/hooks\/pre-tool-guard\.cjs|graders\/(?:guarded-commands|eval-cost|self-check)\.cjs)\b/.test(line.trim())) {
+      const tokens = line.trim().match(/"([^"]*)"|'([^']*)'|(\S+)/g)?.map((s) => s.replace(/^(['"])(.*)\1$/, "$2")) ?? [];
+      const at = tokens.indexOf("<");
+      const stdinFile = at >= 0 ? tokens[at + 1] : undefined;
+      const args = at >= 0 ? tokens.slice(0, at) : tokens;
+      commandHistory.push({ line: line.trim(), mode, at: Date.now() });
+      const output = await runVallyCommand({ args, stdinFile, mode: deploymentMode, root: SANDBOX_DIR });
+      recordVallyExit(line.trim(), output.exitCode);
+      return { blocks: output.blocks, mode, exitCode: output.exitCode };
+    }
     // Slash commands that report session state answer from live RPC data.
     if (
       mode === "copilot" &&
@@ -153,6 +171,11 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!("action" in result)) return { blocks: result.blocks, mode };
 
     switch (result.action) {
+      case "vally-run": {
+        const output = await runVallyCommand({ args: result.args, stdinFile: result.stdinFile, liveOptIn: liveOptIn ?? result.liveOptIn, mode: deploymentMode, root: SANDBOX_DIR });
+        recordVallyExit(line.trim(), output.exitCode);
+        return { blocks: output.blocks, mode, exitCode: output.exitCode, ...(output.estimate ? { estimate: output.estimate } : {}), ...(output.optIn ? { optIn: true } : {}) };
+      }
       case "enter-copilot": {
         try {
           await bridge.startSession();
@@ -289,7 +312,7 @@ export function registerRoutes(app: FastifyInstance): void {
 
   app.post<{ Body: { id: string } }>("/api/verify", async (req) => {
     ensureSandbox();
-    return runVerify(req.body.id);
+    return await runVerify(req.body.id, deploymentMode);
   });
 
   // ------------------------------------------------- simulated GitHub surface

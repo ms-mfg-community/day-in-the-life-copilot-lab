@@ -49,6 +49,11 @@ jobs:
           gh extension install github/gh-aw --pin "v${version}"
           gh aw --help > /dev/null
           tmux -V
+      - name: Install the registry-pinned Vally CLI
+        run: |
+          version="$(node --input-type=module -e 'import fs from "node:fs"; import yaml from "js-yaml"; process.stdout.write(yaml.load(fs.readFileSync("docs/_meta/registry.yaml", "utf8")).vally_cli_version)')"
+          npm install -g "@microsoft/vally-cli@${version}"
+          vally --version
       - name: Run every root Vitest suite
         run: npm test -- --reporter=default --reporter=junit --outputFile=test-results/repository.xml
       - name: Upload repository test results

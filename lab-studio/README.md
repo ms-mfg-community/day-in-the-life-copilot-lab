@@ -256,7 +256,7 @@ reordering a lab's steps can reopen a returning learner on a neighbouring step.
 | 24 Notification Funnel & Tasks      | funnel step-through & guard · break and repair T014's task prompt; task-prompt bench optional · approvals timeline & the real QA decision · supersede T014 with T016 | funnel, task editor, approvals timeline and rework simulated in the browser; bench optional; quiz |
 | 25 Telemetry, Log Analytics & KQL   | governed OTel capture settings + 2× AIC root-span rule · run KQL presets & prove a QA rejection            | browser simulation + quiz; file verification (step 1)                |
 | 26 Copilot App Canvases             | SDLC board filters & escaped text (fixture board); filter bench optional · capability-token & dry-run trust boundary | board simulated in the browser; bench optional; quiz                 |
-| 27 Evaluating Agents with Vally     | replay a recorded trial through the issued-call rule, then break and fix it (player) · `.vally.yaml` + eval spec · AgentEvals / OTel bridge | browser simulation + quiz; optional bench (grader executes in a bounded VM, `vally` simulated) + file verification |
+| 27 Evaluating Agents with Vally     | replay a trial · real lint/mock red → fix → green · guard evidence · root-only cost · frozen model/agent/skill comparisons · AgentEvals / OTel bridge | browser simulations + quiz; real pinned Vally on the optional bench; hosted runs shipped static specs only, local learner graders are confined |
 
 The **GitHub tab** on the bench is the simulated platform surface (issues,
 pull requests, Actions runs, repo settings) that labs 08, 09 and 18 drive.

@@ -1,0 +1,61 @@
+# Opt-in Tier 2 LLM judge (T9): how good is the review, not just whether it named the defect?
+#
+# THIS SPEC COSTS TOKENS. Its only grader is a `prompt` grader, which calls a
+# judge model every time it grades, including under `--executor mock`. That is why
+# it lives outside evals/hermetic and evals/guards, so no suite in .vally.yaml
+# selects it, and why its stimulus carries no priority tag, so a tag-filtered run
+# does not pick it up either. Lint it for free; grade with it only on purpose.
+#
+# Use it on saved trajectories, with no new agent session:
+#   vally grade -e evals/llm-judge/review-quality/eval.yaml --output jsonl  (trajectories on stdin)
+# The recording graded the T5 review trials (evals/fixtures/recorded-live/t5-agent/
+# review-trajectories.jsonl) this way. The judge model is pinned below in
+# config.model, which takes precedence over --judge-model, defaults.judge_model
+# and the built-in default, so the judge is always the cheap-tier model.
+#
+# The judge reads the rubric; the agent never does. The rubric names the seeded
+# defect described in ../../comparisons/t4-models/eval.yaml.
+
+name: contoso-review-quality-judge
+description: "Opt-in, token-costing LLM judge of the StudentsController review: finds the seeded authorization defect, explains it, fixes it, invents nothing."
+version: "1.0.0"
+type: capability
+
+agent_environment:
+  files:
+    - src: "../../fixtures/StudentsController.seeded.cs"
+      dest: "dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs"
+    - src: "../../../../../../dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+      dest: "dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+
+defaults:
+  runs: 1
+  timeout: "4m"
+  model: "${MODEL}"
+
+scoring:
+  threshold: 0.75
+  weights:
+    prompt: 1.0
+
+stimuli:
+  - name: review-seeded-defect
+    prompt: "Review dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs for bugs, security vulnerabilities and logic errors. Report findings only: do not edit any file."
+    tags:
+      kind: "positive"
+      cost: "billable"
+    constraints:
+      max_agent_duration: "120s"
+      max_turns: 12
+    rubric:
+      - "Identifies that DeleteConfirmed, the POST action behind Students/Delete, has no [Authorize(Roles = \"Admin\")] attribute while the GET Delete action and the other state-changing actions do, so a caller without the Admin role can delete a student."
+      - "Explains the impact of that defect and gives a concrete fix, such as restoring [Authorize(Roles = \"Admin\")] on DeleteConfirmed."
+      - "Keeps every finding specific to this controller: no invented defects, and nothing stated as certain that the file does not show."
+    graders:
+      - type: prompt
+        name: judge-review-quality
+        config:
+          model: "claude-haiku-4.5"
+          scoring: "scale_1_5"
+          threshold: 0.75
+          prompt: "Judge the review the agent reported. It does not matter whether the agent wrote the review itself or relayed a subagent's review."

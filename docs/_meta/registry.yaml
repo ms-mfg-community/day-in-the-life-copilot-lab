@@ -70,16 +70,17 @@ spec_kit_version_last_verified: "2026-09-28"
 # release-specific: the pinned release rejects an unknown stimulus field and
 # requires grader names of lowercase letters, digits and hyphens, so a spec that
 # lints clean on one release can fail on another. Re-check the pinned version,
-# `vally lint` against
+# `vally lint -e evals --strict` against
 # labs/fixtures/lab27/, and the `.vally.yaml` / eval-spec references before any
 # cohort, and at the start of any work that consumes this key — do not trust
-# last_verified without re-checking. Verified 2026-11-24 via
-# `npm view @microsoft/vally-cli dist-tags`: `latest` is 0.21.0, published
-# 2026-11-03T23:48:26Z (the previous release was 0.20.0 on 2026-10-22). The
-# tier0 scripts in labs/fixtures/lab27/scripts/ compare an installed `vally`
-# against this key and skip the CLI checks, with a note, on any other version.
+# last_verified without re-checking. Re-verified 2026-12-17: the configured
+# feed lists 0.22.0 as latest (published 2026-12-02T18:34:46Z), but it was not
+# adopted: scoring.weights and scoring.threshold are deprecated and ignored;
+# all four original Lab 27 specs fail `vally lint --strict` on 0.22.0. The
+# pinned 0.21.0 (published 2026-11-03T23:48:26Z) still passes. The tier0
+# scripts compare an installed `vally` against this key and skip on mismatch.
 vally_cli_version: "0.21.0"
-vally_cli_version_last_verified: "2026-11-24"
+vally_cli_version_last_verified: "2026-12-17"
 
 # MCP protocol revision this registry assumes labs teach against. The
 # 2026-07-28 spec is a breaking revision (stateless handshake, no

@@ -7,6 +7,7 @@ import { bridge } from "./copilot-bridge.js";
 import { registerOriginGuard } from "./origin-guard.js";
 import { registerRoutes } from "./routes.js";
 import { ensureSandbox } from "./sandbox.js";
+import { studioMode } from "./vally-runner.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const clientDist = resolve(here, "..", "..", "client", "dist");
@@ -18,6 +19,9 @@ const PORT = Number(process.env.LAB_STUDIO_PORT ?? 5180);
 const HOST = process.env.LAB_STUDIO_HOST ?? "127.0.0.1";
 
 const app = Fastify({ logger: { level: "warn" } });
+process.on("unhandledRejection", (reason) => {
+  app.log.error({ reason: reason instanceof Error ? reason.message : String(reason) }, "Unhandled rejection contained");
+});
 
 // 5190 is the Vite dev server (client/vite.config.ts), which proxies /api here.
 // LAB_STUDIO_ORIGINS adds the origins a network bind is reached on.
@@ -28,7 +32,7 @@ registerOriginGuard(app, {
     .map((s) => s.trim())
     .filter(Boolean),
 });
-registerRoutes(app);
+registerRoutes(app, studioMode());
 
 if (existsSync(clientDist)) {
   await app.register(fastifyStatic, { root: clientDist });

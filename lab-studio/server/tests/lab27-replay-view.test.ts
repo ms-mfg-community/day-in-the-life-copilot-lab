@@ -123,7 +123,7 @@ describe("before anything is delivered the player shows the whole trial and what
   });
 
   it("chain.asksTheLearnerToStepForward", () => {
-    expect(view().chain.caption).toBe("Step forward to begin.");
+    expect(view().chain.caption).toBe("Step forward.");
   });
 
   it("rules.areWaitingOrClearSoFarBecauseNothingHasArrived", () => {
@@ -135,7 +135,7 @@ describe("before anything is delivered the player shows the whole trial and what
   });
 
   it("verdict.isNotJudgedYetAndSaysAMissingRuleIsJudgedOnlyAtTheEnd", () => {
-    expect(view().verdict).toEqual({ state: "pending", headline: "Not judged yet", score: "", evidence: "", note: "A missing rule is judged only when the trial ends." });
+    expect(view().verdict).toEqual({ state: "pending", headline: "Not judged yet", score: "", evidence: "", note: "Missing rules wait for trial end." });
   });
 
   it("controls.cannotGoBackButCanStep", () => {
@@ -181,7 +181,7 @@ describe("stepping to the dispatch highlights the match chain and marks every ot
   it("anIgnoredEvent.explainsWhyAndTheChainIsDim", () => {
     const { chain } = view(...STEPS(2));
 
-    expect([chain.caption, states(chain.links)]).toEqual(["The rule reads only tool_call and skill_activation events.", ["dim", "dim", "dim"]]);
+    expect([chain.caption, states(chain.links)]).toEqual(["Only tool_call or skill_activation.", ["dim", "dim", "dim"]]);
   });
 
   it("theToolResult.isIgnoredBecauseTheRuleNeverWaitsForOne", () => {
@@ -231,7 +231,7 @@ describe("the end of the trial is when the rule is judged", () => {
   });
 
   it("requiringCompletionOnTheCutTrial.saysTheResultNeverArrivedBecauseTheTrialIsOver", () => {
-    expect(view(...STEPS(4), CUT, REQUIRE).chain.caption).toBe("Issued, but its tool_result never arrived, so it does not count.");
+    expect(view(...STEPS(4), CUT, REQUIRE).chain.caption).toBe("No tool_result.");
   });
 
   it("reset.putsThePassBackWithNoNoteAndBothToggleStatesOff", () => {
@@ -289,7 +289,7 @@ describe("the Studio cases", () => {
   });
 
   it("profileRead.saysWhyInTheCaption", () => {
-    expect(ofCase("profile", ...STEPS(3)).chain.caption).toBe("Not a dispatch: only a dispatch tool's own fields name an agent.");
+    expect(ofCase("profile", ...STEPS(3)).chain.caption).toBe("Not a dispatch: only dispatch fields name agents.");
   });
 
   it("profileRead.neverCreditsADispatchSoTheTrialFailsAtZero", () => {
@@ -379,7 +379,7 @@ describe("the live region says what a learner who cannot see the player needs to
 
   it("stepToAProfileRead.saysWhyItIsNotADispatch", () => {
     expect(announcementFor(STEP, run({ type: "case", id: "profile" }, ...STEPS(3)))).toBe(
-      "Event 3 of 6: tool_call, ignored. Not a dispatch: only a dispatch tool's own fields name an agent.",
+      "Event 3 of 6: tool_call, ignored. Not a dispatch: only dispatch fields name agents.",
     );
   });
 

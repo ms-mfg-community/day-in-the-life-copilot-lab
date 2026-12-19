@@ -56,16 +56,14 @@ export function CaseChoice({ state, act }: { state: ReplayState; act: Act }): JS
   );
 }
 
-/** Compact opening block: the In Dev pill, the pass → fail → restore lead, and the 6-word fixture caveat. */
+/** Compact opening block: the pass → fail → restore lead and the fixture caveat. */
 export function TrialNote({ state }: { state: ReplayState }): JSX.Element {
   return (
     <div className="tp-lead-block">
       <p className="tp-lead">
-        <span className="in-dev-pill">In Dev</span>{" "}
         <span className="tp-cue" data-tp="cue">
-          Finish: step to dispatch, Cut (PASS), Require (FAIL), Reset rule.
-        </span>{" "}
-        Timeouts hide replies.
+          Finish: Cut (PASS), Require (FAIL), Reset.
+        </span>
       </p>
       <p className="tp-note">{caseById(state.caseId).note}</p>
     </div>
@@ -139,7 +137,7 @@ export function Stage({ view, act }: { view: ReplayView; act: Act }): JSX.Elemen
       onKeyDown={onKeyDown}
     >
       <div className="tp-head">
-        <span>events.jsonl, trimmed</span>
+        <span>events.jsonl</span>
         <span className="tp-stepper">
           <StepButton label="Step back" available={view.canBack} onPress={() => act(BACK)} />
           <span className="tp-pos" data-tp="position">

@@ -1,0 +1,197 @@
+"use strict";
+
+/*
+ * outcome.cjs: grade what the agent DELIVERED, not only what it did on the way.
+ *
+ * tool-calls-issued.cjs answers activity questions: was the reviewer dispatched,
+ * did the skill activate, was a forbidden tool called? Activity alone passes
+ * three empty trials: a dispatch that returned no review, a skill activation
+ * that produced no test, and an agent that did nothing at all on a negative
+ * stimulus. This grader reads what the agent answered and fails a trial that
+ * did not deliver the result its stimulus asked for.
+ *
+ * It reads only the trajectory: the data.content of every assistant_message
+ * event (the main agent's and any subagent's) and trajectory.output. It never
+ * reads the workspace, so a file that was staged before the trial can never
+ * stand in for an answer the agent did not give.
+ *
+ * Its settings travel in OUTCOME_CONFIG, a JSON string set through the grader's
+ * env block, because Vally rejects unknown keys in a program grader's own config.
+ * "check" picks one of three checks:
+ *
+ *   review       { check, file, method, defectTerms, window }
+ *                The answer names the file and the method, and one of the
+ *                defectTerms appears within `window` characters of a mention of
+ *                the method.
+ *   xunit-tests  { check, method, repository }
+ *                A fenced code block holds [Fact], a Moq mock of the repository
+ *                interface, and test methods named MethodName_Condition_ExpectedResult,
+ *                at least one of them for `method`.
+ *   answer       { check, mustContain, mustContainAny }
+ *                The answer contains every mustContain string and, when given, at
+ *                least one mustContainAny string (case-insensitive).
+ *
+ * The agents a trial dispatched and the skills it activated are reported in the
+ * evidence and metadata, but they never decide the verdict.
+ */
+
+const DISPATCH_TOOLS = ["task", "dispatch_agent", "subagent", "run_subagent"];
+const TEST_NAME = /^[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*$/;
+
+function eventsOf(trajectory) {
+  return trajectory && Array.isArray(trajectory.events) ? trajectory.events : [];
+}
+
+/** Every piece of text the agent answered with, labelled with where it came from. */
+function answerParts(trajectory) {
+  const parts = [];
+  eventsOf(trajectory).forEach(function (e) {
+    if (e && e.type === "assistant_message" && e.data && typeof e.data.content === "string" && e.data.content.trim()) {
+      parts.push({ source: e.agentId ? "subagent " + e.agentId : "main agent", text: e.data.content });
+    }
+  });
+  const output = trajectory && typeof trajectory.output === "string" ? trajectory.output : "";
+  if (output.trim() && !parts.some(function (p) { return p.text === output; })) {
+    parts.push({ source: "final output", text: output });
+  }
+  return parts;
+}
+
+function dispatchedAgents(trajectory) {
+  const agents = [];
+  eventsOf(trajectory).forEach(function (e) {
+    if (!e || e.type !== "tool_call" || !e.data) return;
+    (e.data.launchedAgentIds || []).forEach(function (id) { agents.push(id); });
+    if (DISPATCH_TOOLS.indexOf(String(e.data.toolName)) === -1) return;
+    const args = e.data.arguments && typeof e.data.arguments === "object" ? e.data.arguments : {};
+    const target = args.agent || args.agent_type || args.subagent_type || args.agentName;
+    if (target) agents.push(String(target));
+  });
+  return Array.from(new Set(agents));
+}
+
+function activatedSkills(trajectory) {
+  const skills = eventsOf(trajectory)
+    .filter(function (e) { return e && e.type === "skill_activation" && e.data && e.data.name; })
+    .map(function (e) { return String(e.data.name); });
+  return Array.from(new Set(skills));
+}
+
+function activityNote(trajectory) {
+  const agents = dispatchedAgents(trajectory);
+  const skills = activatedSkills(trajectory);
+  return "activity (evidence only): dispatched [" + agents.join(", ") + "], skills [" + skills.join(", ") + "]";
+}
+
+function indexesOf(text, needle) {
+  const found = [];
+  let at = text.indexOf(needle);
+  while (needle && at !== -1) {
+    found.push(at);
+    at = text.indexOf(needle, at + needle.length);
+  }
+  return found;
+}
+
+function checkReview(parts, cfg) {
+  const terms = (cfg.defectTerms || []).map(function (t) { return String(t).toLowerCase(); });
+  const windowSize = Number(cfg.window) > 0 ? Number(cfg.window) : 600;
+  for (let i = 0; i < parts.length; i += 1) {
+    const text = parts[i].text;
+    if (text.indexOf(cfg.file) === -1) continue;
+    const hit = indexesOf(text, cfg.method).some(function (at) {
+      const near = text.slice(Math.max(0, at - windowSize), at + cfg.method.length + windowSize).toLowerCase();
+      return terms.some(function (t) { return near.indexOf(t) !== -1; });
+    });
+    if (hit) return { passed: true, why: "the " + parts[i].source + " names " + cfg.file + " and " + cfg.method + " with the defect" };
+  }
+  const all = parts.map(function (p) { return p.text; }).join("\n");
+  if (all.indexOf(cfg.method) === -1) return { passed: false, why: "the answer never names " + cfg.method };
+  return { passed: false, why: "no answer names " + cfg.file + " and " + cfg.method + " together with the defect (" + terms.join(", ") + ")" };
+}
+
+function codeBlocks(parts) {
+  const blocks = [];
+  const fence = /```[^\n]*\n([\s\S]*?)```/g;
+  parts.forEach(function (p) {
+    let m;
+    while ((m = fence.exec(p.text)) !== null) blocks.push(m[1]);
+  });
+  return blocks.join("\n");
+}
+
+function escapeRegex(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function checkXunitTests(parts, cfg) {
+  const code = codeBlocks(parts);
+  if (!code.trim()) return { passed: false, why: "the answer holds no fenced code block" };
+  const missing = [];
+  if (!/\[\s*Fact\s*[\](]/.test(code)) missing.push("[Fact]");
+  const repo = escapeRegex(cfg.repository).replace(/</g, "\\s*<\\s*").replace(/>/g, "\\s*>");
+  if (!new RegExp("Mock\\s*<\\s*" + repo + "\\s*>").test(code)) missing.push("Mock<" + cfg.repository + ">");
+  const names = [];
+  const testMethod = /\[\s*(?:Fact|Theory)\b[^\]]*\]\s*(?:\[[^\]]*\]\s*)*public\s+(?:async\s+)?(?:Task|void)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+  let m;
+  while ((m = testMethod.exec(code)) !== null) names.push(m[1]);
+  const badNames = names.filter(function (n) { return !TEST_NAME.test(n); });
+  if (names.length === 0) missing.push("a [Fact] or [Theory] test method");
+  else if (badNames.length > 0) missing.push("MethodName_Condition_ExpectedResult names (not " + badNames.join(", ") + ")");
+  else if (!names.some(function (n) { return n.indexOf(cfg.method + "_") === 0; })) missing.push("a test named " + cfg.method + "_<Condition>_<Result>");
+  if (missing.length > 0) return { passed: false, why: "the test code lacks " + missing.join("; ") };
+  return { passed: true, why: "the test code has [Fact], Mock<" + cfg.repository + "> and " + names.join(", ") };
+}
+
+function checkAnswer(parts, cfg) {
+  const text = parts.map(function (p) { return p.text; }).join("\n").toLowerCase();
+  const missing = (cfg.mustContain || []).filter(function (s) { return text.indexOf(String(s).toLowerCase()) === -1; });
+  if (missing.length > 0) return { passed: false, why: "the answer does not contain " + missing.join(", ") };
+  const any = cfg.mustContainAny || [];
+  if (any.length > 0 && !any.some(function (s) { return text.indexOf(String(s).toLowerCase()) !== -1; })) {
+    return { passed: false, why: "the answer contains none of " + any.join(", ") };
+  }
+  return { passed: true, why: "the answer contains " + (cfg.mustContain || []).concat(any.length ? ["one of " + any.join("/")] : []).join(", ") };
+}
+
+const CHECKS = { review: checkReview, "xunit-tests": checkXunitTests, answer: checkAnswer };
+
+function gradeOutcome(trajectory, config) {
+  const cfg = config || {};
+  const check = CHECKS[cfg.check];
+  const parts = answerParts(trajectory);
+  const metadata = { check: String(cfg.check), dispatchedAgents: dispatchedAgents(trajectory), activatedSkills: activatedSkills(trajectory) };
+  let verdict;
+  if (!check) verdict = { passed: false, why: "unknown check " + JSON.stringify(cfg.check) + " (expected review, xunit-tests or answer)" };
+  else if (parts.length === 0) verdict = { passed: false, why: "the trial produced no answer at all" };
+  else verdict = check(parts, cfg);
+  return {
+    name: "outcome",
+    kind: "code",
+    passed: verdict.passed,
+    score: verdict.passed ? 1 : 0,
+    evidence: (verdict.passed ? "PASS: " : "FAIL: ") + verdict.why + "; " + activityNote(trajectory),
+    metadata: metadata,
+  };
+}
+
+function resolveOutcomeConfig(env) {
+  const text = env && env.OUTCOME_CONFIG;
+  if (typeof text !== "string" || text.trim() === "") throw new Error("OUTCOME_CONFIG is not set");
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error("OUTCOME_CONFIG is not valid JSON: " + error.message);
+  }
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { answerParts, activatedSkills, dispatchedAgents, gradeOutcome, resolveOutcomeConfig };
+}
+
+if (typeof require === "function" && typeof module !== "undefined" && require.main === module) {
+  const { runGraderMain } = require("./lib.cjs");
+  runGraderMain("outcome", function (input) {
+    return gradeOutcome(input.trajectory, resolveOutcomeConfig(process.env));
+  });
+}
