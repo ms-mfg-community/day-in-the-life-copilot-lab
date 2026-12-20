@@ -479,7 +479,7 @@ describe("sim-terminal vally CLI", () => {
 
       expect(out.text).toContain("[eval-load-error]");
       expect(out.text).toContain('duplicate name "route-pr-diff-to-code-reviewer"');
-      expect(out.text).toContain("MODEL=gpt-5-mini");
+      expect(out.text).toContain("MODEL=gpt-6-luna");
     });
   });
 

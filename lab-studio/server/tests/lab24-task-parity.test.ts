@@ -273,9 +273,9 @@ function nodeVariants(): Prompt[] {
     ...["claude-sonnet-5", "cheap", "premium", "Standard", "gpt-5.4", "standard ", "auto", "default", "5"].map((tier) => ({ ...base, tier })),
     { ...base, tier: "" },
     { ...owning(...NODE_FILES), tier: "" },
-    ...["claude-opus-5", "standard", "cheap", "", "nope"].map((fallback_tier) => ({ ...base, fallback_tier })),
+    ...["claude-opus-5.5", "standard", "cheap", "", "nope"].map((fallback_tier) => ({ ...base, fallback_tier })),
     ...["claude-sonnet-5", "premium", "cheap"].flatMap((tier) =>
-      ["claude-opus-5", "premium", "cheap", "standard"].map((fallback_tier) => ({ ...base, tier, fallback_tier })),
+      ["claude-opus-5.5", "premium", "cheap", "standard"].map((fallback_tier) => ({ ...base, tier, fallback_tier })),
     ),
     { ...base, supersedes: "T014" },
     { ...base, supersedes: "T016" },

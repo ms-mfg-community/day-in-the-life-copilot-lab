@@ -142,7 +142,7 @@ If you ship one pattern out of this workshop, this is the one.
 - **Skipping the `handoff.sh` doc and typing a summary directly into the next pane.** You have just reinvented chat-as-IPC. The doc is the contract; if it is not on disk, it did not happen.
 - **Nesting orchestrators of orchestrators.** A three-deep chain is a smell. Flatten: one orchestrator, N workers, done.
 - **Treating `--acp` as the same thing as sub-agent dispatch.** It is not. `--acp` runs the CLI as a *server* for an external client; `task` dispatches a sub-agent *inside* your session. Different trust boundaries, different cost profiles.
-- **Pinning the orchestrator to a cheap model.** The orchestrator is the one pane where reasoning quality pays off. Workers ride `claude-haiku-4.5` / `gpt-5-mini` per `docs/token-and-model-guide.md`; orchestrator stays on a premium tier.
+- **Pinning the orchestrator to a cheap model.** The orchestrator is the one pane where reasoning quality pays off. Workers ride `models.cheap` (`claude-haiku-5.5` / `gpt-6-luna`) per `docs/token-and-model-guide.md`; orchestrator stays on a premium tier.
 
 ---
 

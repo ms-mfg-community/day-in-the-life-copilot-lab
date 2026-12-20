@@ -220,7 +220,7 @@ paths:
     - "eval.yml"
 
 params:
-  MODEL: "gpt-5-mini"
+  MODEL: "gpt-6-luna"
   EVALS_DIR: "evals"
   RUN_DIR: "vally-results"
   AGENTS_DIR: ".github/agents"
@@ -259,7 +259,7 @@ grading_environment:
       dest: ".vally-grading/graders/tool-calls-issued.mjs"
 
 defaults:
-  model: "gpt-5-mini"
+  model: "gpt-6-luna"
   timeout: "2m"
   runs: 1
 

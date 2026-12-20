@@ -61,14 +61,17 @@ do **not** need long-form reasoning. Examples: renaming a symbol,
 running a known shell command, summarizing a file you've already
 read, scaffolding a test stub.
 
-- **`claude-haiku-4.5`** — fastest Claude tier. Great for tool-heavy
-  loops (lots of small tool calls) where latency dominates cost.
-- **`gpt-5-mini`** — fastest GPT tier. Pairs well with `claude-haiku-4.5`
+- **`claude-haiku-5.5`** — fastest Claude tier (the "latest Claude
+  Haiku" GitHub names as the successor of the retired Haiku 4.5). Great
+  for tool-heavy loops (lots of small tool calls) where latency
+  dominates cost.
+- **`gpt-6-luna`** — fastest GPT tier (the "latest GPT Luna" line that
+  replaced the retired GPT minis). Pairs well with `claude-haiku-5.5`
   for A/B comparisons and as a fallback when Anthropic capacity is
   tight.
-- **`gpt-5.4-mini`** — current GPT mini line; same niche as `gpt-5-mini`
-  but on the newer training. Prefer it when you need slightly stronger
-  reasoning than `gpt-5-mini` while staying in the cheap tier.
+- **`gpt-5.6-luna`** — the previous Luna generation, still GA. Keep it
+  for comparison runs against `gpt-6-luna`, or when a policy has not
+  enabled the newer line yet.
 
 ### Standard (the workhorse middle)
 
@@ -79,8 +82,16 @@ is too weak.
 - **`claude-sonnet-5`** — the registry's Sonnet entry in the `standard`
   tier, and the default Claude pick for normal coding work. Strong
   all-rounder.
-- **`gpt-5.4`** — the registry's GPT entry in the `standard` tier. Reach
-  for it when you want a non-Anthropic second opinion at this level.
+- **`claude-sonnet-5.5`** — the newer Sonnet generation, GA alongside
+  `claude-sonnet-5`. Try it when Sonnet 5 falls short on a task.
+- **`gpt-6-sol`** — the registry's GPT entry in the `standard` tier (the
+  "latest GPT Sol" line). Reach for it when you want a non-Anthropic
+  second opinion at this level.
+
+> **Do not pin `gpt-5.4`.** GitHub retired it on 2026-10-19 and names the
+> latest GPT Sol model as its replacement. The registry still lists it
+> as the last `standard` id only because model-tier comments under
+> `.github/` still name it. Use `gpt-6-sol` instead.
 
 ### Premium (deep reasoning, large refactors, planning)
 
@@ -89,12 +100,14 @@ of the task: multi-file refactors, architecture planning, debugging
 across modules, designing the orchestrator rubric for a new phase.
 Premium calls cost roughly 5–10× a cheap call — measure twice.
 
-- **`claude-opus-5`** — the registry's Opus entry in the `premium` tier,
-  and the default pick when you need the strongest reasoning available.
+- **`claude-opus-5.5`** — the registry's Opus entry in the `premium` tier
+  (the "latest Claude Opus" that replaced the retired Opus 5), and the
+  default pick when you need the strongest reasoning available.
 - **`gpt-5.3-codex`** — GPT premium-codex. The right choice for
   code-heavy reasoning (large refactors, multi-file diffs, complex
   test generation) when you want a non-Anthropic second opinion.
-- **`grok-4.6`** — the registry's third `premium` entry. Useful as an
+- **`grok-4.7`** — the registry's third `premium` entry (the "latest
+  Grok" that replaced the retired Grok 4.6). Useful as an
   independent opinion alongside the Claude/GPT premium pair on hard
   reasoning or architecture-planning tasks.
 
@@ -134,6 +147,17 @@ fails if a retired id drifts back up into a tier list.
 | `claude-opus-4.7`, `claude-opus-4.6`, `claude-opus-4.5` | `models.premium` |
 | `claude-opus-4.6-1m` | `models.premium` — check the current entry's context window before assuming you still need a long-context variant |
 | `gpt-5.2-codex` | `gpt-5.3-codex` |
+| `claude-haiku-4.5`, `gpt-5-mini`, `gpt-5.4-mini` | `models.cheap` (`claude-haiku-5.5` / `gpt-6-luna`) |
+| `gpt-5.4` | `models.standard` (`gpt-6-sol`); still listed in the registry only because `.github/` comments name it |
+| `claude-opus-5` | `models.premium` (`claude-opus-5.5`) |
+| `grok-4.6` | `grok-4.7` |
+
+Retirement dates, from GitHub's
+[supported models](https://docs.github.com/en/copilot/reference/ai-models/supported-models)
+page (checked 2026-12-20): `gpt-5-mini`, `gpt-5.4-mini` and `gpt-5.4` on
+2026-10-19; `claude-opus-5` on 2026-11-16; `claude-haiku-4.5` and
+`grok-4.6` on 2026-12-14. Claude Haiku 4.5 is still served on annual
+Copilot Pro/Pro+ plans, but not on monthly plans, so labs do not teach it.
 
 ---
 

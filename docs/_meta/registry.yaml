@@ -240,18 +240,36 @@ models:
   # enterprise default-availability policy (see
   # model_default_availability_policy below) can make more models
   # selectable than are listed here.
+  #
+  # Re-verified 2026-12-20 against
+  # https://docs.github.com/en/copilot/reference/ai-models/supported-models
+  # (drift report #98). Retired upstream and dropped from the tiers:
+  # `gpt-5-mini` and `gpt-5.4-mini` (2026-10-19, successor "latest GPT
+  # Luna"), `claude-opus-5` (2026-11-16, successor "latest Claude Opus"),
+  # `claude-haiku-4.5` and `grok-4.6` (2026-12-14, successors "latest
+  # Claude Haiku" / "latest Grok"). Each tier's FIRST id is the one Lab 24
+  # dispatches, so cheap[0] / premium[0] moved to the GA successors.
+  # `gpt-5.4` was retired 2026-10-19 (successor "latest GPT Sol") but is
+  # still named by authored files under `.github/` (model-tier comments in
+  # .github/workflows/*.md), which tests/prompts/github-config-hygiene
+  # requires this block to list, so it stays as the LAST standard id (Lab 24
+  # parity pins the tier keys to cheap/standard/premium, so it cannot move
+  # to a separate key) until a maintainer updates `.github/`. Do not teach
+  # it in labs.
   default: auto
   cheap:
-    - claude-haiku-4.5
-    - gpt-5-mini
-    - gpt-5.4-mini
+    - claude-haiku-5.5
+    - gpt-6-luna
+    - gpt-5.6-luna
   standard:
     - claude-sonnet-5
-    - gpt-5.4
+    - claude-sonnet-5.5
+    - gpt-6-sol
+    - gpt-5.4 # retired upstream 2026-10-19; kept only for .github/ references
   premium:
-    - claude-opus-5
+    - claude-opus-5.5
     - gpt-5.3-codex
-    - grok-4.6
+    - grok-4.7
 
 # Enterprise AI governance policy this registry assumes labs teach against.
 # Confirmed via https://github.blog/changelog/2026-07-29-default-model-enablement-for-copilot-business-and-enterprise/ :

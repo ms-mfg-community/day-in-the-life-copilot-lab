@@ -443,7 +443,7 @@ describe('lab27 contract: AC9 — .vally.yaml and the four eval specs', () => {
       evalFilenames: ['eval.yaml', 'eval.yml'],
     });
     expect(doc.params).toEqual({
-      MODEL: 'gpt-5-mini',
+      MODEL: 'gpt-6-luna',
       EVALS_DIR: 'evals',
       RUN_DIR: 'vally-results',
       AGENTS_DIR: '../../../.github/agents',
