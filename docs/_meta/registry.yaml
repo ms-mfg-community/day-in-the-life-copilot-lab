@@ -240,18 +240,39 @@ models:
   # enterprise default-availability policy (see
   # model_default_availability_policy below) can make more models
   # selectable than are listed here.
+  #
+  # Re-verified 2026-12-20 against the "Model retirement history" table of
+  # https://docs.github.com/en/copilot/reference/ai-models/supported-models
+  # and the GitHub changelog GA posts for Claude Haiku 5.5 (2026-10-07),
+  # Claude Sonnet 5.5 (2026-09-28), Claude Opus 5.5 (2026-09-22),
+  # GPT-6 Luna (2026-09-22), GPT-6.2 Sol (2026-11-17) and Grok 4.7
+  # (2026-09-21). Upstream retired `gpt-5-mini`, `gpt-5.4`, `gpt-5.4-mini`
+  # (2026-10-19), `claude-opus-5` (2026-11-16), `claude-haiku-4.5` and
+  # `grok-4.6` (2026-12-14; Haiku 4.5 stays on annual Pro/Pro+ plans).
+  # `gpt-5.4-mini` and `grok-4.6` are dropped. The other four retired ids
+  # are KEPT for compatibility only and new labs should prefer the
+  # successor listed after them in the same tier:
+  #   - `gpt-5.4` and `gpt-5-mini` are still named by files under .github/
+  #     (workflow `model:` fields), which tests require to be listed here;
+  #   - `claude-haiku-4.5` and `claude-opus-5` must stay FIRST in their
+  #     tiers because Lab 24's fixtures and lab-studio parity tests resolve
+  #     `models.<tier>[0]` to those exact ids.
   default: auto
   cheap:
-    - claude-haiku-4.5
-    - gpt-5-mini
-    - gpt-5.4-mini
+    - claude-haiku-4.5   # retired upstream 2026-12-14 — kept, see above
+    - gpt-5-mini         # retired upstream 2026-10-19 — kept, see above
+    - claude-haiku-5.5
+    - gpt-6-luna
   standard:
     - claude-sonnet-5
-    - gpt-5.4
+    - gpt-5.4            # retired upstream 2026-10-19 — kept, see above
+    - claude-sonnet-5.5
+    - gpt-6.2-sol
   premium:
-    - claude-opus-5
+    - claude-opus-5      # retired upstream 2026-11-16 — kept, see above
     - gpt-5.3-codex
-    - grok-4.6
+    - claude-opus-5.5
+    - grok-4.7
 
 # Enterprise AI governance policy this registry assumes labs teach against.
 # Confirmed via https://github.blog/changelog/2026-07-29-default-model-enablement-for-copilot-business-and-enterprise/ :
