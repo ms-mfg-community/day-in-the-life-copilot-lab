@@ -5,7 +5,9 @@ disable-model-invocation: true
 ---
 # TDD Command
 
-Enforce test-driven development methodology.
+Enforce test-driven development methodology. This is the user-invoked command;
+`tdd-workflow` holds the detailed .NET process and examples, and
+`dotnet-testing` holds the test patterns.
 
 ## TDD Cycle
 
@@ -18,7 +20,7 @@ REFACTOR: Improve code, keep tests passing
 REPEAT:   Next feature/scenario
 ```
 
-## What This Prompt Does
+## What This Skill Does
 
 1. **Scaffold Interfaces** - Define types/interfaces first
 2. **Generate Tests First** - Write failing tests (RED)

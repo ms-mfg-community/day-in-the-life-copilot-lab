@@ -6,13 +6,13 @@ argument-hint: '[--dry-run] [--scope project|global|both]'
 ---
 # /consolidate-lessons
 
-Consolidate the markdown-lessons wiki introduced in [Lab 10](../../labs/lab10.md).
+Consolidate the markdown-lessons wiki introduced in [Lab 10](../../../labs/lab10.md).
 This command is the **only** supported way to promote entries out of
 `log.md`, merge duplicate topic files, or move project lessons into
 the global scope.
 
-Authoring rules: [`.github/instructions/lessons.instructions.md`](../instructions/lessons.instructions.md).
-Pattern overview: [`.copilot/lessons/README.md`](../../.copilot/lessons/README.md).
+Authoring rules: [`.github/instructions/lessons.instructions.md`](../../instructions/lessons.instructions.md).
+Pattern overview: [`.copilot/lessons/README.md`](../../../.copilot/lessons/README.md).
 
 ## Inputs
 
@@ -145,7 +145,7 @@ Do not commit on the user's behalf unless explicitly asked.
 
 ## Scheduling note
 
-This prompt is **command-only** by design. If you want consolidation
+This skill is **command-only** by design. If you want consolidation
 on autopilot, add a cron/launchd/Task Scheduler entry that invokes
 `copilot /consolidate-lessons` on a cadence that matches how quickly
 your wiki grows (weekly is a reasonable default). Lab 10 §10.5 shows

@@ -7,6 +7,14 @@ description: Universal coding standards, best practices, and patterns for C#, AS
 
 Universal coding standards applicable across all projects in this .NET solution.
 
+> **Real versus illustrative types.** `IRepository<T>`, `SchoolContext`,
+> `PaginatedList<T>` and the entities in `dotnet/ContosoUniversity.Core/Models/`
+> exist in this repo. Service classes (`StudentService`), DTOs and commands
+> (`StudentDto`, `CreateStudentCommand`) and custom exceptions
+> (`NotFoundException`, `DataAccessException`) below only illustrate a pattern.
+> Search the code before you reference one, and create it only when the task
+> needs it.
+
 ## Code Quality Principles
 
 ### 1. Readability First
@@ -40,12 +48,12 @@ Universal coding standards applicable across all projects in this .NET solution.
 ```csharp
 // ✅ GOOD: Descriptive names following .NET conventions
 public string LastName { get; set; }
-private readonly IStudentRepository _studentRepository;
+private readonly IRepository<Student> _studentRepository;
 const int MaxEnrollmentsPerStudent = 8;
 
 // ❌ BAD: Unclear or non-standard names
 public string ln { get; set; }
-private readonly IStudentRepository repo;
+private readonly IRepository<Student> repo;
 const int x = 8;
 ```
 
@@ -93,7 +101,7 @@ public async Task<Student> GetStudentByIdAsync(int id)
     {
         var student = await _context.Students
             .Include(s => s.Enrollments)
-            .FirstOrDefaultAsync(s => s.Id == id);
+            .FirstOrDefaultAsync(s => s.ID == id);
 
         if (student is null)
         {
@@ -119,22 +127,21 @@ public async Task<Student> GetStudentByIdAsync(int id)
 ### Async/Await Best Practices
 
 ```csharp
-// ✅ GOOD: Parallel execution when possible
-var studentsTask = _studentRepository.GetAllAsync();
-var coursesTask = _courseRepository.GetAllAsync();
-var departmentsTask = _departmentRepository.GetAllAsync();
-
-await Task.WhenAll(studentsTask, coursesTask, departmentsTask);
-
-var students = await studentsTask;
-var courses = await coursesTask;
-var departments = await departmentsTask;
-
-// ❌ BAD: Sequential when unnecessary
+// ✅ GOOD: Await each EF Core query before starting the next one
 var students = await _studentRepository.GetAllAsync();
 var courses = await _courseRepository.GetAllAsync();
 var departments = await _departmentRepository.GetAllAsync();
+
+// ❌ BAD: Parallel queries over repositories that share one scoped DbContext
+await Task.WhenAll(
+    _studentRepository.GetAllAsync(),
+    _courseRepository.GetAllAsync());
 ```
+
+Repositories injected into one request share a scoped `SchoolContext`, and
+[EF Core does not support parallel operations on one context instance](https://learn.microsoft.com/ef/core/dbcontext-configuration/#avoiding-dbcontext-threading-issues).
+Use `Task.WhenAll` for independent work that does not touch the same context,
+such as separate HTTP or blob storage calls.
 
 ### Type Safety
 
@@ -144,8 +151,8 @@ public enum Grade { A, B, C, D, F }
 
 public class Enrollment
 {
-    public int StudentId { get; init; }
-    public int CourseId { get; init; }
+    public int StudentID { get; set; }
+    public int CourseID { get; set; }
     public Grade? Grade { get; set; }
 }
 
@@ -197,11 +204,11 @@ public async Task<ActionResult> GetById(int id)
 // ✅ GOOD: Constructor injection with interfaces
 public class StudentService : IStudentService
 {
-    private readonly IStudentRepository _repository;
+    private readonly IRepository<Student> _repository;
     private readonly ILogger<StudentService> _logger;
 
     public StudentService(
-        IStudentRepository repository,
+        IRepository<Student> repository,
         ILogger<StudentService> logger)
     {
         _repository = repository;
@@ -209,9 +216,9 @@ public class StudentService : IStudentService
     }
 }
 
-// Registration in Program.cs
-builder.Services.AddScoped<IStudentRepository, StudentRepository>();
-builder.Services.AddScoped<IStudentService, StudentService>();
+// Registration in dotnet/ContosoUniversity.Infrastructure/DependencyInjection.cs
+services.AddScoped(typeof(IRepository<>), typeof(Repository<>)); // already registered
+services.AddScoped<IStudentService, StudentService>();           // add one line per new service
 ```
 
 ### Input Validation
@@ -267,7 +274,7 @@ var students = await _context.Students.ToListAsync();
 var student = await _context.Students
     .Include(s => s.Enrollments)
         .ThenInclude(e => e.Course)
-    .FirstOrDefaultAsync(s => s.Id == id);
+    .FirstOrDefaultAsync(s => s.ID == id);
 
 // ❌ BAD: Relying on lazy loading (performance trap)
 var student = await _context.Students.FindAsync(id);
@@ -281,11 +288,11 @@ var enrollments = student.Enrollments; // N+1 query
 ```
 dotnet/ContosoUniversity.sln
 ├── dotnet/ContosoUniversity.Core/          # Domain layer
-│   ├── Entities/                           # Domain entities
-│   └── Interfaces/                         # Repository interfaces
+│   ├── Models/                             # Domain entities
+│   └── Interfaces/                         # Repository and service interfaces
 ├── dotnet/ContosoUniversity.Infrastructure/ # Data access layer
-│   ├── Data/                               # DbContext, migrations
-│   └── Repositories/                       # Repository implementations
+│   ├── Data/                               # SchoolContext, generic Repository<T>
+│   └── DependencyInjection.cs              # Service registrations
 ├── dotnet/ContosoUniversity.Web/           # Presentation layer
 │   ├── Controllers/                        # MVC controllers
 │   ├── Models/                             # View models & DTOs
@@ -297,10 +304,10 @@ dotnet/ContosoUniversity.sln
 ### File Naming
 
 ```
-Entities/Student.cs              # PascalCase, singular nouns
-Controllers/StudentsController.cs # PascalCase, plural + Controller suffix
-Interfaces/IStudentRepository.cs  # PascalCase, I prefix for interfaces
-Models/StudentDto.cs             # PascalCase with Dto suffix
+Core/Models/Student.cs                # PascalCase, singular nouns
+Core/Interfaces/IRepository.cs        # PascalCase, I prefix for interfaces
+Web/Controllers/StudentsController.cs # PascalCase, plural + Controller suffix
+Web/Models/StudentDto.cs              # PascalCase with Dto suffix (illustrative)
 ```
 
 ## Comments & Documentation
@@ -376,7 +383,7 @@ public async Task<PaginatedList<Student>> GetStudentsAsync(int pageIndex, int pa
 public async Task GetStudentById_ExistingId_ReturnsStudent()
 {
     // Arrange
-    var expectedStudent = new Student { Id = 1, LastName = "Smith" };
+    var expectedStudent = new Student { ID = 1, LastName = "Smith" };
     _mockRepository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(expectedStudent);
 
     // Act
