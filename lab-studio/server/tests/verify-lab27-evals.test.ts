@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -83,7 +83,7 @@ async function terminal(line: string) {
   const action = runTerminalLine(line, "shell");
   if (!("action" in action) || action.action !== "vally-run") throw new Error(`Not a Vally action: ${line}`);
   const result = await runVallyCommand({ args: action.args, stdinFile: action.stdinFile, liveOptIn: action.liveOptIn, mode: "local", root: SANDBOX_DIR });
-  recordVallyExit(line, result.exitCode);
+  recordVallyExit(line, result.exitCode, result.started, result.redEvidence);
   return result;
 }
 
@@ -126,11 +126,20 @@ describe("Lab 27 real Vally and honest Verify", () => {
     expect((await runVerify("lab27/eval-spec")).message).toContain("threshold: 1.0");
   });
 
+  it("converts Lab 27 Verify rejections into a failed result", async () => {
+    writeValidWorkspace();
+    mkdirSync(resolve(SANDBOX_DIR, "vally-results", "last-lint.txt"), { recursive: true });
+    commandHistory.push({ line: `vally lint -e ${EVAL_PATH} --strict`, mode: "shell", at: Date.now(), exitCode: 0, real: true });
+    const result = await runVerify("lab27/eval-spec");
+    expect(result).toEqual({ pass: false, message: "Lab 27 verification failed. Check the workspace files and try again." });
+  });
+
   it("real strict lint is red then green, and a real learner mock is red then green", async () => {
     writeValidWorkspace();
     writeWorkspaceFile(EVAL_PATH, VALID_EVAL.replace("threshold: 1.0", "threshold: 1.5"));
     const bad = await terminal(`vally lint -e ${EVAL_PATH} --strict`);
     expect(bad.exitCode).toBe(1);
+    expect(bad.redEvidence).toBe("threshold");
     expect(bad.blocks.every((b) => b.sim !== true)).toBe(true);
     expect(bad.blocks.map((b) => b.text).join("\n")).toMatch(/scoring-threshold-range|threshold/);
     writeWorkspaceFile(EVAL_PATH, VALID_EVAL);
@@ -138,6 +147,7 @@ describe("Lab 27 real Vally and honest Verify", () => {
     expect(lint.exitCode).toBe(0);
     const red = await terminal("vally eval --suite pr-gate --executor mock --require-pass");
     expect(red.exitCode).toBe(1);
+    expect(red.redEvidence).toBe("failed-trial");
     expect(readWorkspaceFile("vally-results/results.jsonl")).toContain('"type":"trial-result"');
     expect((await runVerify("lab27/eval-spec")).message).toMatch(/latest learner mock eval is red/);
     stageMock();

@@ -184,6 +184,19 @@ function Get-RunCost([string]$RunFolder) {
     return @{ Aic = $total; Unknown = $unknown; Trials = $trials; Passed = $passed }
 }
 
+function Get-WorstCaseJudgeCallCount([int]$PromptCalls, [int]$ComparePasses) {
+    return $PromptCalls + $ComparePasses + (2 * $ComparePasses)
+}
+
+function Assert-ExperimentComplete([string]$ExperimentKey, [int]$ExitCode, [int]$TrialCount, [int]$ExpectedTrials) {
+    if ($ExitCode -ne 0) {
+        throw "$ExperimentKey experiment exited with code $ExitCode; stopping before any judge or later experiment spends more."
+    }
+    if ($TrialCount -ne $ExpectedTrials) {
+        throw "$ExperimentKey produced $TrialCount trials but $ExpectedTrials were planned; stopping with a partial or incomplete result."
+    }
+}
+
 # --- pinned version, run folder, catalog ------------------------------------------------------
 
 if ($Pilot -and $DryRun) { Fail "-Pilot and -DryRun cannot be combined." 2 }
@@ -261,18 +274,19 @@ try {
     $promptCalls = 2 * $k
     if ($Pilot) { $promptCalls = 0; $comparePasses = 0 }
     $judgeCalls = $promptCalls + $comparePasses
+    $worstCaseJudgeCalls = Get-WorstCaseJudgeCallCount $promptCalls $comparePasses
     Write-Host "== Plan =="
     Write-Host "  K (trials per stimulus per variant): $k"
     foreach ($exp in $Experiments) { Write-Host ("  {0}: {1} stimuli x 2 variants x {2} = {3} agent trials" -f $exp.Key, $stimuli[$exp.Key], $k, ($stimuli[$exp.Key] * 2 * $k)) }
     Write-Host "  agent trials: $agentTrials (no retries: Vally does not retry experiment trials)"
-    Write-Host "  LLM-judge calls ($JudgeModel): $judgeCalls = $promptCalls prompt-grade + $comparePasses comparison passes (each pass may retry up to 2 times on a judge error)"
+    Write-Host "  LLM-judge calls ($JudgeModel): $promptCalls prompt-grade + $comparePasses comparison passes = $judgeCalls planned; up to $($comparePasses * 2) retries = $worstCaseJudgeCalls worst-case"
     Write-Host "  agent AIC is priced by eval-cost.cjs; judge usage is not in trajectory cost, so judges are capped by count"
 
     if ($DryRun) {
         Write-Host "record-live: DRY RUN OK - nothing billable was started. Run folder: $RunDir"
         return
     }
-    if (-not $Pilot -and $judgeCalls -gt $MaxJudgeCalls) { Fail "the plan needs $judgeCalls judge calls but -MaxJudgeCalls is $MaxJudgeCalls." }
+    if (-not $Pilot -and $worstCaseJudgeCalls -gt $MaxJudgeCalls) { Fail "the plan can make $worstCaseJudgeCalls judge calls with worst-case retries but -MaxJudgeCalls is $MaxJudgeCalls." }
 
     # --- live: experiments ----------------------------------------------------------------------
     Write-Host "== LIVE: this starts real agent sessions and spends AIC (ceiling $MaxAic AIC) =="
@@ -294,6 +308,12 @@ try {
         $runFolders[$exp.Key] = Get-RunFolder $out
         $cost = Get-RunCost $runFolders[$exp.Key]
         $costs[$exp.Key] = $cost
+        $expectedTrials = $stimuli[$exp.Key] * 2 * $k
+        try {
+            Assert-ExperimentComplete $exp.Key $code $cost.Trials $expectedTrials
+        } catch {
+            Fail $_.Exception.Message
+        }
         $spent += $cost.Aic
         Write-Host ("  {0}: exit {1}, {2} trials, {3} passed, {4:N2} AIC root-only (running total {5:N2} of {6})" -f $exp.Key, $code, $cost.Trials, $cost.Passed, $cost.Aic, $spent, $MaxAic)
         if ($cost.Unknown) { Fail "$($exp.Key) has trials eval-cost.cjs cannot price; stopping before anything else spends." }
@@ -347,7 +367,7 @@ try {
         totalAgentRootOnlyAic = [Math]::Round($spent, 4)
         approvedAgentAicCeiling = $MaxAic
         approvedJudgePassCap = $MaxJudgeCalls
-        recordedJudgeCalls = [ordered]@{ promptGradeRecords = $promptRecords; plannedComparePasses = $comparePasses; note = "vally compare runs two passes per pair and may retry a pass up to 2 times on a judge error; its report records no retry, so retries are not counted here" }
+        recordedJudgeCalls = [ordered]@{ promptGradeRecords = $promptRecords; plannedComparePasses = $comparePasses; worstCaseJudgeCalls = $worstCaseJudgeCalls; note = "vally compare may retry each comparison pass up to 2 times on a judge error; the cap reserves those worst-case retries" }
         judgeUsageNote = "LLM-judge usage is not in trajectory.metrics.tokenUsage.cost and is not priced by eval-cost.cjs. The prompt grader reports judge tokens in its metadata.token_usage (prompt-grade.jsonl); vally compare reports none."
         isolationMode = [ordered]@{ copilotHome = "empty temporary home per trial (COPILOT_HOME cleared)"; workspaces = "run folder outside the user profile, no configuration markers above it"; clearedVariables = @("COPILOT_CLI_PATH", "COPILOT_CLI_BINARY_VERSION", "COPILOT_CLI_RESOLVED_DIST_DIR"); telemetry = "VALLY_TELEMETRY_OPTOUT=1, DO_NOT_TRACK=1"; agents = "repository profiles only, stubbed, except the real code-reviewer in T5 treatment"; skills = "only those each environment declares; no --skill-dir" }
     }

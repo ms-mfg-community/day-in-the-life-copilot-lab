@@ -47,7 +47,7 @@ const PREVIEWS = new Map<string, string>();
 const NODE_SCRIPTS = new Set(["evals/guards/hooks/pre-tool-guard.cjs", "evals/graders/guarded-commands.cjs", "evals/graders/eval-cost.cjs", "evals/graders/self-check.cjs"]);
 const COMPARISON_SPECS = new Set(["evals/comparisons/t4-models/eval.yaml", "evals/comparisons/t5-agent/eval.yaml", "evals/comparisons/t6-skill/eval.yaml"]);
 const COMPARISON_GRADERS = ["lib.cjs", "outcome.cjs", "tool-calls-issued.cjs"];
-const DOTNET_SOURCES = ["ContosoUniversity.Web/Controllers/StudentsController.cs", "ContosoUniversity.Core/Models/Department.cs", "ContosoUniversity.Core/Models/Student.cs", "ContosoUniversity.Core/Interfaces/IRepository.cs", "ContosoUniversity.Core/ContosoUniversity.Core.csproj", "ContosoUniversity.Infrastructure/Data/SchoolContext.cs"];
+const DOTNET_SOURCES = ["ContosoUniversity.Web/Controllers/StudentsController.cs", "ContosoUniversity.Tests/Controllers/StudentsControllerTests.cs", "ContosoUniversity.Core/Models/Department.cs", "ContosoUniversity.Core/Models/Student.cs", "ContosoUniversity.Core/Interfaces/IRepository.cs", "ContosoUniversity.Core/ContosoUniversity.Core.csproj", "ContosoUniversity.Infrastructure/Data/SchoolContext.cs"];
 const DEFAULT_EVAL_FILENAMES = ["eval.yaml", "eval.yml"];
 const DISCOVERY_EXCLUDED = new Set([".git", "dist", "node_modules"]);
 const SUITE_EXCLUDED = new Set([".cache", ".git", ".gradle", ".nx", ".pnpm-store", ".tox", ".venv", ".yarn", "dist", "node_modules"]);
@@ -76,7 +76,7 @@ export const FREE_GRADER_TYPES: ReadonlySet<string> = new Set([
 export type StudioMode = "local" | "hosted";
 export interface LiveOptIn { confirmLive: boolean; maxAic: number }
 export interface VallyRequest { args: string[]; stdinFile?: string; liveOptIn?: LiveOptIn; mode?: StudioMode; root: string }
-export interface VallyResult { blocks: TermBlock[]; exitCode: number; billable?: boolean; optIn?: boolean; estimate?: VallyEstimate }
+export interface VallyResult { blocks: TermBlock[]; exitCode: number; billable?: boolean; optIn?: boolean; estimate?: VallyEstimate; started: boolean; redEvidence?: "threshold" | "failed-trial" }
 export interface VallyEstimate { stimuli: number; runs: number; models: number; trials: number; judgePasses: number; variants?: number }
 
 export function studioMode(env: NodeJS.ProcessEnv = process.env): StudioMode {
@@ -383,7 +383,7 @@ export function classifyVally(args: string[], mode: StudioMode, root: string, st
 }
 
 const result = (exitCode: number, text: string, optIn = false): VallyResult => ({
-  exitCode, optIn, blocks: [{ text, tone: exitCode ? "error" : "normal", sim: false }],
+  exitCode, optIn, started: false, blocks: [{ text, tone: exitCode ? "error" : "normal", sim: false }],
 });
 
 function describeEstimate(estimate: VallyEstimate): string {
@@ -816,6 +816,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     if (cmd === "node") {
       const tool = args[1] ?? "";
       if (mode === "hosted") ({ cwd: runRoot, copy: temp } = copyHostedFixture());
+      if (mode === "hosted" && tool.endsWith("self-check.cjs")) copyRecording(runRoot, "evals/fixtures/recorded-live");
       const script = join(mode === "hosted" ? runRoot : SHIPPED_ROOT, tool);
       if (tool.endsWith("eval-cost.cjs")) {
         const input = args[2] ?? "";
@@ -949,6 +950,18 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
 
 interface ExecuteOptions { billable?: boolean; opt?: LiveOptIn; tool?: string; liveDir?: string; trials?: number }
 
+function hasFailedTrial(file: string | undefined): boolean {
+  if (!file) return false;
+  try {
+    return readFileSync(file, "utf8").split(/\r?\n/).some((line) => {
+      try {
+        const row = JSON.parse(line) as { type?: string; status?: string; gradeResult?: { passed?: boolean } };
+        return row.type === "trial-result" && row.status === "success" && row.gradeResult?.passed === false;
+      } catch { return false; }
+    });
+  } catch { return false; }
+}
+
 async function execute(args: string[], cwd: string, root: string, request: VallyRequest, options: ExecuteOptions = {}): Promise<VallyResult> {
   const { billable = false, opt, tool, liveDir, trials = 1 } = options;
   const entry = tool ? args[0] ?? "" : join(cliRoot, "dist/index.js");
@@ -966,17 +979,19 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
   mkdirSync(output, { recursive: true });
   // Folders this run creates are its own results; anything already here belongs to earlier runs.
   const before = new Set(readdirSync(output));
-  const out = await new Promise<{ code: number; stdout: string; stderr: string }>((resolveRun) => {
+  const out = await new Promise<{ code: number; stdout: string; stderr: string; started: boolean }>((resolveRun) => {
+    let started = false;
     let stdinError: NodeJS.ErrnoException | undefined;
     const child = execFile(process.execPath, [entry, ...command], {
       cwd, env, timeout, maxBuffer: cap,
     }, (error, stdout, stderr) => {
       const e = error as (Error & { code?: number | string; killed?: boolean }) | null;
-      if (e?.killed || e?.code === "ETIMEDOUT") return resolveRun({ code: 124, stdout, stderr: `Vally timed out after ${timeout / 1000} s; retry with a smaller run.` });
-      if (e?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return resolveRun({ code: 125, stdout, stderr: `Vally output exceeded the ${cap / 1024} KiB cap.` });
-      if (!e && stdinError) return resolveRun({ code: 1, stdout, stderr: `Could not send Vally stdin: ${stdinError.code ?? stdinError.message}.` });
-      resolveRun({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, stdout, stderr });
+      if (e?.killed || e?.code === "ETIMEDOUT") return resolveRun({ code: 124, stdout, stderr: `Vally timed out after ${timeout / 1000} s; retry with a smaller run.`, started });
+      if (e?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return resolveRun({ code: 125, stdout, stderr: `Vally output exceeded the ${cap / 1024} KiB cap.`, started });
+      if (!e && stdinError) return resolveRun({ code: 1, stdout, stderr: `Could not send Vally stdin: ${stdinError.code ?? stdinError.message}.`, started });
+      resolveRun({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, stdout, stderr, started });
     });
+    child.on("spawn", () => { started = true; });
     // Vally may exit on a bad spec before reading stdin. The pipe can then fail
     // with EOF/EPIPE; preserve Vally's real exit and diagnostics, not a server crash.
     child.stdin?.on("error", (error: NodeJS.ErrnoException) => { stdinError = error; });
@@ -1023,5 +1038,11 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
     }
   }
   blocks.push({ text: `exit code ${exitCode}`, sim: false, tone: exitCode ? "error" : "dim" });
-  return { blocks, exitCode, billable };
+  const redEvidence = out.started && out.code === 1 && args[0] === "lint" && /\bscoring-threshold-range\b/.test(`${stdout}\n${stderr}`)
+    ? "threshold" as const
+    : out.started && out.code === 1 && args[0] === "eval" && flag(args, "--executor", "--agent") === "mock" &&
+        args.includes("--require-pass") && hasFailedTrial(ownResults)
+      ? "failed-trial" as const
+      : undefined;
+  return { blocks, exitCode, billable, started: out.started, redEvidence };
 }

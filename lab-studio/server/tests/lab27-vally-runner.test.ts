@@ -76,6 +76,16 @@ describe("Lab 27 real Vally runner", () => {
     expect(result.blocks.every((b) => b.sim !== true)).toBe(true);
   });
 
+  it("runs the shipped self-check in hosted mode with the frozen live recording", async () => {
+    const result = await runVallyCommand({
+      args: ["node", "evals/graders/self-check.cjs"],
+      mode: "hosted",
+      root: SANDBOX_DIR,
+    });
+    expect(result.exitCode, result.blocks.map((b) => b.text).join("\n")).toBe(0);
+    expect(result.blocks.map((b) => b.text).join("\n")).toMatch(/self-check: 5\/5 checks passed/);
+  });
+
   it("locks one sandbox at a time and exposes explicit time and output caps", async () => {
     const outputs = await Promise.all([
       runVallyCommand({ args: ["--version"], mode: "local", root: SANDBOX_DIR }),

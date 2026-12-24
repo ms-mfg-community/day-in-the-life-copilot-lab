@@ -34,10 +34,14 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function finish(callback: ChildCallback, error: ChildError | null, stdout = "") {
+function finish(callback: ChildCallback, error: ChildError | null, stdout = "", spawned = true) {
   const stdin = { on: vi.fn(), end: vi.fn() };
-  queueMicrotask(() => callback(error, stdout, ""));
-  return { stdin };
+  const handlers = new Map<string, () => void>();
+  queueMicrotask(() => {
+    if (spawned) handlers.get("spawn")?.();
+    callback(error, stdout, "");
+  });
+  return { stdin, on: vi.fn((event: string, handler: () => void) => handlers.set(event, handler)) };
 }
 
 /** Like Vally: each run that has an output folder writes a new run folder in it; `compare` has none. */
@@ -54,6 +58,42 @@ function writeTrial(args: string[]): string | undefined {
 }
 
 describe("Lab 27 Vally child-process boundary", () => {
+  it("only attributes a failed trial from this run's new result folder", async () => {
+    const failed = '{"type":"trial-result","status":"success","gradeResult":{"passed":false}}\n';
+    const error = Object.assign(new Error("failed"), { code: 1 });
+    mkdirSync(join(root, "vally-results", "old"), { recursive: true });
+    writeFileSync(join(root, "vally-results", "old", "results.jsonl"), failed);
+    execFile.mockImplementationOnce((_node, _args, _options, callback: ChildCallback) => finish(callback, error, "invalid spec"));
+    const unrelated = await runVallyCommand({ args: [...mockEval, "--require-pass"], root, mode: "local" });
+    expect(unrelated.redEvidence).toBeUndefined();
+    execFile.mockImplementationOnce((_node, args: string[], _options, callback: ChildCallback) => {
+      writeFileSync(writeTrial(args)!, failed);
+      return finish(callback, error);
+    });
+    const red = await runVallyCommand({ args: [...mockEval, "--require-pass"], root, mode: "local" });
+    expect(red.redEvidence).toBe("failed-trial");
+  });
+
+  it("records the threshold diagnostic but not an unrelated lint failure", async () => {
+    const error = Object.assign(new Error("failed"), { code: 1 });
+    execFile.mockImplementationOnce((_node, _args, _options, callback: ChildCallback) => finish(callback, error, "invalid YAML"));
+    const unrelated = await runVallyCommand({ args: ["lint", "-e", spec, "--strict"], root, mode: "local" });
+    expect(unrelated.redEvidence).toBeUndefined();
+    execFile.mockImplementationOnce((_node, _args, _options, callback: ChildCallback) => finish(callback, error, "scoring-threshold-range"));
+    const red = await runVallyCommand({ args: ["lint", "-e", spec, "--strict"], root, mode: "local" });
+    expect(red.redEvidence).toBe("threshold");
+  });
+  it("reports false started when execFile fails before spawning", async () => {
+    const noEntry = Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" });
+    execFile.mockImplementationOnce((_node, _args, _options, callback: ChildCallback) =>
+      finish(callback, noEntry, "", false),
+    );
+
+    const run = await runVallyCommand({ args: ["--version"], root, mode: "local" });
+
+    expect(run).toMatchObject({ exitCode: 1, started: false });
+  });
+
   it("uses the installed entrypoint, rehomes artifacts, and gives the child an isolated environment", async () => {
     vi.stubEnv("LAB27_TEST_PRIVATE", "not-forwarded");
     execFile.mockImplementationOnce((_node, args: string[], _options, callback: ChildCallback) => {
@@ -82,7 +122,7 @@ describe("Lab 27 Vally child-process boundary", () => {
       },
       expect.any(Function),
     );
-    expect(run).toMatchObject({ exitCode: 0, blocks: [{ text: "A mock trial completed.", sim: false }, { text: "exit code 0", sim: false }] });
+    expect(run).toMatchObject({ exitCode: 0, started: true, blocks: [{ text: "A mock trial completed.", sim: false }, { text: "exit code 0", sim: false }] });
     expect(readFileSync(join(root, "vally-results/results.jsonl"), "utf8")).toBe(results);
   });
 
@@ -110,7 +150,7 @@ describe("Lab 27 Vally child-process boundary", () => {
 
     const preview = await runVallyCommand(request);
 
-    expect(preview).toMatchObject({ exitCode: 403, optIn: true, estimate: { stimuli: 1, runs: 2, models: 1, trials: 2, judgePasses: 0 } });
+    expect(preview).toMatchObject({ exitCode: 403, started: false, optIn: true, estimate: { stimuli: 1, runs: 2, models: 1, trials: 2, judgePasses: 0 } });
     expect(execFile).not.toHaveBeenCalled();
     execFile
       .mockImplementationOnce((_node, args: string[], _options, callback: ChildCallback) => {

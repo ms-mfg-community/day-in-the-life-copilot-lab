@@ -67,6 +67,7 @@ describe("Lab 27 Vally round-two regressions", () => {
     expect(result.exitCode, result.text.slice(0, 1500)).toBe(0);
     expect(existsSync(join(SANDBOX_DIR, compareSpec))).toBe(true);
     expect(readFileSync(join(SANDBOX_DIR, recording))).toEqual(readFileSync(join(SHIPPED_ROOT, recording)));
+    expect(existsSync(join(SANDBOX_DIR, "dotnet/ContosoUniversity.Tests/Controllers/StudentsControllerTests.cs"))).toBe(true);
     const rows = readFileSync(join(SANDBOX_DIR, "vally-results/grade-results.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(rows).toHaveLength(15);
     expect(rows.every((row) => row.status === "success" && row.gradeResult && row.trajectory)).toBe(true);

@@ -97,6 +97,12 @@ const contains = (actual: string, shown: string): void => {
 };
 
 describe('lab27 execution evidence: every printed Tier 0/1 console block is pinned', () => {
+  it('requires the registry-pinned Vally CLI in CI', () => {
+    if (process.env.CI) {
+      expect(v, `CI requires @microsoft/vally-cli ${pin}`).not.toBeNull();
+    }
+  });
+
   it('covers every console block, so a new unpinned example fails', () => {
     const blocks = fences('console');
     expect(blocks.length).toBe(markers.length);

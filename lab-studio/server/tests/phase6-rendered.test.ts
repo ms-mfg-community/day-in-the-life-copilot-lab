@@ -459,7 +459,7 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
           const action = runTerminalLine(line, "shell");
           if (!("action" in action) || action.action !== "vally-run") throw new Error(`Not a Vally action: ${line}`);
           const out = await runVallyCommand({ args: action.args, stdinFile: action.stdinFile, mode: "local", root: SANDBOX_DIR });
-          recordVallyExit(line, out.exitCode);
+          recordVallyExit(line, out.exitCode, out.started, out.redEvidence);
         };
         if (c.verifyId === "lab27/graders") {
           await run("vally eval --suite pr-gate --executor mock");

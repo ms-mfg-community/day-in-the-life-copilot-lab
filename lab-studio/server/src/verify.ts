@@ -138,7 +138,7 @@ async function runLab27Verify(id: string, mode: StudioMode): Promise<VerifyResul
     const lint = latestLab27Command(/^vally\s+lint\b/);
     if (!lint || lint.exitCode !== 0) return fail("Run real `vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict` and fix any diagnostics first.");
     if (!lab27Output("last-lint.txt")) return fail("No real lint output was found. Rerun `vally lint --strict` in the terminal.");
-    if (!redBeforeLatestGreen(realLab27Runs(/^vally\s+lint\b/), () => true)) return fail("Break the spec on purpose first: set `threshold: 1.5` in evals/hermetic/reviewer-routing/eval.yaml, save, run strict lint and see it fail; then restore `threshold: 1.0`, save and lint again.");
+    if (!redBeforeLatestGreen(realLab27Runs(/^vally\s+lint\b/), () => true, "threshold")) return fail("Break the spec on purpose first: set `threshold: 1.5` in evals/hermetic/reviewer-routing/eval.yaml, save, run strict lint and see it fail; then restore `threshold: 1.0`, save and lint again.");
     const evalCommand = latestLab27Command(/^vally\s+eval\b/);
     if (!evalCommand) return fail("Run real `vally eval --suite pr-gate --executor mock` next; then rerun with `--require-pass`.");
     const latest = latestLab27Results();
@@ -146,13 +146,13 @@ async function runLab27Verify(id: string, mode: StudioMode): Promise<VerifyResul
     if (mode === "hosted") {
       const runs = realLab27Runs(/^vally\s+eval\b/);
       let redAt = -1;
-      runs.forEach((entry, index) => { if (entry.line.includes("--require-pass") && entry.exitCode === 1) redAt = index; });
+      runs.forEach((entry, index) => { if (entry.line.includes("--require-pass") && entry.exitCode === 1 && entry.redEvidence === "failed-trial") redAt = index; });
       const greenAt = runs.findIndex((entry) => !entry.line.includes("--require-pass") && entry.exitCode === 0);
-      if (evalCommand.exitCode !== 1 || redAt < 0 || greenAt < 0 || greenAt > redAt) return fail("Hosted: run the shipped mock eval without `--require-pass` (exit 0), then with it (exit 1).");
+      if (evalCommand.exitCode !== 1 || evalCommand.redEvidence !== "failed-trial" || redAt < 0 || greenAt < 0 || greenAt > redAt) return fail("Hosted: run the shipped mock eval without `--require-pass` (exit 0), then with it (exit 1).");
       return pass("Hosted: learner lint went red, then green; the shipped real mock gate showed exit 0, then exit 1 with --require-pass.");
     }
     if (evalCommand.exitCode !== 0 || latest.trials.some((r) => r.gradeResult && (r.gradeResult as { passed?: boolean }).passed !== true)) return fail("The latest learner mock eval is red. Stage the supplied mock fixture under the positive stimulus, save, rerun with `--require-pass`, then Verify again.");
-    if (!redBeforeLatestGreen(realLab27Runs(/^vally\s+eval\b/), (entry) => entry.line.includes("--require-pass"))) return fail("Run the mock gate with `--require-pass` before you stage the fixture: it must fail with exit 1. Then stage the fixture, save, and rerun it for exit 0.");
+    if (!redBeforeLatestGreen(realLab27Runs(/^vally\s+eval\b/), (entry) => entry.line.includes("--require-pass"), "failed-trial")) return fail("Run the mock gate with `--require-pass` before you stage the fixture: it must fail with exit 1. Then stage the fixture, save, and rerun it for exit 0.");
     return pass("Real lint went red, then green; the real mock gate went red (exit 1), then green, and the newest results.jsonl agrees.");
   }
   if (id === "lab27/guard") {
@@ -199,11 +199,11 @@ function realLab27Runs(pattern: RegExp): typeof commandHistory {
 }
 
 /** True when a failing run of the same kind came before the latest passing one: red, fix, green. */
-function redBeforeLatestGreen(runs: typeof commandHistory, counts: (entry: typeof commandHistory[number]) => boolean): boolean {
+function redBeforeLatestGreen(runs: typeof commandHistory, counts: (entry: typeof commandHistory[number]) => boolean, redEvidence: "threshold" | "failed-trial"): boolean {
   const eligible = runs.filter(counts);
   let green = -1;
   eligible.forEach((entry, index) => { if (entry.exitCode === 0) green = index; });
-  return eligible.some((entry, index) => index < green && typeof entry.exitCode === "number" && entry.exitCode !== 0);
+  return eligible.some((entry, index) => index < green && entry.exitCode === 1 && entry.redEvidence === redEvidence);
 }
 
 /** The frozen verdicts, by trajectory id, for the recording a `vally grade ... < <file>` line re-graded. */
@@ -553,7 +553,11 @@ export function runVerify(id: `lab27/${string}`, mode?: StudioMode): Promise<Ver
 export function runVerify(id: string): VerifyResult;
 export function runVerify(id: string, mode: StudioMode): VerifyResult | Promise<VerifyResult>;
 export function runVerify(id: string, mode: StudioMode = studioMode()): VerifyResult | Promise<VerifyResult> {
-  if (id.startsWith("lab27/")) return runLab27Verify(id, mode);
+  if (id.startsWith("lab27/")) {
+    return runLab27Verify(id, mode).catch(() =>
+      fail("Lab 27 verification failed. Check the workspace files and try again."),
+    );
+  }
   const check = checks[id];
   if (!check) return fail(`Unknown verification id: ${id}`);
   try {

@@ -282,11 +282,14 @@ function comparisons(variants, comparisonRecords) {
       return record.baseline === baseline.variant && (!treatment || record.treatment === treatment.variant);
     });
     const agent = treatment && /^agent-with-(.+)$/.exec(treatment.variant);
-    const unexercised = agent && !treatment.routing[agent[1]];
+    const skill = treatment && /^skill-with-(.+)$/.exec(treatment.variant);
+    const unexercisedAgent = agent && !treatment.routing[agent[1]];
+    const unexercisedSkill = skill && !treatment.skillActivations[skill[1]];
     return {
       experiment, baseline: baseline.variant, treatment: treatment ? treatment.variant : null, deltas,
       p0Delta: treatment && baseline.passPowKP0 !== null && treatment.passPowKP0 !== null ? treatment.passPowKP0 - baseline.passPowKP0 : null,
-      adoption: treatment ? (unexercised ? "no evidence of value-add (profile not dispatched)" :
+      adoption: treatment ? (unexercisedAgent ? "no evidence of value-add (profile not dispatched)" :
+        unexercisedSkill ? "no evidence of value-add (skill not activated)" :
         deltas.meanRootOnlyAicPerTrial < 0 && (baseline.passPowKP0 === null || treatment.passPowKP0 >= baseline.passPowKP0) ? "adopt" : "do not adopt") : null,
       comparison: comparison ? comparison.summary : null,
     };

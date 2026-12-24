@@ -55,6 +55,7 @@ export const commandHistory: {
   at: number;
   exitCode?: number;
   real?: boolean;
+  redEvidence?: "threshold" | "failed-trial";
 }[] = [];
 
 export function runTerminalLine(
@@ -1681,9 +1682,13 @@ function vallyCommand(args: string[]): TermResult {
   return { action: "vally-run", args: clean, ...(stdinFile ? { stdinFile } : {}), ...(liveOptIn ? { liveOptIn } : {}), blocks: [] };
 }
 
-export function recordVallyExit(line: string, exitCode: number): void {
-  const entry = [...commandHistory].reverse().find((item) => item.line === line && item.real !== true);
-  if (entry) { entry.exitCode = exitCode; entry.real = true; }
+export function recordVallyExit(line: string, exitCode: number, started = true, redEvidence?: "threshold" | "failed-trial", historyEntry?: typeof commandHistory[number]): void {
+  const entry = historyEntry ?? [...commandHistory].reverse().find((item) => item.line === line && item.real !== true);
+  if (entry) {
+    entry.exitCode = exitCode;
+    entry.real = started;
+    entry.redEvidence = started ? redEvidence : undefined;
+  }
 }
 
 // ------------------------------------- simulated harness commands (labs 21-26)

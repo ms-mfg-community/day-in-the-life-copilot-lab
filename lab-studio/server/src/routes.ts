@@ -153,9 +153,10 @@ export function registerRoutes(app: FastifyInstance, deploymentMode: StudioMode 
       const at = tokens.indexOf("<");
       const stdinFile = at >= 0 ? tokens[at + 1] : undefined;
       const args = at >= 0 ? tokens.slice(0, at) : tokens;
-      commandHistory.push({ line: line.trim(), mode, at: Date.now() });
+      const historyEntry: typeof commandHistory[number] = { line: line.trim(), mode, at: Date.now() };
+      commandHistory.push(historyEntry);
       const output = await runVallyCommand({ args, stdinFile, mode: deploymentMode, root: SANDBOX_DIR });
-      recordVallyExit(line.trim(), output.exitCode);
+      recordVallyExit(line.trim(), output.exitCode, output.started, output.redEvidence, historyEntry);
       return { blocks: output.blocks, mode, exitCode: output.exitCode };
     }
     // Slash commands that report session state answer from live RPC data.
@@ -172,8 +173,9 @@ export function registerRoutes(app: FastifyInstance, deploymentMode: StudioMode 
 
     switch (result.action) {
       case "vally-run": {
+        const historyEntry = commandHistory.at(-1);
         const output = await runVallyCommand({ args: result.args, stdinFile: result.stdinFile, liveOptIn: liveOptIn ?? result.liveOptIn, mode: deploymentMode, root: SANDBOX_DIR });
-        recordVallyExit(line.trim(), output.exitCode);
+        recordVallyExit(line.trim(), output.exitCode, output.started, output.redEvidence, historyEntry);
         return { blocks: output.blocks, mode, exitCode: output.exitCode, ...(output.estimate ? { estimate: output.estimate } : {}), ...(output.optIn ? { optIn: true } : {}) };
       }
       case "enter-copilot": {

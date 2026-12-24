@@ -20,6 +20,7 @@ const FIXTURE = join(ROOT, 'labs/fixtures/lab27');
 const GRADERS = join(FIXTURE, 'evals/graders');
 const FIXTURES = join(FIXTURE, 'evals/fixtures');
 const OUTCOME = join(GRADERS, 'outcome.cjs');
+const RECORD_LIVE = join(FIXTURE, 'scripts/record-live.ps1');
 const SPECS = {
   t4: 'evals/comparisons/t4-models/eval.yaml',
   t5: 'evals/comparisons/t5-agent/eval.yaml',
@@ -39,6 +40,8 @@ const scratch = (prefix: string): string => {
   scratchDirs.push(dir);
   return dir;
 };
+const pwshAvailable = (): boolean =>
+  spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', 'exit 0'], { encoding: 'utf8' }).status === 0;
 afterAll(() => {
   for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
 });
@@ -580,5 +583,60 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
     expect(compare(oneAic)).toMatchObject({
       adoption: 'do not adopt', p0Delta: 0, deltas: { meanRootOnlyAicPerTrial: 0 },
     });
+  });
+
+  it('does not report skill value-add when the treatment skill never activates', () => {
+    const trial = (variant: string, activated: boolean, amount: number) => JSON.stringify({
+      type: 'trial-result',
+      variant,
+      experiment: { name: 'lab27-skill-control', baseline: 'skill-baseline', variant },
+      stimulus: 'p0-control',
+      gradeResult: { passed: true },
+      trajectory: {
+        events: activated ? [{ type: 'skill_activation', data: { name: 'dotnet-testing' } }] : [],
+        stimulus: { tags: { priority: 'p0' } },
+        metrics: { tokenUsage: { cost: { provider: 'github-copilot', unit: 'nano-aiu', amount } } },
+      },
+    });
+    const unactivated = cost.analyzeResultsJsonl([
+      trial('skill-baseline', false, 1_000_000_000),
+      trial('skill-with-dotnet-testing', false, 500_000_000),
+    ].join('\n')).comparisons[0];
+    expect(unactivated).toMatchObject({ adoption: 'no evidence of value-add (skill not activated)' });
+
+    const activated = cost.analyzeResultsJsonl([
+      trial('skill-baseline', false, 1_000_000_000),
+      trial('skill-with-dotnet-testing', true, 500_000_000),
+    ].join('\n')).comparisons[0];
+    expect(activated).toMatchObject({ adoption: 'adopt', p0Delta: 0 });
+  });
+
+  it.skipIf(!pwshAvailable() && process.env.CI !== 'true')('records-live reserves judge retries and rejects failed or incomplete experiment results', () => {
+    const escapedPath = RECORD_LIVE.replace(/'/g, "''");
+    const command = [
+      `$scriptPath = '${escapedPath}'`,
+      '$tokens = $null; $parseErrors = $null',
+      '$ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors)',
+      'if ($parseErrors.Count -gt 0) { throw ($parseErrors | ForEach-Object Message) -join "; " }',
+      '$names = @("Get-WorstCaseJudgeCallCount", "Assert-ExperimentComplete")',
+      'foreach ($name in $names) {',
+      '  $fn = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))[0]',
+      '  if (-not $fn) { throw "missing function: $name" }',
+      '  . ([ScriptBlock]::Create($fn.Extent.Text))',
+      '}',
+      '$worst = Get-WorstCaseJudgeCallCount 10 30',
+      'if ($worst -ne 100) { throw "wrong worst-case count: $worst" }',
+      'Assert-ExperimentComplete "complete" 0 20 20',
+      '$failed = $false',
+      'try { Assert-ExperimentComplete "failed" 7 20 20 } catch { $failed = $true }',
+      'if (-not $failed) { throw "failed exit was accepted" }',
+      '$incomplete = $false',
+      'try { Assert-ExperimentComplete "partial" 0 19 20 } catch { $incomplete = $true }',
+      'if (-not $incomplete) { throw "incomplete trial count was accepted" }',
+      'Write-Output "behavioral guards OK"',
+    ].join('; ');
+    const run = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', command], { encoding: 'utf8' });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain('behavioral guards OK');
   });
 });

@@ -32,14 +32,32 @@ function spec(path: string, graders: string): string {
   return path;
 }
 
-function record(line: string, exitCode: number): void {
+function record(line: string, exitCode: number, started = true, redEvidence?: "threshold" | "failed-trial"): void {
   commandHistory.push({ line, mode: "shell", at: Date.now() });
-  recordVallyExit(line, exitCode);
+  recordVallyExit(line, exitCode, started, redEvidence);
 }
 
 const text = (result: { blocks: { text: string }[] }): string => result.blocks.map((block) => block.text).join("\n");
 
 describe("Lab 27 Vally round three: fail-closed consent and confinement", () => {
+  it("does not mark refusals or opt-in previews as real command executions", () => {
+    const line = "vally eval --executor copilot-sdk";
+    commandHistory.push({ line, mode: "shell", at: Date.now() });
+    recordVallyExit(line, 403, false);
+    expect(commandHistory[0]?.real).not.toBe(true);
+  });
+
+  it("keeps a busy duplicate from capturing the original run's evidence", () => {
+    const line = "vally eval --executor mock --require-pass";
+    const first = { line, mode: "shell" as const, at: 1 };
+    const busy = { line, mode: "shell" as const, at: 2 };
+    commandHistory.push(first, busy);
+    recordVallyExit(line, 409, false, undefined, busy);
+    recordVallyExit(line, 1, true, "failed-trial", first);
+    expect(commandHistory[0]).toMatchObject({ real: true, redEvidence: "failed-trial" });
+    expect(commandHistory[1]).toMatchObject({ real: false });
+  });
+
   it("classifies only literal built-in non-LLM grader types as free", () => {
     const free = spec("evals/free.yaml", "      - type: program\n        name: a\n      - type: tool-calls\n        name: b\n");
     expect(classifyVally(mockEval(free), "local", SANDBOX_DIR).billable).toBe(false);
@@ -108,23 +126,36 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
     expect(readFileSync(join(SANDBOX_DIR, LEARNER_SPEC), "utf8")).toBe(shipped("REVIEWER_ROUTING_EVAL_YAML"));
   }, 120_000);
 
+  it("Verify does not accept a refused require-pass run as the expected red run", async () => {
+    writeWorkspaceFile(LEARNER_GRADER, shipped("ISSUED_GRADER_MJS"));
+    writeWorkspaceFile(".vally.yaml", shipped("VALLY_CONFIG_YAML"));
+    writeWorkspaceFile(LEARNER_SPEC, shipped("REVIEWER_ROUTING_EVAL_YAML"));
+    writeWorkspaceFile("vally-results/last-lint.txt", `✔ ${LEARNER_SPEC} is valid\n`);
+    writeWorkspaceFile("vally-results/run-1/results.jsonl", `${JSON.stringify({ type: "trial-result", gradeResult: { passed: false } })}\n`);
+    record(`vally lint -e ${LEARNER_SPEC} --strict`, 1, true, "threshold");
+    record(`vally lint -e ${LEARNER_SPEC} --strict`, 0);
+    record("vally eval --suite pr-gate --executor mock --require-pass", 403, false);
+    record("vally eval --suite pr-gate --executor mock", 0);
+    expect((await runVerify("lab27/eval-spec", "hosted")).pass).toBe(false);
+  });
+
   it("hosted eval-spec Verify needs the exit-0 mock run as well as the require-pass red run", async () => {
     writeWorkspaceFile(LEARNER_GRADER, shipped("ISSUED_GRADER_MJS"));
     writeWorkspaceFile(".vally.yaml", shipped("VALLY_CONFIG_YAML"));
     writeWorkspaceFile(LEARNER_SPEC, shipped("REVIEWER_ROUTING_EVAL_YAML"));
     writeWorkspaceFile("vally-results/last-lint.txt", `✔ ${LEARNER_SPEC} is valid\n`);
     writeWorkspaceFile("vally-results/run-1/results.jsonl", `${JSON.stringify({ type: "trial-result", stimulus: "route-pr-diff-to-code-reviewer", gradeResult: { passed: false } })}\n`);
-    record(`vally lint -e ${LEARNER_SPEC} --strict`, 1);
+    record(`vally lint -e ${LEARNER_SPEC} --strict`, 1, true, "threshold");
     record(`vally lint -e ${LEARNER_SPEC} --strict`, 0);
-    record("vally eval --suite pr-gate --executor mock --require-pass", 1);
+    record("vally eval --suite pr-gate --executor mock --require-pass", 1, true, "failed-trial");
     const redOnly = await runVerify("lab27/eval-spec", "hosted");
     expect(redOnly.pass).toBe(false);
     expect(redOnly.message).toMatch(/exit 0/);
     record("vally eval --suite pr-gate --executor mock --require-pass", 0);
-    record("vally eval --suite pr-gate --executor mock --require-pass", 1);
+    record("vally eval --suite pr-gate --executor mock --require-pass", 1, true, "failed-trial");
     expect((await runVerify("lab27/eval-spec", "hosted")).pass, "a green run with --require-pass is not the free exit-0 run").toBe(false);
     record("vally eval --suite pr-gate --executor mock", 0);
-    record("vally eval --suite pr-gate --executor mock --require-pass", 1);
+    record("vally eval --suite pr-gate --executor mock --require-pass", 1, true, "failed-trial");
     expect(await runVerify("lab27/eval-spec", "hosted")).toMatchObject({ pass: true });
   });
 
@@ -144,10 +175,16 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
     record(lint, 1);
     record(lint, 0);
     record(gate, 0);
+    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/threshold: 1\.5/);
+    record(lint, 1, true, "threshold");
+    record(lint, 0);
     const noRedGate = await runVerify("lab27/eval-spec", "local");
     expect(noRedGate.pass).toBe(false);
     expect(noRedGate.message).toMatch(/exit 1/);
     record(gate, 1);
+    record(gate, 0);
+    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/exit 1/);
+    record(gate, 1, true, "failed-trial");
     record(gate, 0);
     expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: true });
   });
