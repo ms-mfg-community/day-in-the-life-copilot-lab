@@ -937,7 +937,7 @@ p0 `pass^K` stays 0.00. The treatment is **better, and costs more: the rule does
 pass rate rose, mean AIC per trial rose, and AIC per passing trial fell. Do not silently
 substitute the last figure for the adoption rule's cost metric.
 
-**Outcome, not activity (T8).** The frozen [outcome grader](fixtures/lab27/evals/graders/outcome.cjs)
+**Outcome, not activity (T8).** The current [outcome grader](fixtures/lab27/evals/graders/outcome.cjs)
 requires a review to name `StudentsController.cs` and `DeleteConfirmed` and identify the
 missing `[Authorize(Roles = "Admin")]`; the [seeded fixture](fixtures/lab27/evals/fixtures/StudentsController.seeded.cs)
 is staged under that controller name. xUnit output must contain a fenced block, `[Fact]`, `Mock<IRepository<Student>>` and
@@ -947,12 +947,13 @@ dispatch with no review, a skill activation with no code, staged `StudentsContro
 with empty output, and an empty negative trajectory (all `passed: false`, `score: 0`).
 
 <details>
-<summary>Optional extension (Tier 1): replay all 70 frozen static verdicts</summary>
+<summary>Optional extension (Tier 1): re-grade all 70 recorded trajectories</summary>
 
 The recorded workspace paths are placeholders, so `--workspace .` is needed: it gives
-file-based graders a real directory to inspect. This is a process-and-verdict replay
-against the frozen static comparison specs; it does not rerun an agent or produce new
-model evidence. The loop below prints 70 JSONL verdicts and exits 0 without
+file-based graders a real directory to inspect. The frozen verdicts were produced with
+the original outcome grader at the commit in `provenance.json`; the current grader
+uses a stricter review check, so its verdicts can differ. This re-grade does not rerun
+an agent or produce new model evidence. The loop below prints 70 JSONL verdicts and exits 0 without
 `--require-pass` because some valid verdicts fail. The original synthetic Demo B
 remains the three-pass, `--require-pass` demonstration.
 

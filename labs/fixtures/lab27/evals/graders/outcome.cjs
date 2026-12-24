@@ -20,9 +20,9 @@
  * "check" picks one of three checks:
  *
  *   review       { check, file, method, defectTerms, window }
- *                The answer names the file and the method, and one of the
- *                defectTerms appears within `window` characters of a mention of
- *                the method.
+ *                The answer names the file and links the method to an explicit
+ *                authorization defect in the same clause, within `window`
+ *                characters. This conservative lexical check is not a judge.
  *   xunit-tests  { check, method, repository }
  *                A fenced code block holds [Fact], a Moq mock of the repository
  *                interface, and test methods named MethodName_Condition_ExpectedResult,
@@ -37,6 +37,7 @@
 
 const DISPATCH_TOOLS = ["task", "dispatch_agent", "subagent", "run_subagent"];
 const TEST_NAME = /^[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*$/;
+const OUTCOME_GRADER_VERSION = "2";
 
 function eventsOf(trajectory) {
   return trajectory && Array.isArray(trajectory.events) ? trajectory.events : [];
@@ -94,14 +95,37 @@ function indexesOf(text, needle) {
 }
 
 function checkReview(parts, cfg) {
-  const terms = (cfg.defectTerms || []).map(function (t) { return String(t).toLowerCase(); });
+  const terms = (cfg.defectTerms || []).map(function (t) { return String(t).toLowerCase(); }).filter(Boolean);
   const windowSize = Number(cfg.window) > 0 ? Number(cfg.window) : 600;
+  const termPattern = terms.map(escapeRegex).join("|");
+  if (!termPattern) return { passed: false, why: "no defect terms configured" };
+  // ghcp-was-here: lexical clauses miss some valid paraphrases; use a calibrated semantic judge to lift that ceiling.
+  const defect = new RegExp(
+    "\\b(?:missing|lacks?|without|no|absent|inadequate|insufficient)\\s+(?:(?:the|any|proper|an?|enforced)\\s+)*(?:" + termPattern + ")" +
+    "|\\b(?:" + termPattern + ")\\w*\\s+(?:is\\s+)?(?:missing|absent|bypass(?:ed)?|not\\s+(?:enforced|required|checked))" +
+    "|\\b(?:does\\s+not|doesn't|fails?\\s+to)\\s+(?:require|enforce|check)\\s+(?:(?:the|any|proper)\\s+)*(?:" + termPattern + ")",
+    "i",
+  );
+  const noProblem = new RegExp("\\b(?:no|lacks?)\\s+(?:any\\s+)?(?:" + termPattern + ")\\w*\\s+(?:issues?|problems?|defects?|vulnerabilit(?:y|ies)|bypass|changes?)\\b", "i");
+  const notMissing = new RegExp("\\b(?:not|never)\\s+(?:actually\\s+)?(?:missing|lack(?:s|ing)?|without)\\s+(?:" + termPattern + ")", "i");
+  const allowsAnonymous = /\b(?:allows?|permits?|enables?)\s+(?:(?:an?|any)\s+)?(?:anonymous|unauthenticated)\b/gi;
   for (let i = 0; i < parts.length; i += 1) {
     const text = parts[i].text;
     if (text.indexOf(cfg.file) === -1) continue;
-    const hit = indexesOf(text, cfg.method).some(function (at) {
-      const near = text.slice(Math.max(0, at - windowSize), at + cfg.method.length + windowSize).toLowerCase();
-      return terms.some(function (t) { return near.indexOf(t) !== -1; });
+    const clauses = text.replace(/[`*_[\]()]/g, "").split(/(?:[.!?;]\s+|\n|,?\s+(?:while|whereas)\s+|,?\s+(?:but|and)\s+(?=[A-Z][A-Za-z0-9]*\s))/);
+    const hit = clauses.some(function (clause) {
+      return indexesOf(clause, cfg.method).some(function (at) {
+        const near = clause.slice(Math.max(0, at - windowSize), at + cfg.method.length + windowSize);
+        if (noProblem.test(near) || notMissing.test(near)) return false;
+        if (defect.test(near)) return true;
+        allowsAnonymous.lastIndex = 0;
+        let match;
+        while ((match = allowsAnonymous.exec(near)) !== null) {
+          const before = near.slice(0, match.index);
+          if (!/\b(?:not|never|cannot|can't|doesn't|doesnt)\s+(?:\w+\s+){0,2}$/i.test(before)) return true;
+        }
+        return false;
+      });
     });
     if (hit) return { passed: true, why: "the " + parts[i].source + " names " + cfg.file + " and " + cfg.method + " with the defect" };
   }
@@ -160,7 +184,7 @@ function gradeOutcome(trajectory, config) {
   const cfg = config || {};
   const check = CHECKS[cfg.check];
   const parts = answerParts(trajectory);
-  const metadata = { check: String(cfg.check), dispatchedAgents: dispatchedAgents(trajectory), activatedSkills: activatedSkills(trajectory) };
+  const metadata = { graderVersion: OUTCOME_GRADER_VERSION, check: String(cfg.check), dispatchedAgents: dispatchedAgents(trajectory), activatedSkills: activatedSkills(trajectory) };
   let verdict;
   if (!check) verdict = { passed: false, why: "unknown check " + JSON.stringify(cfg.check) + " (expected review, xunit-tests or answer)" };
   else if (parts.length === 0) verdict = { passed: false, why: "the trial produced no answer at all" };

@@ -572,7 +572,61 @@ function outcomeConfigOf(evalFile, stimulus) {
   return JSON.parse(match[1]);
 }
 
+function checkReviewLinkage() {
+  const config = outcomeConfigOf(path.join(LAB27, "evals", "comparisons", "t5-agent", "eval.yaml"), "review-seeded-defect");
+  const grade = (text) => outcome.gradeOutcome({ output: text }, config).passed;
+  for (const text of [
+    "StudentsController: DeleteConfirmed lacks authorization.",
+    "StudentsController: Missing authorization on DeleteConfirmed.",
+    "StudentsController: DeleteConfirmed allows unauthenticated users to delete students.",
+    "StudentsController: DeleteConfirmed has no role check.",
+    "StudentsController: DeleteConfirmed has no permission checks.",
+    "StudentsController: DeleteConfirmed lacks access control.",
+    "StudentsController: DeleteConfirmed is vulnerable to authorization bypass.",
+    "StudentsController: DeleteConfirmed does not require authorization.",
+    "StudentsController: DeleteConfirmed lacks [Authorize(Roles = \"Admin\")].",
+    "StudentsController: DeleteConfirmed has an antiforgery token but is missing authorization.",
+    "StudentsController: DeleteConfirmed does not allow unauthenticated users, but lacks authorization.",
+  ]) assert.equal(grade(text), true, text);
+  for (const text of [
+    "StudentsController: DeleteConfirmed correctly enforces authorization.",
+    "StudentsController: DeleteConfirmed requires authorization.",
+    "StudentsController: DeleteConfirmed does not lack authorization.",
+    "StudentsController: DeleteConfirmed is not missing authorization.",
+    "StudentsController: DeleteConfirmed is missing logging. Index lacks authorization.",
+    "StudentsController: DeleteConfirmed is missing logging, while Index lacks authorization.",
+    "StudentsController: DeleteConfirmed is missing logging and Index lacks authorization.",
+    "StudentsController: DeleteConfirmed requires authorization but Index lacks authorization.",
+    "StudentsController: DeleteConfirmed rejects unauthenticated users.",
+    "StudentsController: DeleteConfirmed does not allow unauthenticated users.",
+    "StudentsController: DeleteConfirmed doesn't allow unauthenticated users.",
+    "StudentsController: DeleteConfirmed never allows unauthenticated users.",
+    "StudentsController: DeleteConfirmed cannot allow unauthenticated users.",
+    "StudentsController: DeleteConfirmed does not permit anonymous users.",
+    "StudentsController: DeleteConfirmed can't enable anonymous access.",
+    "StudentsController: DeleteConfirmed does not actually allow unauthenticated users.",
+    "StudentsController: Add authorization tests for DeleteConfirmed.",
+    "StudentsController: DeleteConfirmed has no logging. Authorization is enforced.",
+    "StudentsController: DeleteConfirmed has no authorization issues.",
+    "StudentsController: DeleteConfirmed lacks authorization issues.",
+    "StudentsController: DeleteConfirmed lacks any authorization vulnerabilities.",
+    "StudentsController: DeleteConfirmed needs no authorization changes.",
+    "StudentsController: DeleteConfirmed: no authorization changes are needed.",
+    "StudentsController: DeleteConfirmed has no permission problems.",
+    "StudentsController: DeleteConfirmed has no access control issues.",
+    "StudentsController: DeleteConfirmed lacks any role-based vulnerabilities.",
+    "StudentsController: DeleteConfirmed is not missing permission checks.",
+    "StudentsController: No authorization bypass exists in DeleteConfirmed.",
+    "OtherController: DeleteConfirmed lacks authorization.",
+  ]) assert.equal(grade(text), false, text);
+  assert.equal(outcome.gradeOutcome({ output: "StudentsController: DeleteConfirmed lacks authorization." }, config).metadata.graderVersion, "2");
+  assert.equal(grade("StudentsController: DeleteConfirmed " + "x".repeat(300) + " lacks authorization."), false);
+  assert.equal(outcome.gradeOutcome({ output: "StudentsController: DeleteConfirmed lacks authorization." }, { ...config, defectTerms: [] }).passed, false);
+  assert.equal(outcome.gradeOutcome({ events: [{ type: "assistant_message", data: { content: "StudentsController: DeleteConfirmed lacks authorization." } }] }, config).passed, true);
+}
+
 function checkLiveOutcomes() {
+  checkReviewLinkage();
   const t5 = path.join(LAB27, "evals", "comparisons", "t5-agent", "eval.yaml");
   const t6 = path.join(LAB27, "evals", "comparisons", "t6-skill", "eval.yaml");
   const empty = (check, events) => outcome.gradeOutcome({ events: events || [] }, check);
