@@ -33,12 +33,26 @@ Execute verification in this exact order:
    - .NET: `dotnet test dotnet/ContosoUniversity.Tests/ContosoUniversity.Tests.csproj`
    - Node: `pnpm -C node test`
    - Report pass/fail count
-   - Report coverage percentage
 
 5. **Secret Scan**
-   - Search the changed files for API keys, tokens, passwords and connection
-     strings with embedded credentials
-   - Report file:line only; never print the value
+   - Run the repository scanner against changed and untracked files:
+
+     ```bash
+     set -o pipefail
+     { git diff HEAD --name-only --diff-filter=ACMRTUXB -z
+       git ls-files --others --exclude-standard -z
+     } | while IFS= read -r -d '' file; do
+       result=$(jq -n --rawfile content "$file" \
+         '{toolName:"edit",toolArgs:({content:$content}|tojson)}' |
+         scripts/hooks/pre-tool-use-secret-scan.sh) || exit 1
+       if [[ "$result" == *'"permissionDecision":"deny"'* ]]; then
+         printf 'Potential secret detected: %s\n' "$file"
+         exit 1
+       fi
+     done
+     ```
+
+   - Requires `jq`; report filenames only, never print the value
 
 6. **Console.log Audit**
    - Search for console.log in source files
@@ -58,7 +72,7 @@ VERIFICATION: [PASS/FAIL]
 Build:    [OK/FAIL]
 Types:    [OK/X errors]
 Lint:     [OK/X issues]
-Tests:    [X/Y passed, Z% coverage]
+Tests:    [X/Y passed]
 Secrets:  [OK/X found]
 Logs:     [OK/X console.logs]
 

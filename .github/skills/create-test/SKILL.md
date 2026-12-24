@@ -60,24 +60,18 @@ public void MethodName_Condition_ExpectedResult()
 
 ## Integration Tests
 
-When testing controllers or endpoints, reuse the shared `WebApplicationFactory`
-setup in `dotnet/ContosoUniversity.Tests/Infrastructure/`. It swaps in SQLite
-in-memory, mocks the Azure services and can sign in with a role:
+For ASP.NET Core controllers or endpoints, use
+`WebApplicationFactory<TEntryPoint>` from
+`Microsoft.AspNetCore.Mvc.Testing` to host the app in memory:
 
 ```csharp
-public class StudentPageTests : BaseIntegrationTest
+public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 {
-    public StudentPageTests(CustomWebApplicationFactory<Program> factory)
-        : base(factory) { }
+    private readonly HttpClient _client;
 
-    [Fact]
-    public async Task Index_AsAdmin_ReturnsSuccess()
+    public ApiTests(WebApplicationFactory<Program> factory)
     {
-        using var client = Factory.CreateAuthenticatedClient("Admin");
-
-        var response = await client.GetAsync("/Students");
-
-        response.EnsureSuccessStatusCode();
+        _client = factory.CreateClient();
     }
 }
 ```
