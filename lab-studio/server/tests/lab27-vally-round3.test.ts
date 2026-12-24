@@ -96,6 +96,27 @@ describe("Lab 27 Vally round three: fail-closed consent and confinement", () => 
     expect(classifyVally(args, "hosted", SHIPPED_ROOT).estimate.trials).toBe(30);
   });
 
+  it("uses the largest raw eval run count as a conservative experiment upper bound", () => {
+    writeWorkspaceFile(".vally.yaml", "params:\n  MODEL: claude-haiku-4.5\n");
+    writeWorkspaceFile("evals/experiments/mixed.yaml", `name: mixed
+evals:
+  - ../few.yaml
+  - ../many.yaml
+overrides:
+  runs: 2
+  model: claude-haiku-4.5
+variants:
+  one:
+    overrides:
+      runs: 2
+      model: claude-haiku-4.5
+`);
+    writeWorkspaceFile("evals/many.yaml", "name: many\ndefaults:\n  runs: 7\nstimuli:\n  - name: one\n  - name: two\n");
+    writeWorkspaceFile("evals/few.yaml", "name: few\ndefaults:\n  runs: 3\nstimuli:\n  - name: one\n");
+    const estimate = classifyVally(["experiment", "run", "evals/experiments/mixed.yaml"], "local", SANDBOX_DIR).estimate;
+    expect(estimate).toMatchObject({ trials: 21, runs: 7, variants: 1 });
+  });
+
   it("counts every spec's own runs and models, not the first spec's", () => {
     writeWorkspaceFile("evals/one.yaml", "name: one\nstimuli:\n  - name: a\n    prompt: Read the file.\n");
     const many = Array.from({ length: 5 }, (_, index) => `  - name: s${index}\n    prompt: Read the file.\n`).join("");

@@ -25,6 +25,7 @@ COPY . .
 RUN npm run build
 
 ENV LAB_STUDIO_HOST=0.0.0.0
+ENV LAB_STUDIO_MODE=hosted
 EXPOSE 5180
 
 CMD ["npm", "run", "start", "-w", "server"]

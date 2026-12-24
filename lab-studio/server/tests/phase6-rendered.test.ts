@@ -448,7 +448,7 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
         resetSandbox();
         commandHistory.length = 0;
       }
-      const before = await runVerify(c.verifyId);
+      const before = await runVerify(c.verifyId, "local");
       expect(before.pass, `${c.verifyId} should fail before writing files`).toBe(false);
       for (const path of c.files) {
         const owner = c.verifyId === "lab27/graders" && path !== ".github/evals/graders/tool-calls-issued.mjs" ? "lab27/eval-spec" : c.verifyId === "lab27/eval-spec" && path === ".github/evals/graders/tool-calls-issued.mjs" ? "lab27/graders" : c.stepKey;
@@ -477,7 +477,7 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
           await run("vally eval --suite pr-gate --executor mock --require-pass");
         }
       }
-      const res = await runVerify(c.verifyId);
+      const res = await runVerify(c.verifyId, "local");
       expect(res.pass, `${c.verifyId}: ${res.message}`).toBe(true);
     }
   }, 180_000);

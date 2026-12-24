@@ -80,9 +80,11 @@ export interface VallyResult { blocks: TermBlock[]; exitCode: number; billable?:
 export interface VallyEstimate { stimuli: number; runs: number; models: number; trials: number; judgePasses: number; variants?: number }
 
 export function studioMode(env: NodeJS.ProcessEnv = process.env): StudioMode {
-  if (env.LAB_STUDIO_MODE === "local" || env.LAB_STUDIO_MODE === "hosted") return env.LAB_STUDIO_MODE;
   if (env.LAB_STUDIO_HOSTED === "1") return "hosted";
-  return !env.LAB_STUDIO_HOST || ["127.0.0.1", "localhost", "::1"].includes(env.LAB_STUDIO_HOST) ? "local" : "hosted";
+  if (env.LAB_STUDIO_MODE === "local") return "local";
+  if (env.LAB_STUDIO_MODE === "hosted") return "hosted";
+  if (env.LAB_STUDIO_MODE !== undefined) return "hosted";
+  return "hosted";
 }
 
 export function canonicalPath(root: string, value: string): string {
@@ -313,7 +315,6 @@ function experimentEstimate(args: string[], root: string): VallyEstimate | undef
   const evals = (Array.isArray(plan.evals) ? plan.evals : []).filter((entry): entry is string => typeof entry === "string");
   const details = evals.flatMap((entry) => expand(root, resolve(dirname(file), entry))).filter((path) => existsSync(path)).map((path) => specDetails(path, emptyFilter()));
   const stimuli = details.reduce((n, item) => n + item.stimuli, 0);
-  const judges = details.reduce((n, item) => n + item.judgeStimuli, 0);
   const cliRuns = Number(flag(args, "--runs") ?? 0);
   const cliModels = (flag(args, "--model") ?? "").split(",").filter(Boolean).length;
   let trials = 0;
@@ -322,12 +323,14 @@ function experimentEstimate(args: string[], root: string): VallyEstimate | undef
   let models = 0;
   const entries: [string, Overrides][] = variants.length ? variants : [["plan", {}]];
   for (const [, variant] of entries) {
-    // A consent preview must never understate the work, so take the largest run count on offer.
-    const variantRuns = Math.max(1, cliRuns, Number(variant.overrides?.runs ?? 0), Number(plan.overrides?.runs ?? 0), details[0]?.runs ?? 1);
+    // Parameter and matrix expansion are not resolved here. Use one conservative upper bound:
+    // the largest raw selected-eval run count applied to every selected stimulus.
     const model = variant.overrides?.model ?? plan.overrides?.model;
     const variantModels = Math.max(1, cliModels, Array.isArray(model) ? model.length : 1);
+    const largestEvalRuns = Math.max(1, ...details.map((detail) => detail.runs));
+    const variantRuns = Math.max(1, cliRuns, Number(variant.overrides?.runs ?? 0), Number(plan.overrides?.runs ?? 0), largestEvalRuns);
     trials += stimuli * variantRuns * variantModels;
-    judgePasses += judges * variantRuns * variantModels;
+    judgePasses += details.reduce((n, item) => n + item.judgeStimuli, 0) * variantRuns * variantModels;
     runs = Math.max(runs, variantRuns);
     models += variantModels;
   }
@@ -388,7 +391,7 @@ const result = (exitCode: number, text: string, optIn = false): VallyResult => (
 
 function describeEstimate(estimate: VallyEstimate): string {
   const size = estimate.variants
-    ? `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${estimate.variants} variants${estimate.models !== estimate.variants ? ` (${estimate.models} model runs)` : ""}`
+    ? `estimate from raw specs (parameter expansions not included): ${estimate.stimuli} stimuli, ${estimate.variants} ${estimate.variants === 1 ? "variant" : "variants"}${estimate.models !== estimate.variants ? ` (${estimate.models} model runs)` : ""}`
     : estimate.stimuli * estimate.runs * estimate.models === estimate.trials
       ? `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${estimate.models} models`
       : `${estimate.stimuli} stimuli across specs with their own runs and models`;

@@ -35,6 +35,17 @@ function escapes(file: string, specifier: string, root: string): boolean {
 }
 
 describe("the Lab Studio client builds from lab-studio/ alone, as the Dockerfile builds it", () => {
+  it("defaults the Docker deployment to hosted mode", () => {
+    // Arrange
+    const dockerfile = readFileSync(resolve(studio, "Dockerfile"), "utf8");
+
+    // Act
+    const explicitHostedMode = dockerfile.includes("ENV LAB_STUDIO_MODE=hosted");
+
+    // Assert
+    expect(explicitHostedMode).toBe(true);
+  });
+
   it("compiles the client's sources, so the check below is not about nothing", () => {
     // Arrange / Act
     const files = compiledByClientBuild().map((file) => relative(studio, file).replace(/\\/g, "/"));

@@ -105,11 +105,11 @@ function stageMock(): void {
 describe("Lab 27 real Vally and honest Verify", () => {
   it("file presence alone cannot pass any runnable step", async () => {
     writeValidWorkspace();
-    expect((await runVerify("lab27/eval-spec")).message).toMatch(/Run real.*lint/);
-    expect((await runVerify("lab27/graders")).message).toMatch(/Run real.*grade/);
-    expect((await runVerify("lab27/guard")).message).toMatch(/Run.*pre-tool-guard/);
-    expect((await runVerify("lab27/cost")).message).toMatch(/Run.*eval-cost/);
-    expect((await runVerify("lab27/compare")).message).toMatch(/Run real.*grade/);
+    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/Run real.*lint/);
+    expect((await runVerify("lab27/graders", "local")).message).toMatch(/Run real.*grade/);
+    expect((await runVerify("lab27/guard", "local")).message).toMatch(/Run.*pre-tool-guard/);
+    expect((await runVerify("lab27/cost", "local")).message).toMatch(/Run.*eval-cost/);
+    expect((await runVerify("lab27/compare", "local")).message).toMatch(/Run real.*grade/);
   });
 
   it("hosted Verify refuses learner code even when a grader file exists", async () => {
@@ -118,19 +118,19 @@ describe("Lab 27 real Vally and honest Verify", () => {
   });
 
   it("static config failures still give the next concrete fix", async () => {
-    expect((await runVerify("lab27/eval-spec")).message).toContain(".vally.yaml");
+    expect((await runVerify("lab27/eval-spec", "local")).message).toContain(".vally.yaml");
     writeWorkspaceFile(VALLY_PATH, VALID_VALLY.replace("  RUN_DIR:", "  RUN_FOLDER:"));
-    expect((await runVerify("lab27/eval-spec")).message).toContain("RUN_DIR");
+    expect((await runVerify("lab27/eval-spec", "local")).message).toContain("RUN_DIR");
     writeValidWorkspace();
     writeWorkspaceFile(EVAL_PATH, VALID_EVAL.replace("threshold: 1.0", "threshold: 1.5"));
-    expect((await runVerify("lab27/eval-spec")).message).toContain("threshold: 1.0");
+    expect((await runVerify("lab27/eval-spec", "local")).message).toContain("threshold: 1.0");
   });
 
   it("converts Lab 27 Verify rejections into a failed result", async () => {
     writeValidWorkspace();
     mkdirSync(resolve(SANDBOX_DIR, "vally-results", "last-lint.txt"), { recursive: true });
     commandHistory.push({ line: `vally lint -e ${EVAL_PATH} --strict`, mode: "shell", at: Date.now(), exitCode: 0, real: true });
-    const result = await runVerify("lab27/eval-spec");
+    const result = await runVerify("lab27/eval-spec", "local");
     expect(result).toEqual({ pass: false, message: "Lab 27 verification failed. Check the workspace files and try again." });
   });
 
@@ -149,20 +149,20 @@ describe("Lab 27 real Vally and honest Verify", () => {
     expect(red.exitCode).toBe(1);
     expect(red.redEvidence).toBe("failed-trial");
     expect(readWorkspaceFile("vally-results/results.jsonl")).toContain('"type":"trial-result"');
-    expect((await runVerify("lab27/eval-spec")).message).toMatch(/latest learner mock eval is red/);
+    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/latest learner mock eval is red/);
     stageMock();
     const green = await terminal("vally eval --suite pr-gate --executor mock --require-pass");
     expect(green.exitCode).toBe(0);
-    expect((await runVerify("lab27/eval-spec")).pass).toBe(true);
+    expect((await runVerify("lab27/eval-spec", "local")).pass).toBe(true);
   }, 90_000);
 
   it("real grade history and a confined learner grader both have to pass", async () => {
     writeValidWorkspace();
     await terminal("vally eval --suite pr-gate --executor mock");
     await terminal(`vally grade -e ${EVAL_PATH} --workspace . < vally-results/results.jsonl`);
-    expect((await runVerify("lab27/graders")).pass).toBe(true);
+    expect((await runVerify("lab27/graders", "local")).pass).toBe(true);
     writeWorkspaceFile(GRADER_PATH, ALWAYS_PASS);
-    expect((await runVerify("lab27/graders")).message).toMatch(/must fail/);
+    expect((await runVerify("lab27/graders", "local")).message).toMatch(/must fail/);
   }, 90_000);
 
   it("real shipped guard and cost tools leave inspectable output", async () => {

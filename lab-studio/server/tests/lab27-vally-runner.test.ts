@@ -125,10 +125,12 @@ describe("Lab 27 real Vally runner", () => {
     expect(gate.blocks.every((block) => block.sim !== true)).toBe(true);
   }, 90_000);
 
-  it("detects mode from explicit flags and the bind address", () => {
+  it("uses only explicit deployment configuration and fails closed", () => {
     expect(studioMode({ LAB_STUDIO_MODE: "local", LAB_STUDIO_HOST: "0.0.0.0" })).toBe("local");
     expect(studioMode({ LAB_STUDIO_HOSTED: "1", LAB_STUDIO_HOST: "localhost" })).toBe("hosted");
+    expect(studioMode({ LAB_STUDIO_MODE: "local", LAB_STUDIO_HOSTED: "1" })).toBe("hosted");
     expect(studioMode({ LAB_STUDIO_HOST: "0.0.0.0" })).toBe("hosted");
-    expect(studioMode({})).toBe("local");
+    expect(studioMode({ LAB_STUDIO_MODE: "unexpected" })).toBe("hosted");
+    expect(studioMode({})).toBe("hosted");
   });
 });

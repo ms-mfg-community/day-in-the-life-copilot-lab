@@ -364,6 +364,36 @@ describe("Lab 27 Vally child-process boundary", () => {
     expect(execFile).not.toHaveBeenCalled();
   });
 
+  it("describes mixed experiment estimates as based on raw specs without parameter expansion", async () => {
+    mkdirSync(join(root, "evals/experiments"), { recursive: true });
+    mkdirSync(join(root, "evals"), { recursive: true });
+    writeFileSync(join(root, "evals/experiments/mixed.yaml"), `name: mixed
+evals:
+  - ../few.yaml
+  - ../many.yaml
+overrides:
+  runs: 2
+  model: claude-haiku-4.5
+variants:
+  one:
+    overrides:
+      runs: 2
+      model: claude-haiku-4.5
+  two:
+    overrides:
+      runs: 3
+      model: claude-haiku-4.5
+`);
+    writeFileSync(join(root, "evals/many.yaml"), "name: many\ndefaults:\n  runs: 7\nstimuli:\n  - name: one\n  - name: two\n");
+    writeFileSync(join(root, "evals/few.yaml"), "name: few\ndefaults:\n  runs: 3\nstimuli:\n  - name: one\n");
+    const preview = await runVallyCommand({ args: ["experiment", "run", "evals/experiments/mixed.yaml"], root, mode: "local" });
+    expect(preview).toMatchObject({ exitCode: 403, optIn: true, estimate: { stimuli: 3, variants: 2, trials: 42 } });
+    const text = preview.blocks.map((block) => block.text).join("\n");
+    expect(text).toContain("estimate from raw specs (parameter expansions not included): 3 stimuli, 2 variants");
+    expect(text).not.toContain("3 stimuli ×");
+    expect(execFile).not.toHaveBeenCalled();
+  });
+
   it("asks again when the spec or project config behind a previewed command changes", async () => {
     execFile.mockImplementation((_node, args: string[], _options, callback: ChildCallback) => {
       if (String(args[0]).endsWith("eval-cost.cjs")) return finish(callback, null, "Budget status: PASS\n");
