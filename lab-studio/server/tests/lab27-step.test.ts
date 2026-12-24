@@ -479,10 +479,10 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
   });
 
   it.each([
-    [".vally.yaml", "ca9e15e0cf34fc7b170300473ca4a3ba09a47ed1c9daacccdf40ae2ce51b9e4b"],
-    ["evals/hermetic/reviewer-routing/eval.yaml", "de6545b8fa65dfde35f8bbd3e37f76fbce952c334b500d5a1bd0c21d2743c24b"],
+    [".vally.yaml", "eff87d3196ce1a5d4a06fa0a1fb6cc97b380161334e2baf653e11dd5bd80d992"],
+    ["evals/hermetic/reviewer-routing/eval.yaml", "02a33eab4079772d95c5dfa747fed993ba47c30877db703a50558392ea7926a4"],
   ])("card.%s.keepsItsContentByteForByte", (path, digest) => {
-    // The cards feed the lab27/eval-spec verifier, so they never change. These are their SHA-256 at the base of Loop A.
+    // The cards feed the lab27/eval-spec verifier; these hashes pin the active successor model.
     expect(createHash("sha256").update(cardOf(path).replace(/\r\n/g, "\n")).digest("hex")).toBe(digest);
   });
 

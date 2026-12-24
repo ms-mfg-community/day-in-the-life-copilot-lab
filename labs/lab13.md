@@ -23,11 +23,11 @@ failure modes every A2A system runs into in production.
 >   two-agent loop. The implementer + critic exchange is the
 >   single most expensive pattern in the lab suite because each
 >   peer re-reads the shared workspace every turn.
-> - Cheaper alternative: keep the **critic** on `claude-haiku-4.5`
+> - Cheaper alternative: keep the **critic** on `claude-haiku-5.5`
 >   (criticism is mostly pattern-matching against a rubric) and
 >   reserve a model from `models.premium` in the registry for the **implementer** when the
 >   task is non-trivial. For the warm-up two-agent task in
->   Part A, both peers can run on `gpt-5-mini` to learn the
+>   Part A, both peers can run on `gpt-6-luna` to learn the
 >   protocol without paying for premium reasoning.
 > - Compaction trigger: cap the loop at the four-round limit set in
 >   §13.3.2 (§13.4.1 explains why). Run `/clear` between Part A
@@ -221,7 +221,7 @@ Main session → task(name="implementer", agent_type="general-purpose",
                then:)
             → task(name="critic", agent_type="rubber-duck",
                     description="Critique implementer diff",
-                    model="claude-haiku-4.5",
+                    model="claude-haiku-5.5",
                     prompt="<contract from §13.3.1 + the diff, pasted
                     in + 'review that diff; demand tests for every
                     branch; you may NOT edit files'>")
@@ -279,7 +279,7 @@ Contract: <contract>
 2. Wait for its reply. If the reply has no diff, ask for one. Do NOT
    dispatch the critic until you are holding the diff.
 3. Dispatch the critic: name "critic", agent_type "rubber-duck",
-   description "Critique implementer diff", model claude-haiku-4.5. Its
+   description "Critique implementer diff", model claude-haiku-5.5. Its
    prompt is the contract, the diff pasted in, and: "Review this diff
    against the contract. Demand a test for every branch. List blocking
    issues only. You may NOT edit files."

@@ -67,7 +67,7 @@ beforeAll(async () => {
 });
 
 const HEALTHY_DISPATCH =
-  '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}';
+  '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5.5","execution":"agent"}';
 
 const STUDENTS = "src/routes/students.ts";
 const REPO = "src/repos/student-repo.ts";
@@ -98,7 +98,7 @@ describe("the starting point is the healthy T014", () => {
       tier: "standard",
       model: "claude-sonnet-5",
       fallbackTier: "premium",
-      fallbackModel: "claude-opus-5",
+      fallbackModel: "claude-opus-5.5",
       dispatch: HEALTHY_DISPATCH,
     });
   });
@@ -216,7 +216,7 @@ describe("a literal model name in tier", () => {
     const cheap = viewAfter({ type: "tier", value: "cheap" });
 
     expect(cheap.blocked).toBe(false);
-    expect(cheap.preview).toMatchObject({ tier: "cheap", model: "claude-haiku-4.5", fallbackTier: "premium", fallbackModel: "claude-opus-5" });
+    expect(cheap.preview).toMatchObject({ tier: "cheap", model: "claude-haiku-5.5", fallbackTier: "premium", fallbackModel: "claude-opus-5.5" });
   });
 
   it("viewOf.theFallbackTierAsTier.isAFallbackMustDifferErrorShownWithTheTierField", () => {
@@ -303,7 +303,7 @@ describe("what the live region says", () => {
     expect(said).toContain("Repaired");
     expect(said).toContain("standard");
     expect(said).toContain("claude-sonnet-5");
-    expect(said).toContain("claude-opus-5");
+    expect(said).toContain("claude-opus-5.5");
   });
 
   it("announcementFor.aValidEditThatKeepsThePreview.saysTheNewResolution", () => {

@@ -74,7 +74,10 @@ function sectionLines(rel: string, heading: string): string[] {
 }
 
 function registryModels(): Set<string> {
-  const doc = yaml.load(readFileSync(REGISTRY, 'utf8')) as { models?: Record<string, unknown> };
+  const doc = yaml.load(readFileSync(REGISTRY, 'utf8')) as {
+    models?: Record<string, unknown>;
+    retired_models?: string[];
+  };
   const out = new Set<string>();
   for (const value of Object.values(doc.models ?? {})) {
     if (typeof value === 'string') out.add(value.toLowerCase());
@@ -82,6 +85,7 @@ function registryModels(): Set<string> {
       for (const v of value) if (typeof v === 'string') out.add(v.toLowerCase());
     }
   }
+  for (const id of doc.retired_models ?? []) out.add(id.toLowerCase());
   return out;
 }
 

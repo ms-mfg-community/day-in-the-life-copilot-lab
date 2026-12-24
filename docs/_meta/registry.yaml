@@ -8,6 +8,8 @@
 #   - Keep keys stable; the audit workflow matches on them.
 #   - Labs that would otherwise hardcode a version MUST link to this file
 #     (see tests/content-currency/registry-consumed.test.ts).
+#   - Live model pins use the selectable tier lists; retired IDs are tracked
+#     separately below for historical references and compatibility checks.
 #   - Never place secrets here.
 
 schema_version: 1
@@ -233,10 +235,8 @@ models:
   #
   # Re-verified 2026-10-10 against the installed Copilot CLI (1.0.96-2).
   # Dropped `claude-sonnet-4.6`, `claude-opus-4.7` and `gpt-5.2`: the CLI
-  # no longer serves them, so a lab that pinned one was sending learners
-  # to a model they cannot select. `gpt-5.4` takes the standard-tier GPT
-  # slot and is the id the CLI's own `--help` uses in its `--model`
-  # example. These are CURATED tiers, not the full catalog — an
+  # no longer served them, so a lab that pinned one was sending learners
+  # to a model they could not select. These are CURATED tiers, not the full catalog — an
   # enterprise default-availability policy (see
   # model_default_availability_policy below) can make more models
   # selectable than are listed here.
@@ -249,30 +249,34 @@ models:
   # (2026-09-21). Upstream retired `gpt-5-mini`, `gpt-5.4`, `gpt-5.4-mini`
   # (2026-10-19), `claude-opus-5` (2026-11-16), `claude-haiku-4.5` and
   # `grok-4.6` (2026-12-14; Haiku 4.5 stays on annual Pro/Pro+ plans).
-  # `gpt-5.4-mini` and `grok-4.6` are dropped. The other four retired ids
-  # are KEPT for compatibility only and new labs should prefer the
-  # successor listed after them in the same tier:
-  #   - `gpt-5.4` and `gpt-5-mini` are still named by files under .github/
-  #     (workflow `model:` fields), which tests require to be listed here;
-  #   - `claude-haiku-4.5` and `claude-opus-5` must stay FIRST in their
-  #     tiers because Lab 24's fixtures and lab-studio parity tests resolve
-  #     `models.<tier>[0]` to those exact ids.
+  # `gpt-5.4-mini` and `grok-4.6` were removed from the selectable tiers.
+  # All six retired ids are listed below in `retired_models` for historical
+  # content and compatibility checks, never as dispatch choices. Lab 24's
+  # dispatch fixtures now resolve to the current GA models.
   default: auto
   cheap:
-    - claude-haiku-4.5   # retired upstream 2026-12-14 — kept, see above
-    - gpt-5-mini         # retired upstream 2026-10-19 — kept, see above
     - claude-haiku-5.5
     - gpt-6-luna
   standard:
     - claude-sonnet-5
-    - gpt-5.4            # retired upstream 2026-10-19 — kept, see above
     - claude-sonnet-5.5
     - gpt-6.2-sol
   premium:
-    - claude-opus-5      # retired upstream 2026-11-16 — kept, see above
-    - gpt-5.3-codex
     - claude-opus-5.5
+    - gpt-5.3-codex
     - grok-4.7
+
+# Retired upstream model IDs retained for historical lab content and
+# compatibility checks. Do not use these as dispatch choices.
+# `gpt-5-mini` remains in the Lab 27 recorded Studio/evaluation fixtures;
+# `gpt-5.4` appears only in an explanatory workflow comment, not a model field.
+retired_models:
+  - claude-haiku-4.5
+  - gpt-5-mini
+  - gpt-5.4
+  - claude-opus-5
+  - gpt-5.4-mini
+  - grok-4.6
 
 # Enterprise AI governance policy this registry assumes labs teach against.
 # Confirmed via https://github.blog/changelog/2026-07-29-default-model-enablement-for-copilot-business-and-enterprise/ :

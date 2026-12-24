@@ -20,18 +20,18 @@ Baseline: watch index of run 44095580412 (2026-11-17). Since then the watched so
 | 3. MCP server versions | 0 | 0 | 0 |
 | 4. Documentation URLs | 1 | 0 | 1 |
 | 5. Package versions | 0 | 0 | 0 |
-| 6. Model names & pricing | 4 | 2 | 2 |
+| 6. Model names & pricing | 3 | 3 | 1 |
 | 7. Lab pacing | 0 | 0 | 0 |
 | 8. Spec Kit release | 0 | 0 | 0 |
 | 9. Azure Monitor API versions | 0 | 0 | 0 |
-| **Total** | **8** | **2** | **5** |
+| **Total** | **7** | **3** | **4** |
 
 ## Checks
 
 Registry read-outs (determined from `docs/_meta/registry.yaml` itself):
 
 1. **Freshness threshold:** none stated. The `audit:` block sets only `draft_pr_if_changes_exceed: 25` and `broken_link_retries: 2`. No maximum age for a verification date could be determined.
-2. **Verification dates:** recorded per key in `*_last_verified` / `last_verified` fields and in dated comments. Before this run the latest was 2026-11-24 (the vally entry). This run adds a 2026-12-20 note to the `models:` comment.
+2. **Verification dates:** recorded per key in `*_last_verified` / `last_verified` fields and in dated comments. Before this run the latest was 2026-11-24 (the Vally entry). This run adds a 2026-12-20 note to the `models:` comment.
 3. **Claim-to-file mapping:** no structured mapping exists. Consumers are named only in comments, so the consumers of the model catalogue were found by searching the repository.
 4. **Consumers named in comments:** `scripts/preflight.{sh,ps1}`; Labs 05, 10, 12, 14, 17, 20 and 21–27; `labs/fixtures/lab25`, `labs/fixtures/lab27`; `workshop/curriculum.md`; `tests/lab-structure/lab10-contract.test.ts`; `tests/workshop/time-budget.test.ts`; `tests/content-currency/registry-consumed.test.ts`.
 
@@ -77,14 +77,14 @@ Findings:
   - `claude-opus-5` on 2026-11-16.
   - `claude-haiku-4.5` and `grok-4.6` on 2026-12-14. Haiku 4.5 remains available only on annual Copilot Pro / Pro+ plans.
 
-  **Applied:** dropped `gpt-5.4-mini` and `grok-4.6` from `models:` and moved them to the guide's Retired table. Kept the other four, annotated as retired, because `.github/` files name `gpt-5.4` and `gpt-5-mini`, and the Lab 24 fixtures and lab-studio parity tests resolve `models.cheap[0]` and `models.premium[0]` to `claude-haiku-4.5` and `claude-opus-5`.
+  **Applied:** removed all six retired ids from selectable tiers, recorded them under `retired_models`, and moved them to the guide's Retired table. The retired references remain for historical/compatibility purposes; `gpt-5-mini` remains in historical Lab 27 Studio/evaluation fixtures, while the live pins in Labs 13/27 were updated after review. `.github/` mentions of `gpt-5.4` are explanatory comments, not workflow `model:` fields.
 - **Successors GA:** **Applied:** added `claude-haiku-5.5` and `gpt-6-luna` to cheap, `claude-sonnet-5.5` and `gpt-6.2-sol` to standard, and `claude-opus-5.5` and `grok-4.7` to premium. Updated `docs/token-and-model-guide.md` to match.
 - **Needs review — labs and workshop still pin retired ids:**
-  - `labs/lab13.md` pins `claude-haiku-4.5` and `gpt-5-mini`; `labs/lab27.md` pins `gpt-5-mini`.
+  - Lab 13 and Lab 27's runnable default were updated after review to use current successors; their historical references remain tracked separately.
   - `workshop/slides/30-module-3.md` names `claude-opus-4.7`, `claude-haiku-4.5` and `gpt-5-mini`; `workshop/slides/60-module-6.md` names retired ids too.
   - `workshop/speaker-scripts/module-06-a2a-tmux.md` names `claude-opus-4.7`.
   - `docs/workshop/presenter-script.md` lists Claude Haiku 4.5 under the Free tier.
-- **Needs review — tier[0] swap:** making `claude-haiku-5.5` and `claude-opus-5.5` the first ids of their tiers needs coordinated changes to `lab-studio/client/src/labs/sims/lab24/fixture-task.ts`, `lab-studio/server/src/sim-terminal.ts`, `tests/labs/studio-sim-lab24.mjs`, the Lab 24 SVGs and tests. Workflow files under `.github/` that name `gpt-5.4` and `gpt-5-mini` must be updated before those ids can leave the registry; this upkeep may not edit `.github/`.
+- **Applied after review — Lab 24 dispatch:** the Lab 24 validator and Studio simulation now resolve cheap/premium to `claude-haiku-5.5` and `claude-opus-5.5`; fixtures, parity expectations and dispatch diagrams were updated together.
 
 ### 7. Lab pacing
 

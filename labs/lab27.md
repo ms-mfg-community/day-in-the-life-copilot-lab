@@ -49,7 +49,7 @@ this lab adds the evaluation gate that sits on top of them and has no unit of it
 > - **Tier 2 is opt-in and spends AIC.** A live `vally eval` starts one agent trial for every
 >   stimulus, run and model combination, and one trial can make many model calls: the agent's
 >   tool-use loop, any subagents it dispatches and any retry of a failed trial each add some.
->   The default `MODEL` param is `gpt-5-mini`, from the `cheap` tier in `docs/_meta/registry.yaml`.
+>   The default `MODEL` param is `gpt-6-luna`, from the `cheap` tier in `docs/_meta/registry.yaml`.
 >   The number of trials is only a lower bound on the number of model calls, so run
 >   `eval-cost.cjs` on the results before you raise the stimuli, the runs or the models.
 > - See [docs/token-and-model-guide.md](../docs/token-and-model-guide.md) for model tier selection.
@@ -184,7 +184,7 @@ paths:
   evalFilenames: ["eval.yaml", "eval.yml"]
 
 params:
-  MODEL: "gpt-5-mini"
+  MODEL: "gpt-6-luna"
   EVALS_DIR: "evals"
   RUN_DIR: "vally-results"
   AGENTS_DIR: "../../../.github/agents"

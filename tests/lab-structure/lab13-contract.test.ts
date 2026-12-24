@@ -81,10 +81,11 @@ function frontmatter(): Record<string, any> {
 interface Registry {
   labs?: Record<string, { pace_self_minutes?: number }>;
   models?: Record<string, unknown>;
+  retired_models?: string[];
 }
 const registry = (): Registry => yaml.load(readFileSync(REGISTRY, 'utf8')) as Registry;
 
-/** Every model id named in the registry's `models:` block, flattened across tiers. */
+/** Every active or retired model id recorded in the registry. */
 function registryModels(): Set<string> {
   const out = new Set<string>();
   for (const value of Object.values(registry().models ?? {})) {
@@ -93,6 +94,7 @@ function registryModels(): Set<string> {
       for (const v of value) if (typeof v === 'string') out.add(v.toLowerCase());
     }
   }
+  for (const id of registry().retired_models ?? []) out.add(id.toLowerCase());
   return out;
 }
 

@@ -214,11 +214,13 @@ describe('lab27 contract: AC6 — models and versions come from the registry', (
   const MODEL_ID = /\b(?:claude|gpt|gemini|grok)-[a-z0-9.]+(?:-[a-z0-9.]+)*\b/gi;
 
   function registryModels(): Set<string> {
+    const doc = loadYaml(REGISTRY);
     const out = new Set<string>();
-    for (const value of Object.values(loadYaml(REGISTRY).models ?? {})) {
+    for (const value of Object.values(doc.models ?? {})) {
       if (typeof value === 'string') out.add(value);
       else if (Array.isArray(value)) for (const v of value) if (typeof v === 'string') out.add(v);
     }
+    for (const id of doc.retired_models ?? []) out.add(id);
     return out;
   }
 
@@ -443,7 +445,7 @@ describe('lab27 contract: AC9 — .vally.yaml and the four eval specs', () => {
       evalFilenames: ['eval.yaml', 'eval.yml'],
     });
     expect(doc.params).toEqual({
-      MODEL: 'gpt-5-mini',
+      MODEL: 'gpt-6-luna',
       EVALS_DIR: 'evals',
       RUN_DIR: 'vally-results',
       AGENTS_DIR: '../../../.github/agents',
@@ -1034,7 +1036,7 @@ describe('lab27 contract: AC14 — tier0 and run-evals', () => {
       withResults(() => {
         const { env, argsFile } = fakeVally(pinned());
 
-        const run = shell('run-evals', ['--suite', 'full-guards', '--model', 'gpt-5-mini'], env);
+        const run = shell('run-evals', ['--suite', 'full-guards', '--model', 'gpt-6-luna'], env);
 
         expect(run.status, run.stdout + run.stderr).toBe(0);
         const seen = JSON.parse(read(argsFile));
@@ -1042,7 +1044,7 @@ describe('lab27 contract: AC14 — tier0 and run-evals', () => {
         expect(seen.args.slice(0, 3)).toEqual(['eval', '--suite', 'full-guards']);
         expect(seen.args).toContain('--require-pass');
         expect(seen.args).toContain('--model');
-        expect(seen.args[seen.args.indexOf('--model') + 1]).toBe('gpt-5-mini');
+        expect(seen.args[seen.args.indexOf('--model') + 1]).toBe('gpt-6-luna');
         expect(resolve(out)).toBe(resolve(RESULTS));
         expect(seen.args).toContain(`RUN_DIR=${out}`);
         expect(seen.optout).toBe('1');

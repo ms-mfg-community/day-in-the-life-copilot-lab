@@ -111,7 +111,7 @@
   <text class="ms" x="598" y="566"><tspan class="pg">…/001-enrollment-cap/tasks.md: 4 task prompts valid</tspan></text>
   <text class="ms" x="598" y="594"><tspan class="pg">$ </tspan>node validate-tasks.mjs …/tasks.md --dispatch T016</text>
   <text class="ms" x="598" y="618">{"agent":"task-executor","tier":"standard",</text>
-  <text class="ms" x="598" y="640"> "model":"claude-sonnet-5","fallback_model":"claude-opus-5",</text>
+  <text class="ms" x="598" y="640"> "model":"claude-sonnet-5","fallback_model":"claude-opus-5.5",</text>
   <text class="ms" x="598" y="658"> "execution":"agent"}</text>
 
   <rect class="card-err" x="580" y="682" width="441" height="162" rx="8"/>

@@ -40,9 +40,10 @@ Defaulting to `auto` is fine 80% of the time — it routes routine work
 to a cheap model and escalates only when the request is hard. The
 remaining 20% is where you save (or burn) the most tokens.
 
-The tiers below mirror the `models:` block of
+The tiers below mirror the selectable tier lists in the `models:` block of
 [docs/_meta/registry.yaml](_meta/registry.yaml), which is the single
-place this repo names a model id. If this page and the registry ever
+place this repo registers model ids. Retired IDs are recorded separately
+and are not dispatch choices. If this page and the registry ever
 disagree, **the registry wins** — and the fix belongs there, not here.
 Run `/model` (or check the `task` tool's own `model` enum) to see what
 your account can actually serve today; per the availability note above,
@@ -64,17 +65,9 @@ read, scaffolding a test stub.
 - **`claude-haiku-5.5`** — current fastest Claude tier (GA 2026-10-07).
   Great for tool-heavy loops (lots of small tool calls) where latency
   dominates cost. **Prefer it for new pins.**
-- **`gpt-6-luna`** — current GPT Luna (small, fast) line and the
-  successor GitHub Docs names for `gpt-5-mini`. Pairs well with
+- **`gpt-6-luna`** — current GPT Luna (small, fast) line. Pairs well with
   `claude-haiku-5.5` for A/B comparisons and as a fallback when
   Anthropic capacity is tight.
-- **`claude-haiku-4.5`** — *retired upstream 2026-12-14* (still
-  selectable on annual Copilot Pro / Pro+ plans only). Kept in the
-  registry because Lab 24's fixtures resolve `models.cheap[0]` to it;
-  use `claude-haiku-5.5` for anything new.
-- **`gpt-5-mini`** — *retired upstream 2026-10-19*. Kept in the registry
-  only because workflow files under `.github/` still name it; use
-  `gpt-6-luna` instead.
 
 ### Standard (the workhorse middle)
 
@@ -89,11 +82,8 @@ is too weak.
   `claude-sonnet-5` with stronger reasoning; try it when `claude-sonnet-5`
   falls short but the task does not justify premium.
 - **`gpt-6.2-sol`** — current GPT Sol line (GA 2026-11-17) and the
-  successor GitHub Docs names for `gpt-5.4`. Reach for it when you want
-  a non-Anthropic second opinion at this level.
-- **`gpt-5.4`** — *retired upstream 2026-10-19*. Kept in the registry
-  only because workflow files under `.github/` still name it; use
-  `gpt-6.2-sol` instead.
+  latest GPT Sol choice in the registry. Reach for it when you want a
+  non-Anthropic second opinion at this level.
 
 ### Premium (deep reasoning, large refactors, planning)
 
@@ -110,9 +100,6 @@ Premium calls cost roughly 5–10× a cheap call — measure twice.
 - **`grok-4.7`** — current Grok (GA 2026-09-21). Useful as an
   independent opinion alongside the Claude/GPT premium pair on hard
   reasoning or architecture-planning tasks.
-- **`claude-opus-5`** — *retired upstream 2026-11-16*. Kept in the
-  registry because Lab 24's fixtures resolve `models.premium[0]` to it;
-  use `claude-opus-5.5` for anything new.
 
 Per [`AGENTS.md`](../AGENTS.md) "Token discipline", `task`-tool sub-agent
 dispatches are the other place a `models.premium` entry is justified —
@@ -136,8 +123,8 @@ Pick a **tier**, then read the concrete id out of
 ### Retired — do not pin
 
 These ids appear in older labs, scripts and session logs. The installed
-CLI **no longer serves them**, and they are deliberately absent from the
-registry's `models:` block — pinning one sends you to a model you cannot
+CLI has retired them, and they are deliberately absent from the registry's
+selectable model tiers — pinning one may send you to a model you cannot
 select. They are listed here only so you can recognise an old pin and
 replace it with the tier beside it. Everything above this heading is
 guarded by `tests/docs/token-guide-covers-all-models.test.ts`, which
@@ -154,13 +141,17 @@ fails if a retired id drifts back up into a tier list.
 | `gpt-5.5` (retired 2026-10-19) | `gpt-6.2-sol` (`models.standard`) |
 | `claude-opus-4.8` (retired 2026-11-16) | `claude-opus-5.5` (`models.premium`) |
 | `grok-4.6` (retired 2026-12-14) | `grok-4.7` (`models.premium`) |
+| `claude-haiku-4.5` (retired 2026-12-14) | `claude-haiku-5.5` (`models.cheap`) |
+| `gpt-5-mini` (retired 2026-10-19) | `gpt-6-luna` (`models.cheap`) |
+| `gpt-5.4` (retired 2026-10-19) | `gpt-6.2-sol` (`models.standard`) |
+| `claude-opus-5` (retired 2026-11-16) | `claude-opus-5.5` (`models.premium`) |
 
-Four further ids are retired upstream but **still listed** in the
-registry for compatibility, so they appear in the tier lists above with
-a *retired upstream* note: `claude-haiku-4.5`, `gpt-5-mini`, `gpt-5.4`
-and `claude-opus-5`. Source: the "Model retirement history" table of
-[Supported AI models](https://docs.github.com/en/copilot/reference/ai-models/supported-models)
-(checked 2026-12-20).
+These retired IDs remain in `retired_models` in the registry for historic
+lab content and compatibility checks; they are not selectable tier entries.
+The model retirement dates come from the "Model retirement history" table
+of [Supported AI models](https://docs.github.com/en/copilot/reference/ai-models/supported-models)
+(checked 2026-12-20). Haiku 4.5 remains selectable on annual Copilot Pro /
+Pro+ plans only.
 
 ---
 

@@ -61,7 +61,7 @@ beforeAll(async () => {
 });
 
 const T014_DISPATCH =
-  '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}';
+  '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5.5","execution":"agent"}';
 
 const withOwned = (...files: string[]): Prompt => ({
   ...fixture.T014,
@@ -169,8 +169,8 @@ describe("a literal model name in tier", () => {
   });
 
   it("problems.aModelNameInFallbackTier.isAProblemOnFallbackTier", () => {
-    expect(rules.problems({ ...fixture.T014, fallback_tier: "claude-opus-5" }, FILE_IDS)).toEqual([
-      { field: "fallback_tier", message: "fallback_tier claude-opus-5 is not a registry tier" },
+    expect(rules.problems({ ...fixture.T014, fallback_tier: "claude-opus-5.5" }, FILE_IDS)).toEqual([
+      { field: "fallback_tier", message: "fallback_tier claude-opus-5.5 is not a registry tier" },
     ]);
   });
 
@@ -215,13 +215,13 @@ describe("the dispatch the registry resolves", () => {
       agent: "task-executor",
       tier: "standard",
       model: "claude-sonnet-5",
-      fallback_model: "claude-opus-5",
+      fallback_model: "claude-opus-5.5",
       execution: "agent",
     });
   });
 
   it("dispatchOf.theCheapTier.resolvesToTheFirstModelOfThatTier", () => {
-    expect(rules.dispatchOf({ ...fixture.T014, tier: "cheap" })).toMatchObject({ tier: "cheap", model: "claude-haiku-4.5" });
+    expect(rules.dispatchOf({ ...fixture.T014, tier: "cheap" })).toMatchObject({ tier: "cheap", model: "claude-haiku-5.5" });
   });
 
   it("dispatchOf.aTierThatIsNotInTheRegistry.resolvesNothing", () => {
@@ -231,7 +231,7 @@ describe("the dispatch the registry resolves", () => {
 
   it("registry.namesTheThreeTiersAndTheFirstModelOfEach", () => {
     expect(fixture.REGISTRY_TIERS).toEqual(["cheap", "standard", "premium"]);
-    expect(fixture.TIER_MODEL).toEqual({ cheap: "claude-haiku-4.5", standard: "claude-sonnet-5", premium: "claude-opus-5" });
+    expect(fixture.TIER_MODEL).toEqual({ cheap: "claude-haiku-5.5", standard: "claude-sonnet-5", premium: "claude-opus-5.5" });
   });
 });
 

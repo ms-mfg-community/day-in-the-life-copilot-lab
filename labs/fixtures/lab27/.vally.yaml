@@ -43,7 +43,7 @@ paths:
     - "eval.yml"
 
 params:
-  MODEL: "gpt-5-mini"
+  MODEL: "gpt-6-luna"
   EVALS_DIR: "evals"
   RUN_DIR: "vally-results"
   AGENTS_DIR: "../../../.github/agents"

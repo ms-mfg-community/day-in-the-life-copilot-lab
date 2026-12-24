@@ -40,7 +40,7 @@ beforeAll(async () => {
 const render = (state: State): string => renderToStaticMarkup(createElement(parts.EditorBody, { state, act: () => undefined, id: "t" }));
 
 const DISPATCH =
-  '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}';
+  '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5.5","execution":"agent"}';
 
 const field = (markup: string, name: string): string =>
   new RegExp(`<(?:fieldset|div) class="ted-field" data-ted="${name}"[\\s\\S]*?(?=<(?:fieldset|div) class="ted-field"|<div class="l24-result)`).exec(markup)?.[0] ?? "";
@@ -86,7 +86,7 @@ describe("the healthy editor", () => {
 
     expect(preview).toContain("Registry-resolved dispatch preview");
     expect(preview).toContain("Nothing ran.");
-    expect(preview).toContain("tier <code>standard</code> → <code>claude-sonnet-5</code>, fallback_tier <code>premium</code> → <code>claude-opus-5</code>");
+    expect(preview).toContain("tier <code>standard</code> → <code>claude-sonnet-5</code>, fallback_tier <code>premium</code> → <code>claude-opus-5.5</code>");
     expect(preview).toContain(`<details class="l24-more"><summary>Dispatch JSON</summary><pre class="l24-pre" data-ted="dispatch">${DISPATCH.replace(/"/g, "&quot;")}</pre></details>`);
     expect(markup).not.toContain('data-ted="blocked"');
   });
