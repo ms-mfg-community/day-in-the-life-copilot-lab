@@ -99,14 +99,14 @@ function checkReview(parts, cfg) {
   const windowSize = Number(cfg.window) > 0 ? Number(cfg.window) : 600;
   const termPattern = terms.map(escapeRegex).join("|");
   if (!termPattern) return { passed: false, why: "no defect terms configured" };
-  // ghcp-was-here: lexical clauses miss some valid paraphrases; use a calibrated semantic judge to lift that ceiling.
+  // ghcp-was-here: lexical clauses can miss paraphrases or associate an unrelated file; use a calibrated semantic judge.
   const defect = new RegExp(
     "\\b(?:missing|lacks?|without|no|absent|inadequate|insufficient)\\s+(?:(?:the|any|proper|an?|enforced)\\s+)*(?:" + termPattern + ")" +
     "|\\b(?:" + termPattern + ")\\w*\\s+(?:is\\s+)?(?:missing|absent|bypass(?:ed)?|not\\s+(?:enforced|required|checked))" +
     "|\\b(?:does\\s+not|doesn't|fails?\\s+to)\\s+(?:require|enforce|check)\\s+(?:(?:the|any|proper)\\s+)*(?:" + termPattern + ")",
     "i",
   );
-  const noProblem = new RegExp("\\b(?:no|lacks?)\\s+(?:any\\s+)?(?:" + termPattern + ")\\w*\\s+(?:issues?|problems?|defects?|vulnerabilit(?:y|ies)|bypass|changes?)\\b", "i");
+  const noProblem = new RegExp("\\b(?:no|lacks?)\\s+(?:any\\s+)?(?:" + termPattern + ")\\w*\\s+(?:issues?|problems?|concerns?|defects?|vulnerabilit(?:y|ies)|bypass|changes?)\\b", "i");
   const notMissing = new RegExp("\\b(?:not|never)\\s+(?:actually\\s+)?(?:missing|lack(?:s|ing)?|without)\\s+(?:" + termPattern + ")", "i");
   const allowsAnonymous = /\b(?:allows?|permits?|enables?)\s+(?:(?:an?|any)\s+)?(?:anonymous|unauthenticated)\b/gi;
   for (let i = 0; i < parts.length; i += 1) {
