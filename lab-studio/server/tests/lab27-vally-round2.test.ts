@@ -105,14 +105,13 @@ describe("Lab 27 Vally round-two regressions", () => {
     expect((await classifyVally([...base, "--tag", "kind=positive,negative", "--tag", "kind!=positive"], "local", SANDBOX_DIR)).billable).toBe(false);
   });
 
-  it("merges eval-level tags and child overrides and discovers all project specs without a selector", async () => {
+  it("merges eval-level tags and child overrides, and discovers project specs for --tag alone", async () => {
     writeWorkspaceFile(".vally.yaml", "paths:\n  evals: [evals]\n");
     const spec = "evals/judge/eval.yaml";
     writeWorkspaceFile(spec, "name: judge\ntags:\n  cost: billable\n  tier: shared\nstimuli:\n  - name: one\n    prompt: hi\n    tags:\n      kind: positive\n    graders:\n      - type: prompt\n  - name: two\n    prompt: hi\n    tags:\n      cost: free\n    graders:\n      - type: program\n");
     const base = ["eval", "--executor", "mock"];
     expect(await classifyVally([...base, "-e", spec, "--tag", "cost=billable,free", "--tag", "tier=shared"], "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 2, judgePasses: 1 } });
     expect(await classifyVally([...base, "-e", spec, "--tag", "cost!=billable"], "local", SANDBOX_DIR)).toMatchObject({ billable: false, estimate: { stimuli: 1, judgePasses: 0 } });
-    expect(await classifyVally(base, "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 2, judgePasses: 1 } });
     expect(await classifyVally([...base, "--tag", "cost=billable"], "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 1, judgePasses: 1 } });
   });
 

@@ -8,8 +8,8 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { TermBlock } from "./sim-terminal.js";
 import {
-  canonicalPath, cliRoot, emptyFilter, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution, parseTags,
-  prepareExperiment, prepareSpecs, readYaml, resolvePlan, SHIPPED_ROOT, specDetails, specsFor, specValues, walkFiles, yaml,
+  canonicalPath, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
+  prepareExperiment, prepareSpecs, readYaml, resolvePlan, selectSpecs, SHIPPED_ROOT, specDetails, specValues, walkFiles, yaml,
   type SpecDetails, type SpecMapper, type VallyResolution,
 } from "./vally-spec.js";
 export { canonicalPath, FREE_GRADER_TYPES, SHIPPED_ROOT } from "./vally-spec.js";
@@ -123,7 +123,7 @@ async function experimentEstimate(args: string[], root: string, resolution: Vall
   let judgePasses = 0;
   let runs = 1;
   for (const entry of selected) {
-    const detail = specDetails(entry.effectiveSpec, emptyFilter());
+    const detail = specDetails(entry.effectiveSpec);
     const count = cliRuns || detail.runs;
     trials += detail.stimuli * count;
     judgePasses += detail.judgeStimuli * count;
@@ -157,14 +157,11 @@ export async function classifyVally(args: string[], mode: StudioMode, root: stri
     const plan = await experimentEstimate(args, root, resolution, mapSpec);
     if (plan) return { billable: !args.includes("--dry-run"), estimate: plan };
   }
-  const suite = flag(args, "--suite");
-  const tags = flagValues(args, "--tag");
   const selected = mode === "local" ? localComparisonArgs(args, root) : args;
-  const specs = cmd === "eval" || cmd === "grade" ? specsFor(selected, root) : { paths: [], filter: emptyFilter() };
-  if (cmd === "grade" && new Set(specs.paths).size > 1) throw new Error("Lab Studio does not run a grade selector that matches more than one spec. Run it with Vally in your own terminal.");
-  const filter = tags.length ? parseTags(tags) : specs.filter;
-  const paths = [...new Set(specs.paths)].filter((path) => existsSync(path));
-  const details = await Promise.all(paths.map(async (path) => specDetails(await loadSpec(path, selected, resolution), filter)));
+  const specs = cmd === "eval" || cmd === "grade" ? await selectSpecs(selected, root, resolution) : undefined;
+  if (cmd === "grade" && specs && specs.paths.length > 1) throw new Error("Lab Studio does not run a grade selector that matches more than one spec. Run it with Vally in your own terminal.");
+  const paths = (specs?.paths ?? []).filter((path) => existsSync(path));
+  const details = await Promise.all(paths.map(async (path) => specDetails(await loadSpec(path, selected, root, resolution, specs?.project), specs?.filter)));
   const judges = details.reduce((n, item) => n + item.judges, 0);
   const cliRuns = flag(args, "--runs");
   const cliModels = new Set((flag(args, "--model") ?? "").split(",").map((value) => value.trim()).filter(Boolean)).size;
@@ -175,7 +172,7 @@ export async function classifyVally(args: string[], mode: StudioMode, root: stri
   const modelsFor = (detail?: { models: string[] }): number => cliModels || detail?.models.length || 1;
   const stimuli = details.reduce((n, item) => n + item.stimuli, 0);
   const knownStimuli = paths.length > 0;
-  const trialStimuli = knownStimuli ? stimuli : suite ? 0 : 1;
+  const trialStimuli = knownStimuli ? stimuli : cmd === "eval" && !specValues(args).length ? 0 : 1;
   // Each spec runs its own stimuli with its own runs and models: sum them, never borrow the first spec's.
   const trials = knownStimuli ? details.reduce((n, item) => n + item.stimuli * runsFor(item) * modelsFor(item), 0) : trialStimuli * runsFor() * modelsFor();
   const evalJudgePasses = details.reduce((n, item) => n + item.judgeStimuli * runsFor(item) * modelsFor(item), 0);
@@ -221,7 +218,7 @@ function describeEstimate(estimate: VallyEstimate): string {
 }
 
 /** Every file that decides what a billable command will do: consent covers the work, not just the command text. */
-function workFiles(cmd: string, args: string[], root: string, stdinFile?: string): string[] {
+async function workFiles(cmd: string, args: string[], root: string, resolution: VallyResolution, stdinFile?: string): Promise<string[]> {
   const files = new Set<string>();
   const add = (path: string | undefined): void => { if (path && existsSync(path) && statSync(path).isFile()) files.add(path); };
   const addConfig = (dir: string): void => {
@@ -245,7 +242,7 @@ function workFiles(cmd: string, args: string[], root: string, stdinFile?: string
     }
   };
   add(join(root, ".vally.yaml"));
-  if (cmd === "eval" || cmd === "grade") specsFor(args, root).paths.forEach(addSpec);
+  if (cmd === "eval" || cmd === "grade") (await selectSpecs(args, root, resolution)).paths.forEach(addSpec);
   const plan = cmd === "experiment" && args[2] && !args[2].startsWith("-") ? canonicalPath(root, args[2]) : undefined;
   if (plan && existsSync(plan)) {
     add(plan);
@@ -646,7 +643,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     const localArgs = mode === "local" ? replaceSpecArgs(args, localComparisons) : args;
     const prepared = mode === "local" ? await prepareExperiment(await prepareSpecs(localArgs, root, confined, resolution), root, confined, resolution, comparisonMapper(root)) : args;
     if (mode === "hosted" && ["eval", "grade"].includes(cmd)) {
-      const selected = specsFor(args, runRoot).paths;
+      const selected = (await selectSpecs(args, runRoot, resolution)).paths;
       if (cmd === "eval" && !flag(args, "--suite") && !specs.length) return Promise.resolve(result(403, "Hosted mode requires a shipped spec or suite."));
       if (cmd === "grade" && !specs.length) return Promise.resolve(result(403, "Hosted mode requires a shipped static-grader spec."));
       if (selected.some((p) => !p.startsWith(runRoot + sep) || !existsSync(p))) return Promise.resolve(result(403, "Hosted mode runs only shipped static-grader specs."));
@@ -654,7 +651,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     const classification = await classifyVally(localArgs, mode, mode === "hosted" ? runRoot : root, request.stdinFile, resolution);
     if (classification.billable && mode === "hosted") return Promise.resolve(result(403, "Billable Vally commands are disabled in hosted Studio. Read the committed recording or run local Studio."));
     if (classification.billable) {
-      const key = previewKey(args, request.stdinFile, classification.estimate, workFiles(cmd, args, root, request.stdinFile));
+      const key = previewKey(args, request.stdinFile, classification.estimate, await workFiles(cmd, args, root, resolution, request.stdinFile));
       const opted = request.liveOptIn?.confirmLive === true && Number.isFinite(request.liveOptIn.maxAic) && request.liveOptIn.maxAic > 0;
       if (!opted || PREVIEWS.get(root) !== key) {
         PREVIEWS.set(root, key);

@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { EnvironmentConfig, ProjectConfig, RawEvalSchema, RawStimulus, ResolvedExperiment } from "@microsoft/vally";
+import type { EnvironmentConfig, ProjectConfig, RawEvalSchema, RawStimulus, ResolvedExperiment, SuiteFilter } from "@microsoft/vally";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -30,10 +30,10 @@ const ENV_EXECUTION = ["commands", "git", "mcpServers"];
 
 let paramsApi: typeof import("@microsoft/vally/params") | undefined;
 let configApi: typeof import("@microsoft/vally/config") | undefined;
-let experimentApi: typeof import("@microsoft/vally") | undefined;
+let vallyApi: typeof import("@microsoft/vally") | undefined;
 const params = (): typeof import("@microsoft/vally/params") => paramsApi ??= coreRequire("@microsoft/vally/params");
 const config = (): typeof import("@microsoft/vally/config") => configApi ??= coreRequire("@microsoft/vally/config");
-const experiment = (): typeof import("@microsoft/vally") => experimentApi ??= coreRequire("@microsoft/vally");
+const vally = (): typeof import("@microsoft/vally") => vallyApi ??= coreRequire("@microsoft/vally");
 
 export function canonicalPath(root: string, value: string): string {
   const target = resolve(root, value);
@@ -74,7 +74,7 @@ export function walkFiles(root: string, base: string, matches: (path: string) =>
   });
 }
 
-export function discover(root: string, dirs: string[], patterns: string[]): string[] {
+function discover(root: string, dirs: string[], patterns: string[]): string[] {
   const names = patterns.map((pattern) => picomatch(pattern, { dot: true }));
   const files = dirs.flatMap((dir) => walkFiles(root, canonicalPath(root, dir), (path) => names.some((match) => match(basename(path)))));
   return [...new Set(files)].sort();
@@ -91,9 +91,6 @@ export function expand(root: string, pattern: string): string[] {
   return walkFiles(root, base, (path) => matcher(relative(base, path).replace(/\\/g, "/")), SUITE_EXCLUDED);
 }
 
-export type TagMap = Record<string, string[]>;
-export interface TagFilter { include: TagMap; exclude: TagMap }
-export const emptyFilter = (): TagFilter => ({ include: Object.create(null), exclude: Object.create(null) });
 export interface VallyResolution {
   specs: Map<string, RawEvalSchema>;
   projects: Map<string, Promise<ProjectConfig>>;
@@ -101,16 +98,6 @@ export interface VallyResolution {
 }
 export type SpecMapper = (path: string) => string | undefined;
 export const newResolution = (): VallyResolution => ({ specs: new Map(), projects: new Map(), plans: new Map() });
-
-function tagMap(value: unknown): TagMap {
-  const out: TagMap = Object.create(null);
-  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
-  for (const [key, raw] of Object.entries(value)) {
-    const values = Array.isArray(raw) ? raw : [raw];
-    out[key] = values.filter((item): item is string => typeof item === "string");
-  }
-  return out;
-}
 
 export function flagValues(args: string[], ...names: string[]): string[] {
   const values: string[] = [];
@@ -127,48 +114,27 @@ export function flagValues(args: string[], ...names: string[]): string[] {
 export function flag(args: string[], ...names: string[]): string | undefined { return flagValues(args, ...names).at(-1); }
 export function specValues(args: string[]): string[] { return flagValues(args, "-e", "--eval-spec"); }
 
-export function parseTags(entries: string[]): TagFilter {
-  const filter = emptyFilter();
-  for (const entry of entries) {
-    const at = entry.indexOf("=");
-    if (at < 0) throw new Error(`Invalid --tag format: ${entry}. Expected key=value[,value...] or key!=value[,value...].`);
-    const negated = at > 0 && entry[at - 1] === "!";
-    const key = entry.slice(0, negated ? at - 1 : at).trim();
-    const values = entry.slice(at + 1).split(",").map((value) => value.trim()).filter(Boolean);
-    if (!key || key.endsWith("!") || !values.length) throw new Error(`Invalid --tag format: ${entry}. Expected key=value[,value...] or key!=value[,value...].`);
-    const target = negated ? filter.exclude : filter.include;
-    target[key] = [...(target[key] ?? []), ...values];
-  }
-  return filter;
-}
+export interface Selection { paths: string[]; filter: SuiteFilter; project?: ProjectConfig }
 
-export function matchesTags(evalTags: unknown, stimulusTags: unknown, filter: TagFilter): boolean {
-  const tags = { ...tagMap(evalTags), ...tagMap(stimulusTags) };
-  if (Object.entries(filter.exclude).some(([key, values]) => Object.hasOwn(tags, key) && values.some((value) => tags[key]?.includes(value)))) return false;
-  return Object.entries(filter.include).every(([key, values]) => Object.hasOwn(tags, key) && values.some((value) => tags[key]?.includes(value)));
-}
-
-export function discoverProject(root: string, project: Record<string, unknown>): string[] {
-  const paths = (project.paths ?? {}) as { evals?: string | string[]; evalFilenames?: string | string[] };
-  const dirs = Array.isArray(paths.evals) ? paths.evals : paths.evals ? [paths.evals] : ["evals"];
-  const filenames = Array.isArray(paths.evalFilenames) ? paths.evalFilenames : paths.evalFilenames ? [paths.evalFilenames] : DEFAULT_EVAL_FILENAMES;
-  return discover(root, dirs, filenames);
-}
-
-export function specsFor(args: string[], root: string): { paths: string[]; filter: TagFilter } {
+/** What a command selects, found with the functions Vally's own `eval` command calls. A suite takes its params and named environments from `project`; `-e` takes them from the config nearest each spec. */
+export async function selectSpecs(args: string[], root: string, resolution?: VallyResolution): Promise<Selection> {
+  const tags = flagValues(args, "--tag");
+  const filter = tags.length ? vally().parseSuiteFilter(tags) : vally().emptySuiteFilter();
   const explicit = specValues(args);
-  if (explicit.length) return { paths: explicit.flatMap((path) => expand(root, path)), filter: emptyFilter() };
+  if (explicit.length) return { paths: [...new Set(explicit.flatMap((path) => expand(root, path)))], filter };
   const suite = flag(args, "--suite");
-  const project = readYaml(join(root, ".vally.yaml"));
-  if (suite) {
-    const suites = (project.suites ?? {}) as Record<string, { evals?: string | string[]; filter?: unknown }>;
-    const entry = suites[suite];
-    if (!entry) return { paths: [], filter: emptyFilter() };
-    const patterns = Array.isArray(entry.evals) ? entry.evals : entry.evals ? [entry.evals] : [];
-    const paths = patterns.length ? patterns.flatMap((path) => expand(root, path)) : discoverProject(root, project);
-    return { paths, filter: { include: tagMap(entry.filter), exclude: Object.create(null) } }; // include-only, as in Vally 0.21.0; only `--tag` can exclude
-  }
-  return { paths: args[0] === "eval" ? discoverProject(root, project) : [], filter: emptyFilter() };
+  if (args[0] !== "eval" || (!suite && !tags.length)) return { paths: [], filter }; // with no selector Vally only prints how to select
+  const project = await projectConfig(root, resolution);
+  const entry = suite ? project.suites[suite] : undefined;
+  if (suite && !entry) return { paths: [], filter };
+  const patterns = entry?.evals?.length ? entry.evals : undefined;
+  const dirs = new (vally().ProjectContext)(project).resolveEvalDirs(root);
+  // Vally searches wherever a config points. Studio stays in the project, so it checks where each search starts first.
+  for (const start of patterns?.map((pattern) => resolve(project.dir, picomatch.scan(pattern.replace(/\\/g, "/")).base)) ?? dirs) canonicalPath(root, start);
+  const found = patterns
+    ? await vally().resolveSuiteEvals(patterns, project.dir)
+    : (await vally().discoverEvals(dirs, { patterns: project.paths.evalFilenames })).evals.map((item) => item.filePath);
+  return { paths: found.map((path) => canonicalPath(root, path)), filter: entry?.filter ? vally().includeOnlyFilter(vally().normalizeTags(entry.filter)) : filter, project };
 }
 
 export function getParamsFilePath(spec: string): string { return params().getParamsFilePath(spec); }
@@ -198,12 +164,13 @@ export async function projectConfig(start: string, resolution?: VallyResolution)
   return loaded;
 }
 
-export async function loadSpec(spec: string, args: string[], resolution?: VallyResolution, project?: ProjectConfig): Promise<RawEvalSchema> {
+export async function loadSpec(spec: string, args: string[], root: string, resolution?: VallyResolution, project?: ProjectConfig): Promise<RawEvalSchema> {
   const key = resolve(spec);
   if (resolution?.specs.has(key)) return resolution.specs.get(key)!;
   try {
-    const suite = project ?? await projectConfig(dirname(spec), resolution);
-    const data = (await params().loadEvalWithParams(spec, { suiteParams: suite.params, cliParams: cliParams(args) })).spec;
+    let suiteParams = (project ?? await projectConfig(dirname(spec), resolution)).params;
+    if (args[0] === "eval") suiteParams ??= (await projectConfig(root, resolution)).params;
+    const data = (await params().loadEvalWithParams(spec, { suiteParams, cliParams: cliParams(args) })).spec;
     resolution?.specs.set(key, data);
     return data;
   } catch (error) { throw new Error(`Lab Studio cannot run this spec: ${error instanceof Error ? error.message : String(error)}. Run it with Vally in your own terminal.`); }
@@ -211,8 +178,8 @@ export async function loadSpec(spec: string, args: string[], resolution?: VallyR
 
 export interface SpecDetails { judges: number; judgeStimuli: number; stimuli: number; runs: number; models: string[]; byStimulus: Map<string, number> }
 
-export function specDetails(data: RawEvalSchema, filter: TagFilter): SpecDetails {
-  const stimuli = data.stimuli.filter((item) => matchesTags(data.tags, item.tags, filter));
+export function specDetails(data: RawEvalSchema, filter: SuiteFilter = vally().emptySuiteFilter()): SpecDetails {
+  const stimuli = vally().filterStimuli(data.stimuli, data.tags, filter).matched;
   const byStimulus = new Map<string, number>();
   let judges = 0;
   for (const stimulus of stimuli) {
@@ -226,8 +193,9 @@ export function specDetails(data: RawEvalSchema, filter: TagFilter): SpecDetails
 
 function refusal(reason: string): never { throw new Error(`Lab Studio does not run ${reason}. Run it with Vally in your own terminal.`); }
 
-function checkEnvironment(value: unknown, environments: Record<string, EnvironmentConfig>, context: string): void {
-  if (value === undefined || value === null) return;
+/** Returns the environment itself, so that the copy names nothing Vally could look up in another config. */
+function checkEnvironment(value: unknown, environments: Record<string, EnvironmentConfig>, context: string): EnvironmentConfig | undefined {
+  if (value === undefined || value === null) return undefined;
   let environment: EnvironmentConfig;
   if (typeof value === "string") {
     try { environment = config().resolveEnvironment(value, environments)!; } catch (error) { refusal(`${context}: ${error instanceof Error ? error.message : String(error)}`); }
@@ -235,6 +203,7 @@ function checkEnvironment(value: unknown, environments: Record<string, Environme
   } else if (typeof value === "object" && !Array.isArray(value)) environment = value as EnvironmentConfig;
   else refusal(`${context}: invalid agent environment`);
   for (const key of ENV_EXECUTION) if (Object.hasOwn(environment, key) && (environment as Record<string, unknown>)[key] !== undefined) refusal(`${context}.${key}`);
+  return environment;
 }
 
 function checkDefaults(spec: RawEvalSchema): void {
@@ -323,11 +292,11 @@ function confineProgram(grader: { type: string; config?: Record<string, unknown>
 export function confineSpec(input: RawEvalSchema, path: string, root: string, cleanup: string[], environments: Record<string, EnvironmentConfig> = {}): RawEvalSchema {
   const spec = JSON.parse(JSON.stringify(input)) as RawEvalSchema; // not structuredClone: a YAML anchor makes two cases share one grader
   checkDefaults(spec);
-  checkEnvironment(spec.environment, environments, "agent_environment");
+  spec.environment = checkEnvironment(spec.environment, environments, "agent_environment");
   const rootFiles = spec.grading_environment?.files ?? [];
   const state: Confinement = { root, spec: path, cleanup, wrapped: new WeakMap(), rootExtra: [] };
   for (const stimulus of spec.stimuli) {
-    checkEnvironment(stimulus.environment, environments, `stimulus ${stimulus.name} agent_environment`);
+    stimulus.environment = checkEnvironment(stimulus.environment, environments, `stimulus ${stimulus.name} agent_environment`);
     for (const grader of stimulus.graders ?? []) confineProgram(grader, stimulus, rootFiles, state);
   }
   if (state.rootExtra.length) spec.grading_environment = { files: [...rootFiles, ...state.rootExtra] };
@@ -365,21 +334,18 @@ export async function prepareSpecs(args: string[], root: string, cleanup: string
   const cmd = args[0] ?? "";
   if (cmd !== "eval" && cmd !== "grade") return args;
   const explicit = specValues(args);
-  const selected = specsFor(args, root);
-  const paths = [...new Set(selected.paths)];
-  if (cmd === "grade" && paths.length > 1) refusal("a grade selector that matches more than one spec");
-  if (!paths.length) return args;
+  const selected = await selectSpecs(args, root, resolution);
+  if (cmd === "grade" && selected.paths.length > 1) refusal("a grade selector that matches more than one spec");
   const suite = flag(args, "--suite");
-  const suiteTag = `studio-suite-${randomUUID()}`; // no learner tag can match it
   const replacements = new Map<string, string>();
-  for (const path of paths) {
-    const spec = await loadSpec(path, args, resolution);
-    const project = await projectConfig(dirname(path), resolution);
-    const confined = confineSpec(spec, path, root, cleanup, project.environments);
-    // Copies are handed over one by one, so the suite's filter has to travel with them. One tag of our own does that; `--tag` would split a value that holds a comma.
-    if (suite) for (const item of confined.stimuli) if (matchesTags(confined.tags, item.tags, selected.filter)) item.tags = { ...item.tags, [suiteTag]: "yes" };
-    replacements.set(path, copySpec(confined, path, cleanup));
+  for (const path of selected.paths) {
+    const spec = await loadSpec(path, args, root, resolution, selected.project);
+    const project = selected.project ?? await projectConfig(dirname(path), resolution);
+    // A suite's copy holds only the cases the suite selects, so the filter does not have to travel with it.
+    const stimuli = suite ? vally().filterStimuli(spec.stimuli, spec.tags, selected.filter).matched : spec.stimuli;
+    if (stimuli.length) replacements.set(path, copySpec(confineSpec({ ...spec, stimuli }, path, root, cleanup, project.environments), path, cleanup));
   }
+  if (!replacements.size) return args;
   if (explicit.length) {
     const out: string[] = [];
     const seen = new Set<string>();
@@ -409,9 +375,8 @@ export async function prepareSpecs(args: string[], root: string, cleanup: string
       if (token === "--suite") out.splice(index, 2);
       else if (token.startsWith("--suite=")) out.splice(index, 1);
     }
-    out.push("--tag", `${suiteTag}=yes`);
   }
-  for (const path of paths) out.push("-e", replacements.get(path)!);
+  for (const copy of replacements.values()) out.push("-e", copy);
   return out;
 }
 
@@ -467,7 +432,7 @@ export async function resolvePlan(path: string, args: string[], root: string, re
         const mapped = matches.map((match) => mapping.mapped.get(match) ?? match);
         return mapped.map((match) => relative(dirname(path), match).replace(/\\/g, "/"));
       }) : flagValues(args, "--eval-filter");
-      return await experiment().resolveExperiment(input, { environments: project.environments, suiteParams, cliParams: cliParams(args), evalFilters: filters });
+      return await vally().resolveExperiment(input, { environments: project.environments, suiteParams, cliParams: cliParams(args), evalFilters: filters });
     } catch (error) { throw new Error(`Lab Studio cannot run this experiment: ${error instanceof Error ? error.message : String(error)}. Run it with Vally in your own terminal.`); }
     finally { if (temporary && existsSync(temporary)) rmSync(temporary, { force: true }); }
   })();

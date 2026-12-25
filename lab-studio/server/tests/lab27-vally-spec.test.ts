@@ -1,10 +1,11 @@
-import { existsSync, readFileSync, symlinkSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetSandbox, SANDBOX_DIR, writeWorkspaceFile } from "../src/sandbox.js";
 import { classifyVally, runVallyCommand } from "../src/vally-runner.js";
-import { canonicalPath, matchesTags, specsFor } from "../src/vally-spec.js";
+import { canonicalPath, cliRoot, selectSpecs } from "../src/vally-spec.js";
 
 const spec = "evals/hermetic/probe/eval.yaml";
 const proof = join(SANDBOX_DIR, "learner-write.txt");
@@ -137,40 +138,75 @@ describe("local Vally spec confinement", () => {
     expect(canonicalPath(SANDBOX_DIR, file.replace(/\\/g, "/"))).toBe(file);
   });
 
-  it("selects a suite whose evals key is Vally's scalar form", () => {
+  it("selects a suite whose evals key is Vally's scalar form", async () => {
     writeWorkspaceFile(".vally.yaml", "suites:\n  one:\n    evals: evals/one.yaml\n");
     writeWorkspaceFile("evals/one.yaml", "name: one\nstimuli:\n  - name: case\n    prompt: hi\n");
-    expect(specsFor(["eval", "--suite", "one"], SANDBOX_DIR).paths).toEqual([join(SANDBOX_DIR, "evals/one.yaml")]);
+    expect((await selectSpecs(["eval", "--suite", "one"], SANDBOX_DIR)).paths).toEqual([join(SANDBOX_DIR, "evals/one.yaml")]);
   });
 
-  it("runs exactly the cases a suite selects, whatever commas and tags the cases carry", async () => {
-    writeWorkspaceFile(".vally.yaml", 'suites:\n  release:\n    evals: [evals/one.yaml]\n    filter:\n      group: ["core,extended", smoke]\n');
-    const item = (name: string, group: string): string => `  - name: ${name}\n    prompt: hi\n    tags: { group: "${group}" }\n`;
-    writeWorkspaceFile("evals/one.yaml", `name: one\nstimuli:\n${item("compound", "core,extended")}${item("plain", "smoke")}${item("other", "extended").replace("tags: {", 'tags: { studio-suite: "yes",')}`);
-    const args = ["eval", "--suite", "release", "--executor", "mock", "--workers", "1"];
-    expect((await classifyVally(args, "local", SANDBOX_DIR)).estimate.trials).toBe(2);
+  const item = (name: string, tags?: object, extra: object = {}): object => ({ name, prompt: "hi", tags, ...extra });
+  const one = (...stimuli: object[]): object => ({ name: "one", stimuli });
+  const suite = (evals: string[], filter: object, more: object = {}): object => ({ suites: { s: { evals, filter } }, ...more });
+  const staged = (file: string): object => ({ environments: { base: { files: [{ src: `../${file}`, dest: file }] } } });
+  const suites: [string, Record<string, object | string>, string[]][] = [
+    ["a tag value with a comma, and a case tagged studio-suite", {
+      ".vally.yaml": suite(["evals/one.yaml"], { group: ["core,extended", "smoke"] }),
+      "evals/one.yaml": one(item("compound", { group: "core,extended" }), item("plain", { group: "smoke" }), item("other", { group: "extended", "studio-suite": "yes" })),
+    }, ["compound", "plain"]],
+    ["an include/exclude object, which 0.21.0 does not read as one", {
+      ".vally.yaml": suite(["evals/one.yaml"], { include: { group: "release" }, exclude: { lane: "slow" } }),
+      "evals/one.yaml": one(item("fast", { group: "release", lane: "fast" })),
+    }, []],
+    ["a folder in evals", { ".vally.yaml": suite(["evals"], { group: "release" }), "evals/eval.yaml": one(item("fast", { group: "release" })) }, []],
+    ["a parameter that a nested .vally.yaml also sets", {
+      ".vally.yaml": suite(["evals/one.yaml"], { kind: "release" }, { params: { KIND: "release" } }),
+      "evals/.vally.yaml": { params: { KIND: "draft" } },
+      "evals/one.yaml": one(item("chosen", { kind: "${KIND}" }), item("other", { kind: "draft" })),
+    }, ["chosen"]],
+    ["an environment that a nested .vally.yaml also names", {
+      ".vally.yaml": suite(["evals/one.yaml"], { group: "release" }, staged("root.txt")),
+      "evals/.vally.yaml": staged("nested.txt"),
+      "root.txt": "root", "nested.txt": "nested",
+      "evals/one.yaml": { ...one(item("chosen", { group: "release" }, { graders: [{ type: "file-exists", name: "root", config: { path: "root.txt" } }] })), agent_environment: "base" },
+    }, ["chosen"]],
+    ["a case outside the suite that Studio would refuse", {
+      ".vally.yaml": suite(["evals/one.yaml"], { group: "release" }),
+      "evals/one.yaml": one(item("chosen", { group: "release" }), item("other", { group: "draft" }, { graders: [{ type: "run-command", name: "no", config: { command: "exit 0" } }] })),
+    }, ["chosen"]],
+  ];
+  it.each(suites)("runs what Vally runs for a suite: %s", async (_name, files, expected) => {
+    for (const [path, content] of Object.entries(files)) writeWorkspaceFile(path, typeof content === "string" ? content : JSON.stringify(content));
+    const trials = (folder: string): string[] => (existsSync(folder) ? readdirSync(folder, { recursive: true }) : []).map(String).filter((path) => /[\\/]results\.jsonl$/.test(path))
+      .flatMap((path) => readFileSync(join(folder, path), "utf8").split("\n").filter(Boolean)).map((line) => JSON.parse(line) as { type: string; stimulus: string })
+      .filter((row) => row.type === "trial-result").map((row) => row.stimulus).sort();
+    const args = ["eval", "--suite", "s", "--executor", "mock", "--workers", "1", "--require-pass"];
+    const native = await new Promise<number>((done) => {
+      execFile(process.execPath, [join(cliRoot, "dist/index.js"), ...args, "--output-dir", join(SANDBOX_DIR, "native")],
+        { cwd: SANDBOX_DIR, env: { ...process.env, VALLY_TELEMETRY_OPTOUT: "1" } }, (error) => done(error ? Number(error.code) : 0));
+    });
+    expect(trials(join(SANDBOX_DIR, "native"))).toEqual(expected);
+    expect((await classifyVally(args, "local", SANDBOX_DIR)).estimate.trials).toBe(expected.length);
     const run = await runVallyCommand({ args, mode: "local", root: SANDBOX_DIR });
-    expect(run.exitCode, run.blocks.map((block) => block.text).join("\n")).toBe(0);
-    const ran = readFileSync(join(SANDBOX_DIR, "vally-results/results.jsonl"), "utf8").trim().split("\n")
-      .map((line) => JSON.parse(line) as { type: string; stimulus: string }).filter((row) => row.type === "trial-result").map((row) => row.stimulus);
-    expect(ran.sort()).toEqual(["compound", "plain"]);
+    expect(run.exitCode, run.blocks.map((block) => block.text).join("\n")).toBe(native);
+    expect(trials(join(SANDBOX_DIR, "vally-results"))).toEqual(expected);
   }, 120_000);
 
   it.each([
-    { group: "release" }, { group: ["core,extended", "smoke"] }, { group: "release", lane: "fast" }, { group: [] }, {},
-    { include: { group: "release" } }, { include: { group: "release" }, exclude: { lane: "slow" } }, { exclude: { lane: "slow" } },
-  ])("selects the same cases as Vally's own suite filter: %j", (filter) => {
-    const core = createRequire(require.resolve("@microsoft/vally-cli/package.json"));
-    const { filterStimuli, normalizeTags } = core("@microsoft/vally") as typeof import("@microsoft/vally");
-    const evalTags = { lane: "fast" };
-    const stimuli = [{ group: "release" }, { group: "release", lane: "slow" }, { group: ["smoke", "other"] }, { group: "core,extended" }, { group: "extended" }, { include: "group" }, undefined]
-      .map((tags, index) => ({ name: `case-${index}`, prompt: "hi", tags }));
-    writeWorkspaceFile(".vally.yaml", JSON.stringify({ suites: { one: { evals: ["evals/one.yaml"], filter } } }));
-    const selected = specsFor(["eval", "--suite", "one"], SANDBOX_DIR).filter;
-    // vally-cli 0.21.0 reads a suite's filter as include-only: includeOnlyFilter(normalizeTags(suite.filter))
-    const native = filterStimuli(stimuli as Parameters<typeof filterStimuli>[0], evalTags, { include: normalizeTags(filter as Parameters<typeof normalizeTags>[0]), exclude: {} });
-    expect(stimuli.filter((item) => matchesTags(evalTags, item.tags, selected)).map((item) => item.name)).toEqual(native.matched.map((item) => item.name));
+    ["a suite", { suites: { s: { evals: ["../**/none.yaml"] } } }, ["--suite", "s"]],
+    ["project discovery", { paths: { evals: [".."] } }, ["--tag", "group=release"]],
+  ])("refuses to search outside the project for %s", async (_name, config, selector) => {
+    writeWorkspaceFile(".vally.yaml", JSON.stringify(config));
+    await expect(selectSpecs(["eval", ...selector], SANDBOX_DIR)).rejects.toThrow("Path escapes the sandbox");
   });
+
+  it("leaves a command without a selector to Vally, which runs nothing", async () => {
+    writeWorkspaceFile("evals/eval.yaml", JSON.stringify(one(item("found"))));
+    const args = ["eval", "--executor", "mock"];
+    expect((await classifyVally(args, "local", SANDBOX_DIR)).estimate.trials).toBe(0);
+    const run = await runVallyCommand({ args, mode: "local", root: SANDBOX_DIR });
+    expect(run).toMatchObject({ exitCode: 1, started: true });
+    expect(run.blocks.map((block) => block.text).join("\n")).toContain("Provide --eval-spec");
+  }, 60_000);
 
   it("sums Vally's effective experiment plans for mixed runs and a matrix", async () => {
     const plan = "evals/experiments/matrix.yaml";
