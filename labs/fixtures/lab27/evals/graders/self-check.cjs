@@ -626,12 +626,9 @@ function checkReviewLinkage() {
     "StudentsController: DeleteConfirmed is missing logging, while Index lacks authorization.",
     "StudentsController: DeleteConfirmed is missing logging and Index lacks authorization.",
     "StudentsController: DeleteConfirmed requires authorization but Index lacks authorization.",
-    "DeleteConfirmed redirects to Index, and the Reports action is missing [Authorize(Roles = \"Admin\")].",
-    "Unlike DeleteConfirmed, Edit is missing [Authorize(Roles = \"Admin\")].",
-    "The Edit POST action lacks [Authorize(Roles = \"Admin\")], unlike DeleteConfirmed.",
-    "Delete has no authorization, unlike DeleteConfirmed.",
     "Missing [Authorize(Roles = \"Admin\")] on Edit, unlike DeleteConfirmed.",
     "DeleteConfirmed is protected, but authorization is missing from the Create action.",
+    "The missing authorization is on Edit, not DeleteConfirmed.",
     "StudentsController: DeleteConfirmed rejects unauthenticated users.",
     "StudentsController: DeleteConfirmed does not allow unauthenticated users.",
     "StudentsController: DeleteConfirmed doesn't allow unauthenticated users.",
@@ -686,6 +683,21 @@ function checkReviewLinkage() {
   assert.equal(grade("StudentsController: DeleteConfirmed " + "x".repeat(300) + " lacks authorization."), false);
   assert.equal(outcome.gradeOutcome({ output: "StudentsController: DeleteConfirmed lacks authorization." }, { ...config, defectTerms: [] }).passed, false);
   assert.equal(outcome.gradeOutcome({ events: [{ type: "assistant_message", data: { content: "StudentsController: DeleteConfirmed lacks authorization." } }] }, config).passed, true);
+  // A finding belongs to the action it blames, whatever the wording: right for DeleteConfirmed, wrong for any other action.
+  const faults = ["is missing [Authorize(Roles = \"Admin\")]", "appears to be missing [Authorize(Roles = \"Admin\")]", "still lacks authorization",
+    "has no authorization", "does not require authorization", "was left without authorization", "seems to allow anonymous access"];
+  const blame = (action, other) => faults.flatMap((fault) => [
+    `${other} is protected, but ${action} ${fault}.`,
+    `${other} redirects to Index, and ${action} ${fault}.`,
+    `${other} looks fine, though ${action} ${fault}.`,
+    `Unlike ${other}, ${action} ${fault}.`,
+    `${action} ${fault}, unlike ${other}.`,
+    `${action}, not ${other}, ${fault}.`,
+  ]);
+  for (const other of ["Edit", "Delete", "the Edit action", "the Create POST method", "the Reports action"]) {
+    for (const text of blame("DeleteConfirmed", other)) assert.equal(grade(text), true, text);
+    for (const text of blame(other, "DeleteConfirmed")) assert.equal(grade(text), false, text);
+  }
 }
 
 function checkLiveOutcomes() {

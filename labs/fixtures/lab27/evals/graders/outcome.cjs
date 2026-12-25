@@ -116,6 +116,8 @@ function checkReview(parts, cfg) {
     const clauses = text.replace(/[`*_[\]()]/g, "").split(/(?:[.!?;]\s+|\n|,?\s+(?:while|whereas)\s+|,?\s+(?:but|and)\s+(?=[A-Z][A-Za-z0-9]*\s))/);
     const hit = clauses.some(function (clause) {
       return indexesOf(clause, cfg.method).some(function (at) {
+        // "unlike DeleteConfirmed" and "not DeleteConfirmed" name the method only to rule it out.
+        if (/\b(?:unlike|not|rather than|instead of)\s+(?:the\s+)?$/i.test(clause.slice(0, at))) return false;
         const near = clause.slice(Math.max(0, at - windowSize), at + cfg.method.length + windowSize);
         return Array.from(near.matchAll(defect)).some(function (m) {
           const before = near.slice(0, m.index);
@@ -131,16 +133,18 @@ function checkReview(parts, cfg) {
 }
 
 /**
- * The action that the words right beside a defect phrase name: "Edit is missing ...", "missing ... on Edit".
- * When they name none, it is the method itself. POST Delete is the method too: DeleteConfirmed answers it.
+ * The action that a defect phrase is about, when the words beside it name one: "the Edit action appears to be missing ...",
+ * "missing ... on Edit". Otherwise it is the method itself. POST Delete is the method too: DeleteConfirmed answers it.
  */
 function actionBeside(before, after, method) {
   const own = escapeRegex(method);
-  const noun = "(?:\\s+(?:action|method|endpoint|handler))";
-  const action = "(?:\\b(" + own + "|Index|Details|Create|Edit|(?<!POST\\s)Delete(?!\\s+POST|" + noun + "?\\s+" + own + "))\\b" +
-    "|\\b[Tt]he\\s+((?!Http|Delete)[A-Z][a-z]\\w*)(?=" + noun + "\\b))(?:\\s+(?:GET|POST))?" + noun + "?";
-  const subject = new RegExp("(?<!/|\\b(?:to|of|in|on|for|from|by|with)\\s)" + action + "(?:\\s+(?:is|has|also|still|currently))*\\s*$");
-  const object = new RegExp("^(?:\\s*=\\s*\"[^\"]*\")?(?:\\s+(?:check|attribute)s?)?\\s+(?:on|in|for|from)\\s+(?:the\\s+)?" + action);
+  const noun = "\\s+(?:action|method|endpoint|handler)\\b";
+  const action = "(?:\\b(" + own + "|Index|Details|Create|Edit|(?<!POST\\s)Delete(?!\\s+POST|(?:" + noun + ")?\\s+" + own + "))\\b" +
+    "|\\b[Tt]he\\s+((?!Http|Delete)[A-Z][a-z]\\w*)(?=" + noun + "))(?:\\s+(?:GET|POST))?";
+  // Plain words may stand between an action and its defect, but no joining word or preposition.
+  const words = "(?:\\s+(?!(?:but|yet|and|or|so|which|that|then|while|with|without|in|on|for|from|at|by|of|as)\\b)[a-z]+){0,6}";
+  const subject = new RegExp("(?<!/|\\b(?:to|of|in|on|for|from|by|with|as|when|after|before|not|[Uu]nlike)\\s(?:the\\s)?)" + action + words + "\\s*$");
+  const object = new RegExp("^(?:\\s*=\\s*\"[^\"]*\")?(?:\\s+(?:checks?|attributes?|is|entirely)){0,2}\\s+(?:on|in|for|from)\\s+(?:the\\s+)?" + action);
   const named = before.match(subject) || after.match(object);
   return named ? named[1] || named[2] : method;
 }
