@@ -1286,6 +1286,7 @@ generalize a pinned CLI behavior to a newer release without rechecking it.
    parentheses run the gate in a subshell, so `exit` ends the gate, not your terminal. Run
    `echo $?` next: it prints `1`, because these shipped mock positives are deliberately red
    until your own mock responses make them pass. In CI, the same block is the step's script.
+   A suite that matches no case also exits 1, so gate on lint alone until your first case is `p0`.
    Keep the cost gate separate: mock runs do not record usage and price as `UNKNOWN`,
    even when their grader verdicts pass.
 
