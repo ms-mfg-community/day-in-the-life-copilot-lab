@@ -84,6 +84,9 @@ describe('workflows: weekly-content-audit dry-run plan shape', () => {
     expect(body).toContain('docs/_meta/audit-report.template.md');
     // Output it must produce.
     expect(body).toContain('docs/_meta/audit-report.md');
+    expect(body).toContain('verified model-catalogue updates');
+    expect(body).toContain('Retired model ids must not remain in selectable tier arrays.');
+    expect(body).toContain('retired_models');
     // Branch convention from the plan.
     expect(body).toMatch(/automation\/weekly-audit-YYYY-MM-DD/);
     // The nine required checks.
