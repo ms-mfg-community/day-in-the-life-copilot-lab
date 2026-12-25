@@ -92,3 +92,33 @@ _No findings._
 - branch: `implement-report-98`
 - registry_schema_version: `1`
 - workflow: `.github/workflows/weekly-content-audit.md`
+
+### #97 integration decisions
+
+- **Ported:** `.github/workflows/weekly-content-audit.md` and its compiled
+  `.lock.yml`, plus `tests/workflows/weekly-audit-dry-run.test.ts`. The #97
+  audit actually applied source-verified registry/guide model updates, so its
+  contract must describe that upkeep rather than claim it is report-only.
+- **Ported:** `tests/docs/token-guide-covers-all-models.test.ts`,
+  `tests/lab-structure/lab13-contract.test.ts`,
+  `tests/lab-structure/lab27-contract.test.ts` and
+  `tests/prompts/github-config-hygiene.test.ts`. Retired ids are separate
+  from selectable tiers; live Lab 13/27 examples are guarded, and workflow
+  comments are distinguished from model fields.
+- **Ported:** `lab-studio/server/tests/lab27-step.test.ts`'s updated card
+  hashes and a guard for the real fixture; the `gpt-6-luna` source change
+  was intentional, not fixture drift. The registry and guide also retain
+  #97's retired compatibility rationale, `gpt-6.2-sol` and historical
+  retirement rows, while preserving #99's `gpt-6-sol` and `gpt-5.6-luna`.
+- **Already present, not re-applied:** the shared Lab 24 fixtures, simulator,
+  tests and diagrams; the Lab 13/27 live successors; and the correct Vally
+  capitalization in #99.
+- **Not copied wholesale:** #97's `docs/_meta/audit-report.md` describes a
+  different weekly-audit baseline and suggestions. This report remains the
+  #98 implementation report; the applicable #97 reviewed corrections are
+  incorporated above.
+- **Not ported:** #97's older versions of `docs/workshop/presenter-script.md`,
+  `labs/lab-copilot-cli-extensions.md`, `workshop/slides/30-module-3.md`,
+  `workshop/slides/60-module-6.md` and
+  `workshop/speaker-scripts/module-06-a2a-tmux.md`. Those improvements were
+  already present only in #99 and are preserved here.
