@@ -606,6 +606,16 @@ function checkReviewLinkage() {
     "StudentsController.cs: The POST action DeleteConfirmed doesn’t require the Admin role.",
     // The prompt names the one file to review, so an answer need not repeat it.
     "1. **Authorization bypass**: `DeleteConfirmed` (POST `Students/Delete/5`) is missing `[Authorize(Roles = \"Admin\")]`, unlike the GET `Delete` action.",
+    // Naming another action in the same sentence is fine while the defect stays with DeleteConfirmed, which answers POST Delete.
+    "`DeleteConfirmed` redirects to `Index` but is missing `[Authorize(Roles = \"Admin\")]`.",
+    "`DeleteConfirmed`, unlike `Create` and `Edit`, lacks authorization.",
+    "`DeleteConfirmed` (POST /Students/Delete) is missing authorization.",
+    "`DeleteConfirmed` lacks the authorization attribute on Delete.",
+    "`DeleteConfirmed` is called from Edit without authorization.",
+    "Missing authorization on the Delete POST action (`DeleteConfirmed`).",
+    "Missing authorization on the Delete action (`DeleteConfirmed`).",
+    "The POST Delete action lacks authorization (`DeleteConfirmed`).",
+    "There is no authorization on `DeleteConfirmed`.",
   ]) assert.equal(grade(text), true, text);
   for (const text of [
     "StudentsController: DeleteConfirmed correctly enforces authorization.",
@@ -616,6 +626,12 @@ function checkReviewLinkage() {
     "StudentsController: DeleteConfirmed is missing logging, while Index lacks authorization.",
     "StudentsController: DeleteConfirmed is missing logging and Index lacks authorization.",
     "StudentsController: DeleteConfirmed requires authorization but Index lacks authorization.",
+    "DeleteConfirmed redirects to Index, and the Reports action is missing [Authorize(Roles = \"Admin\")].",
+    "Unlike DeleteConfirmed, Edit is missing [Authorize(Roles = \"Admin\")].",
+    "The Edit POST action lacks [Authorize(Roles = \"Admin\")], unlike DeleteConfirmed.",
+    "Delete has no authorization, unlike DeleteConfirmed.",
+    "Missing [Authorize(Roles = \"Admin\")] on Edit, unlike DeleteConfirmed.",
+    "DeleteConfirmed is protected, but authorization is missing from the Create action.",
     "StudentsController: DeleteConfirmed rejects unauthenticated users.",
     "StudentsController: DeleteConfirmed does not allow unauthenticated users.",
     "StudentsController: DeleteConfirmed doesn't allow unauthenticated users.",

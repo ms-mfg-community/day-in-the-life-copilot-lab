@@ -21,9 +21,10 @@
  *
  *   review       { check, file, method, defectTerms, window }
  *                The answer links the method to an explicit authorization defect
- *                in the same clause, within `window` characters. It need not repeat
- *                `file`, the one file the prompt names, but an answer that names only
- *                other controllers fails. This conservative lexical check is not a judge.
+ *                in the same clause, within `window` characters. A defect pinned on
+ *                another action does not count. It need not repeat `file`, the one file
+ *                the prompt names, but an answer that names only other controllers
+ *                fails. This conservative lexical check is not a judge.
  *   xunit-tests  { check, method, repository }
  *                A fenced code block holds [Fact], a Moq mock of the repository
  *                interface, and test methods named MethodName_Condition_ExpectedResult,
@@ -116,7 +117,10 @@ function checkReview(parts, cfg) {
     const hit = clauses.some(function (clause) {
       return indexesOf(clause, cfg.method).some(function (at) {
         const near = clause.slice(Math.max(0, at - windowSize), at + cfg.method.length + windowSize);
-        return Array.from(near.matchAll(defect)).some(function (m) { return !isDenied(near.slice(0, m.index), m[0]); });
+        return Array.from(near.matchAll(defect)).some(function (m) {
+          const before = near.slice(0, m.index);
+          return !isDenied(before, m[0]) && actionBeside(before, near.slice(m.index + m[0].length), cfg.method) === cfg.method;
+        });
       });
     });
     if (hit) return { passed: true, why: "the " + parts[i].source + " names " + cfg.method + " with the defect" };
@@ -124,6 +128,21 @@ function checkReview(parts, cfg) {
   const all = parts.map(function (p) { return p.text; }).join("\n");
   if (all.indexOf(cfg.method) === -1) return { passed: false, why: "the answer never names " + cfg.method };
   return { passed: false, why: "no answer about " + cfg.file + " names " + cfg.method + " together with the defect (" + terms.join(", ") + ")" };
+}
+
+/**
+ * The action that the words right beside a defect phrase name: "Edit is missing ...", "missing ... on Edit".
+ * When they name none, it is the method itself. POST Delete is the method too: DeleteConfirmed answers it.
+ */
+function actionBeside(before, after, method) {
+  const own = escapeRegex(method);
+  const noun = "(?:\\s+(?:action|method|endpoint|handler))";
+  const action = "(?:\\b(" + own + "|Index|Details|Create|Edit|(?<!POST\\s)Delete(?!\\s+POST|" + noun + "?\\s+" + own + "))\\b" +
+    "|\\b[Tt]he\\s+((?!Http|Delete)[A-Z][a-z]\\w*)(?=" + noun + "\\b))(?:\\s+(?:GET|POST))?" + noun + "?";
+  const subject = new RegExp("(?<!/|\\b(?:to|of|in|on|for|from|by|with)\\s)" + action + "(?:\\s+(?:is|has|also|still|currently))*\\s*$");
+  const object = new RegExp("^(?:\\s*=\\s*\"[^\"]*\")?(?:\\s+(?:check|attribute)s?)?\\s+(?:on|in|for|from)\\s+(?:the\\s+)?" + action);
+  const named = before.match(subject) || after.match(object);
+  return named ? named[1] || named[2] : method;
 }
 
 /** True when preceding words turn a defect phrase into its opposite: "no missing ...", "cannot be reached without ...". */
