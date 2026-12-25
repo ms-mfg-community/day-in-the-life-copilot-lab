@@ -143,6 +143,19 @@ describe("local Vally spec confinement", () => {
     expect(specsFor(["eval", "--suite", "one"], SANDBOX_DIR).paths).toEqual([join(SANDBOX_DIR, "evals/one.yaml")]);
   });
 
+  it("runs every case a suite selects, even when a tag value holds a comma", async () => {
+    writeWorkspaceFile(".vally.yaml", 'suites:\n  release:\n    evals: [evals/one.yaml]\n    filter:\n      group: ["core,extended", smoke]\n');
+    const item = (name: string, group: string): string => `  - name: ${name}\n    prompt: hi\n    tags: { group: "${group}" }\n`;
+    writeWorkspaceFile("evals/one.yaml", `name: one\nstimuli:\n${item("compound", "core,extended")}${item("plain", "smoke")}${item("other", "extended")}`);
+    const args = ["eval", "--suite", "release", "--executor", "mock", "--workers", "1"];
+    expect((await classifyVally(args, "local", SANDBOX_DIR)).estimate.trials).toBe(2);
+    const run = await runVallyCommand({ args, mode: "local", root: SANDBOX_DIR });
+    expect(run.exitCode, run.blocks.map((block) => block.text).join("\n")).toBe(0);
+    const ran = readFileSync(join(SANDBOX_DIR, "vally-results/results.jsonl"), "utf8").trim().split("\n")
+      .map((line) => JSON.parse(line) as { type: string; stimulus: string }).filter((row) => row.type === "trial-result").map((row) => row.stimulus);
+    expect(ran.sort()).toEqual(["compound", "plain"]);
+  }, 120_000);
+
   it("sums Vally's effective experiment plans for mixed runs and a matrix", async () => {
     const plan = "evals/experiments/matrix.yaml";
     writeWorkspaceFile(plan, `name: matrix

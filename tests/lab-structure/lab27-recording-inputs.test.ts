@@ -441,6 +441,8 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
     expect(scrubString(posixPaths[1], ctx)).toBe('<redacted-path>');
     expect(scrubString('file:///srv/private-checkout/a.cs', ctx)).toBe('file://<redacted-path>');
     expect(scrubString('cat /var/folders/ab/T/x.txt, then stop.', ctx)).toBe('cat <redacted-path>, then stop.');
+    // A query value can hold a real host path, so it goes too: for this tool a damaged link is better than a leak.
+    expect(scrubString('https://example.com/open?file=/usr/share/doc', ctx)).toBe('https://example.com/open?file=<redacted-path>');
   });
 
   it('maps configured POSIX roots to their placeholders and redacts siblings outside those roots', () => {
