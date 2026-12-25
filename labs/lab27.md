@@ -1309,6 +1309,21 @@ if ($LASTEXITCODE -eq 0) { vally eval --suite pr-gate --executor mock --require-
 PowerShell prints the gate's exit code instead of calling `exit`, which would close an
 interactive window. In a CI script, end with `exit $LASTEXITCODE` so the job fails with the gate.
 
+**Turn a case green with a saved answer.** Save the answer you expect in a JSON file with an
+`output` string, plus an `events` array if a grader reads tool calls. Stage it in that case under
+the case's own name:
+
+```yaml
+    agent_environment:
+      files:
+        - src: "../../answers/my-case.json"
+          dest: ".mock-executor/my-case.json"
+```
+
+`src` is relative to the `eval.yaml`, and `my-case` is the stimulus's `name`. The mock replays the
+file, so the case passes only if your graders accept that answer. Save a wrong answer once as well
+and check that they reject it.
+
 For a **separate** budget check, use `eval-cost.cjs --max-aic` on separately collected
 live run evidence that actually contains token usage; do not point it at the new mock
 output. The committed recording is a runnable example (its ceiling comes from provenance):
