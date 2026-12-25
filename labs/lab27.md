@@ -952,7 +952,7 @@ with empty output, and an empty negative trajectory (all `passed: false`, `score
 The recorded workspace paths are placeholders, so `--workspace .` is needed: it gives
 file-based graders a real directory to inspect. The frozen verdicts were produced with
 the original outcome grader at the commit in `provenance.json`; the current grader
-uses a stricter review check, so its verdicts can differ. This re-grade does not rerun
+uses a stricter review check, but all 70 frozen verdicts still match. This re-grade does not rerun
 an agent or produce new model evidence. The loop below prints 70 JSONL verdicts and exits 0 without
 `--require-pass` because some valid verdicts fail. The original synthetic Demo B
 remains the three-pass, `--require-pass` demonstration.

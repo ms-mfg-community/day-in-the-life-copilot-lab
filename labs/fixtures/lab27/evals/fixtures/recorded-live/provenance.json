@@ -1,9 +1,13 @@
 {
   "recordedAt": "2026-12-17T21:04:26.4347446Z",
   "recordingInputsCommit": "72909af9272328a772ca7f40e1200ad43f74464a",
-  "recordingInputsNote": "Historical inputs are at recordingInputsCommit. The frozen verdicts and aggregates below were produced by outcome grader v1, not the current v2; they have not been regraded. Retrieve the historical outcome.cjs from that commit when reproducing those verdicts. Other recorded inputs remain frozen: git diff 72909af -- labs/fixtures/lab27/evals/comparisons labs/fixtures/lab27/evals/experiments labs/fixtures/lab27/evals/llm-judge labs/fixtures/lab27/evals/fixtures/StudentsController.seeded.cs labs/fixtures/lab27/evals/fixtures/agent-stubs labs/fixtures/lab27/evals/graders/tool-calls-issued.cjs labs/fixtures/lab27/evals/graders/lib.cjs must stay empty.",
+  "recordingInputsNote": "Outcome grader v1 produced the frozen verdicts and aggregates below; it can be read at recordingInputsCommit. The current outcome grader v2 was run on all 70 recorded trajectories and changed no verdict; tests/lab-structure/lab27-recording-inputs.test.ts repeats that check. The other listed recording inputs are unchanged since that commit: git diff 72909af -- labs/fixtures/lab27/evals/comparisons labs/fixtures/lab27/evals/experiments labs/fixtures/lab27/evals/llm-judge labs/fixtures/lab27/evals/fixtures/StudentsController.seeded.cs labs/fixtures/lab27/evals/fixtures/agent-stubs labs/fixtures/lab27/evals/graders/tool-calls-issued.cjs labs/fixtures/lab27/evals/graders/lib.cjs must stay empty.",
   "historicalOutcomeGraderVersion": "1",
   "currentOutcomeGraderVersion": "2",
+  "currentGraderRegrade": {
+    "trajectories": 70,
+    "changedVerdicts": 0
+  },
   "vallyCliVersion": "0.21.0",
   "copilotSdkVersion": "1.0.34",
   "bundledCopilotRuntimeVersion": "1.0.112",

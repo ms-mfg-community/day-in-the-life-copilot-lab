@@ -97,18 +97,17 @@ function indexesOf(text, needle) {
 function checkReview(parts, cfg) {
   const terms = (cfg.defectTerms || []).map(function (t) { return String(t).toLowerCase(); }).filter(Boolean);
   const windowSize = Number(cfg.window) > 0 ? Number(cfg.window) : 600;
-  const termPattern = terms.map(escapeRegex).join("|");
-  if (!termPattern) return { passed: false, why: "no defect terms configured" };
+  if (terms.length === 0) return { passed: false, why: "no defect terms configured" };
+  const term = "(?:" + terms.map(escapeRegex).join("|") + ")\\w*\\b";
+  const filler = "(?:(?:the|any|proper|an?|enforced|explicit)\\s+)*";
+  // "No authorization issues" is a clean finding, not "no authorization".
+  const harmless = "(?!\\s+(?:issues?|problems?|concerns?|defects?|vulnerabilit(?:y|ies)|bypass|changes?|gaps?|flaws?|weakness(?:es)?|errors?|findings?|risks?|holes?|fix(?:es)?|violations?|bugs?|(?:is|are)\\s+(?:missing|absent|lacking))\\b)";
   // ghcp-was-here: lexical clauses can miss paraphrases or associate an unrelated file; use a calibrated semantic judge.
   const defect = new RegExp(
-    "\\b(?:missing|lacks?|without|no|absent|inadequate|insufficient)\\s+(?:(?:the|any|proper|an?|enforced)\\s+)*(?:" + termPattern + ")" +
-    "|\\b(?:" + termPattern + ")\\w*\\s+(?:is\\s+)?(?:missing|absent|bypass(?:ed)?|not\\s+(?:enforced|required|checked))" +
-    "|\\b(?:does\\s+not|doesn't|fails?\\s+to)\\s+(?:require|enforce|check)\\s+(?:(?:the|any|proper)\\s+)*(?:" + termPattern + ")",
-    "i",
-  );
-  const noProblem = new RegExp("\\b(?:no|lacks?)\\s+(?:any\\s+)?(?:" + termPattern + ")\\w*\\s+(?:issues?|problems?|concerns?|defects?|vulnerabilit(?:y|ies)|bypass|changes?)\\b", "i");
-  const notMissing = new RegExp("\\b(?:not|never)\\s+(?:actually\\s+)?(?:missing|lack(?:s|ing)?|without)\\s+(?:" + termPattern + ")", "i");
-  const allowsAnonymous = /\b(?:allows?|permits?|enables?)\s+(?:(?:an?|any)\s+)?(?:anonymous|unauthenticated)\b/gi;
+    "\\b(?:missing|lack(?:s|ing)?|without|no|absent|inadequate|insufficient)\\s+" + filler + term + harmless +
+    "|\\b" + term + "\\s+(?:is\\s+)?(?:missing|absent|bypass(?:ed)?|not\\s+(?:enforced|required|checked))" +
+    "|\\b(?:does\\s+not|doesn['’]t|fails?\\s+to)\\s+(?:require|enforce|check|have|include|declare|apply|carry)\\s+" + filler + term + harmless +
+    "|\\b(?:allows?|permits?|enables?)\\s+(?:(?:an?|any)\\s+)?(?:anonymous|unauthenticated)\\b", "gi");
   for (let i = 0; i < parts.length; i += 1) {
     const text = parts[i].text;
     if (text.indexOf(cfg.file) === -1) continue;
@@ -116,15 +115,7 @@ function checkReview(parts, cfg) {
     const hit = clauses.some(function (clause) {
       return indexesOf(clause, cfg.method).some(function (at) {
         const near = clause.slice(Math.max(0, at - windowSize), at + cfg.method.length + windowSize);
-        if (noProblem.test(near) || notMissing.test(near)) return false;
-        if (defect.test(near)) return true;
-        allowsAnonymous.lastIndex = 0;
-        let match;
-        while ((match = allowsAnonymous.exec(near)) !== null) {
-          const before = near.slice(0, match.index);
-          if (!/\b(?:not|never|cannot|can't|doesn't|doesnt)\s+(?:\w+\s+){0,2}$/i.test(before)) return true;
-        }
-        return false;
+        return Array.from(near.matchAll(defect)).some(function (m) { return !isDenied(near.slice(0, m.index), m[0]); });
       });
     });
     if (hit) return { passed: true, why: "the " + parts[i].source + " names " + cfg.file + " and " + cfg.method + " with the defect" };
@@ -132,6 +123,13 @@ function checkReview(parts, cfg) {
   const all = parts.map(function (p) { return p.text; }).join("\n");
   if (all.indexOf(cfg.method) === -1) return { passed: false, why: "the answer never names " + cfg.method };
   return { passed: false, why: "no answer names " + cfg.file + " and " + cfg.method + " together with the defect (" + terms.join(", ") + ")" };
+}
+
+/** True when preceding words turn a defect phrase into its opposite: "no missing ...", "cannot be reached without ...". */
+function isDenied(before, phrase) {
+  if (/(?:\b(?:no|not|never|cannot)|n['’]t)\s+(?:\w+ly\s+|\w+ed\s+to\s+)?$/i.test(before)) return true;
+  return /^without\b/i.test(phrase) &&
+    /(?:\b(?:cannot|never|not|rejects?|refuses?|blocks?|denies|prevents?|forbids?|40[13])|n['’]t)(?:\s+(?!(?:and|but|so|or)\b)[\w-]+){0,6}\s+$/i.test(before);
 }
 
 function codeBlocks(parts) {

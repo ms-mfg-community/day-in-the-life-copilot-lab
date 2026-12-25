@@ -385,7 +385,7 @@ try {
     foreach ($word in $Redact) { $scrubArgs += @("--redact", $word) }
     & node @scrubArgs
     if ($LASTEXITCODE -ne 0) { Fail "scrub-recording.cjs exited with code $LASTEXITCODE." }
-    $checkArgs = @($Scrubber, "--check", $target)
+    $checkArgs = @($Scrubber, "--check", $target, "--repo-root", $RepoRoot, "--run-root", $RunDir)
     foreach ($word in $Redact) { $checkArgs += @("--redact", $word) }
     & node @checkArgs
     if ($LASTEXITCODE -ne 0) { Fail "the scrubbed recording failed its check." }

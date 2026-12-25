@@ -32,7 +32,8 @@
  *
  *   node scrub-recording.cjs --from <raw> --to <recorded-live> [--provenance <extra.json>]
  *        [--repo-root <dir>] [--run-root <dir>] [--user <name>] [--host <name>] [--redact <word>]...
- *   node scrub-recording.cjs --check <recorded-live> [--user <name>] [--host <name>] [--redact <word>]...
+ *   node scrub-recording.cjs --check <recorded-live> [--repo-root <dir>] [--run-root <dir>]
+ *        [--user <name>] [--host <name>] [--redact <word>]...
  *
  * --check exits 1 when a file still holds a host path, a token or a raw identifier,
  * when scrubbing it again would change it, or when its SHA-256 digest differs from
@@ -60,7 +61,13 @@ const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g
 // this file for the very strings these patterns find.
 const PATH_CHARS = "[^\\s\"'`<>|*?]*";
 const DRIVE_PATH = "(?<![A-Za-z0-9])[A-Za-z]:[\\\\/]" + PATH_CHARS;
-const HOME_PATH = "/(?:" + "Use" + "rs" + "|" + "ho" + "me" + ")/" + PATH_CHARS;
+// Not in the middle of a URL, a relative path or an expression; file:// URLs do hold host paths.
+const PATH_START = "(?:(?<![A-Za-z0-9_.~/\\\\$})\\]-])|(?<=file://))";
+const HOME_PATH = PATH_START + "/(?:" + "Use" + "rs" + "|" + "ho" + "me" + ")/" + PATH_CHARS;
+// ghcp-was-here: known host roots, not every absolute path, because a recording holds app routes such as /Students/Delete/5.
+// A checkout under any other top-level folder is caught only when --repo-root or --run-root names it.
+const HOST_ROOTS = ["tmp", "private", "var", "srv", "opt", "mnt", "media", "root", "usr", "etc", "data", "Volumes", "builds", "workspaces", "__w"];
+const PLACEHOLDER_PATH = /^\/(?:workspace\/contoso-university|trial-workspace|grading-workspace|eval-run)(?=\/|$)/;
 const SESSION_FOLDER = "session" + "-" + "state";
 const TOKENS = [
   /gh[pousr]_[A-Za-z0-9]{36,}/g,
@@ -90,7 +97,13 @@ function makeContext(options) {
   if (options.user && options.user.length >= 3) names.push([options.user, "<user>"]);
   if (options.host && options.host.length >= 3) names.push([options.host, "<host>"]);
   (options.redact || []).filter(function (w) { return w && w.length >= 3; }).forEach(function (w) { names.push([w, "<redacted>"]); });
-  return { roots, names, uuids: new Map() };
+  const configured = roots.map(function (root) { return root[0].split("/")[1]; }).filter(Boolean).map(escapeRegex);
+  const posixPath = PATH_START + "/(?:" + HOST_ROOTS.concat(configured).join("|") + ")/" + PATH_CHARS;
+  return { roots, names, posixPath, uuids: new Map() };
+}
+
+function isPlaceholder(p) {
+  return PLACEHOLDER_PATH.test(p.replace(/[.,;:)\]]+$/, ""));
 }
 
 function rewritePath(raw, ctx) {
@@ -98,6 +111,7 @@ function rewritePath(raw, ctx) {
   const tailMatch = /[.,;:)\]]+$/.exec(p);
   const tail = tailMatch ? tailMatch[0] : "";
   if (tail) p = p.slice(0, -tail.length);
+  if (isPlaceholder(p)) return raw;
   const trial = TRIAL_DIR.exec(p);
   if (trial) return "/trial-workspace" + p.slice(trial.index + trial[0].length) + tail;
   const grade = GRADE_DIR.exec(p);
@@ -114,6 +128,7 @@ function scrubString(text, ctx) {
   TOKENS.forEach(function (re) { s = s.replace(re, "<redacted-token>"); });
   s = s.replace(new RegExp(DRIVE_PATH, "g"), function (m) { return rewritePath(m, ctx); });
   s = s.replace(new RegExp(HOME_PATH, "g"), function (m) { return rewritePath(m, ctx); });
+  s = s.replace(new RegExp(ctx.posixPath, "gi"), function (m) { return rewritePath(m, ctx); });
   ctx.names.forEach(function ([name, replacement]) { s = s.replace(new RegExp(escapeRegex(name), "gi"), replacement); });
   s = s.replace(UUID, function (id) {
     if (PLACEHOLDER_UUID.test(id)) return id;
@@ -225,12 +240,19 @@ function residualProblems(rel, text, ctx) {
   const checks = [
     ["a drive path", new RegExp(DRIVE_PATH)],
     ["a home path", new RegExp(HOME_PATH)],
+    ["a host path", new RegExp(ctx.posixPath)],
     ["a session folder", new RegExp(SESSION_FOLDER, "i")],
   ];
   TOKENS.forEach(function (re) { checks.push(["a token", new RegExp(re.source)]); });
   ctx.names.forEach(function ([name, label]) { checks.push([label + " name", new RegExp(escapeRegex(name), "i")]); });
   text.split("\n").forEach(function (line, i) {
-    checks.forEach(function ([label, re]) { if (re.test(line)) problems.push(rel + ":" + (i + 1) + " has " + label); });
+    checks.forEach(function ([label, re]) {
+      // A configured top-level folder can also contain approved placeholders; those are not residual host paths.
+      const found = label === "a host path"
+        ? (line.match(new RegExp(re.source, "gi")) || []).some(function (p) { return !isPlaceholder(p); })
+        : re.test(line);
+      if (found) problems.push(rel + ":" + (i + 1) + " has " + label);
+    });
     (line.match(UUID) || []).forEach(function (id) {
       if (!PLACEHOLDER_UUID.test(id)) problems.push(rel + ":" + (i + 1) + " has a raw identifier");
     });

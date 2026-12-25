@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -116,6 +117,30 @@ describe('lab27 recording inputs: outcome.cjs closes the activity-only passes (T
       review(),
     );
     expect(result).toMatchObject({ passed: true, score: 1 });
+  });
+
+  it('reproduces all 70 frozen trial-result verdicts with each stimulus’s OUTCOME_CONFIG', () => {
+    const live = join(FIXTURES, 'recorded-live');
+    const specs = { 't4-models': SPECS.t4, 't5-agent': SPECS.t5, 't6-skill': SPECS.t6 };
+    const files = Object.keys(specs).flatMap((experiment) =>
+      readdirSync(join(live, experiment), { withFileTypes: true })
+        .filter((variant) => variant.isDirectory() && existsSync(join(live, experiment, variant.name, 'results.jsonl')))
+        .map((variant) => ({ experiment, file: join(live, experiment, variant.name, 'results.jsonl') })),
+    );
+    expect(files).toHaveLength(6);
+    let trials = 0;
+    for (const { experiment, file } of files) {
+      const rel = specs[experiment as keyof typeof specs];
+      for (const line of read(file).split('\n').filter(Boolean)) {
+        const row = JSON.parse(line);
+        if (row.type !== 'trial-result') continue;
+        trials += 1;
+        const config = outcomeConfig(rel, row.stimulus);
+        const result = gradeOutcome(row.trajectory, config);
+        expect(result.passed, `${experiment}/${row.variant}/${row.stimulus}/${row.trajectory.id}`).toBe(row.gradeResult.passed);
+      }
+    }
+    expect(trials).toBe(70);
   });
 
   it('fails a code-reviewer dispatch that returned no review (empty pass 1)', () => {
@@ -318,6 +343,7 @@ describe('lab27 recording inputs: comparison, judge and experiment files (T4-T6,
 
 describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe to commit (T2)', () => {
   const SCRUB = join(GRADERS, 'scrub-recording.cjs');
+  const { makeContext, scrubString } = require(SCRUB);
   // Assembled from fragments so this file never contains the host strings it plants.
   const DRIVE = 'C' + ':';
   const SLASH = '\\';
@@ -328,6 +354,7 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
   const TOKEN = 'gh' + 'p_' + 'A'.repeat(36);
   const RUN_ID = '3f2b8c1e-5d4a-4b6c-9e8f-0a1b2c3d4e5f';
   const SESSION_ID = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+  const posixPaths = ['/tmp/operator-private/vally-eval-trial-Ab12Cd/Private.cs', '/srv/private-checkout/Controller.cs'];
 
   function rawRecording(root = repoRoot, sep = SLASH): string {
     const raw = scratch('lab27-scrub-raw-');
@@ -362,11 +389,18 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
 
   const scrubTo = (raw: string, out: string, extra: string[] = [], root = repoRoot) =>
     spawnSync(process.execPath, [SCRUB, '--from', raw, '--to', out, '--repo-root', root, '--user', USER, '--host', HOST, ...extra], { encoding: 'utf8' });
-  const check = (dir: string) => spawnSync(process.execPath, [SCRUB, '--check', dir, '--user', USER, '--host', HOST], { encoding: 'utf8' });
+  const check = (dir: string, extra: string[] = []) =>
+    spawnSync(process.execPath, [SCRUB, '--check', dir, '--user', USER, '--host', HOST, ...extra], { encoding: 'utf8' });
   const allText = (dir: string): string =>
     ['t5-agent/agent-baseline/results.jsonl', 't5-agent/agent-with-code-reviewer/results.jsonl', 't5-agent/report.md', 't5-agent/compare.jsonl', 'provenance.json']
       .map((rel) => read(join(dir, rel)))
       .join('\n');
+  function refreshDigest(dir: string, rel: string): void {
+    const file = join(dir, 'provenance.json');
+    const provenance = JSON.parse(read(file));
+    provenance.fileDigests[rel] = createHash('sha256').update(read(join(dir, rel))).digest('hex');
+    writeFileSync(file, JSON.stringify(provenance, null, 2) + '\n');
+  }
 
   it('copies the per-variant layout, drops the timestamp folder and never copies telemetry spans', () => {
     const out = join(scratch('lab27-scrub-out-'), 'recorded-live');
@@ -401,6 +435,39 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
     expect(read(join(out, 't5-agent/report.md'))).toContain('from /workspace/contoso-university');
   });
 
+  it('scrubs POSIX host paths outside the home folders, including a trial and a file URL', () => {
+    const ctx = makeContext({});
+    expect(scrubString(posixPaths[0], ctx)).toBe('/trial-workspace/Private.cs');
+    expect(scrubString(posixPaths[1], ctx)).toBe('<redacted-path>');
+    expect(scrubString('file:///srv/private-checkout/a.cs', ctx)).toBe('file://<redacted-path>');
+    expect(scrubString('cat /var/folders/ab/T/x.txt, then stop.', ctx)).toBe('cat <redacted-path>, then stop.');
+  });
+
+  it('maps configured POSIX roots to their placeholders and redacts siblings outside those roots', () => {
+    const ctx = makeContext({ repoRoot: '/checkout/contoso', runRoot: '/scratch-disk/run-1' });
+    const cases = [
+      ['/checkout/contoso/labs/lab27.md', '/workspace/contoso-university/labs/lab27.md'],
+      ['/scratch-disk/run-1/raw/x.jsonl', '/eval-run/raw/x.jsonl'],
+      ['/checkout/other-project/secret.cs', '<redacted-path>'],
+      ['/scratch-disk/other-run/secret.cs', '<redacted-path>'],
+    ];
+    for (const [path, expected] of cases) expect(scrubString(path, ctx)).toBe(expected);
+  });
+
+  it('preserves URLs, app routes, relative paths and approved placeholders, including with a configured workspace parent', () => {
+    const ctx = makeContext({});
+    for (const path of [
+      'https://example.com/tmp/report.html', 'http://localhost:5180/opt/x', 'GET /Students/Delete/5',
+      'https://example.com/' + 'ho' + 'me' + '/x', 'http://localhost:5180/' + 'Use' + 'rs' + '/x',
+      '/uploads/test-file.pdf', '/Models/Student.cs', './tmp/build.log', '../var/x', 'src/tmp/file.ts',
+      'a/' + 'ho' + 'me' + '/x',
+      '/workspace/contoso-university/labs/x.md', '/trial-workspace/dotnet/A.cs', '/grading-workspace/x',
+      '/eval-run/raw', '<redacted-path>', '~/tmp/x', 'a/usr/b',
+    ]) expect(scrubString(path, ctx), path).toBe(path);
+    const parent = makeContext({ repoRoot: '/workspace/other' });
+    expect(scrubString('/workspace/contoso-university/labs/x.md', parent)).toBe('/workspace/contoso-university/labs/x.md');
+  });
+
   it('writes provenance with a SHA-256 digest of every copied file, and --check verifies them', () => {
     const out = join(scratch('lab27-scrub-out-'), 'recorded-live');
     const extra = join(scratch('lab27-scrub-extra-'), 'extra.json');
@@ -422,9 +489,56 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
     expect(scrubTo(rawRecording(), out).status).toBe(0);
     const file = join(out, 't5-agent/report.md');
     writeFileSync(file, read(file) + `Leaked ${[DRIVE, 'work'].join(SLASH)}\n`);
+    refreshDigest(out, 't5-agent/report.md');
     const result = check(out);
     expect(result.status).toBe(1);
     expect(result.stdout + result.stderr).toMatch(/drive path/i);
+    expect(result.stdout + result.stderr).not.toMatch(/digest/i);
+  });
+
+  it('--check reports POSIX host paths even when the digests match', () => {
+    const out = join(scratch('lab27-scrub-out-'), 'recorded-live');
+    expect(scrubTo(rawRecording(), out).status).toBe(0);
+    const file = join(out, 't5-agent/report.md');
+    writeFileSync(file, read(file) + posixPaths.join('\n') + '\n');
+    refreshDigest(out, 't5-agent/report.md');
+    const result = check(out);
+    expect(result.status).toBe(1);
+    expect(result.stdout.match(/has a host path/g)).toHaveLength(2);
+    expect(result.stdout).toMatch(/1 files would change/);
+    expect(result.stdout + result.stderr).not.toMatch(/digest/i);
+  });
+
+  it('--check recognizes configured POSIX roots and their siblings when digests match', () => {
+    const out = join(scratch('lab27-scrub-out-'), 'recorded-live');
+    expect(scrubTo(rawRecording(), out).status).toBe(0);
+    const file = join(out, 't5-agent/report.md');
+    writeFileSync(file, read(file) + '/checkout/contoso/labs/lab27.md\n/scratch-disk/run-1/raw/x.jsonl\n/checkout/other-project/secret.cs\n');
+    refreshDigest(out, 't5-agent/report.md');
+    const result = check(out, ['--repo-root', '/checkout/contoso', '--run-root', '/scratch-disk/run-1']);
+    expect(result.status).toBe(1);
+    expect(result.stdout.match(/has a host path/g)).toHaveLength(3);
+    expect(result.stdout).toMatch(/1 files would change/);
+    expect(result.stdout + result.stderr).not.toMatch(/digest/i);
+  });
+
+  it('--check preserves approved paths when configured roots share their top-level folders', () => {
+    const out = join(scratch('lab27-scrub-out-'), 'recorded-live');
+    expect(scrubTo(rawRecording(), out).status).toBe(0);
+    const result = check(out, ['--repo-root', '/workspace/other', '--run-root', '/trial-workspace/other']);
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.stdout).toMatch(/0 files would change/);
+  });
+
+  it('passes both roots to --check in record-live.ps1', () => {
+    const checkArgs = read(RECORD_LIVE).split('\n').find((line) => line.includes('$checkArgs ='));
+    expect(checkArgs).toMatch(/"--repo-root",\s*\$RepoRoot,\s*"--run-root",\s*\$RunDir/);
+  });
+
+  it('still checks the frozen recording: 20 files and none would change', () => {
+    const result = spawnSync(process.execPath, [SCRUB, '--check', join(FIXTURES, 'recorded-live')], { encoding: 'utf8' });
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.stdout).toMatch(/OK \(20 files, 0 files would change\)/);
   });
 
   it('is idempotent: --check reports that scrubbing the scrubbed copy again would change nothing', () => {

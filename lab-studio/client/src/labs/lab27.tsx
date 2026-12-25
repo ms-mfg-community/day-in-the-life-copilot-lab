@@ -684,7 +684,7 @@ export const lab27: Lab = {
         <SimFrame title="Recorded results: nothing runs now" completesStep="lab27/compare"><CompareRecording /></SimFrame>
         <LiveEvals />
         <BenchDrawer>
-          <p>Static re-grading is free. The recording preserves the original grader&apos;s verdicts; the current review grader is stricter, so re-graded verdicts can differ. Verify checks this model comparison against the frozen verdicts by trajectory id. The recording is read-only; it is not re-recorded.</p>
+          <p>Static re-grading is free. Verify checks that the re-grade reproduces the frozen verdicts by trajectory id. The recording is read-only; it is not re-recorded.</p>
           <Cmd label="Re-grade a frozen comparison for free" lines={["vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl"]} />
         </BenchDrawer>
       </>,
