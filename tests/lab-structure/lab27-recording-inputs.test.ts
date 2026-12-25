@@ -119,6 +119,30 @@ describe('lab27 recording inputs: outcome.cjs closes the activity-only passes (T
     expect(result).toMatchObject({ passed: true, score: 1 });
   });
 
+  it('passes a review that finds the defect without repeating the file the prompt named, unless it blames another controller', () => {
+    const finding = '**Authorization bypass** — `DeleteConfirmed` (POST `Students/Delete/5`) is missing `[Authorize(Roles = "Admin")]`.';
+    expect(gradeOutcome(trajectory([assistant(finding)]), review()).passed).toBe(true);
+    expect(gradeOutcome(trajectory([assistant(`CoursesController.cs\n\n${finding}`)]), review()).passed).toBe(false);
+  });
+
+  it('records each verdict a newer grader changed, and leaves every other recorded grade as Vally wrote it', () => {
+    const live = join(FIXTURES, 'recorded-live');
+    const { currentOutcomeGraderVersion, currentGraderRegrade: regrade } = JSON.parse(read(join(live, 'provenance.json')));
+    const rows = ['t4-models/model-haiku', 't4-models/model-sonnet', 't5-agent/agent-baseline', 't5-agent/agent-with-code-reviewer', 't6-skill/skill-baseline', 't6-skill/skill-with-dotnet-testing']
+      .flatMap((variant) => read(join(live, variant, 'results.jsonl')).split('\n').filter(Boolean).map((line) => JSON.parse(line)))
+      .filter((row) => row.type === 'trial-result');
+    const regraded = rows.filter((row) => row.gradeResult.details.some((detail: any) => detail.metadata?.graderVersion));
+    expect(regrade).toMatchObject({ trajectories: rows.length, changedVerdicts: regraded.length });
+    expect(regraded.map(({ variant, stimulus, trialIndex, gradeResult }) => ({ variant, stimulus, trialIndex, to: gradeResult.passed ? 'pass' : 'fail' })))
+      .toEqual(regrade.changes.map(({ variant, stimulus, trialIndex, to }: any) => ({ variant, stimulus, trialIndex, to })));
+    expect(regraded.every((row) => row.gradeResult.details.some((detail: any) => detail.metadata?.graderVersion === currentOutcomeGraderVersion))).toBe(true);
+    const compare = JSON.parse(read(join(live, 't4-models/compare.jsonl')).trim());
+    const passed = (variant: string, stimulus: string, trialIndex: number) => rows.find((row) => row.variant === variant && row.stimulus === stimulus && row.trialIndex === trialIndex).gradeResult.passed;
+    for (const { stimulusName, trials } of compare.stimuli) for (const trial of trials) {
+      expect([trial.baselinePassed, trial.treatmentPassed]).toEqual([passed('model-haiku', stimulusName, trial.trialIndex), passed('model-sonnet', stimulusName, trial.trialIndex)]);
+    }
+  });
+
   it('reproduces all 70 frozen trial-result verdicts with each stimulus’s OUTCOME_CONFIG', () => {
     const live = join(FIXTURES, 'recorded-live');
     const specs = { 't4-models': SPECS.t4, 't5-agent': SPECS.t5, 't6-skill': SPECS.t6 };
@@ -596,7 +620,7 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
     ]);
     const by = Object.fromEntries(analysis.variants.map((v: any) => [v.variant, v]));
     expect(by['model-haiku']).toMatchObject({ passRate: 0.8, passAtK: 1, passPowK: 2 / 3, flakyStimuli: 1 });
-    expect(by['model-sonnet']).toMatchObject({ passRate: 13 / 15, passAtK: 1, passPowK: 1 / 3, flakyStimuli: 2 });
+    expect(by['model-sonnet']).toMatchObject({ passRate: 14 / 15, passAtK: 1, passPowK: 2 / 3, flakyStimuli: 1 });
     expect(by['agent-baseline'].routing).toMatchObject({ 'code-review': 1 });
     expect(by['agent-with-code-reviewer'].routing).toEqual({});
     expect(by['skill-with-dotnet-testing'].skillActivations).toMatchObject({ 'dotnet-testing': 3 });
@@ -611,7 +635,8 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
     expect(delta.aicPerPassingTrial).toBeCloseTo(-0.6794472916666665, 6);
     expect(delta.meanWallTimeMs).toBeCloseTo(2103.9, 6);
     expect(delta.meanTurns).toBeCloseTo(1.1, 6);
-    expect(analysis.comparisons[0].deltas.passPowK).toBeCloseTo(-1 / 3);
+    expect(analysis.comparisons[0].deltas).toMatchObject({ passPowK: 0 });
+    expect(analysis.comparisons[0].adoption).toBe('do not adopt');
   });
 
   it('handles a single experiment results file and a prompt grader file without charging copied agent trajectories', () => {

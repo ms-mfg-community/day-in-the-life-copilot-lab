@@ -604,6 +604,8 @@ function checkReviewLinkage() {
     "StudentsController.cs: DeleteConfirmed does not check roles and runs without authorization.",
     "StudentsController.cs: No authorization is required on DeleteConfirmed.",
     "StudentsController.cs: The POST action DeleteConfirmed doesn’t require the Admin role.",
+    // The prompt names the one file to review, so an answer need not repeat it.
+    "1. **Authorization bypass**: `DeleteConfirmed` (POST `Students/Delete/5`) is missing `[Authorize(Roles = \"Admin\")]`, unlike the GET `Delete` action.",
   ]) assert.equal(grade(text), true, text);
   for (const text of [
     "StudentsController: DeleteConfirmed correctly enforces authorization.",
@@ -661,8 +663,10 @@ function checkReviewLinkage() {
     "StudentsController.cs: DeleteConfirmed has authorization and no missing checks.",
     "StudentsController.cs: DeleteConfirmed is not currently missing authorization.",
     "OtherController: DeleteConfirmed lacks authorization.",
+    "## CoursesController.cs\n\nDeleteConfirmed lacks authorization.",
+    "DeleteConfirmed has no authorization issues.",
   ]) assert.equal(grade(text), false, text);
-  assert.equal(outcome.gradeOutcome({ output: "StudentsController: DeleteConfirmed lacks authorization." }, config).metadata.graderVersion, "2");
+  assert.equal(outcome.gradeOutcome({ output: "StudentsController: DeleteConfirmed lacks authorization." }, config).metadata.graderVersion, "3");
   assert.equal(grade("StudentsController: DeleteConfirmed " + "x".repeat(300) + " lacks authorization."), false);
   assert.equal(outcome.gradeOutcome({ output: "StudentsController: DeleteConfirmed lacks authorization." }, { ...config, defectTerms: [] }).passed, false);
   assert.equal(outcome.gradeOutcome({ events: [{ type: "assistant_message", data: { content: "StudentsController: DeleteConfirmed lacks authorization." } }] }, config).passed, true);

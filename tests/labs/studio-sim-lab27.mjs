@@ -1330,7 +1330,7 @@ test('lab27.compare.signedOutShowsFrozenDeltasAdoptionAndHostedBoundary', async 
   await frame.getByRole('button', { name: 'Models', exact: true }).click();
   await frame.getByRole('radio', { name: 'Switch to claude-sonnet-5' }).check();
   await frame.getByRole('button', { name: 'Show verdict', exact: true }).click();
-  assert.match(await frame.innerText(), /Stay on claude-haiku-4\.5\. Sonnet passes 13\/15 trials against haiku's 12\/15, but its all-pass on p0 cases falls to 1 of 3 against 2 of 3, and it costs about 2\.5 times as much per trial/);
+  assert.match(await frame.innerText(), /Stay on claude-haiku-4\.5\. Sonnet passes 14\/15 trials against haiku's 12\/15, but its all-pass on p0 cases is 2 of 3 against 2 of 3, no higher, and it costs about 2\.5 times as much per trial/);
   assert.match(await frame.locator('.tp-evidence-progress').innerText(), /0 left/);
   await frame.getByRole('radio', { name: 'Stay on claude-haiku-4.5' }).check();
   await frame.getByRole('button', { name: 'Show verdict', exact: true }).click();

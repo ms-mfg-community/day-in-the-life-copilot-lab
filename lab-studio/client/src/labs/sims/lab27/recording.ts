@@ -25,8 +25,8 @@ export const REPEATS = 5;
 export const RECORDING: RecordedComparison[] = [
   { experiment: "t4-models", baseline: "model-haiku", treatment: "model-sonnet", variants: [
     { variant: "model-haiku", model: "claude-haiku-4.5", passRate: 0.8, passAtK: 1, passPowK: 0.6666666666666666, meanRootOnlyAicPerTrial: 3.2726323333333336, aicPerPassingTrial: 4.090790416666667, meanWallTimeMs: 19563.8, meanTurns: 6.8 },
-    { variant: "model-sonnet", model: "claude-sonnet-5", passRate: 0.8666666666666667, passAtK: 1, passPowK: 0.3333333333333333, meanRootOnlyAicPerTrial: 8.235826666666666, aicPerPassingTrial: 9.502876923076924, meanWallTimeMs: 21247.666666666668, meanTurns: 6.666666666666667 },
-  ], deltas: { passRate: 0.06666666666666665, passPowK: -0.3333333333333333, meanRootOnlyAicPerTrial: 4.963194333333332, aicPerPassingTrial: 5.412086506410257 }, adoption: "Stay on claude-haiku-4.5: the treatment costs more and p0 pass^K is lower." },
+    { variant: "model-sonnet", model: "claude-sonnet-5", passRate: 0.9333333333333333, passAtK: 1, passPowK: 0.6666666666666666, meanRootOnlyAicPerTrial: 8.235826666666666, aicPerPassingTrial: 8.8241, meanWallTimeMs: 21247.666666666668, meanTurns: 6.666666666666667 },
+  ], deltas: { passRate: 0.1333333333333333, passPowK: 0, meanRootOnlyAicPerTrial: 4.963194333333332, aicPerPassingTrial: 4.733309583333333 }, adoption: "Stay on claude-haiku-4.5: the treatment costs more and p0 pass^K is no higher." },
   { experiment: "t5-agent", baseline: "agent-baseline", treatment: "agent-with-code-reviewer", variants: [
     { variant: "agent-baseline", model: "claude-haiku-4.5", passRate: 1, passAtK: 1, passPowK: 1, meanRootOnlyAicPerTrial: 2.5198535, aicPerPassingTrial: 2.5198535, meanWallTimeMs: 14475.5, meanTurns: 2.9 },
     { variant: "agent-with-code-reviewer", model: "claude-haiku-4.5", passRate: 1, passAtK: 1, passPowK: 1, meanRootOnlyAicPerTrial: 1.8220344999999998, aicPerPassingTrial: 1.8220344999999998, meanWallTimeMs: 9139.6, meanTurns: 3.4 },
@@ -48,5 +48,5 @@ export function modelVerdict(): string {
   const haiku = modelCounts(baseline!);
   const sonnet = modelCounts(treatment!);
   const costRatio = (treatment!.meanRootOnlyAicPerTrial / baseline!.meanRootOnlyAicPerTrial).toFixed(1);
-  return `Stay on ${baseline!.model}. Sonnet passes ${sonnet.passing}/${sonnet.trials} trials against haiku's ${haiku.passing}/${haiku.trials}, but its all-pass on p0 cases falls to ${sonnet.allPassP0} of ${sonnet.p0} against ${haiku.allPassP0} of ${haiku.p0}, and it costs about ${costRatio} times as much per trial.`;
+  return `Stay on ${baseline!.model}. Sonnet passes ${sonnet.passing}/${sonnet.trials} trials against haiku's ${haiku.passing}/${haiku.trials}, but its all-pass on p0 cases is ${sonnet.allPassP0} of ${sonnet.p0} against ${haiku.allPassP0} of ${haiku.p0}, no higher, and it costs about ${costRatio} times as much per trial.`;
 }

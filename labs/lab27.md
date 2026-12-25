@@ -896,7 +896,7 @@ The following excerpt is from the same cost command (rounded for display; `--jso
 ```console
 variant                     model                  trials    pass   pass@K   pass^K   AIC/trial   AIC/pass    wall ms   turns
 model-haiku                 claude-haiku-4.5           15    0.80     1.00     0.67        3.27       4.09    19563.8    6.80
-model-sonnet                claude-sonnet-5            15    0.87     1.00     0.33        8.24       9.50    21247.7    6.67
+model-sonnet                claude-sonnet-5            15    0.93     1.00     0.67        8.24       8.82    21247.7    6.67
 agent-baseline              claude-haiku-4.5           10    1.00     1.00     1.00        2.52       2.52    14475.5    2.90
 agent-with-code-reviewer    claude-haiku-4.5           10    1.00     1.00     1.00        1.82       1.82     9139.6    3.40
 skill-baseline              claude-haiku-4.5           10    0.60     1.00     0.50        4.15       6.92    27271.6   10.60
@@ -921,8 +921,9 @@ It compares `claude-haiku-4.5` against `claude-sonnet-5` on the same three p0 st
 review a seeded controller defect, return `Details` xUnit test code, and answer `net8.0`.
 Both can pass without routing. **Work one decision:** in the generated rows above, the
 baseline `model-haiku` costs 3.27 AIC/trial and its p0 `pass^K` is 0.67; treatment
-`model-sonnet` costs 8.24 and p0 `pass^K` is 0.33. The treatment's higher pass rate
-does not overcome its higher cost and lower p0 reliability: stay on `claude-haiku-4.5`.
+`model-sonnet` costs 8.24 and its p0 `pass^K` is also 0.67. It passes more trials (14 of 15
+against 12), but the rule asks for a lower cost and it costs about 2.5 times as much: stay on
+`claude-haiku-4.5`.
 
 **Agents (T5).** The [comparison spec](fixtures/lab27/evals/comparisons/t5-agent/eval.yaml)
 stages no `code-reviewer` in baseline and the repository's real profile (`tools: read, search`)
@@ -943,8 +944,8 @@ pass rate rose, mean AIC per trial rose, and AIC per passing trial fell. Do not 
 substitute the last figure for the adoption rule's cost metric.
 
 **Outcome, not activity (T8).** The [outcome grader](fixtures/lab27/evals/graders/outcome.cjs)
-requires a review to name `StudentsController.cs` and `DeleteConfirmed` and identify the
-missing `[Authorize(Roles = "Admin")]`; the [seeded fixture](fixtures/lab27/evals/fixtures/StudentsController.seeded.cs)
+requires a review to connect `DeleteConfirmed` with its missing
+`[Authorize(Roles = "Admin")]`; the [seeded fixture](fixtures/lab27/evals/fixtures/StudentsController.seeded.cs)
 is staged under that controller name. xUnit output must contain a fenced block, `[Fact]`, `Mock<IRepository<Student>>` and
 `MethodName_Condition_ExpectedResult` names; the direct-read negative must answer `net8.0`.
 It never reads untouched workspace files. `self-check.cjs` explicitly rejects: a reviewer
@@ -955,7 +956,7 @@ with empty output, and an empty negative trajectory (all `passed: false`, `score
 <summary>Optional extension (Tier 1): re-grade all 70 recorded trajectories</summary>
 
 The loop below grades the 70 saved trajectories again and prints 70 JSONL verdicts that match the
-recorded ones: 59 pass and 11 fail. No agent runs, so this is not new evidence about a model.
+recorded ones: 60 pass and 10 fail. No agent runs, so this is not new evidence about a model.
 Without `--require-pass` the loop exits 0 even though some trials fail. As in Demo B,
 `--workspace .` matters only to a grader that reads files, and these read only the trajectory.
 
@@ -993,7 +994,7 @@ terminal. Valid failing trial verdicts still appear in JSONL.
 above prints this T4 pairwise row and the T5 prompt-judge means without calling a judge:
 
 ```console
-model-haiku -> model-sonnet | pairs 15 | mean -0.053 (95% CI -0.168 to 0.061) | wins/ties/losses 1/11/3 | win rate 0.067 | McNemar 1/2 p=1
+model-haiku -> model-sonnet | pairs 15 | mean -0.053 (95% CI -0.168 to 0.061) | wins/ties/losses 1/11/3 | win rate 0.067 | McNemar 0/2 p=0.5
 …
 Prompt judge (committed prompt-grade.jsonl; no new calls)
 agent-baseline | scores 1.00, 1.00, 1.00, 1.00, 0.50 | mean 0.90 | threshold 0.75
@@ -1238,7 +1239,8 @@ generalize a pinned CLI behavior to a newer release without rechecking it.
    `code-reviewer` body in T5 treatment; other repository profiles are stubs. Start with
    self-authored fixtures and stage only what a stimulus needs.
 
-3. **Record before matching (2026-12-16).** Run a real trajectory before writing matchers.
+3. **Record before matching (2026-12-16).** Run a real trajectory before writing matchers, and
+   read the failed answers before you trust a score: a check can reject a correct answer.
    On the pinned Vally, the `required` and `disallowed` rules of the built-in `tool-calls` grader
    count only calls that returned;
    a forbidden dispatch still running when `max_agent_duration` stops the agent can falsely

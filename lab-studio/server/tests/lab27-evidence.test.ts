@@ -53,8 +53,8 @@ describe("Lab 27 guard and cost parity", () => {
 
   it("derives the model decision and p0 counts from the frozen rates", () => {
     expect(modelCounts(RECORDING[0]!.variants[0]!)).toEqual({ passing: 12, trials: 15, allPassP0: 2, p0: 3 });
-    expect(modelCounts(RECORDING[0]!.variants[1]!)).toEqual({ passing: 13, trials: 15, allPassP0: 1, p0: 3 });
-    expect(modelVerdict()).toBe("Stay on claude-haiku-4.5. Sonnet passes 13/15 trials against haiku's 12/15, but its all-pass on p0 cases falls to 1 of 3 against 2 of 3, and it costs about 2.5 times as much per trial.");
+    expect(modelCounts(RECORDING[0]!.variants[1]!)).toEqual({ passing: 14, trials: 15, allPassP0: 2, p0: 3 });
+    expect(modelVerdict()).toBe("Stay on claude-haiku-4.5. Sonnet passes 14/15 trials against haiku's 12/15, but its all-pass on p0 cases is 2 of 3 against 2 of 3, no higher, and it costs about 2.5 times as much per trial.");
   });
 
   it("names the deciding skill cost metric instead of substituting AIC per passing trial", () => {

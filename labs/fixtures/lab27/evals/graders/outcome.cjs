@@ -20,9 +20,10 @@
  * "check" picks one of three checks:
  *
  *   review       { check, file, method, defectTerms, window }
- *                The answer names the file and links the method to an explicit
- *                authorization defect in the same clause, within `window`
- *                characters. This conservative lexical check is not a judge.
+ *                The answer links the method to an explicit authorization defect
+ *                in the same clause, within `window` characters. It need not repeat
+ *                `file`, the one file the prompt names, but an answer that names only
+ *                other controllers fails. This conservative lexical check is not a judge.
  *   xunit-tests  { check, method, repository }
  *                A fenced code block holds [Fact], a Moq mock of the repository
  *                interface, and test methods named MethodName_Condition_ExpectedResult,
@@ -37,7 +38,7 @@
 
 const DISPATCH_TOOLS = ["task", "dispatch_agent", "subagent", "run_subagent"];
 const TEST_NAME = /^[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*$/;
-const OUTCOME_GRADER_VERSION = "2";
+const OUTCOME_GRADER_VERSION = "3";
 
 function eventsOf(trajectory) {
   return trajectory && Array.isArray(trajectory.events) ? trajectory.events : [];
@@ -110,7 +111,7 @@ function checkReview(parts, cfg) {
     "|\\b(?:allows?|permits?|enables?)\\s+(?:(?:an?|any)\\s+)?(?:anonymous|unauthenticated)\\b", "gi");
   for (let i = 0; i < parts.length; i += 1) {
     const text = parts[i].text;
-    if (text.indexOf(cfg.file) === -1) continue;
+    if (text.indexOf(cfg.file) === -1 && /\b[A-Z]\w*Controller\b/.test(text)) continue;
     const clauses = text.replace(/[`*_[\]()]/g, "").split(/(?:[.!?;]\s+|\n|,?\s+(?:while|whereas)\s+|,?\s+(?:but|and)\s+(?=[A-Z][A-Za-z0-9]*\s))/);
     const hit = clauses.some(function (clause) {
       return indexesOf(clause, cfg.method).some(function (at) {
@@ -118,11 +119,11 @@ function checkReview(parts, cfg) {
         return Array.from(near.matchAll(defect)).some(function (m) { return !isDenied(near.slice(0, m.index), m[0]); });
       });
     });
-    if (hit) return { passed: true, why: "the " + parts[i].source + " names " + cfg.file + " and " + cfg.method + " with the defect" };
+    if (hit) return { passed: true, why: "the " + parts[i].source + " names " + cfg.method + " with the defect" };
   }
   const all = parts.map(function (p) { return p.text; }).join("\n");
   if (all.indexOf(cfg.method) === -1) return { passed: false, why: "the answer never names " + cfg.method };
-  return { passed: false, why: "no answer names " + cfg.file + " and " + cfg.method + " together with the defect (" + terms.join(", ") + ")" };
+  return { passed: false, why: "no answer about " + cfg.file + " names " + cfg.method + " together with the defect (" + terms.join(", ") + ")" };
 }
 
 /** True when preceding words turn a defect phrase into its opposite: "no missing ...", "cannot be reached without ...". */

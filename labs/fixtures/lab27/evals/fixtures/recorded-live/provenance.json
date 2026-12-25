@@ -1,12 +1,27 @@
 {
   "recordedAt": "2026-12-17T21:04:26.4347446Z",
   "recordingInputsCommit": "72909af9272328a772ca7f40e1200ad43f74464a",
-  "recordingInputsNote": "Outcome grader v1 produced the frozen verdicts and aggregates below; it can be read at recordingInputsCommit. The current outcome grader v2 was run on all 70 recorded trajectories and changed no verdict; tests/lab-structure/lab27-recording-inputs.test.ts repeats that check. The other listed recording inputs are unchanged since that commit: git diff 72909af -- labs/fixtures/lab27/evals/comparisons labs/fixtures/lab27/evals/experiments labs/fixtures/lab27/evals/llm-judge labs/fixtures/lab27/evals/fixtures/StudentsController.seeded.cs labs/fixtures/lab27/evals/fixtures/agent-stubs labs/fixtures/lab27/evals/graders/tool-calls-issued.cjs labs/fixtures/lab27/evals/graders/lib.cjs must stay empty.",
+  "recordingInputsNote": "Outcome grader v1 produced the frozen verdicts and aggregates below; it can be read at recordingInputsCommit. The current outcome grader v3 was run on all 70 recorded trajectories and changed the verdicts listed in currentGraderRegrade.changes; the trajectories are untouched, and tests/lab-structure/lab27-recording-inputs.test.ts repeats that check. The other listed recording inputs are unchanged since that commit: git diff 72909af -- labs/fixtures/lab27/evals/comparisons labs/fixtures/lab27/evals/experiments labs/fixtures/lab27/evals/llm-judge labs/fixtures/lab27/evals/fixtures/StudentsController.seeded.cs labs/fixtures/lab27/evals/fixtures/agent-stubs labs/fixtures/lab27/evals/graders/tool-calls-issued.cjs labs/fixtures/lab27/evals/graders/lib.cjs must stay empty.",
   "historicalOutcomeGraderVersion": "1",
-  "currentOutcomeGraderVersion": "2",
+  "currentOutcomeGraderVersion": "3",
   "currentGraderRegrade": {
     "trajectories": 70,
-    "changedVerdicts": 0
+    "changedVerdicts": 1,
+    "changes": [
+      {
+        "variant": "model-sonnet",
+        "stimulus": "review-seeded-defect",
+        "trialIndex": 4,
+        "from": "fail",
+        "to": "pass",
+        "reason": "The review reports that DeleteConfirmed is missing [Authorize(Roles = \"Admin\")], which is the seeded defect. Grader v1 also required the file name, which the prompt gives and the answer did not repeat."
+      }
+    ],
+    "derivedFilesUpdated": [
+      "t4-models/model-sonnet/results.jsonl",
+      "t4-models/compare.jsonl",
+      "t4-models/report.md"
+    ]
   },
   "vallyCliVersion": "0.21.0",
   "copilotSdkVersion": "1.0.34",
@@ -56,7 +71,7 @@
       "variants": 2,
       "agentTrials": 30,
       "rootOnlyAic": 172.6269,
-      "passedTrials": 25
+      "passedTrials": 26
     },
     {
       "key": "t5-agent",
@@ -99,12 +114,12 @@
     "skills": "only those each environment declares; no --skill-dir"
   },
   "fileDigests": {
-    "t4-models/compare.jsonl": "856cb9efe7eba077e0e0b2beb8436a590c7db4fc298bdeedbd93c1713fcb41c8",
+    "t4-models/compare.jsonl": "22330bdda154cd4700bf5681b1d1595dfc29a4ace6c214d256a90ce43774678e",
     "t4-models/model-haiku/results.jsonl": "bbee0865e7ac0bc47d1c040c5094f08b8f4cca37fce63087710b0248881fba20",
     "t4-models/model-haiku/run-summary.jsonl": "b6e8a34fb93d6e21663ebc8d40ed8be7ab3f3c8e38354dcc41e7c61e99f6f0fb",
-    "t4-models/model-sonnet/results.jsonl": "8fca7537c23f3b1c9b5d81b4d1b48a58ceb02cacb09af1a48fa4c173dc9cac60",
+    "t4-models/model-sonnet/results.jsonl": "17c9cc2b3c470b02599cb45ddf040de0005f31b8c3643fe3b9ad3de831007be0",
     "t4-models/model-sonnet/run-summary.jsonl": "8dbc8da805391c54fb95c93b32e3ff9af5171b3904b47fc2ba5ca096b4014689",
-    "t4-models/report.md": "de21dd2fa3169c37a102ef3d19f70c138ec4d7d28989b8636a9cef740dad6d17",
+    "t4-models/report.md": "332caa6573be20185d5d270b4daae606d559203c3b4a5fc42d61ad5eb7197db5",
     "t5-agent/agent-baseline/results.jsonl": "6eae22728377184118263c1c0e49112000949466e1c13a6215aed2c6ebbccb46",
     "t5-agent/agent-baseline/run-summary.jsonl": "7d2fbfb5e97b1cffe0e8f7bdd2ce07939148640900a912d82bebe5f528c1f98c",
     "t5-agent/agent-with-code-reviewer/results.jsonl": "4d18f45148382ca6a18015c1c6f40539c21ba18d6e38a4a3cde4bfe165fc4d0a",
