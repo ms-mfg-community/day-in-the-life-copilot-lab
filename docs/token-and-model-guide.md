@@ -81,6 +81,9 @@ is too weak.
   all-rounder.
 - **`gpt-5.4`** — the registry's GPT entry in the `standard` tier. Reach
   for it when you want a non-Anthropic second opinion at this level.
+- **`claude-sonnet-5.6`** — the newer Sonnet, generally available since
+  2026-12-21 at the same token price as `claude-sonnet-5`. It is rolling
+  out gradually, so check `/model` before you pin it.
 
 ### Premium (deep reasoning, large refactors, planning)
 
@@ -97,6 +100,14 @@ Premium calls cost roughly 5–10× a cheap call — measure twice.
 - **`grok-4.6`** — the registry's third `premium` entry. Useful as an
   independent opinion alongside the Claude/GPT premium pair on hard
   reasoning or architecture-planning tasks.
+- **`claude-opus-5.6`** — the newer Opus, generally available since
+  2026-12-21 on Copilot Pro+, Max, Business and Enterprise, and rolling
+  out gradually. **It is an exception to the default-on policy above:**
+  used without zero data retention (ZDR), Anthropic retains prompts and
+  outputs to run its safety classifiers (not to train models), so the
+  model is off by default until an admin reviews the retention notice and
+  enables its policy. Eligible enterprises enrolled in ZDR follow their
+  normal default. If it is missing from `/model`, ask your admin.
 
 Per [`AGENTS.md`](../AGENTS.md) "Token discipline", `task`-tool sub-agent
 dispatches are the other place a `models.premium` entry is justified —

@@ -36,6 +36,13 @@ export const lab17: Lab = {
             Two categories stay off regardless: open-weight models, and models
             not covered by GitHub's data retention agreement.
           </p>
+          <p>
+            A single model can carry its own exception. Claude Opus 5.6 is GA
+            but off by default: without zero data retention (ZDR), Anthropic
+            retains prompts and outputs for its safety classifiers, so an admin
+            must review the retention notice and enable the model's policy.
+            Eligible enterprises enrolled in ZDR follow their normal default.
+          </p>
           <Note>
             This is why a learner's <code>/model</code> picker can show models a
             curated tier list never anticipated — that's the new platform
