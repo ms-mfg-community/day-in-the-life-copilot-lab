@@ -525,7 +525,7 @@ export const lab27: Lab = {
               subagent (for example <code>task</code> with{" "}
               <code>agent_type: &quot;code-reviewer&quot;</code>), and a{" "}
               <strong>trajectory</strong> is the ordered log of events an agent
-              emits during a trial. Lab 19 scans agents for drift once a week,
+              emits during a trial. Lab 19 scans agents for drift on a schedule,
               and <code>eval-harness</code> gives you the vocabulary, but
               neither can fail a pull request. <strong>Vally</strong> runs five
               stages — <code>Stimulus → Executor → Trajectory → Graders → Score</code>{" "}
@@ -723,8 +723,8 @@ export const lab27: Lab = {
               <code>code_judge</code>, and a must-pass rule maps to{" "}
               <code>required: true</code>. OpenTelemetry defines a log event
               named <code>gen_ai.evaluation.result</code>, parented to the span
-              it judged, with <code>gen_ai.response.id</code> copied from that
-              span.
+              it judged, or linked by <code>gen_ai.response.id</code> when that
+              span is not available.
             </p>
             <p>
               Never add a root to its children: the two model calls (0.48 + 0.79

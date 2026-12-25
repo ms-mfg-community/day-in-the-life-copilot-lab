@@ -2017,9 +2017,10 @@ describe('lab27 contract: C13 — §27.8 gives gen_ai.evaluation.result the scal
   });
 
   describe('lab27 contract: Owner B drift and frozen-recording routes', () => {
-    it('describes the monthly Lab 19 schedule and distinguishes no remote from network isolation', () => {
-      expect(lab()).toMatch(/monthly, first-Monday sweep/);
-      expect(lab()).toContain('`0 6 1-7 * 1`');
+    it('promises no day for the Lab 19 schedule and distinguishes no remote from network isolation', () => {
+      expect(lab()).toContain('is a scheduled sweep');
+      // Cron joins a day-of-month and a day-of-week with OR, so `0 6 1-7 * 1` also runs on Mondays after the 7th.
+      expect(lab()).not.toMatch(/first[- ]Monday/);
       expect(lab()).toMatch(/no configured remote[\s\S]*?does not enforce network isolation/);
     });
 
@@ -2054,7 +2055,7 @@ describe('lab27 contract: C13 — §27.8 gives gen_ai.evaluation.result the scal
         expect(spec(), `T${target} has no observable AC`).toMatch(new RegExp(`\\| AC\\d+ \\| T${target} —`));
       }
       const playbook = lab().split('## 27.9 Back at Work')[1].split('## 27.10')[0];
-      for (const phrase of ['COPILOT_CLI_*', 'max_agent_duration', 'native trial session log', 'only `deny` protects', '5/5', 'static graders only', 'Skill-listing truncation', '--junit', '--max-aic']) {
+      for (const phrase of ['COPILOT_CLI_*', 'max_agent_duration', 'native trial session log', 'do not rely on a hook\'s `ask` to stop a call', '5/5', 'static graders only', 'Skill-listing truncation', '--junit', '--max-aic']) {
         expect(playbook, phrase).toContain(phrase);
       }
       expect(playbook).toContain('`1.0.116-0`');
