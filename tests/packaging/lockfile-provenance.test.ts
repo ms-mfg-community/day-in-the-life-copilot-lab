@@ -12,18 +12,19 @@ import { join } from 'node:path';
 const REPOSITORY_ROOT = join(__dirname, '..', '..');
 const CANONICAL_REGISTRY_HOST = 'registry.npmjs.org';
 const STRONG_INTEGRITY_PREFIX = 'sha512-';
-const NPM_LOCKFILES = ['package-lock.json', 'packaging/core/tools/package-lock.json'];
+const NPM_LOCKFILES = ['package-lock.json', 'packaging/core/tools/package-lock.json', 'lab-studio/package-lock.json'];
 const PNPM_LOCKFILE = 'node/pnpm-lock.yaml';
 // A v1 lockfile keeps its tree under `dependencies`, so a reader that only walks
 // `packages` would inspect nothing and report green over a fully downgraded file.
 const SUPPORTED_LOCKFILE_VERSION = 3;
-// Both lockfiles carry well over a hundred downloaded entries, so this floor
+// These lockfiles carry well over a hundred downloaded entries, so this floor
 // trips only when the map is emptied, renamed or truncated, never on churn.
 const MINIMUM_DOWNLOADED_ENTRIES = 50;
 const REGENERATION_HINT =
   'regenerate with `npm install --registry https://registry.npmjs.org/` on a host that can reach npmjs';
 
 interface LockfileEntry {
+  readonly link?: boolean;
   readonly resolved?: string;
   readonly integrity?: string;
 }
@@ -40,7 +41,7 @@ function readNpmLockfile(relativePath: string): ReadonlyArray<readonly [string, 
     );
   }
   const downloaded = Object.entries(parsed.packages ?? {}).filter(
-    ([, entry]) => Boolean(entry.resolved) || Boolean(entry.integrity),
+    ([, entry]) => !entry.link && (Boolean(entry.resolved) || Boolean(entry.integrity)),
   );
   if (downloaded.length < MINIMUM_DOWNLOADED_ENTRIES) {
     throw new Error(
