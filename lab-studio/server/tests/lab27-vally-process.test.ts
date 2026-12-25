@@ -194,7 +194,7 @@ describe("Lab 27 Vally child-process boundary", () => {
       return finish(callback, null, "An approved trial completed.\n");
     });
     const liveOptIn = { confirmLive: true, maxAic: costCeiling };
-    for (const model of ["claude-sonnet-5", "claude-haiku-4.5"]) {
+    for (const model of ["claude-sonnet-5", "claude-haiku-5.5"]) {
       const args = ["eval", "-e", spec, "--model", model];
       expect((await runVallyCommand({ args, root, mode: "local" })).exitCode, `${model} preview`).toBe(403);
       const run = await runVallyCommand({ args, root, mode: "local", liveOptIn });
@@ -232,7 +232,7 @@ describe("Lab 27 Vally child-process boundary", () => {
       writeTrial(args);
       return finish(callback, null, "An approved trial completed.\n");
     });
-    const args = ["eval", "-e", spec, "--model", "claude-haiku-4.5"];
+    const args = ["eval", "-e", spec, "--model", "claude-haiku-5.5"];
     const liveOptIn = { confirmLive: true, maxAic: costCeiling };
 
     const unseen = await runVallyCommand({ args, root, mode: "local", liveOptIn });
@@ -259,7 +259,7 @@ describe("Lab 27 Vally child-process boundary", () => {
       writeTrial(args);
       return finish(callback, null, "An approved trial completed.\n");
     });
-    const args = ["eval", "-e", spec, "--model", "claude-haiku-4.5"];
+    const args = ["eval", "-e", spec, "--model", "claude-haiku-5.5"];
     await runVallyCommand({ args, root, mode: "local" });
 
     const run = await runVallyCommand({ args, root, mode: "local", liveOptIn: { confirmLive: true, maxAic: costCeiling } });
@@ -281,7 +281,7 @@ describe("Lab 27 Vally child-process boundary", () => {
     mkdirSync(join(marked, ".github"));
     vi.stubEnv("COPILOT_EVAL_TEMP", join(marked, "evals"));
     try {
-      const args = ["eval", "-e", spec, "--model", "claude-haiku-4.5"];
+      const args = ["eval", "-e", spec, "--model", "claude-haiku-5.5"];
       await runVallyCommand({ args, root, mode: "local" });
       const run = await runVallyCommand({ args, root, mode: "local", liveOptIn: { confirmLive: true, maxAic: costCeiling } });
       expect(run.exitCode).toBe(403);
@@ -408,7 +408,7 @@ describe("Lab 27 Vally child-process boundary", () => {
     expect(execFile).not.toHaveBeenCalled();
     expect(run).toMatchObject({ exitCode: 403, started: false });
     expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/commands.*own terminal/i);
-    writeFileSync(join(root, ".vally.yaml"), "params:\n  MODEL: claude-haiku-4.5\n");
+    writeFileSync(join(root, ".vally.yaml"), "params:\n  MODEL: claude-haiku-5.5\n");
     executable();
     writeFileSync(join(root, "plan.yaml"), `name: plan
 evals: [eval.yaml]
@@ -571,18 +571,18 @@ evals:
   - ../many.yaml
 overrides:
   runs: 2
-  model: claude-haiku-4.5
+  model: claude-haiku-5.5
 vary: [/defaults/runs]
 baseline: one
 variants:
   one:
     overrides:
       runs: 2
-      model: claude-haiku-4.5
+      model: claude-haiku-5.5
   two:
     overrides:
       runs: 3
-      model: claude-haiku-4.5
+      model: claude-haiku-5.5
 `);
     writeFileSync(join(root, "evals/many.yaml"), "name: many\ndefaults:\n  runs: 7\nstimuli:\n  - name: one\n    prompt: hi\n  - name: two\n    prompt: hi\n");
     writeFileSync(join(root, "evals/few.yaml"), "name: few\ndefaults:\n  runs: 3\nstimuli:\n  - name: one\n    prompt: hi\n");
@@ -600,7 +600,7 @@ variants:
       writeTrial(args);
       return finish(callback, null, "An approved trial completed.\n");
     });
-    const args = ["eval", "-e", spec, "--model", "claude-haiku-4.5"];
+    const args = ["eval", "-e", spec, "--model", "claude-haiku-5.5"];
     const liveOptIn = { confirmLive: true, maxAic: costCeiling };
     expect((await runVallyCommand({ args, root, mode: "local" })).estimate).toMatchObject({ trials: 1 });
     const stimuli = Array.from({ length: 10 }, (_, index) => `  - name: s${index}\n    prompt: Read the example.\n`).join("");
@@ -608,7 +608,7 @@ variants:
     const grown = await runVallyCommand({ args, root, mode: "local", liveOptIn });
     expect(grown, "the same text no longer describes the same work").toMatchObject({ exitCode: 403, optIn: true, estimate: { trials: 100 } });
     expect(execFile).not.toHaveBeenCalled();
-    writeFileSync(join(root, ".vally.yaml"), "params:\n  MODEL: claude-haiku-4.5\n");
+    writeFileSync(join(root, ".vally.yaml"), "params:\n  MODEL: claude-haiku-5.5\n");
     expect((await runVallyCommand({ args, root, mode: "local", liveOptIn })).exitCode, "a changed project config needs a fresh preview").toBe(403);
     expect(execFile).not.toHaveBeenCalled();
     expect((await runVallyCommand({ args, root, mode: "local", liveOptIn })).exitCode, "the work just previewed runs").toBe(0);
@@ -652,7 +652,7 @@ variants:
     const liveOptIn = { confirmLive: true, maxAic: costCeiling };
     for (const args of [
       ["eval", "-e", "judge.yaml", "--executor", "mock"],
-      ["compare", "--baseline", "a.jsonl", "--treatment", "b.jsonl", "--judge-model", "claude-haiku-4.5"],
+      ["compare", "--baseline", "a.jsonl", "--treatment", "b.jsonl", "--judge-model", "claude-haiku-5.5"],
     ]) {
       await runVallyCommand({ args, root, mode: "local" });
       execFile.mockClear();
