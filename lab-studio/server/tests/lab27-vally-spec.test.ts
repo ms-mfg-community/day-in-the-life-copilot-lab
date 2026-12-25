@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetSandbox, SANDBOX_DIR, writeWorkspaceFile } from "../src/sandbox.js";
 import { classifyVally, runVallyCommand } from "../src/vally-runner.js";
-import { canonicalPath, specsFor } from "../src/vally-spec.js";
+import { canonicalPath, matchesTags, specsFor } from "../src/vally-spec.js";
 
 const spec = "evals/hermetic/probe/eval.yaml";
 const proof = join(SANDBOX_DIR, "learner-write.txt");
@@ -155,6 +155,22 @@ describe("local Vally spec confinement", () => {
       .map((line) => JSON.parse(line) as { type: string; stimulus: string }).filter((row) => row.type === "trial-result").map((row) => row.stimulus);
     expect(ran.sort()).toEqual(["compound", "plain"]);
   }, 120_000);
+
+  it.each([
+    { group: "release" }, { group: ["core,extended", "smoke"] }, { group: "release", lane: "fast" }, { group: [] }, {},
+    { include: { group: "release" } }, { include: { group: "release" }, exclude: { lane: "slow" } }, { exclude: { lane: "slow" } },
+  ])("selects the same cases as Vally's own suite filter: %j", (filter) => {
+    const core = createRequire(require.resolve("@microsoft/vally-cli/package.json"));
+    const { filterStimuli, normalizeTags } = core("@microsoft/vally") as typeof import("@microsoft/vally");
+    const evalTags = { lane: "fast" };
+    const stimuli = [{ group: "release" }, { group: "release", lane: "slow" }, { group: ["smoke", "other"] }, { group: "core,extended" }, { group: "extended" }, { include: "group" }, undefined]
+      .map((tags, index) => ({ name: `case-${index}`, prompt: "hi", tags }));
+    writeWorkspaceFile(".vally.yaml", JSON.stringify({ suites: { one: { evals: ["evals/one.yaml"], filter } } }));
+    const selected = specsFor(["eval", "--suite", "one"], SANDBOX_DIR).filter;
+    // vally-cli 0.21.0 reads a suite's filter as include-only: includeOnlyFilter(normalizeTags(suite.filter))
+    const native = filterStimuli(stimuli as Parameters<typeof filterStimuli>[0], evalTags, { include: normalizeTags(filter as Parameters<typeof normalizeTags>[0]), exclude: {} });
+    expect(stimuli.filter((item) => matchesTags(evalTags, item.tags, selected)).map((item) => item.name)).toEqual(native.matched.map((item) => item.name));
+  });
 
   it("sums Vally's effective experiment plans for mixed runs and a matrix", async () => {
     const plan = "evals/experiments/matrix.yaml";

@@ -112,12 +112,6 @@ function tagMap(value: unknown): TagMap {
   return out;
 }
 
-export function suiteFilter(value: unknown): TagFilter {
-  const object = value as { include?: unknown; exclude?: unknown } | undefined;
-  if (object?.include && typeof object.include === "object" && !Array.isArray(object.include)) return { include: tagMap(object.include), exclude: tagMap(object.exclude) };
-  return { include: tagMap(value), exclude: Object.create(null) };
-}
-
 export function flagValues(args: string[], ...names: string[]): string[] {
   const values: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -172,7 +166,7 @@ export function specsFor(args: string[], root: string): { paths: string[]; filte
     if (!entry) return { paths: [], filter: emptyFilter() };
     const patterns = Array.isArray(entry.evals) ? entry.evals : entry.evals ? [entry.evals] : [];
     const paths = patterns.length ? patterns.flatMap((path) => expand(root, path)) : discoverProject(root, project);
-    return { paths, filter: suiteFilter(entry.filter) };
+    return { paths, filter: { include: tagMap(entry.filter), exclude: Object.create(null) } }; // include-only, as in Vally 0.21.0; only `--tag` can exclude
   }
   return { paths: args[0] === "eval" ? discoverProject(root, project) : [], filter: emptyFilter() };
 }
