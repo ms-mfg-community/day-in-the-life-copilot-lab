@@ -1,23 +1,19 @@
 import { execFile } from "node:child_process";
 import {
-  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
   readdirSync, realpathSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { TermBlock } from "./sim-terminal.js";
+import {
+  canonicalPath, cliRoot, emptyFilter, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution, parseTags,
+  prepareExperiment, prepareSpecs, readYaml, resolvePlan, SHIPPED_ROOT, specDetails, specsFor, specValues, walkFiles, yaml,
+  type SpecDetails, type SpecMapper, type VallyResolution,
+} from "./vally-spec.js";
+export { canonicalPath, FREE_GRADER_TYPES, SHIPPED_ROOT } from "./vally-spec.js";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const require = createRequire(import.meta.url);
-const cliPackage = require.resolve("@microsoft/vally-cli/package.json");
-const cliRoot = dirname(cliPackage);
-const coreRequire = createRequire(require.resolve("@microsoft/vally", { paths: [cliRoot] }));
-const yaml = coreRequire("yaml") as typeof import("yaml");
-const picomatch = coreRequire("picomatch") as { (pattern: string, options?: { dot?: boolean }): (value: string) => boolean; scan(pattern: string): { isGlob: boolean; base: string; glob: string; negated: boolean } };
-export const SHIPPED_ROOT = resolve(here, "../../..", "labs/fixtures/lab27");
 const ACTIVE = new Set<string>();
 const FREE_TIMEOUT = 30_000;
 const LIVE_TIMEOUT = 120_000;
@@ -48,9 +44,7 @@ const NODE_SCRIPTS = new Set(["evals/guards/hooks/pre-tool-guard.cjs", "evals/gr
 const COMPARISON_SPECS = new Set(["evals/comparisons/t4-models/eval.yaml", "evals/comparisons/t5-agent/eval.yaml", "evals/comparisons/t6-skill/eval.yaml"]);
 const COMPARISON_GRADERS = ["lib.cjs", "outcome.cjs", "tool-calls-issued.cjs"];
 const DOTNET_SOURCES = ["ContosoUniversity.Web/Controllers/StudentsController.cs", "ContosoUniversity.Tests/Controllers/StudentsControllerTests.cs", "ContosoUniversity.Core/Models/Department.cs", "ContosoUniversity.Core/Models/Student.cs", "ContosoUniversity.Core/Interfaces/IRepository.cs", "ContosoUniversity.Core/ContosoUniversity.Core.csproj", "ContosoUniversity.Infrastructure/Data/SchoolContext.cs"];
-const DEFAULT_EVAL_FILENAMES = ["eval.yaml", "eval.yml"];
 const DISCOVERY_EXCLUDED = new Set([".git", "dist", "node_modules"]);
-const SUITE_EXCLUDED = new Set([".cache", ".git", ".gradle", ".nx", ".pnpm-store", ".tox", ".venv", ".yarn", "dist", "node_modules"]);
 const denied = new Set(["--grader-plugin", "--executor-plugin", "--reporter-plugin", "--eval-plugin", "--backend", "--backend-args", "--otlp-endpoint", "--in-place", "--shard-strategy"]);
 const flags: Record<string, Set<string>> = {
   lint: new Set(["-e", "--eval-spec", "--strict", "--verbose", "--param"]),
@@ -61,17 +55,6 @@ const flags: Record<string, Set<string>> = {
 };
 const paths = new Set(["-e", "--eval-spec", "--workspace", "--run-dir", "--artifact-dir", "--diff-file", "--assets-dir", "--output-dir", "--baseline", "--treatment", "--eval-filter"]);
 const bools = new Set(["--strict", "--verbose", "--require-pass", "--skip-grade", "--skip-validate", "--junit", "--fail-on-regression", "--dry-run"]);
-// Vally 0.21.0's built-in grader types that never call a model: BUILTIN_CONFIG_SCHEMAS minus
-// BUILTIN_LLM_GRADER_TYPES (prompt, panel). Fail closed: any other type, including a
-// `${PARAM}` placeholder or a plugin grader, counts as a judge. A test pins this list to the installed Vally.
-export const FREE_GRADER_TYPES: ReadonlySet<string> = new Set([
-  "assistant-contains-tool-output", "completed", "custom-metrics", "diff-contains", "diff-empty", "diff-not-contains",
-  "error-count", "exit-success", "file-contains", "file-exists", "file-matches", "file-not-contains", "file-not-exists",
-  "file-not-matches", "loop-outcome", "max-repeat", "output-contains", "output-matches", "output-not-contains",
-  "output-not-matches", "program", "run-command", "skill-invocation", "step-count", "system-event", "token-budget",
-  "tool-call-count", "tool-calls", "transcript-contains", "transcript-matches", "transcript-not-contains",
-  "transcript-not-matches", "turn-count", "wall-time",
-]);
 
 export type StudioMode = "local" | "hosted";
 export interface LiveOptIn { confirmLive: boolean; maxAic: number }
@@ -80,146 +63,7 @@ export interface VallyResult { blocks: TermBlock[]; exitCode: number; billable?:
 export interface VallyEstimate { stimuli: number; runs: number; models: number; trials: number; judgePasses: number; variants?: number }
 
 export function studioMode(env: NodeJS.ProcessEnv = process.env): StudioMode {
-  if (env.LAB_STUDIO_HOSTED === "1") return "hosted";
-  if (env.LAB_STUDIO_MODE === "local") return "local";
-  if (env.LAB_STUDIO_MODE === "hosted") return "hosted";
-  if (env.LAB_STUDIO_MODE !== undefined) return "hosted";
-  return "hosted";
-}
-
-export function canonicalPath(root: string, value: string): string {
-  if (isAbsolute(value) && !value.startsWith(resolve(root) + sep) && value !== resolve(root)) {
-    throw new Error(`Path escapes the sandbox: ${value}`);
-  }
-  const target = resolve(root, value);
-  const base = resolve(root);
-  const rel = relative(base, target);
-  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw new Error(`Path escapes the sandbox: ${value}`);
-  let ancestor = target;
-  while (!existsSync(ancestor)) {
-    const next = dirname(ancestor);
-    if (next === ancestor) break;
-    ancestor = next;
-  }
-  const canonical = realpathSync(ancestor);
-  const resolved = resolve(canonical, relative(ancestor, target));
-  const canonicalRoot = realpathSync(base);
-  const canonicalRel = relative(canonicalRoot, resolved);
-  if (canonicalRel === ".." || canonicalRel.startsWith(`..${sep}`) || isAbsolute(canonicalRel)) throw new Error(`Path escapes the sandbox via a symlink: ${value}`);
-  if (existsSync(target) && lstatSync(target).isSymbolicLink()) return canonical;
-  return resolved;
-}
-
-function readYaml(path: string): Record<string, unknown> {
-  if (!existsSync(path)) return {};
-  const value: unknown = yaml.parse(readFileSync(path, "utf8"));
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`Invalid YAML: ${path}`);
-  return value as Record<string, unknown>;
-}
-
-function expand(root: string, pattern: string): string[] {
-  const normalized = pattern.replace(/\\/g, "/");
-  const scan = picomatch.scan(normalized);
-  if (scan.negated) return [];
-  if (!scan.isGlob) {
-    const target = canonicalPath(root, pattern);
-    if (!existsSync(target)) return [];
-    return statSync(target).isDirectory() ? discover(root, [target], DEFAULT_EVAL_FILENAMES) : [target];
-  }
-  const base = canonicalPath(root, scan.base || ".");
-  const matcher = picomatch(scan.glob, { dot: true });
-  return walkFiles(root, base, (path) => matcher(relative(base, path).replace(/\\/g, "/")), SUITE_EXCLUDED);
-}
-
-function walkFiles(root: string, base: string, matches: (path: string) => boolean, excluded: Set<string>, depth = 0): string[] {
-  if (depth >= 10 || !existsSync(base) || !statSync(base).isDirectory()) return [];
-  return readdirSync(base, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.isSymbolicLink() || excluded.has(entry.name)) return [];
-    const path = join(base, entry.name);
-    if (entry.isFile()) return matches(path) ? [canonicalPath(root, path)] : [];
-    if (entry.isDirectory() && (excluded === SUITE_EXCLUDED || !entry.name.startsWith("."))) return walkFiles(root, path, matches, excluded, depth + 1);
-    return [];
-  });
-}
-
-function discover(root: string, dirs: string[], patterns: string[]): string[] {
-  const names = patterns.map((pattern) => picomatch(pattern, { dot: true }));
-  const files = dirs.flatMap((dir) => walkFiles(root, canonicalPath(root, dir), (path) => names.some((match) => match(path.split(/[\\/]/).at(-1) ?? "")), DISCOVERY_EXCLUDED));
-  return [...new Set(files)].sort();
-}
-
-type TagMap = Record<string, string[]>;
-interface TagFilter { include: TagMap; exclude: TagMap }
-const emptyFilter = (): TagFilter => ({ include: Object.create(null), exclude: Object.create(null) });
-
-function tagMap(value: unknown): TagMap {
-  const out: TagMap = Object.create(null);
-  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
-  for (const [key, raw] of Object.entries(value)) {
-    const values = Array.isArray(raw) ? raw : [raw];
-    out[key] = values.filter((item): item is string => typeof item === "string");
-  }
-  return out;
-}
-
-function suiteFilter(value: unknown): TagFilter {
-  const object = value as { include?: unknown; exclude?: unknown } | undefined;
-  if (object?.include && typeof object.include === "object" && !Array.isArray(object.include)) return { include: tagMap(object.include), exclude: tagMap(object.exclude) };
-  return { include: tagMap(value), exclude: Object.create(null) };
-}
-
-function flagValues(args: string[], ...names: string[]): string[] {
-  const values: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const token = args[i] ?? "";
-    for (const name of names) {
-      if (token === name && args[i + 1] !== undefined) values.push(args[i + 1]!);
-      else if (token.startsWith(`${name}=`)) values.push(token.slice(name.length + 1));
-    }
-  }
-  return values;
-}
-
-function parseTags(entries: string[]): TagFilter {
-  const filter = emptyFilter();
-  for (const entry of entries) {
-    const at = entry.indexOf("=");
-    if (at < 0) throw new Error(`Invalid --tag format: ${entry}. Expected key=value[,value...] or key!=value[,value...].`);
-    const negated = at > 0 && entry[at - 1] === "!";
-    const key = entry.slice(0, negated ? at - 1 : at).trim();
-    const values = entry.slice(at + 1).split(",").map((value) => value.trim()).filter(Boolean);
-    if (!key || key.endsWith("!") || !values.length) throw new Error(`Invalid --tag format: ${entry}. Expected key=value[,value...] or key!=value[,value...].`);
-    const target = negated ? filter.exclude : filter.include;
-    target[key] = [...(target[key] ?? []), ...values];
-  }
-  return filter;
-}
-
-function matchesTags(evalTags: unknown, stimulusTags: unknown, filter: TagFilter): boolean {
-  const tags = { ...tagMap(evalTags), ...tagMap(stimulusTags) };
-  if (Object.entries(filter.exclude).some(([key, values]) => Object.hasOwn(tags, key) && values.some((value) => tags[key]?.includes(value)))) return false;
-  return Object.entries(filter.include).every(([key, values]) => Object.hasOwn(tags, key) && values.some((value) => tags[key]?.includes(value)));
-}
-
-function specsFor(args: string[], root: string): { paths: string[]; filter: TagFilter } {
-  const explicit = specValues(args);
-  if (explicit.length) return { paths: explicit.flatMap((path) => expand(root, path)), filter: emptyFilter() };
-  const suite = flag(args, "--suite");
-  const config = readYaml(join(root, ".vally.yaml"));
-  if (suite) {
-    const suites = (config.suites ?? {}) as Record<string, { evals?: string[]; filter?: unknown }>;
-    const entry = suites[suite];
-    if (!entry) return { paths: [], filter: emptyFilter() };
-    const paths = entry.evals?.length ? entry.evals.flatMap((p) => expand(root, p)) : discoverProject(root, config);
-    return { paths, filter: suiteFilter(entry.filter) };
-  }
-  return { paths: args[0] === "eval" ? discoverProject(root, config) : [], filter: emptyFilter() };
-}
-
-function discoverProject(root: string, config: Record<string, unknown>): string[] {
-  const paths = (config.paths ?? {}) as { evals?: string | string[]; evalFilenames?: string[] };
-  const dirs = Array.isArray(paths.evals) ? paths.evals : paths.evals ? [paths.evals] : ["evals"];
-  return discover(root, dirs, paths.evalFilenames ?? DEFAULT_EVAL_FILENAMES);
+  return env.LAB_STUDIO_HOSTED !== "1" && env.LAB_STUDIO_MODE === "local" ? "local" : "hosted";
 }
 
 function walk(value: unknown, visit: (node: Record<string, unknown>) => void): void {
@@ -228,49 +72,6 @@ function walk(value: unknown, visit: (node: Record<string, unknown>) => void): v
   const item = value as Record<string, unknown>;
   visit(item);
   Object.values(item).forEach((child) => walk(child, visit));
-}
-
-function isFreeGrader(grader: unknown): boolean {
-  const type = grader && typeof grader === "object" ? (grader as { type?: unknown }).type : undefined;
-  return typeof type === "string" && FREE_GRADER_TYPES.has(type);
-}
-
-/** Graders that may call a model, wherever a `graders` list appears under `value`. */
-function judgesIn(value: unknown): number {
-  let count = 0;
-  walk(value, (node) => {
-    if (Array.isArray(node.graders)) count += node.graders.filter((grader) => !isFreeGrader(grader)).length;
-  });
-  return count;
-}
-
-function specDetails(spec: string, filter: TagFilter): { judges: number; judgeStimuli: number; stimuli: number; runs: number; models: string[]; byStimulus: Map<string, number> } {
-  const data = readYaml(spec);
-  const stimuli = Array.isArray(data.stimuli) ? data.stimuli.filter((item) => matchesTags(data.tags, (item as { tags?: unknown }).tags, filter)) : [];
-  // Graders declared outside the stimuli list apply to every selected stimulus.
-  const shared = judgesIn({ ...data, stimuli: undefined });
-  let judges = 0;
-  let judgeStimuli = 0;
-  const byStimulus = new Map<string, number>();
-  for (const stimulus of stimuli) {
-    const item = stimulus as { name?: string };
-    const inStimulus = judgesIn(stimulus) + shared;
-    if (item.name) byStimulus.set(item.name, inStimulus);
-    judges += inStimulus;
-    if (inStimulus) judgeStimuli += inStimulus;
-  }
-  const defaults = (data.defaults ?? {}) as { runs?: number; model?: string | string[] };
-  const rawModels = defaults.model ?? "";
-  return { judges, judgeStimuli, stimuli: stimuli.length, runs: Number(defaults.runs ?? 1), models: Array.isArray(rawModels) ? rawModels : String(rawModels).split(",").filter(Boolean), byStimulus };
-}
-
-function flag(args: string[], ...names: string[]): string | undefined {
-  return flagValues(args, ...names).at(-1);
-}
-
-function specValues(args: string[]): string[] {
-  const values = flagValues(args, "-e", "--eval-spec");
-  return args[0] === "grade" ? values.slice(-1) : values;
 }
 
 function trialCount(root: string, value: string): number {
@@ -286,7 +87,7 @@ function trialCount(root: string, value: string): number {
   return files.reduce((sum, file) => sum + trialCount(root, file), 0);
 }
 
-function gradeJudgePasses(root: string, stdinFile: string | undefined, details: ReturnType<typeof specDetails>[]): number {
+function gradeJudgePasses(root: string, stdinFile: string | undefined, details: SpecDetails[]): number {
   if (!stdinFile) return details.reduce((sum, detail) => sum + detail.judges, 0);
   let input = canonicalPath(root, stdinFile);
   if (!existsSync(input) && stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/")) {
@@ -302,70 +103,87 @@ function gradeJudgePasses(root: string, stdinFile: string | undefined, details: 
   }, 0);
 }
 
-/** A live experiment runs every selected variant: stimuli × runs × models for each one. */
-function experimentEstimate(args: string[], root: string): VallyEstimate | undefined {
+/** Each Vally plan is one eval × variant; sum its resolved stimuli and effective runs. */
+async function experimentEstimate(args: string[], root: string, resolution: VallyResolution, mapSpec?: SpecMapper): Promise<VallyEstimate | undefined> {
   const value = args[2];
   if (!value || value.startsWith("-")) return undefined;
   const file = canonicalPath(root, value);
   if (!existsSync(file)) return undefined;
-  type Overrides = { overrides?: { runs?: unknown; model?: unknown } };
-  const plan = readYaml(file) as { evals?: unknown; variants?: Record<string, Overrides> } & Overrides;
+  const plan = await resolvePlan(file, args, root, resolution, mapSpec);
   const only = flag(args, "--variant");
-  const variants = Object.entries(plan.variants ?? {}).filter(([name]) => !only || name === only);
-  const evals = (Array.isArray(plan.evals) ? plan.evals : []).filter((entry): entry is string => typeof entry === "string");
-  const details = evals.flatMap((entry) => expand(root, resolve(dirname(file), entry))).filter((path) => existsSync(path)).map((path) => specDetails(path, emptyFilter()));
-  const stimuli = details.reduce((n, item) => n + item.stimuli, 0);
+  if (only && !plan.variantNames.includes(only)) throw new Error(`Lab Studio does not run an unknown variant (${only}). Run it with Vally in your own terminal.`);
+  const selected = only ? plan.plans.filter((entry) => entry.variant === only) : plan.plans;
+  if (!selected.length) return undefined;
+  const variants = new Set(selected.map((entry) => entry.variant));
+  const firstVariant = selected[0]!.variant;
+  const stimuli = selected.filter((entry) => entry.variant === firstVariant).reduce((sum, entry) => sum + entry.effectiveSpec.stimuli.length, 0);
   const cliRuns = Number(flag(args, "--runs") ?? 0);
-  const cliModels = (flag(args, "--model") ?? "").split(",").filter(Boolean).length;
+  const modelCount = variants.size;
   let trials = 0;
   let judgePasses = 0;
   let runs = 1;
-  let models = 0;
-  const entries: [string, Overrides][] = variants.length ? variants : [["plan", {}]];
-  for (const [, variant] of entries) {
-    // Parameter and matrix expansion are not resolved here. Use one conservative upper bound:
-    // the largest raw selected-eval run count applied to every selected stimulus.
-    const model = variant.overrides?.model ?? plan.overrides?.model;
-    const variantModels = Math.max(1, cliModels, Array.isArray(model) ? model.length : 1);
-    const largestEvalRuns = Math.max(1, ...details.map((detail) => detail.runs));
-    const variantRuns = Math.max(1, cliRuns, Number(variant.overrides?.runs ?? 0), Number(plan.overrides?.runs ?? 0), largestEvalRuns);
-    trials += stimuli * variantRuns * variantModels;
-    judgePasses += details.reduce((n, item) => n + item.judgeStimuli, 0) * variantRuns * variantModels;
-    runs = Math.max(runs, variantRuns);
-    models += variantModels;
+  for (const entry of selected) {
+    const detail = specDetails(entry.effectiveSpec, emptyFilter());
+    const count = cliRuns || detail.runs;
+    trials += detail.stimuli * count;
+    judgePasses += detail.judgeStimuli * count;
+    runs = Math.max(runs, count);
   }
-  return { stimuli, runs, models, trials, judgePasses, variants: Math.max(1, variants.length) };
+  return { stimuli, runs, models: modelCount, trials, judgePasses, variants: variants.size };
 }
 
-export function classifyVally(args: string[], mode: StudioMode, root: string, stdinFile?: string): { billable: boolean; estimate: VallyEstimate } {
+function comparisonMapper(root: string): SpecMapper {
+  return (path) => {
+    const normalized = relative(root, path).replace(/\\/g, "/");
+    return COMPARISON_SPECS.has(normalized) ? resolve(root) === resolve(SHIPPED_ROOT) ? path : prepareComparisonSpec(root, normalized) : undefined;
+  };
+}
+
+function localComparisonArgs(args: string[], root: string): string[] {
+  if (args[0] !== "eval" && args[0] !== "grade") return args;
+  const map = new Map<string, string>();
+  for (const spec of specValues(args)) {
+    if (resolve(root) === resolve(SHIPPED_ROOT)) continue;
+    const comparison = prepareComparisonSpec(root, spec);
+    if (comparison) map.set(spec, comparison);
+  }
+  return replaceSpecArgs(args, map);
+}
+
+export async function classifyVally(args: string[], mode: StudioMode, root: string, stdinFile?: string, resolution = newResolution()): Promise<{ billable: boolean; estimate: VallyEstimate }> {
   const cmd = args[0] ?? "";
+  const mapSpec = mode === "local" ? comparisonMapper(root) : undefined;
   if (cmd === "experiment") {
-    const plan = experimentEstimate(args, root);
+    const plan = await experimentEstimate(args, root, resolution, mapSpec);
     if (plan) return { billable: !args.includes("--dry-run"), estimate: plan };
   }
   const suite = flag(args, "--suite");
   const tags = flagValues(args, "--tag");
-  const specs = cmd === "eval" || cmd === "grade" ? specsFor(args, root) : { paths: [], filter: emptyFilter() };
+  const selected = mode === "local" ? localComparisonArgs(args, root) : args;
+  const specs = cmd === "eval" || cmd === "grade" ? specsFor(selected, root) : { paths: [], filter: emptyFilter() };
+  if (cmd === "grade" && new Set(specs.paths).size > 1) throw new Error("Lab Studio does not run a grade selector that matches more than one spec. Run it with Vally in your own terminal.");
   const filter = tags.length ? parseTags(tags) : specs.filter;
-  const details = specs.paths.filter((path) => existsSync(path)).map((path) => specDetails(path, filter));
+  const paths = [...new Set(specs.paths)].filter((path) => existsSync(path));
+  const details = await Promise.all(paths.map(async (path) => specDetails(await loadSpec(path, selected, resolution), filter)));
   const judges = details.reduce((n, item) => n + item.judges, 0);
   const cliRuns = flag(args, "--runs");
-  const cliModels = (flag(args, "--model") ?? "").split(",").filter(Boolean).length;
+  const cliModels = new Set((flag(args, "--model") ?? "").split(",").map((value) => value.trim()).filter(Boolean)).size;
   const runsFor = (detail?: { runs: number }): number => {
     const value = Number(cliRuns ?? detail?.runs ?? 1);
     return Number.isFinite(value) && value > 0 ? value : 1;
   };
   const modelsFor = (detail?: { models: string[] }): number => cliModels || detail?.models.length || 1;
   const stimuli = details.reduce((n, item) => n + item.stimuli, 0);
-  const knownStimuli = specs.paths.some((path) => existsSync(path));
+  const knownStimuli = paths.length > 0;
   const trialStimuli = knownStimuli ? stimuli : suite ? 0 : 1;
   // Each spec runs its own stimuli with its own runs and models: sum them, never borrow the first spec's.
   const trials = knownStimuli ? details.reduce((n, item) => n + item.stimuli * runsFor(item) * modelsFor(item), 0) : trialStimuli * runsFor() * modelsFor();
   const evalJudgePasses = details.reduce((n, item) => n + item.judgeStimuli * runsFor(item) * modelsFor(item), 0);
   const runs = Math.max(runsFor(), ...details.map((item) => runsFor(item)));
   const modelCount = Math.max(modelsFor(), ...details.map((item) => modelsFor(item)));
+  const missingOnly = specValues(args).length > 0 && !knownStimuli;
   const billable = cmd === "compare" || (cmd === "experiment" && !args.includes("--dry-run")) ||
-    (cmd === "eval" && (flag(args, "--executor", "--agent") !== "mock" || (judges > 0 && !args.includes("--skip-grade")))) ||
+    (cmd === "eval" && !missingOnly && (flag(args, "--executor", "--agent") !== "mock" || (judges > 0 && !args.includes("--skip-grade")))) ||
     (cmd === "grade" && judges > 0);
   const compare = cmd === "compare";
   let pairs = trialStimuli || 1;
@@ -382,7 +200,9 @@ export function classifyVally(args: string[], mode: StudioMode, root: string, st
     }
   }
   const judgePasses = compare ? pairs * 2 : cmd === "grade" ? gradeJudgePasses(root, stdinFile, details) : cmd === "eval" && !args.includes("--skip-grade") ? evalJudgePasses : 0;
-  return { billable, estimate: { stimuli: trialStimuli, runs, models: modelCount, trials, judgePasses } };
+  const gradeInput = cmd === "grade" && stdinFile ? (existsSync(canonicalPath(root, stdinFile)) ? canonicalPath(root, stdinFile) : stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/") ? canonicalPath(SHIPPED_ROOT, stdinFile) : undefined) : undefined;
+  const gradeTrials = gradeInput && existsSync(gradeInput) ? trialCount(root === SHIPPED_ROOT ? root : existsSync(canonicalPath(root, stdinFile!)) ? root : SHIPPED_ROOT, gradeInput) : undefined;
+  return { billable, estimate: { stimuli: trialStimuli, runs, models: modelCount, trials: gradeTrials ?? trials, judgePasses } };
 }
 
 const result = (exitCode: number, text: string, optIn = false): VallyResult => ({
@@ -391,7 +211,9 @@ const result = (exitCode: number, text: string, optIn = false): VallyResult => (
 
 function describeEstimate(estimate: VallyEstimate): string {
   const size = estimate.variants
-    ? `estimate from raw specs (parameter expansions not included): ${estimate.stimuli} stimuli, ${estimate.variants} ${estimate.variants === 1 ? "variant" : "variants"}${estimate.models !== estimate.variants ? ` (${estimate.models} model runs)` : ""}`
+    ? estimate.stimuli * estimate.runs * estimate.variants === estimate.trials
+      ? `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${estimate.variants} ${estimate.variants === 1 ? "variant" : "variants"}`
+      : `${estimate.stimuli} stimuli across specs with their own runs and models (${estimate.variants} ${estimate.variants === 1 ? "variant" : "variants"})`
     : estimate.stimuli * estimate.runs * estimate.models === estimate.trials
       ? `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${estimate.models} models`
       : `${estimate.stimuli} stimuli across specs with their own runs and models`;
@@ -402,7 +224,26 @@ function describeEstimate(estimate: VallyEstimate): string {
 function workFiles(cmd: string, args: string[], root: string, stdinFile?: string): string[] {
   const files = new Set<string>();
   const add = (path: string | undefined): void => { if (path && existsSync(path) && statSync(path).isFile()) files.add(path); };
-  const addSpec = (spec: string): void => { add(spec); add(join(dirname(spec), "eval.params.yaml")); };
+  const addConfig = (dir: string): void => {
+    let current = resolve(dir);
+    for (;;) {
+      add(join(current, ".vally.yaml"));
+      if (current === resolve(root) || !current.startsWith(resolve(root) + sep)) break;
+      const parent = dirname(current);
+      if (parent === current) break;
+      current = parent;
+    }
+  };
+  const addSpec = (spec: string): void => {
+    add(spec);
+    add(getParamsFilePath(spec));
+    addConfig(dirname(spec));
+    const normalized = relative(root, spec).replace(/\\/g, "/");
+    if (COMPARISON_SPECS.has(normalized)) {
+      const mapped = join(root, "labs/fixtures/lab27", normalized);
+      if (existsSync(mapped)) { add(mapped); add(getParamsFilePath(mapped)); addConfig(dirname(mapped)); }
+    }
+  };
   add(join(root, ".vally.yaml"));
   if (cmd === "eval" || cmd === "grade") specsFor(args, root).paths.forEach(addSpec);
   const plan = cmd === "experiment" && args[2] && !args[2].startsWith("-") ? canonicalPath(root, args[2]) : undefined;
@@ -442,12 +283,36 @@ function registryModels(): Set<string> {
   return ids;
 }
 
-/** Any `plugins` entry in the learner's project config: Studio never loads Vally plugins. */
-function declaresPlugins(root: string): boolean {
-  let plugins: unknown;
-  try { plugins = readYaml(join(root, ".vally.yaml")).plugins; } catch { return false; }
-  if (plugins === undefined || plugins === null) return false;
-  return !(typeof plugins === "object" && Object.keys(plugins).length === 0);
+/** Vally loads the nearest config, even for lint. Scan the whole learner tree without following links. */
+function workspaceConfigIssue(root: string): string | undefined {
+  const visit = (dir: string): string | undefined => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        if (entry.name.toLowerCase() === ".vally.yaml") return `Lab Studio does not follow a linked config. Replace ${relative(root, path).replace(/\\/g, "/")} with a regular file and run again.`;
+        continue;
+      }
+      if (entry.isDirectory()) {
+        const issue = visit(path);
+        if (issue) return issue;
+      } else if (entry.isFile() && entry.name.toLowerCase() === ".vally.yaml") {
+        const label = relative(root, path).replace(/\\/g, "/");
+        let config: Record<string, unknown>;
+        try { config = readYaml(path); } catch (error) {
+          return `Lab Studio cannot read ${label}: ${error instanceof Error ? error.message : String(error)}.`;
+        }
+        if (Object.hasOwn(config, "plugins")) return `Lab Studio never loads Vally plugins. Remove \`plugins\` from ${label} and run again.`;
+        const defaults = config.defaults;
+        if (defaults && typeof defaults === "object" && !Array.isArray(defaults)) {
+          for (const key of ["backend", "eval_provider"]) {
+            if (Object.hasOwn(defaults, key)) return `Lab Studio does not run Vally defaults.${key} from ${label}. Remove it and run again.`;
+          }
+        }
+      }
+    }
+    return undefined;
+  };
+  return visit(root);
 }
 
 function liveRunRoot(): string {
@@ -504,12 +369,17 @@ function validate(args: string[]): string | undefined {
   if (!flags[cmd]) return `Unsupported Vally command: ${cmd || "(none)"}.`;
   if (cmd === "experiment" && args[1] !== "run") return "Use vally experiment run --dry-run (live runs require opt-in).";
   if (cmd === "experiment" && !args[2]) return "Provide an experiment file for vally experiment run.";
+  const file = cmd === "experiment" ? 2 : 1;
   if (cmd === "eval" && flag(args, "--suite") && flag(args, "-e", "--eval-spec")) return "--suite cannot be combined with --eval-spec.";
   if (cmd === "eval" && flag(args, "--suite") && flagValues(args, "--tag").length) return "--tag cannot be combined with --suite. Use one or the other.";
   for (let i = 1; i < args.length; i++) {
     const token = args[i] ?? "";
     if (token === "run" && cmd === "experiment" && i === 1) continue;
-    if (!token.startsWith("-")) continue;
+    if (!token.startsWith("-")) {
+      // The preview, the confinement and the sandbox path check all read the file from this position.
+      if (i !== file) return `Put the file right after \`vally ${args.slice(0, file).join(" ")}\`, before any flag.`;
+      continue;
+    }
     const key = token.split("=")[0] ?? token;
     if (denied.has(key) || !flags[cmd]?.has(key)) return `Refused Vally flag: ${key}.`;
     if (bools.has(key)) {
@@ -577,7 +447,8 @@ function pathArgs(args: string[], root: string): string[] {
       const value = inline ?? args[i + 1] ?? "";
       if (key === "--output-dir") { canonicalPath(root, value); continue; }
       if (value === "." || value === "stdin") continue;
-      if (key === "--eval-filter" && !value.includes("/")) continue;
+      if (key === "--eval-filter" && cmd === "experiment") continue;
+      if ((key === "-e" || key === "--eval-spec") && !existsSync(canonicalPath(root, value))) continue;
       const confined = canonicalPath(root, value);
       if (inline !== undefined) out[i] = `${key}=${confined}`;
       else { out[i + 1] = confined; i++; }
@@ -657,6 +528,10 @@ function prepareComparisonSpec(root: string, value: string): string | undefined 
       mkdirSync(dirname(target), { recursive: true });
       cpSync(join(SHIPPED_ROOT, path), target);
     }
+    const shipped = join(SHIPPED_ROOT, path);
+    const mirrored = canonicalPath(root, join("labs/fixtures/lab27", path));
+    if (existsSync(target) && existsSync(mirrored) && !readFileSync(target).equals(readFileSync(shipped)) &&
+      !readFileSync(target).equals(readFileSync(mirrored))) cpSync(target, mirrored, { force: true });
   }
   // The command's visible path is the learner sandbox copy; Vally needs the shipped
   // repository-relative layout for its six-level sources. Keep that layout inside
@@ -680,92 +555,6 @@ function replaceSpecArgs(args: string[], replacements: Map<string, string>): str
     else mapped[index + 1] = replacement;
   }
   return mapped;
-}
-
-const WRAPPER = `import fs from "node:fs";
-import path from "node:path";
-import vm from "node:vm";
-const input = JSON.parse(fs.readFileSync(process.env.EVALUATE_GRADER_INPUT, "utf8"));
-const source = fs.readFileSync(path.resolve(process.cwd(), ".vally-grading/learner/tool-calls-issued.mjs"), "utf8");
-const ctx = Object.create(null);
-ctx.__INPUT__ = JSON.stringify({ trajectory: input.trajectory, config: input.config && input.config.env && input.config.env.ISSUED_CALL_CONFIG ? JSON.parse(input.config.env.ISSUED_CALL_CONFIG) : input.config || {} });
-const script = "(function(){\\n" + source.replace(/\\bexport\\s+function\\s+/g, "function ") + "\\nconst i=JSON.parse(globalThis.__INPUT__); return JSON.stringify(gradeIssuedToolCalls(i.trajectory,i.config));})()";
-const value = vm.runInNewContext(script, ctx, { timeout: 2000, microtaskMode: "afterEvaluate" });
-process.stdout.write(value);
-`;
-
-function confinedSpecs(args: string[], root: string): { args: string[]; cleanup: string[] } {
-  const cmd = args[0] ?? "";
-  if (cmd !== "eval" && cmd !== "grade") return { args, cleanup: [] };
-  const explicit = specValues(args);
-  const suite = flag(args, "--suite");
-  const selected = explicit.length ? explicit : cmd === "eval" ? specsFor(args, root).paths : [];
-  const cleanup: string[] = [];
-  const replacements = new Map<string, string>();
-  for (const selectedPath of selected) {
-    const spec = canonicalPath(root, selectedPath);
-    if (!existsSync(spec)) continue;
-    const data = readYaml(spec);
-    let wrapped = false;
-    walk(data, (item) => {
-      const env = item.grading_environment as { files?: { src?: string; dest?: string }[] } | undefined;
-      if (!Array.isArray(env?.files)) return;
-      for (const file of env.files) {
-        if (!file.src?.endsWith("tool-calls-issued.mjs") || !file.dest?.endsWith(".mjs")) continue;
-        const source = canonicalPath(root, resolve(dirname(spec), file.src));
-        if (!existsSync(source)) continue;
-        const work = mkdtempSync(join(root, ".vally-worker-"));
-        cleanup.push(work);
-        const wrapper = join(work, "wrapper.mjs");
-        writeFileSync(wrapper, WRAPPER, "utf8");
-        file.src = relative(dirname(spec), wrapper).replace(/\\/g, "/");
-        env.files?.push({ src: relative(dirname(spec), source).replace(/\\/g, "/"), dest: ".vally-grading/learner/tool-calls-issued.mjs" });
-        wrapped = true;
-        break;
-      }
-    });
-    if (!wrapped) continue;
-    walk(data, (item) => {
-      if (item.type !== "program") return;
-      const config = item.config as { program?: string; args?: string[] } | undefined;
-      if (config?.args?.some((arg) => arg.endsWith("tool-calls-issued.mjs"))) {
-        config.program = process.execPath;
-        config.args = ["--permission", "--allow-fs-read=*", ...(config.args ?? [])];
-      }
-    });
-    const temp = join(dirname(spec), `.vally-confined-${randomUUID()}.yaml`);
-    writeFileSync(temp, yaml.stringify(data), "utf8");
-    cleanup.push(temp);
-    replacements.set(selectedPath, temp);
-  }
-  if (replacements.size === 0) return { args, cleanup };
-  const mapped = [...args];
-  if (explicit.length) {
-    for (let index = 0; index < args.length; index++) {
-      const token = args[index] ?? "";
-      const name = token === "-e" || token === "--eval-spec" ? args[index + 1] : token.startsWith("-e=") || token.startsWith("--eval-spec=") ? token.slice(token.indexOf("=") + 1) : undefined;
-      const replacement = name ? replacements.get(name) : undefined;
-      if (!replacement) continue;
-      if (token.includes("=")) mapped[index] = `${token.split("=")[0]}=${replacement}`;
-      else mapped[index + 1] = replacement;
-    }
-  } else {
-    // --suite, --tag or project discovery: hand Vally the same specs explicitly, so each
-    // confined copy replaces its original instead of Vally discovering the unconfined one.
-    for (let index = mapped.length - 1; index >= 0; index--) {
-      const token = mapped[index] ?? "";
-      if (token === "--suite") mapped.splice(index, 2);
-      else if (token.startsWith("--suite=")) mapped.splice(index, 1);
-    }
-    for (const selectedPath of selected) mapped.push("-e", replacements.get(selectedPath) ?? selectedPath);
-    if (suite) {
-      const config = readYaml(join(root, ".vally.yaml"));
-      const filter = suiteFilter(((config.suites ?? {}) as Record<string, { filter?: unknown }>)[suite]?.filter);
-      for (const [key, values] of Object.entries(filter.include)) mapped.push("--tag", `${key}=${values.join(",")}`);
-      for (const [key, values] of Object.entries(filter.exclude)) mapped.push("--tag", `${key}!=${values.join(",")}`);
-    }
-  }
-  return { args: mapped, cleanup };
 }
 
 function envFor(root: string): NodeJS.ProcessEnv {
@@ -808,14 +597,20 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
   const root = resolve(request.root);
   const args = [...request.args];
   const cmd = args[0] ?? "";
+  const resolution = newResolution();
   const issue = validate(args);
   if (issue) return Promise.resolve(result(403, issue));
   if (ACTIVE.has(root)) return Promise.resolve(result(409, "A Vally run is already active in this sandbox. Wait for it to finish."));
+  ACTIVE.add(root);
   let runRoot = root;
   let temp: string | undefined;
-  let confined: string[] = [];
+  const confined: string[] = [];
   let liveDir: string | undefined;
   try {
+    if (cmd !== "--version" && cmd !== "-V") {
+      const issue = workspaceConfigIssue(root);
+      if (issue) return result(403, issue);
+    }
     if (cmd === "node") {
       const tool = args[1] ?? "";
       if (mode === "hosted") ({ cwd: runRoot, copy: temp } = copyHostedFixture());
@@ -833,18 +628,14 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
         copyRecording(root, request.stdinFile);
         if (!existsSync(canonicalPath(root, request.stdinFile))) return result(1, `Input not found: ${request.stdinFile}.`);
       }
-      ACTIVE.add(root);
       return await execute([script, ...args.slice(2)], runRoot, root, request, { tool });
-    }
-    if (mode === "local" && cmd !== "--version" && cmd !== "-V" && declaresPlugins(root)) {
-      return result(403, "Lab Studio never loads Vally plugins. Remove `plugins` from .vally.yaml and run again.");
     }
     if (mode === "hosted") ({ cwd: runRoot, copy: temp } = copyHostedFixture());
     const specs = specValues(args);
     const localComparisons = new Map<string, string>();
     for (const spec of specs) {
       const own = existsSync(canonicalPath(root, spec));
-      if (mode === "local" && cmd === "grade") {
+      if (mode === "local" && (cmd === "grade" || cmd === "eval") && resolve(root) !== resolve(SHIPPED_ROOT)) {
         const comparison = prepareComparisonSpec(root, spec);
         if (comparison) localComparisons.set(spec, comparison);
       }
@@ -852,13 +643,15 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
       if (mode === "hosted" && cmd !== "lint" && own && !existsSync(join(runRoot, spec))) return Promise.resolve(result(403, "Hosted mode runs only shipped static-grader specs. Use local Studio for learner graders."));
       if (mode === "hosted" && cmd !== "lint" && !existsSync(join(runRoot, spec))) return Promise.resolve(result(403, "Hosted mode runs only shipped static-grader specs."));
     }
+    const localArgs = mode === "local" ? replaceSpecArgs(args, localComparisons) : args;
+    const prepared = mode === "local" ? await prepareExperiment(await prepareSpecs(localArgs, root, confined, resolution), root, confined, resolution, comparisonMapper(root)) : args;
     if (mode === "hosted" && ["eval", "grade"].includes(cmd)) {
       const selected = specsFor(args, runRoot).paths;
       if (cmd === "eval" && !flag(args, "--suite") && !specs.length) return Promise.resolve(result(403, "Hosted mode requires a shipped spec or suite."));
       if (cmd === "grade" && !specs.length) return Promise.resolve(result(403, "Hosted mode requires a shipped static-grader spec."));
       if (selected.some((p) => !p.startsWith(runRoot + sep) || !existsSync(p))) return Promise.resolve(result(403, "Hosted mode runs only shipped static-grader specs."));
     }
-    const classification = classifyVally(args, mode, mode === "hosted" ? runRoot : root, request.stdinFile);
+    const classification = await classifyVally(localArgs, mode, mode === "hosted" ? runRoot : root, request.stdinFile, resolution);
     if (classification.billable && mode === "hosted") return Promise.resolve(result(403, "Billable Vally commands are disabled in hosted Studio. Read the committed recording or run local Studio."));
     if (classification.billable) {
       const key = previewKey(args, request.stdinFile, classification.estimate, workFiles(cmd, args, root, request.stdinFile));
@@ -885,18 +678,12 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
       }
       liveDir = mkdtempSync(join(liveRoot, "studio-"));
     }
-    let mapped = pathArgs(args, root);
-    if (localComparisons.size) mapped = replaceSpecArgs(mapped, new Map([...localComparisons].map(([spec, target]) => [canonicalPath(root, spec), target])));
+    let mapped = pathArgs(prepared, root);
     if (mode === "hosted") {
       const positional = cmd === "experiment" ? 2 : cmd === "lint" ? 1 : -1;
       const value = positional >= 0 ? args[positional] : undefined;
       if (value && !value.startsWith("-") && !existsSync(canonicalPath(root, value)) && existsSync(join(runRoot, value))) mapped[positional] = join(runRoot, value);
       if (cmd === "experiment" && value && existsSync(canonicalPath(root, value)) && !existsSync(join(runRoot, value))) return result(403, "Hosted mode runs only shipped experiment plans. Use local Studio for learner plans.");
-    }
-    if (mode === "local") {
-      const prepared = confinedSpecs(mapped, root);
-      confined = prepared.cleanup;
-      if (prepared.args !== mapped) mapped = pathArgs(prepared.args, root);
     }
     if (mode === "hosted") {
       for (let index = 0; index < args.length; index++) {
@@ -934,10 +721,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     if (cmd === "eval" && mode === "hosted" && flag(args, "--executor", "--agent") !== "mock") return Promise.resolve(result(403, "Hosted Vally runs only the mock executor."));
     if (cmd === "eval" && mode === "local" && flag(args, "--executor", "--agent") !== "mock" && !classification.billable) return Promise.resolve(result(403, "Live Vally evals require opt-in."));
     if (cmd === "grade" && !request.stdinFile && !flag(args, "--run-id")) return Promise.resolve(result(1, "Provide a results file on stdin, for example: vally grade -e <spec> < vally-results/results.jsonl."));
-    ACTIVE.add(root);
-    return await execute(mapped, runRoot, root, request, { billable: classification.billable, opt: request.liveOptIn, liveDir, trials: classification.estimate.trials }).finally(() => {
-      ACTIVE.delete(root);
-    });
+    return await execute(mapped, runRoot, root, request, { billable: classification.billable, opt: request.liveOptIn, liveDir, trials: classification.estimate.trials });
   } catch (error) {
     return Promise.resolve(result(403, error instanceof Error ? error.message : String(error)));
   } finally {

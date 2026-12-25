@@ -58,17 +58,17 @@ describe("Lab 27 Vally round three: fail-closed consent and confinement", () => 
     expect(commandHistory[1]).toMatchObject({ real: false });
   });
 
-  it("classifies only literal built-in non-LLM grader types as free", () => {
+  it("classifies only literal built-in non-LLM grader types as free", async () => {
     const free = spec("evals/free.yaml", "      - type: program\n        name: a\n      - type: tool-calls\n        name: b\n");
-    expect(classifyVally(mockEval(free), "local", SANDBOX_DIR).billable).toBe(false);
+    expect((await classifyVally(mockEval(free), "local", SANDBOX_DIR)).billable).toBe(false);
     const param = spec("evals/param.yaml", '      - type: "${GRADER_TYPE}"\n        name: judge\n');
-    expect(classifyVally([...mockEval(param), "--param", "GRADER_TYPE=prompt"], "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { judgePasses: 1 } });
-    expect(classifyVally(mockEval(param), "local", SANDBOX_DIR).billable).toBe(true);
-    expect(classifyVally([...mockEval(param), "--param", "GRADER_TYPE=prompt", "--skip-grade"], "local", SANDBOX_DIR).billable).toBe(false);
-    expect(classifyVally(mockEval(spec("evals/plugin.yaml", "      - type: my-plugin-judge\n        name: judge\n")), "local", SANDBOX_DIR).billable).toBe(true);
-    expect(classifyVally(mockEval(spec("evals/typeless.yaml", "      - name: judge\n")), "local", SANDBOX_DIR).billable).toBe(true);
-    writeWorkspaceFile("evals/outer.yaml", "name: outer\ngraders:\n  - type: prompt\n    name: judge\nstimuli:\n  - name: one\n    prompt: Read the file.\n    graders:\n      - type: program\n        name: a\n");
-    expect(classifyVally(mockEval("evals/outer.yaml"), "local", SANDBOX_DIR).billable).toBe(true);
+    expect(await classifyVally([...mockEval(param), "--param", "GRADER_TYPE=prompt"], "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { judgePasses: 1 } });
+    await expect(classifyVally(mockEval(param), "local", SANDBOX_DIR)).rejects.toThrow(/GRADER_TYPE/);
+    expect((await classifyVally([...mockEval(param), "--param", "GRADER_TYPE=prompt", "--skip-grade"], "local", SANDBOX_DIR)).billable).toBe(false);
+    expect((await classifyVally(mockEval(spec("evals/plugin.yaml", "      - type: my-plugin-judge\n        name: judge\n")), "local", SANDBOX_DIR)).billable).toBe(true);
+    await expect(classifyVally(mockEval(spec("evals/typeless.yaml", "      - name: judge\n")), "local", SANDBOX_DIR)).rejects.toThrow(/type must be a string/);
+    writeWorkspaceFile("evals/outer.yaml", "name: outer\nstimuli:\n  - name: one\n    prompt: Read the file.\n    graders:\n      - type: prompt\n        name: judge\n      - type: program\n        name: a\n");
+    expect((await classifyVally(mockEval("evals/outer.yaml"), "local", SANDBOX_DIR)).billable).toBe(true);
   });
 
   it("keeps the free grader list identical to the pinned Vally's non-LLM built-in graders", async () => {
@@ -85,18 +85,18 @@ describe("Lab 27 Vally round three: fail-closed consent and confinement", () => 
   // Commands that must be refused are asserted in lab27-vally-process.test.ts, where the child
   // process is mocked: a classifier regression there reaches a mock, never a paid judge or agent.
 
-  it("estimates the shipped T4 experiment as 3 stimuli x 5 runs x 2 variants", () => {
+  it("estimates the shipped T4 experiment as 3 stimuli x 5 runs x 2 variants", async () => {
     for (const path of ["evals/experiments/t4-models.yaml", "evals/comparisons/t4-models/eval.yaml"]) {
       writeWorkspaceFile(path, readFileSync(join(SHIPPED_ROOT, path), "utf8"));
     }
     const args = ["experiment", "run", "evals/experiments/t4-models.yaml"];
-    expect(classifyVally(args, "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 3, runs: 5, models: 2, variants: 2, trials: 30, judgePasses: 0 } });
-    expect(classifyVally([...args, "--variant", "model-sonnet"], "local", SANDBOX_DIR).estimate).toMatchObject({ trials: 15, variants: 1 });
-    expect(classifyVally([...args, "--dry-run"], "local", SANDBOX_DIR).billable).toBe(false);
-    expect(classifyVally(args, "hosted", SHIPPED_ROOT).estimate.trials).toBe(30);
+    expect(await classifyVally(args, "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 3, runs: 5, models: 2, variants: 2, trials: 30, judgePasses: 0 } });
+    expect((await classifyVally([...args, "--variant", "model-sonnet"], "local", SANDBOX_DIR)).estimate).toMatchObject({ trials: 15, variants: 1 });
+    expect((await classifyVally([...args, "--dry-run"], "local", SANDBOX_DIR)).billable).toBe(false);
+    expect((await classifyVally(args, "hosted", SHIPPED_ROOT)).estimate.trials).toBe(30);
   });
 
-  it("uses the largest raw eval run count as a conservative experiment upper bound", () => {
+  it("uses Vally's effective experiment runs rather than a raw upper bound", async () => {
     writeWorkspaceFile(".vally.yaml", "params:\n  MODEL: claude-haiku-4.5\n");
     writeWorkspaceFile("evals/experiments/mixed.yaml", `name: mixed
 evals:
@@ -105,25 +105,31 @@ evals:
 overrides:
   runs: 2
   model: claude-haiku-4.5
+vary: [/defaults/runs]
+baseline: one
 variants:
   one:
     overrides:
       runs: 2
       model: claude-haiku-4.5
+  two:
+    overrides:
+      runs: 3
+      model: claude-haiku-4.5
 `);
-    writeWorkspaceFile("evals/many.yaml", "name: many\ndefaults:\n  runs: 7\nstimuli:\n  - name: one\n  - name: two\n");
-    writeWorkspaceFile("evals/few.yaml", "name: few\ndefaults:\n  runs: 3\nstimuli:\n  - name: one\n");
-    const estimate = classifyVally(["experiment", "run", "evals/experiments/mixed.yaml"], "local", SANDBOX_DIR).estimate;
-    expect(estimate).toMatchObject({ trials: 21, runs: 7, variants: 1 });
+    writeWorkspaceFile("evals/many.yaml", "name: many\ndefaults:\n  runs: 7\nstimuli:\n  - name: one\n    prompt: hi\n  - name: two\n    prompt: hi\n");
+    writeWorkspaceFile("evals/few.yaml", "name: few\ndefaults:\n  runs: 3\nstimuli:\n  - name: one\n    prompt: hi\n");
+    const estimate = (await classifyVally(["experiment", "run", "evals/experiments/mixed.yaml", "--variant", "one"], "local", SANDBOX_DIR)).estimate;
+    expect(estimate).toMatchObject({ trials: 6, runs: 2, variants: 1 });
   });
 
-  it("counts every spec's own runs and models, not the first spec's", () => {
+  it("counts every spec's own runs and models, not the first spec's", async () => {
     writeWorkspaceFile("evals/one.yaml", "name: one\nstimuli:\n  - name: a\n    prompt: Read the file.\n");
     const many = Array.from({ length: 5 }, (_, index) => `  - name: s${index}\n    prompt: Read the file.\n`).join("");
     writeWorkspaceFile("evals/many.yaml", `name: many\ndefaults:\n  runs: 10\nstimuli:\n${many}`);
-    const estimate = classifyVally(["eval", "-e", "evals/one.yaml", "-e", "evals/many.yaml"], "local", SANDBOX_DIR).estimate;
+    const estimate = (await classifyVally(["eval", "-e", "evals/one.yaml", "-e", "evals/many.yaml"], "local", SANDBOX_DIR)).estimate;
     expect(estimate).toMatchObject({ stimuli: 6, trials: 51 });
-    expect(classifyVally(["eval", "-e", "evals/one.yaml", "-e", "evals/many.yaml", "--runs", "2"], "local", SANDBOX_DIR).estimate).toMatchObject({ stimuli: 6, runs: 2, trials: 12 });
+    expect((await classifyVally(["eval", "-e", "evals/one.yaml", "-e", "evals/many.yaml", "--runs", "2"], "local", SANDBOX_DIR)).estimate).toMatchObject({ stimuli: 6, runs: 2, trials: 12 });
   });
 
   it("confines a learner grader that Vally discovers by --tag or by project discovery", async () => {

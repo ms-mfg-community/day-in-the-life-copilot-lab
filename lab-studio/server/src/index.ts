@@ -17,6 +17,7 @@ const PORT = Number(process.env.LAB_STUDIO_PORT ?? 5180);
 // terminal drives a live Copilot session. Opt into a network bind (e.g. inside
 // a container or behind a reverse proxy) with LAB_STUDIO_HOST=0.0.0.0.
 const HOST = process.env.LAB_STUDIO_HOST ?? "127.0.0.1";
+const mode = studioMode();
 
 const app = Fastify({ logger: { level: "warn" } });
 process.on("unhandledRejection", (reason) => {
@@ -32,7 +33,7 @@ registerOriginGuard(app, {
     .map((s) => s.trim())
     .filter(Boolean),
 });
-registerRoutes(app, studioMode());
+registerRoutes(app, mode);
 
 if (existsSync(clientDist)) {
   await app.register(fastifyStatic, { root: clientDist });
@@ -48,7 +49,10 @@ if (existsSync(clientDist)) {
 ensureSandbox();
 
 await app.listen({ port: PORT, host: HOST });
-console.log(`\n  Copilot Lab Studio server → http://localhost:${PORT}\n`);
+console.log(`\n  Copilot Lab Studio server → http://localhost:${PORT} (mode: ${mode})\n`);
+if (mode === "hosted") {
+  console.log("  Hosted mode is the default. To start local mode: LAB_STUDIO_MODE=local (PowerShell: $env:LAB_STUDIO_MODE = 'local').\n");
+}
 if (HOST !== "127.0.0.1" && HOST !== "localhost") {
   console.log(
     `  ⚠ Bound to ${HOST} — the studio has no authentication and runs a live\n` +

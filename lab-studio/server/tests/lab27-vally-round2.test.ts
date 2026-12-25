@@ -21,6 +21,7 @@ const compareLine = `vally ${compareArgs.join(" ")} < ${recording}`;
 beforeEach(() => { resetSandbox(); commandHistory.length = 0; });
 
 function shipJudge(): void {
+  writeWorkspaceFile(".vally.yaml", "params:\n  MODEL: claude-haiku-4.5\n");
   writeWorkspaceFile(judgeSpec, readFileSync(join(SHIPPED_ROOT, judgeSpec), "utf8"));
 }
 
@@ -87,7 +88,7 @@ describe("Lab 27 Vally round-two regressions", () => {
     expect(await runVerify("lab27/compare", "hosted")).toMatchObject({ pass: true });
   }, 180_000);
 
-  it("matches Vally's comma-list and exclusion tags instead of treating them as literal values", () => {
+  it("matches Vally's comma-list and exclusion tags instead of treating them as literal values", async () => {
     shipJudge();
     const base = ["eval", "--executor", "mock", "-e", judgeSpec];
     for (const tags of [
@@ -97,28 +98,28 @@ describe("Lab 27 Vally round-two regressions", () => {
       ["--tag=kind=positive,negative"],
       ["--tag", "kind=negative", "--tag", "kind=positive"],
     ]) {
-      expect(classifyVally([...base, ...tags], "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 1, judgePasses: 1 } });
-      expect(classifyVally([...base, ...tags, "--skip-grade"], "local", SANDBOX_DIR).billable).toBe(false);
+      expect(await classifyVally([...base, ...tags], "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 1, judgePasses: 1 } });
+      expect((await classifyVally([...base, ...tags, "--skip-grade"], "local", SANDBOX_DIR)).billable).toBe(false);
     }
-    expect(classifyVally([...base, "--tag", "kind!=positive"], "local", SANDBOX_DIR)).toMatchObject({ billable: false, estimate: { stimuli: 0, judgePasses: 0 } });
-    expect(classifyVally([...base, "--tag", "kind=positive,negative", "--tag", "kind!=positive"], "local", SANDBOX_DIR).billable).toBe(false);
+    expect(await classifyVally([...base, "--tag", "kind!=positive"], "local", SANDBOX_DIR)).toMatchObject({ billable: false, estimate: { stimuli: 0, judgePasses: 0 } });
+    expect((await classifyVally([...base, "--tag", "kind=positive,negative", "--tag", "kind!=positive"], "local", SANDBOX_DIR)).billable).toBe(false);
   });
 
-  it("merges eval-level tags and child overrides and discovers all project specs without a selector", () => {
+  it("merges eval-level tags and child overrides and discovers all project specs without a selector", async () => {
     writeWorkspaceFile(".vally.yaml", "paths:\n  evals: [evals]\n");
     const spec = "evals/judge/eval.yaml";
-    writeWorkspaceFile(spec, "name: judge\ntags:\n  cost: billable\n  tier: shared\nstimuli:\n  - name: one\n    tags:\n      kind: positive\n    graders:\n      - type: prompt\n  - name: two\n    tags:\n      cost: free\n    graders:\n      - type: program\n");
+    writeWorkspaceFile(spec, "name: judge\ntags:\n  cost: billable\n  tier: shared\nstimuli:\n  - name: one\n    prompt: hi\n    tags:\n      kind: positive\n    graders:\n      - type: prompt\n  - name: two\n    prompt: hi\n    tags:\n      cost: free\n    graders:\n      - type: program\n");
     const base = ["eval", "--executor", "mock"];
-    expect(classifyVally([...base, "-e", spec, "--tag", "cost=billable,free", "--tag", "tier=shared"], "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 2, judgePasses: 1 } });
-    expect(classifyVally([...base, "-e", spec, "--tag", "cost!=billable"], "local", SANDBOX_DIR)).toMatchObject({ billable: false, estimate: { stimuli: 1, judgePasses: 0 } });
-    expect(classifyVally(base, "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 2, judgePasses: 1 } });
-    expect(classifyVally([...base, "--tag", "cost=billable"], "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 1, judgePasses: 1 } });
+    expect(await classifyVally([...base, "-e", spec, "--tag", "cost=billable,free", "--tag", "tier=shared"], "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 2, judgePasses: 1 } });
+    expect(await classifyVally([...base, "-e", spec, "--tag", "cost!=billable"], "local", SANDBOX_DIR)).toMatchObject({ billable: false, estimate: { stimuli: 1, judgePasses: 0 } });
+    expect(await classifyVally(base, "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 2, judgePasses: 1 } });
+    expect(await classifyVally([...base, "--tag", "cost=billable"], "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 1, judgePasses: 1 } });
   });
 
-  it("counts judge passes for matching frozen grade inputs without running a judge", () => {
+  it("counts judge passes for matching frozen grade inputs without running a judge", async () => {
     shipJudge();
     const input = "evals/fixtures/recorded-live/t5-agent/review-trajectories.jsonl";
-    expect(classifyVally(["grade", "-e", judgeSpec], "local", SANDBOX_DIR, input)).toMatchObject({ billable: true, estimate: { judgePasses: 10 } });
+    expect(await classifyVally(["grade", "-e", judgeSpec], "local", SANDBOX_DIR, input)).toMatchObject({ billable: true, estimate: { judgePasses: 10 } });
     expect(existsSync(join(SANDBOX_DIR, input))).toBe(false);
   });
 
@@ -128,8 +129,8 @@ describe("Lab 27 Vally round-two regressions", () => {
     expect(result.blocks.map((block) => block.text).join("\n")).toMatch(/Hosted mode requires a shipped spec or suite/);
   });
 
-  it("honors the last single executor option across both aliases before any process can start", () => {
-    writeWorkspaceFile("evals/static.yaml", "name: static\nstimuli:\n  - name: case\n    graders:\n      - type: program\n");
+  it("honors the last single executor option across both aliases before any process can start", async () => {
+    writeWorkspaceFile("evals/static.yaml", "name: static\nstimuli:\n  - name: case\n    prompt: hi\n    graders:\n      - type: program\n");
     const base = ["eval", "-e", "evals/static.yaml"];
     for (const args of [
       [...base, "--executor", "mock", "--executor", "copilot-sdk"],
@@ -137,10 +138,10 @@ describe("Lab 27 Vally round-two regressions", () => {
       [...base, "--agent=mock", "--executor=copilot-sdk"],
       [...base, "--executor=copilot-sdk", "--agent", "copilot"],
     ]) {
-      expect(classifyVally(args, "hosted", SANDBOX_DIR).billable).toBe(true);
-      expect(classifyVally(args, "local", SANDBOX_DIR).billable).toBe(true);
+      expect((await classifyVally(args, "hosted", SANDBOX_DIR)).billable).toBe(true);
+      expect((await classifyVally(args, "local", SANDBOX_DIR)).billable).toBe(true);
     }
-    expect(classifyVally([...base, "--executor", "copilot-sdk", "--executor", "mock"], "local", SANDBOX_DIR).billable).toBe(false);
-    expect(classifyVally([...base, "--agent=copilot-sdk", "--executor=mock"], "local", SANDBOX_DIR).billable).toBe(false);
+    expect((await classifyVally([...base, "--executor", "copilot-sdk", "--executor", "mock"], "local", SANDBOX_DIR)).billable).toBe(false);
+    expect((await classifyVally([...base, "--agent=copilot-sdk", "--executor=mock"], "local", SANDBOX_DIR)).billable).toBe(false);
   });
 });

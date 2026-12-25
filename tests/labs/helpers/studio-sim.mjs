@@ -94,6 +94,7 @@ async function spawnStudio(scratch) {
     env: {
       ...process.env,
       LAB_STUDIO_HOST: '127.0.0.1',
+      LAB_STUDIO_MODE: 'local',
       LAB_STUDIO_PORT: String(port),
       LAB_STUDIO_SANDBOX: mkdtempSync(path.join(scratch, 'studio-sim-')),
     },

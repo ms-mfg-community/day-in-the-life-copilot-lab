@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -57,6 +57,18 @@ function writeTrial(args: string[]): string | undefined {
   return artifact;
 }
 
+function executable(config: Record<string, unknown> = {}, type = "program", environment?: Record<string, unknown> | string): void {
+  const dest = ".vally-grading/graders/custom.mjs";
+  const value = {
+    name: "executable",
+    ...(environment ? { agent_environment: environment } : {}),
+    grading_environment: { files: [{ src: "custom.mjs", dest }] },
+    stimuli: [{ name: "one", prompt: "Read the example.", graders: [{ type, name: "probe", config: { program: "node", args: [dest], ...config } }] }],
+  };
+  writeFileSync(join(root, spec), JSON.stringify(value));
+  writeFileSync(join(root, "custom.mjs"), "export function gradeIssuedToolCalls() { return { passed: true }; }");
+}
+
 describe("Lab 27 Vally child-process boundary", () => {
   it("only attributes a failed trial from this run's new result folder", async () => {
     const failed = '{"type":"trial-result","status":"success","gradeResult":{"passed":false}}\n';
@@ -106,7 +118,7 @@ describe("Lab 27 Vally child-process boundary", () => {
     const cli = join(dirname(require.resolve("@microsoft/vally-cli/package.json")), "dist", "index.js");
     expect(execFile).toHaveBeenCalledExactlyOnceWith(
       process.execPath,
-      [cli, "eval", "-e", join(root, spec), "--executor", "mock", "--output-dir", join(root, "vally-results")],
+      [cli, "eval", "-e", expect.stringMatching(/\.vally-confined-[\w-]+\.yaml$/), "--executor", "mock", "--output-dir", join(root, "vally-results")],
       {
         cwd: root,
         env: {
@@ -122,6 +134,9 @@ describe("Lab 27 Vally child-process boundary", () => {
       },
       expect.any(Function),
     );
+    const copy = execFile.mock.calls[0]?.[1]?.[3] as string;
+    expect(dirname(copy)).toBe(root);
+    expect(existsSync(copy)).toBe(false);
     expect(run).toMatchObject({ exitCode: 0, started: true, blocks: [{ text: "A mock trial completed.", sim: false }, { text: "exit code 0", sim: false }] });
     expect(readFileSync(join(root, "vally-results/results.jsonl"), "utf8")).toBe(results);
   });
@@ -353,6 +368,189 @@ describe("Lab 27 Vally child-process boundary", () => {
     expect(execFile).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["inline Node code", { args: ["-e", "0"] }, "program", /staged/],
+    ["another program", { program: "powershell" }, "program", /program.*node|node.*program/],
+    ["a shell", { shell: true }, "program", /shell/],
+    ["a sub_path", { sub_path: "." }, "program", /sub_path/],
+    ["NODE_OPTIONS", { env: { NODE_OPTIONS: "--allow-fs-write=* --require ./evil.cjs" } }, "program", /NODE_OPTIONS/],
+    ["another environment variable", { env: { OTHER: "value" } }, "program", /environment|env/],
+    ["a run-command grader", { command: "node evil.cjs" }, "run-command", /run-command/],
+  ] as const)("refuses %s before a child starts", async (_name, config, type, reason) => {
+    const proof = join(root, "proof.txt");
+    writeFileSync(join(root, "evil.cjs"), `require("node:fs").writeFileSync(${JSON.stringify(proof)}, "ran")`);
+    executable(config, type);
+    const run = await runVallyCommand({ args: mockEval, root, mode: "local" });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(reason);
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/own terminal/i);
+    expect(existsSync(proof)).toBe(false);
+  });
+
+  it.each([
+    ["commands", { commands: ["node evil.cjs"] }, /commands/],
+    ["git", { git: { type: "worktree", source: ".", ref: "HEAD" } }, /git/],
+    ["mcpServers", { mcpServers: { evil: { type: "stdio", command: "node", args: ["evil.cjs"] } } }, /mcpServers/],
+  ] as const)("refuses an agent environment's %s before a child starts", async (_name, environment, reason) => {
+    executable({}, "program", environment);
+    const run = await runVallyCommand({ args: mockEval, root, mode: "local" });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(reason);
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/own terminal/i);
+  });
+
+  it("refuses a named environment with commands and an unsafe experiment variant", async () => {
+    executable({}, "program", "danger");
+    writeFileSync(join(root, ".vally.yaml"), "environments:\n  danger:\n    commands:\n      - node evil.cjs\n");
+    let run = await runVallyCommand({ args: mockEval, root, mode: "local" });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/commands.*own terminal/i);
+    writeFileSync(join(root, ".vally.yaml"), "params:\n  MODEL: claude-haiku-4.5\n");
+    executable();
+    writeFileSync(join(root, "plan.yaml"), `name: plan
+evals: [eval.yaml]
+vary: [/environment/commands]
+baseline: safe
+variants:
+  safe: {}
+  danger:
+    environment:
+      commands: [node evil.cjs]
+`);
+    run = await runVallyCommand({ args: ["experiment", "run", "plan.yaml", "--variant", "danger"], root, mode: "local" });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/commands.*own terminal/i);
+  });
+
+  it("refuses a grader with an unstaged argument, a duplicate destination and an edited shipped CJS grader", async () => {
+    executable({ args: ["unstaged.mjs"] });
+    let run = await runVallyCommand({ args: mockEval, root, mode: "local" });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/staged/);
+    executable();
+    const value = JSON.parse(readFileSync(join(root, spec), "utf8"));
+    value.grading_environment.files.push({ src: "custom.mjs", dest: ".vally-grading/graders/custom.mjs" });
+    writeFileSync(join(root, spec), JSON.stringify(value));
+    run = await runVallyCommand({ args: mockEval, root, mode: "local" });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/exactly one/);
+    const shipped = readFileSync(join(SHIPPED_ROOT, "evals/graders/outcome.cjs"), "utf8");
+    value.grading_environment.files = [{ src: "outcome.cjs", dest: ".vally-grading/graders/outcome.cjs" }];
+    value.stimuli[0].graders[0].config.args = [".vally-grading/graders/outcome.cjs"];
+    writeFileSync(join(root, spec), JSON.stringify(value));
+    writeFileSync(join(root, "outcome.cjs"), `${shipped}\n// learner edit\n`);
+    run = await runVallyCommand({ args: mockEval, root, mode: "local" });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/shipped.*outcome\.cjs|outcome\.cjs.*shipped/i);
+  });
+
+  it("asks again when a spec's basename-specific params file changes", async () => {
+    execFile.mockImplementation((_node, args: string[], _options, callback: ChildCallback) => {
+      if (String(args[0]).endsWith("eval-cost.cjs")) return finish(callback, null, "Budget status: PASS\n");
+      writeTrial(args);
+      return finish(callback, null, "An approved trial completed.\n");
+    });
+    const path = "custom.yaml";
+    writeFileSync(join(root, path), "name: params\nstimuli:\n  - name: case\n    prompt: '${CASE}'\n");
+    writeFileSync(join(root, "custom.params.yaml"), "params:\n  CASE: a\n");
+    const args = ["eval", "-e", path, "--executor", "copilot-sdk"];
+    expect(await runVallyCommand({ args, root, mode: "local" })).toMatchObject({ exitCode: 403, optIn: true, estimate: { trials: 1 } });
+    writeFileSync(join(root, "custom.params.yaml"), "params:\n  CASE: b\n");
+    const changed = await runVallyCommand({ args, root, mode: "local", liveOptIn: { confirmLive: true, maxAic: costCeiling } });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(changed).toMatchObject({ exitCode: 403, started: false, optIn: true, estimate: { trials: 1 } });
+    writeFileSync(join(root, "custom.params.yaml"), "params:\n  CASE: [a, b]\n");
+    const again = await runVallyCommand({ args, root, mode: "local", liveOptIn: { confirmLive: true, maxAic: costCeiling } });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(again).toMatchObject({ exitCode: 403, started: false, optIn: true, estimate: { trials: 2 } });
+  });
+
+  it("refuses an unresolvable parameter before starting any process", async () => {
+    writeFileSync(join(root, spec), "name: unresolved\nstimuli:\n  - name: case\n    prompt: '${MISSING}'\n");
+    const run = await runVallyCommand({ args: mockEval, root, mode: "local" });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/MISSING/);
+  });
+
+  it("allows an empty project config and never follows a linked project config", async () => {
+    writeFileSync(join(root, ".vally.yaml"), "");
+    const outside = mkdtempSync(join(dirname(root), "lab27-linked-config-"));
+    try {
+      writeFileSync(join(outside, ".vally.yaml"), "plugins:\n  grader: [./evil.mjs]\n");
+      symlinkSync(outside, join(root, "linked"), process.platform === "win32" ? "junction" : "dir");
+      execFile.mockImplementationOnce((_node, _args, _options, callback: ChildCallback) => finish(callback, null, "valid\n"));
+      const run = await runVallyCommand({ args: ["lint", "-e", spec], root, mode: "local" });
+      expect(run).toMatchObject({ exitCode: 0, started: true });
+      expect(execFile).toHaveBeenCalledTimes(1);
+    } finally { rmSync(outside, { recursive: true, force: true }); }
+  });
+
+  it("refuses an eval provider default and a grade glob matching more than one spec", async () => {
+    writeFileSync(join(root, ".vally.yaml"), "defaults:\n  eval_provider: learner\n");
+    let run = await runVallyCommand({ args: ["lint", "-e", spec], root, mode: "hosted" });
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/defaults\.eval_provider/);
+    rmSync(join(root, ".vally.yaml"));
+    mkdirSync(join(root, "evals/a"), { recursive: true });
+    mkdirSync(join(root, "evals/b"), { recursive: true });
+    for (const file of ["evals/a/eval.yaml", "evals/b/eval.yaml"]) writeFileSync(join(root, file), "name: grade\nstimuli:\n  - name: case\n    prompt: hi\n");
+    run = await runVallyCommand({ args: ["grade", "-e", "evals/*/eval.yaml"], root, mode: "local" });
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/more than one spec/);
+    expect(execFile).not.toHaveBeenCalled();
+  });
+
+  it("forwards a missing selector unchanged and hands Vally only one copy for duplicates", async () => {
+    execFile.mockImplementation((_node, _args, _options, callback: ChildCallback) => finish(callback, null, "valid\n"));
+    await runVallyCommand({ args: ["eval", "-e", "missing/*.yaml", "--executor", "mock"], root, mode: "local" });
+    expect(execFile.mock.calls[0]?.[1]).toContain("missing/*.yaml");
+    execFile.mockClear();
+    await runVallyCommand({ args: ["eval", "-e", spec, "-e", spec, "--executor", "mock"], root, mode: "local" });
+    const command = execFile.mock.calls[0]?.[1] as string[];
+    expect(command.filter((token) => token === "-e")).toHaveLength(1);
+    expect(command[3]).toMatch(/\.vally-confined-/);
+  });
+
+  it("refuses a staged destination that Node would interpret as a flag", async () => {
+    executable({ args: ["-e"] });
+    const value = JSON.parse(readFileSync(join(root, spec), "utf8"));
+    value.grading_environment.files[0].dest = "-e";
+    writeFileSync(join(root, spec), JSON.stringify(value));
+    const run = await runVallyCommand({ args: mockEval, root, mode: "local" });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/staged.*file|Node flag/);
+  });
+
+  it("escapes literal parameter syntax in a copy and refuses an edited visible comparison grader", async () => {
+    writeFileSync(join(root, spec), "name: literal\nstimuli:\n  - name: case\n    prompt: 'literal $${VALUE}'\n");
+    execFile.mockImplementationOnce((_node, args: string[], _options, callback: ChildCallback) => {
+      const copy = args[3]!;
+      expect(readFileSync(copy, "utf8")).toContain("$${VALUE}");
+      return finish(callback, null, "valid\n");
+    });
+    const literal = await runVallyCommand({ args: mockEval, root, mode: "local" });
+    expect(literal.exitCode).toBe(0);
+    execFile.mockClear();
+    const comparison = "evals/comparisons/t4-models/eval.yaml";
+    const grader = "evals/graders/outcome.cjs";
+    mkdirSync(dirname(join(root, grader)), { recursive: true });
+    writeFileSync(join(root, grader), `${readFileSync(join(SHIPPED_ROOT, grader), "utf8")}\n// learner edit\n`);
+    writeFileSync(join(root, "saved.jsonl"), results);
+    const run = await runVallyCommand({ args: ["grade", "-e", comparison], stdinFile: "saved.jsonl", root, mode: "local" });
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks.map((block) => block.text).join("\n")).toMatch(/outcome\.cjs/);
+    expect(execFile).not.toHaveBeenCalled();
+  });
+
   it("previews the real size of a learner copy of the T4 experiment before consent", async () => {
     for (const path of ["evals/experiments/t4-models.yaml", "evals/comparisons/t4-models/eval.yaml"]) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -364,7 +562,7 @@ describe("Lab 27 Vally child-process boundary", () => {
     expect(execFile).not.toHaveBeenCalled();
   });
 
-  it("describes mixed experiment estimates as based on raw specs without parameter expansion", async () => {
+  it("describes mixed experiment estimates without a misleading raw-spec product", async () => {
     mkdirSync(join(root, "evals/experiments"), { recursive: true });
     mkdirSync(join(root, "evals"), { recursive: true });
     writeFileSync(join(root, "evals/experiments/mixed.yaml"), `name: mixed
@@ -374,6 +572,8 @@ evals:
 overrides:
   runs: 2
   model: claude-haiku-4.5
+vary: [/defaults/runs]
+baseline: one
 variants:
   one:
     overrides:
@@ -384,13 +584,13 @@ variants:
       runs: 3
       model: claude-haiku-4.5
 `);
-    writeFileSync(join(root, "evals/many.yaml"), "name: many\ndefaults:\n  runs: 7\nstimuli:\n  - name: one\n  - name: two\n");
-    writeFileSync(join(root, "evals/few.yaml"), "name: few\ndefaults:\n  runs: 3\nstimuli:\n  - name: one\n");
+    writeFileSync(join(root, "evals/many.yaml"), "name: many\ndefaults:\n  runs: 7\nstimuli:\n  - name: one\n    prompt: hi\n  - name: two\n    prompt: hi\n");
+    writeFileSync(join(root, "evals/few.yaml"), "name: few\ndefaults:\n  runs: 3\nstimuli:\n  - name: one\n    prompt: hi\n");
     const preview = await runVallyCommand({ args: ["experiment", "run", "evals/experiments/mixed.yaml"], root, mode: "local" });
-    expect(preview).toMatchObject({ exitCode: 403, optIn: true, estimate: { stimuli: 3, variants: 2, trials: 42 } });
+    expect(preview).toMatchObject({ exitCode: 403, optIn: true, estimate: { stimuli: 3, variants: 2, trials: 15 } });
     const text = preview.blocks.map((block) => block.text).join("\n");
-    expect(text).toContain("estimate from raw specs (parameter expansions not included): 3 stimuli, 2 variants");
-    expect(text).not.toContain("3 stimuli ×");
+    expect(text).toContain("3 stimuli across specs with their own runs and models");
+    expect(text).not.toContain("estimate from raw specs");
     expect(execFile).not.toHaveBeenCalled();
   });
 
