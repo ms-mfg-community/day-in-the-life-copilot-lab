@@ -25,11 +25,15 @@ Execute verification in this exact order:
    - Report all errors with file:line
 
 3. **Lint Check**
-   - .NET: lint changed and untracked C# files under `dotnet/` from the repository root. The solution already has whitespace debt in untouched files; an unscoped format check fails even on a clean checkout. Keep all formatter diagnostics enabled for files in scope:
+   - .NET: lint changed and untracked C# files under `dotnet/` from the repository root. Include branch commits since `origin/main` when available, plus working-tree changes; fall back to `HEAD` when there is no remote-tracking main. The solution already has whitespace debt in untouched files; an unscoped format check fails even on a clean checkout. Keep all formatter diagnostics enabled for files in scope:
 
      ```bash
+     base=HEAD
+     if git rev-parse --verify --quiet origin/main >/dev/null; then
+       base=$(git merge-base HEAD origin/main) || exit 1
+     fi
      exec {paths}< <(
-       git diff HEAD --name-only --no-renames --diff-filter=ACMRTUXB -z -- ':(glob)dotnet/**/*.cs' &&
+       git diff "$base" --name-only --no-renames --diff-filter=ACMRTUXB -z -- ':(glob)dotnet/**/*.cs' &&
        git ls-files --others --exclude-standard -z -- ':(glob)dotnet/**/*.cs'
      )
      list_pid=$!

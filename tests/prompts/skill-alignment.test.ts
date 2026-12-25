@@ -70,6 +70,17 @@ describe('skill commands follow the repository and tool contracts', () => {
       expect(clean.stdout).toContain('No changed .NET C# files to lint.');
       expect(existsSync(join(work, 'lint.log'))).toBe(false);
 
+      git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      put('dotnet/Web/Committed.cs', 'committed branch change\n');
+      git('add', '--', 'dotnet/Web/Committed.cs');
+      git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'branch change');
+      const committed = scan();
+      expect(committed.status, committed.stderr).toBe(0);
+      expect(existsSync(join(work, 'lint.log')), 'committed branch C# changes must be linted').toBe(true);
+      expect(readFileSync(join(work, 'lint.log'), 'utf8').trim().split('\n').slice(5)).toEqual([
+        'dotnet/Web/Committed.cs',
+      ]);
+
       put('dotnet/Web/Changed.cs', 'unstaged\n');
       put('dotnet/Web/Staged.cs', 'staged\n');
       git('add', '--', 'dotnet/Web/Staged.cs');
@@ -86,7 +97,7 @@ describe('skill commands follow the repository and tool contracts', () => {
         'format', 'dotnet/ContosoUniversity.sln', '--verify-no-changes', '--no-restore', '--include',
       ]);
       expect(args.slice(5).sort()).toEqual([
-        'dotnet/Web/Changed.cs', 'dotnet/Web/New File.cs', 'dotnet/Web/Staged.cs',
+        'dotnet/Web/Changed.cs', 'dotnet/Web/Committed.cs', 'dotnet/Web/New File.cs', 'dotnet/Web/Staged.cs',
       ]);
       expect(scan('2').status).toBe(2);
     } finally {
