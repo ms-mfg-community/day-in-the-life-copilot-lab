@@ -53,6 +53,20 @@ describe('docs/token-and-model-guide.md', () => {
     expect(existsSync(GUIDE), `expected ${GUIDE} to exist`).toBe(true);
   });
 
+  it('puts only selectable model ids in the module 3 and 6 workshop recommendations', () => {
+    const selectable = new Set(registryModels());
+    for (const path of [
+      'workshop/slides/30-module-3.md',
+      'workshop/slides/60-module-6.md',
+      'workshop/speaker-scripts/module-06-a2a-tmux.md',
+    ]) {
+      const text = readFileSync(join(ROOT, path), 'utf8');
+      const ids = [...text.matchAll(/`((?:claude|gpt|gemini|grok)-[\w.-]+)`/g)].map((match) => match[1]);
+      expect(ids, `${path} should have at least one example`).not.toHaveLength(0);
+      expect(ids.filter((id) => !selectable.has(id)), `${path} recommends an unavailable tier choice`).toEqual([]);
+    }
+  });
+
   it('mentions every model the registry offers', () => {
     const body = readFileSync(GUIDE, 'utf8');
     const missing = registryModels().filter((id) => !body.includes(id));
