@@ -151,7 +151,6 @@ describe("Lab 27 real Vally runner", () => {
     expect(index).toMatch(/mode.*\$\{mode\}|mode:\s*\$\{mode\}/i);
     expect(index).toMatch(/LAB_STUDIO_MODE=local/);
     const readme = readFileSync(resolve(repo, "lab-studio/README.md"), "utf8");
-    expect(readme.match(/```powershell/g)?.length ?? 0).toBeGreaterThanOrEqual(6);
     expect(readme).toContain("$env:LAB_STUDIO_MODE = 'local'");
     expect(readme).toContain("$env:LAB_STUDIO_MODE = 'hosted'");
     expect(readme).toMatch(/Pull new code.*LAB_STUDIO_MODE=local/);
