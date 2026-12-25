@@ -25,7 +25,24 @@ Execute verification in this exact order:
    - Report all errors with file:line
 
 3. **Lint Check**
-   - .NET: `dotnet format dotnet/ContosoUniversity.sln --verify-no-changes`
+   - .NET: lint changed and untracked C# files under `dotnet/` from the repository root. The solution already has whitespace debt in untouched files; an unscoped format check fails even on a clean checkout. Keep all formatter diagnostics enabled for files in scope:
+
+     ```bash
+     exec {paths}< <(
+       git diff HEAD --name-only --no-renames --diff-filter=ACMRTUXB -z -- ':(glob)dotnet/**/*.cs' &&
+       git ls-files --others --exclude-standard -z -- ':(glob)dotnet/**/*.cs'
+     )
+     list_pid=$!
+     mapfile -d '' -t files <&"$paths"
+     exec {paths}<&-
+     wait "$list_pid" || exit 1
+     if ((${#files[@]})); then
+       dotnet format dotnet/ContosoUniversity.sln --verify-no-changes --no-restore --include "${files[@]}"
+     else
+       printf 'No changed .NET C# files to lint.\n'
+     fi
+     ```
+
    - Node: no linter is configured yet; report it as "not configured"
    - Report warnings and errors
 
