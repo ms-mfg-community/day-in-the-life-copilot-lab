@@ -72,6 +72,15 @@ previous per-model implicit-hold behavior.
   weights are published so others can download it and run it on their own
   infrastructure, as opposed to one you can only reach through its
   developer's hosted service.
+- **A model can carry its own exception.** Claude Opus 5.6
+  ([changelog, 2026-12-21](https://github.blog/changelog/2026-12-21-claude-opus-5-6-and-claude-sonnet-5-6-in-github-copilot))
+  is generally available but off by default: used without zero data retention
+  (ZDR), Anthropic retains prompts and outputs to operate its safety
+  classifiers, so an admin must review the data retention notice and enable
+  the model's policy. For eligible enterprises enrolled in ZDR it follows the
+  enterprise's normal default. Claude Sonnet 5.6, released the same day,
+  follows the normal default. Read a model's release note before you assume
+  the global switch covers it.
 - **How to restore the old behavior:** an admin can flip the global switch
   to "disabled," which restores the curated-allowlist model.
 

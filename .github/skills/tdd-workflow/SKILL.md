@@ -410,7 +410,9 @@ dotnet watch test --project ContosoUniversity.Tests
 - name: Run Tests
   run: dotnet test --collect:"XPlat Code Coverage" --logger "trx"
 - name: Upload Coverage
-  uses: codecov/codecov-action@v3
+  uses: codecov/codecov-action@v7
+  with:
+    token: ${{ secrets.CODECOV_TOKEN }}
 ```
 
 ## Best Practices

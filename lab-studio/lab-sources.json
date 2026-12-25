@@ -43,7 +43,7 @@
   },
   "lab08": {
     "source": "labs/lab08.md",
-    "sourceHash": "26297e98856ba346",
+    "sourceHash": "cc96b3a933a26dd1",
     "studio": "client/src/labs/lab08.tsx",
     "studioExists": true
   },
@@ -97,7 +97,7 @@
   },
   "lab17": {
     "source": "labs/lab17.md",
-    "sourceHash": "3ffa418e90ae1170",
+    "sourceHash": "ef415a5f7769c83e",
     "studio": "client/src/labs/lab17.tsx",
     "studioExists": true
   },
