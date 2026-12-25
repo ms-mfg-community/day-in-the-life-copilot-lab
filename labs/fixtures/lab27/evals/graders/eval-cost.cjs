@@ -13,6 +13,10 @@
  * also reads prompt usage on ordinary trial-result records without charging it to
  * agent AIC. No model, no network and no install: Tier 0.
  *
+ * It compares variants job by job, because one average can hide both a good swap and a bad one. A cheaper variant is
+ * picked for a stimulus only when it passes as often. A recorded-live directory may also hold ran-tests.json (see
+ * scripts/run-recorded-tests.cjs): what happened when the saved unit tests were compiled and run.
+ *
  * Where the numbers live in a Vally trajectory:
  *   trajectory.metrics.tokenUsage          inputTokens, outputTokens, totalTokens,
  *                                          cacheReadTokens, cacheWriteTokens, callCount, cost
@@ -54,7 +58,7 @@ const DEFAULT_MAX_AIC = 5;
 const DEFAULT_MAX_AIU = DEFAULT_MAX_AIC;
 const SYNTHESIZED_RUN_PREFIX = "run-lab27-recorded";
 const JUDGE_EXCLUSION = "LLM-judge usage is excluded from agent root-only AIC (agent trial cost only).";
-const ADOPTION_RULE = "switch only to a model that costs less and is at least as good, with pass^K on p0 stimuli not lower";
+const ADOPTION_RULE = "good enough first, cost second: for each stimulus take the cheapest variant that passes every trial; if none does, take the one that passes more and fix the gap";
 const METRICS = ["passRate", "passAtK", "passPowK", "meanRootOnlyAicPerTrial", "aicPerPassingTrial", "meanWallTimeMs", "meanTurns"];
 
 function isNanoAiuCost(cost) {
@@ -218,8 +222,10 @@ function stimulusMetrics(trials) {
   });
   return Array.from(grouped, function ([stimulus, rows]) {
     const passed = rows.filter(function (row) { return row.passed; }).length;
+    const nano = rows.reduce(function (sum, row) { return sum + row.nanoAiu; }, 0);
     return {
       stimulus, priority: rows[0].priority, trialCount: rows.length, passedTrials: passed,
+      meanRootOnlyAicPerTrial: rows.every(function (row) { return row.priced; }) ? nano / NANO_PER_AIC / rows.length : null,
       failedTrials: rows.length - passed, passRate: passed / rows.length,
       passAtK: passed > 0 ? 1 : 0, passPowK: passed === rows.length ? 1 : 0,
       flaky: passed > 0 && passed < rows.length,
@@ -264,6 +270,42 @@ function variantMetrics(variant, rows) {
   };
 }
 
+/** Quality first, cost second: which of two variants to use for one stimulus, and why. */
+function pickFor(sides) {
+  const costs = sides.map(function (side) { return side.aic; });
+  const [best, other] = sides.slice().sort(function (a, b) { return b.passed / b.trials - a.passed / a.trials || a.aic - b.aic; });
+  const always = best.passed === best.trials;
+  if (best.passed / best.trials !== other.passed / other.trials) {
+    return { pick: best.variant, reason: always ? "only it passes every trial" : "neither passes every trial, and it passes more" };
+  }
+  if (costs.includes(null)) return { pick: null, reason: "passes as often; cost unknown" };
+  if (best.aic === other.aic) return { pick: null, reason: "no difference in passes or cost" };
+  return { pick: best.variant, reason: always ? "both pass every trial, and it costs less" : "neither passes every trial; it passes as often and costs less" };
+}
+
+function perStimulus(baseline, treatment) {
+  return baseline.stimuli.flatMap(function (row) {
+    const other = treatment.stimuli.find(function (s) { return s.stimulus === row.stimulus; });
+    if (!other) return [];
+    const [base, change] = [[baseline, row], [treatment, other]].map(function ([variant, s]) {
+      return { variant: variant.variant, passed: s.passedTrials, trials: s.trialCount, aic: s.meanRootOnlyAicPerTrial };
+    });
+    return [Object.assign({ stimulus: row.stimulus, baseline: base, treatment: change }, pickFor([base, change]))];
+  });
+}
+
+/** An agent or a skill is on for every job, so it stays only when some job gets better and none gets worse. */
+function setupVerdict(stimuli, costDelta) {
+  const rate = function (side) { return side.passed / side.trials; };
+  const names = function (test) { return stimuli.filter(test).map(function (s) { return s.stimulus; }).join(", "); };
+  const less = names(function (s) { return rate(s.treatment) < rate(s.baseline); });
+  const more = names(function (s) { return rate(s.treatment) > rate(s.baseline); });
+  if (less) return "do not keep: passes less on " + less;
+  if (more) return "keep: passes more on " + more + ", and less on none";
+  if (costDelta === null) return "undecided: passes as often; cost unknown";
+  return costDelta < 0 ? "keep: passes as often and costs less" : "do not keep: passes as often and costs no less";
+}
+
 function comparisons(variants, comparisonRecords) {
   const groups = new Map();
   variants.forEach(function (variant) {
@@ -285,14 +327,28 @@ function comparisons(variants, comparisonRecords) {
     const skill = treatment && /^skill-with-(.+)$/.exec(treatment.variant);
     const unexercisedAgent = agent && !treatment.routing[agent[1]];
     const unexercisedSkill = skill && !treatment.skillActivations[skill[1]];
+    const stimuli = treatment ? perStimulus(baseline, treatment) : [];
     return {
       experiment, baseline: baseline.variant, treatment: treatment ? treatment.variant : null, deltas,
       p0Delta: treatment && baseline.passPowKP0 !== null && treatment.passPowKP0 !== null ? treatment.passPowKP0 - baseline.passPowKP0 : null,
       adoption: treatment ? (unexercisedAgent ? "no evidence of value-add (profile not dispatched)" :
         unexercisedSkill ? "no evidence of value-add (skill not activated)" :
-        deltas.meanRootOnlyAicPerTrial < 0 && (baseline.passPowKP0 === null || treatment.passPowKP0 >= baseline.passPowKP0) ? "adopt" : "do not adopt") : null,
+        baseline.model !== treatment.model ? "decide per stimulus" : setupVerdict(stimuli, deltas.meanRootOnlyAicPerTrial)) : null,
+      stimuli,
       comparison: comparison ? comparison.summary : null,
     };
+  });
+}
+
+/** ran-tests.json, folded per variant. An answer is usable when its own tests pass and its trial passed the graders. */
+function ranTestMetrics(ran, trials) {
+  if (!ran) return [];
+  return Array.from(new Set(ran.answers.map(function (a) { return a.variant; })), function (variant) {
+    const rows = trials.filter(function (t) { return t.variant === variant && t.stimulus === ran.stimulus; });
+    const works = ran.answers.filter(function (a) { return a.variant === variant && a.compiles && a.failed === 0; });
+    const usable = works.filter(function (a) { return rows.some(function (t) { return t.trialIndex === a.trial - 1 && t.passed; }); }).length;
+    const aic = rows.reduce(function (sum, t) { return sum + t.aic; }, 0);
+    return { variant, trials: rows.length, working: works.length, usable, aicPerUsable: usable && rows.every(function (t) { return t.priced; }) ? aic / usable : null };
   });
 }
 
@@ -359,6 +415,7 @@ function analyzeRecords(records, options) {
     promptJudgeScores: judgeScores(judgeRecords, judgeVariants),
     judgeCalls: { promptGradeRecords: judgeRecords.length, comparisonPairs: pairs, plannedComparePasses: pairs * 2, total: judgeRecords.length + pairs * 2 },
     approvedJudgePassCap: opts.approvedJudgePassCap === undefined ? null : opts.approvedJudgePassCap,
+    ranTests: ranTestMetrics(opts.ranTests, trials),
     adoptionRule: ADOPTION_RULE, judgeAicExcluded: true,
   };
 }
@@ -399,6 +456,8 @@ function analyzeDirectory(directory, options) {
     }
     opts.approvedJudgePassCap = data.approvedJudgePassCap;
   }
+  const ran = path.join(directory, "ran-tests.json");
+  if (fs.existsSync(ran)) opts.ranTests = JSON.parse(fs.readFileSync(ran, "utf8"));
   const records = files.flatMap(function (file) {
     const role = path.basename(file);
     return parseJsonl(fs.readFileSync(file, "utf8"), role);
@@ -458,8 +517,22 @@ function variantReport(analysis) {
         " | wall ms " + signed(d.meanWallTimeMs, 1) + " | turns " + signed(d.meanTurns, 2) +
         " | p0 pass^K " + signed(comparison.p0Delta, 2) + " | " + comparison.adoption);
     });
-    lines.push("Adoption rule: " + ADOPTION_RULE);
     lines.push("");
+    lines.push("Decision rule: " + ADOPTION_RULE);
+    const side = function (s) { return s.variant + " " + s.passed + "/" + s.trials + " at " + fixed(s.aic, 2) + " AIC"; };
+    analysis.comparisons.filter(function (c) { return c.adoption === "decide per stimulus"; }).forEach(function (c) {
+      c.stimuli.forEach(function (s) {
+        lines.push(c.experiment + " | " + s.stimulus + " | " + side(s.baseline) + " | " + side(s.treatment) + " | " + (s.pick ? s.pick + ": " : "") + s.reason);
+      });
+    });
+    lines.push("");
+    if (analysis.ranTests.length) {
+      lines.push("Saved unit tests, compiled and run (usable = its tests pass and its trial passes)");
+      analysis.ranTests.forEach(function (r) {
+        lines.push(r.variant + " | tests pass " + r.working + "/" + r.trials + " | usable " + r.usable + "/" + r.trials + " | AIC per usable answer " + fixed(r.aicPerUsable, 2));
+      });
+      lines.push("");
+    }
     lines.push("Activity evidence (not outcomes)");
     analysis.variants.forEach(function (row) {
       const names = function (counts) { return Object.keys(counts).map(function (key) { return key + ":" + counts[key]; }).join(", ") || "none"; };

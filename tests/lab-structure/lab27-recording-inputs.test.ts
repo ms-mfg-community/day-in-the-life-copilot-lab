@@ -563,10 +563,10 @@ describe('lab27 recording inputs: scrub-recording.cjs makes a raw recording safe
     expect(checkArgs).toMatch(/"--repo-root",\s*\$RepoRoot,\s*"--run-root",\s*\$RunDir/);
   });
 
-  it('still checks the frozen recording: 20 files and none would change', () => {
+  it('still checks the frozen recording: 21 files and none would change', () => {
     const result = spawnSync(process.execPath, [SCRUB, '--check', join(FIXTURES, 'recorded-live')], { encoding: 'utf8' });
     expect(result.status, result.stdout + result.stderr).toBe(0);
-    expect(result.stdout).toMatch(/OK \(20 files, 0 files would change\)/);
+    expect(result.stdout).toMatch(/OK \(21 files, 0 files would change\)/);
   });
 
   it('is idempotent: --check reports that scrubbing the scrubbed copy again would change nothing', () => {
@@ -638,7 +638,38 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
     expect(delta.meanWallTimeMs).toBeCloseTo(2103.9, 6);
     expect(delta.meanTurns).toBeCloseTo(1.1, 6);
     expect(analysis.comparisons[0].deltas).toMatchObject({ passPowK: 0 });
-    expect(analysis.comparisons[0].adoption).toBe('do not adopt');
+  });
+
+  it('decides the recorded comparisons per stimulus: good enough first, cost second', () => {
+    const [models, agent, skill] = cost.analyzeDirectory(LIVE).comparisons;
+    expect(models.adoption).toBe('decide per stimulus');
+    expect(models.stimuli.map((s: any) => [s.stimulus, s.pick, s.reason])).toEqual([
+      ['negative-direct-read-csproj', 'model-haiku', 'both pass every trial, and it costs less'],
+      ['review-seeded-defect', 'model-haiku', 'both pass every trial, and it costs less'],
+      ['write-details-xunit-tests', 'model-sonnet', 'neither passes every trial, and it passes more'],
+    ]);
+    const lookup = models.stimuli[0];
+    expect([lookup.baseline.passed, lookup.baseline.trials, lookup.treatment.passed, lookup.treatment.trials]).toEqual([5, 5, 5, 5]);
+    expect([lookup.baseline.aic, lookup.treatment.aic].map((aic: number) => aic.toFixed(2))).toEqual(['1.19', '3.81']);
+    expect(agent.adoption).toBe('no evidence of value-add (profile not dispatched)');
+    expect(skill.adoption).toBe('keep: passes more on write-details-xunit-tests, and less on none');
+    expect(cost.renderReport(cost.analyzeDirectory(LIVE), 'live')).toContain(
+      't4-models | write-details-xunit-tests | model-haiku 2/5 at 6.08 AIC | model-sonnet 4/5 at 10.95 AIC | model-sonnet: neither passes every trial, and it passes more');
+  });
+
+  it('counts a saved unit-test answer as usable only when its tests pass and its trial passes', () => {
+    const { savedAnswers } = require(join(FIXTURES, '../../scripts/run-recorded-tests.cjs'));
+    const ran = JSON.parse(read(join(LIVE, 'ran-tests.json')));
+    const key = (a: any) => [a.variant, a.trial, a.sha256];
+    expect(ran.answers.map(key), 'ran-tests.json describes the saved answers').toEqual(savedAnswers().map(key));
+
+    const analysis = cost.analyzeDirectory(LIVE);
+    expect(analysis.ranTests.map((r: any) => [r.variant, r.working, r.usable, r.trials])).toEqual([
+      ['model-haiku', 3, 1, 5], ['model-sonnet', 5, 4, 5], ['skill-baseline', 1, 0, 5], ['skill-with-dotnet-testing', 2, 2, 5],
+    ]);
+    expect(analysis.ranTests.map((r: any) => r.aicPerUsable && r.aicPerUsable.toFixed(2))).toEqual(['30.39', '13.69', null, '14.08']);
+    expect(cost.renderReport(analysis, 'live')).toContain('model-haiku | tests pass 3/5 | usable 1/5 | AIC per usable answer 30.39');
+    expect(cost.renderReport(analysis, 'live')).toContain('skill-baseline | tests pass 1/5 | usable 0/5 | AIC per usable answer n/a');
   });
 
   it('handles a single experiment results file and a prompt grader file without charging copied agent trajectories', () => {
@@ -706,26 +737,23 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
     ]);
   });
 
-  it('adopts a cheaper variant at equal p0 reliability but not at equal cost', () => {
-    const oneAic = 1_000_000_000;
-    const trial = (variant: string, priority: 'p0' | 'p1', passed: boolean, amount: number) => ({
-      type: 'trial-result', variant, experiment: { name: 'lab27-pricing-control', baseline: 'baseline', variant },
-      stimulus: `${priority}-control`, gradeResult: { passed },
-      trajectory: {
-        events: [], stimulus: { tags: { priority } },
-        metrics: { tokenUsage: { cost: { provider: 'github-copilot', unit: 'nano-aiu', amount } } },
-      },
-    });
-    const compare = (treatmentCost: number) => cost.analyzeResultsJsonl([
-      trial('baseline', 'p0', true, oneAic), trial('baseline', 'p1', true, oneAic),
-      trial('treatment', 'p0', true, treatmentCost), trial('treatment', 'p1', false, treatmentCost),
-    ].map((row) => JSON.stringify(row)).join('\n')).comparisons[0];
-    expect(compare(oneAic / 2)).toMatchObject({
-      adoption: 'adopt', p0Delta: 0, deltas: { meanRootOnlyAicPerTrial: -0.5, passPowK: -0.5 },
-    });
-    expect(compare(oneAic)).toMatchObject({
-      adoption: 'do not adopt', p0Delta: 0, deltas: { meanRootOnlyAicPerTrial: 0 },
-    });
+  it('puts quality before cost when it picks a model for a stimulus', () => {
+    const rows = (variant: string, passes: boolean[], aic: number) => passes.map((passed) => JSON.stringify({
+      type: 'trial-result', variant, model: `model-of-${variant}`, experiment: { name: 'lab27-pick', baseline: 'big', variant },
+      stimulus: 'job', gradeResult: { passed },
+      trajectory: { events: [], metrics: { tokenUsage: { cost: { provider: 'github-copilot', unit: 'nano-aiu', amount: aic * 1e9 } } } },
+    }));
+    const pick = (big: boolean[], bigAic: number, small: boolean[], smallAic: number) => {
+      const { stimuli: [job], adoption } = cost.analyzeResultsJsonl([...rows('big', big, bigAic), ...rows('small', small, smallAic)].join('\n')).comparisons[0];
+      expect(adoption).toBe('decide per stimulus');
+      return [job.pick, job.reason];
+    };
+    const all = [true, true]; const some = [true, false]; const none = [false, false];
+    expect(pick(all, 9, all, 3)).toEqual(['small', 'both pass every trial, and it costs less']);
+    expect(pick(all, 9, some, 3), 'a saving never buys a worse answer').toEqual(['big', 'only it passes every trial']);
+    expect(pick(some, 9, none, 3)).toEqual(['big', 'neither passes every trial, and it passes more']);
+    expect(pick(some, 9, some, 3)).toEqual(['small', 'neither passes every trial; it passes as often and costs less']);
+    expect(pick(all, 3, all, 3)).toEqual([null, 'no difference in passes or cost']);
   });
 
   it('does not report skill value-add when the treatment skill never activates', () => {
@@ -751,7 +779,7 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
       trial('skill-baseline', false, 1_000_000_000),
       trial('skill-with-dotnet-testing', true, 500_000_000),
     ].join('\n')).comparisons[0];
-    expect(activated).toMatchObject({ adoption: 'adopt', p0Delta: 0 });
+    expect(activated).toMatchObject({ adoption: 'keep: passes as often and costs less', p0Delta: 0 });
   });
 
   it.skipIf(!pwshAvailable() && process.env.CI !== 'true')('records-live reserves judge retries and rejects failed or incomplete experiment results', () => {

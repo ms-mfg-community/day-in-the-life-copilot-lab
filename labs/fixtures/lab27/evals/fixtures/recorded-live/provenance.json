@@ -113,7 +113,13 @@
     "agents": "repository profiles only, stubbed, except the real code-reviewer in T5 treatment",
     "skills": "only those each environment declares; no --skill-dir"
   },
+  "ranTests": {
+    "file": "ran-tests.json",
+    "ranAt": "2026-12-25",
+    "note": "The unit tests in the 20 saved write-details-xunit-tests answers, compiled in the repository's test project and run with scripts/run-recorded-tests.cjs. No verdict in the recording changed."
+  },
   "fileDigests": {
+    "ran-tests.json": "bd88e5443e21e70a5cccec6b348af8128d37ea61635bb394401de345e40dc8fc",
     "t4-models/compare.jsonl": "22330bdda154cd4700bf5681b1d1595dfc29a4ace6c214d256a90ce43774678e",
     "t4-models/model-haiku/results.jsonl": "bbee0865e7ac0bc47d1c040c5094f08b8f4cca37fce63087710b0248881fba20",
     "t4-models/model-haiku/run-summary.jsonl": "b6e8a34fb93d6e21663ebc8d40ed8be7ab3f3c8e38354dcc41e7c61e99f6f0fb",

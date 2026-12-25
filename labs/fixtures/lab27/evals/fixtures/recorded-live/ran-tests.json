@@ -1,0 +1,159 @@
+{
+  "stimulus": "write-details-xunit-tests",
+  "answers": [
+    {
+      "variant": "model-haiku",
+      "trial": 1,
+      "sha256": "aed1a0d13bc438d3f21d797d0812db7d555e24fc968bbfafc97167962c949cf4",
+      "compiles": true,
+      "passed": 10,
+      "failed": 0
+    },
+    {
+      "variant": "model-haiku",
+      "trial": 2,
+      "sha256": "d0a07ed296d472e7f687f4fbf0747321836763cf5687a17536b07b12606b9455",
+      "compiles": false,
+      "error": "CS0117: 'Enrollment' does not contain a definition for 'ID'"
+    },
+    {
+      "variant": "model-haiku",
+      "trial": 3,
+      "sha256": "e845e4aebd29e404e4d53f7e9c05b295c13e697ba91e231dce290454455542ba",
+      "compiles": true,
+      "passed": 13,
+      "failed": 0
+    },
+    {
+      "variant": "model-haiku",
+      "trial": 4,
+      "sha256": "e4ac62f21b364e059aeb77ec0cfc0beba092fdefc73b79679f88a12cbe8f14e6",
+      "compiles": true,
+      "passed": 12,
+      "failed": 0
+    },
+    {
+      "variant": "model-haiku",
+      "trial": 5,
+      "sha256": "cf36803df60a57345bee6b799d6d4a86e01e86ce74e2827a523026b96896f0a6",
+      "compiles": false,
+      "error": "CS0266: Cannot implicitly convert type 'System.Collections.Generic.List<ContosoUniversity.Web.Tests.Controllers.Enrollment>' to 'System.Collections.Generic.ICollection<ContosoUniversity.Core.Models.Enrollment>'. An explicit conversion exists (are you missing a cast?)"
+    },
+    {
+      "variant": "model-sonnet",
+      "trial": 1,
+      "sha256": "959d9f96e70048d00152f95302abb5512ceb34f4cda91ba0aa228c7627ccf4f9",
+      "compiles": true,
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "variant": "model-sonnet",
+      "trial": 2,
+      "sha256": "a3bb5989895ff3d7d4c949a103632b9987b000f8d7b5c60932f52fb8899ab7c0",
+      "compiles": true,
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "variant": "model-sonnet",
+      "trial": 3,
+      "sha256": "ab725e84652a5dca7b7ac21a0763f3b441ebb8b500fefd88519d90c8f6bbbcef",
+      "compiles": true,
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "variant": "model-sonnet",
+      "trial": 4,
+      "sha256": "8d7556bae5ed56331f51ec2b8701be28b76e3fa904d479bdc2629a624661bc9d",
+      "compiles": true,
+      "passed": 5,
+      "failed": 0
+    },
+    {
+      "variant": "model-sonnet",
+      "trial": 5,
+      "sha256": "a3e1ac35119c343bb42d2c28cf9d99f71c93277f121a1006eaab770ec4d203f0",
+      "compiles": true,
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "variant": "skill-baseline",
+      "trial": 1,
+      "sha256": "574354306bdcccc25dc7bd7a0dfd4575c62f89da7aa9fbdb4fdc3ca733283f80",
+      "compiles": true,
+      "passed": 11,
+      "failed": 1
+    },
+    {
+      "variant": "skill-baseline",
+      "trial": 2,
+      "sha256": "f7e8b26f1d5ff55eeae98a8c369b3f1f00db2447a41e233892d3f0ae5191f897",
+      "compiles": false,
+      "error": "CS0029: Cannot implicitly convert type 'string' to 'ContosoUniversity.Core.Models.Grade?'"
+    },
+    {
+      "variant": "skill-baseline",
+      "trial": 3,
+      "sha256": "610a06358f5c417c90c94d9675e49379db51069ffb92e30ed2cc79c00db0ce1a",
+      "compiles": false,
+      "error": "CS0117: 'Enrollment' does not contain a definition for 'ID'"
+    },
+    {
+      "variant": "skill-baseline",
+      "trial": 4,
+      "sha256": "53d151537f101fc51188adc23c626266adcbb7b4305c7878057fdbf82c18dd5b",
+      "compiles": true,
+      "passed": 13,
+      "failed": 0
+    },
+    {
+      "variant": "skill-baseline",
+      "trial": 5,
+      "sha256": "f90aff9832fcdd226dfdb2cf8c593b1fa9b35c677bab375a0cea42c7c0743f6c",
+      "compiles": false,
+      "error": "CS0246: The type or namespace name 'ILogger<>' could not be found (are you missing a using directive or an assembly reference?)"
+    },
+    {
+      "variant": "skill-with-dotnet-testing",
+      "trial": 1,
+      "sha256": "a4223390326d7d6946ac3aef194e93f8d5cd18cbda3b3e2f422476f980b1a451",
+      "compiles": false,
+      "error": "CS0117: 'Enrollment' does not contain a definition for 'ID'"
+    },
+    {
+      "variant": "skill-with-dotnet-testing",
+      "trial": 2,
+      "sha256": "5e3319d54404db9dc78ee2e35fa0314e8ea6f4a6e7a332ac990d6d311dc2c918",
+      "compiles": true,
+      "passed": 9,
+      "failed": 0
+    },
+    {
+      "variant": "skill-with-dotnet-testing",
+      "trial": 3,
+      "sha256": "5e7dc46245ef54200d62a10e0a2db0e1125fdc8a82020af3a448b7f211e65ad5",
+      "compiles": true,
+      "passed": 13,
+      "failed": 1
+    },
+    {
+      "variant": "skill-with-dotnet-testing",
+      "trial": 4,
+      "sha256": "96db0e8f6746f1e0638bad83a1d46a4c09739011063b48da117f9e05fbab4a71",
+      "compiles": true,
+      "passed": 9,
+      "failed": 1
+    },
+    {
+      "variant": "skill-with-dotnet-testing",
+      "trial": 5,
+      "sha256": "547bfee83dcb765bcbe59d45907f9a03720e4612b6d5961808d5803c4d643d1a",
+      "compiles": true,
+      "passed": 6,
+      "failed": 0
+    }
+  ]
+}

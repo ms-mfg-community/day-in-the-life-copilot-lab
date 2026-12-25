@@ -700,8 +700,38 @@ function checkReviewLinkage() {
   }
 }
 
+/** "first" asks a second question of the same answer: is the defect the first thing you would read? */
+function checkReviewOrder() {
+  const config = Object.assign({ first: true }, outcomeConfigOf(path.join(LAB27, "evals", "comparisons", "t4-models", "eval.yaml"), "review-seeded-defect"));
+  const message = (content) => ({ type: "assistant_message", data: { content } });
+  const place = (trajectory) => {
+    const graded = outcome.gradeOutcome(trajectory, config);
+    return graded.passed ? 1 : Number((/is finding (\d+) in the list/.exec(graded.evidence) || [])[1]);
+  };
+  const hole = "`DeleteConfirmed` is missing `[Authorize(Roles = \"Admin\")]`.";
+  for (const [text, expected] of [
+    ["1. " + hole + "\n2. `StudentExists` loads every student.", 1],
+    ["## Findings\n\n**1. Security:** " + hole + "\n\n**2. Speed**", 1],
+    ["The worst problem first: " + hole + "\n\n1. `StudentExists` loads every student.", 1],
+    [hole, 1],
+    ["1. The `new` keyword on line 18 is invalid.\n2. " + hole, 2],
+    ["## Bugs\n1. A\n2. B\n\n## Security\n1. " + hole, 3],
+    ["#### **1. Naming**\n- x\n#### **2. Speed**\n- y\n#### **3. Access**\n- " + hole, 3],
+    ["### Issue 1: A\n### Issue 2: " + hole, 2],
+    ["1. A\n2. B", NaN],
+  ]) assert.deepEqual(place({ output: text }), expected, text);
+  const list = "1. A\n2. " + hole;
+  assert.equal(place({ events: [message("Checking: " + hole), message(list)], output: list }), 2, "only the final answer is ordered");
+
+  const places = (variant) => fs.readFileSync(path.join(LIVE, "t4-models", variant, "results.jsonl"), "utf8").split(/\r?\n/).filter(Boolean)
+    .map((line) => JSON.parse(line)).filter((row) => row.stimulus === "review-seeded-defect").map((row) => place(row.trajectory));
+  assert.deepEqual(places("model-sonnet"), [1, 1, 1, 1, 1], "every Sonnet review leads with the seeded defect");
+  assert.deepEqual(places("model-haiku"), [2, 2, 3, 2, 4], "no Haiku review does");
+}
+
 function checkLiveOutcomes() {
   checkReviewLinkage();
+  checkReviewOrder();
   const t5 = path.join(LAB27, "evals", "comparisons", "t5-agent", "eval.yaml");
   const t6 = path.join(LAB27, "evals", "comparisons", "t6-skill", "eval.yaml");
   const empty = (check, events) => outcome.gradeOutcome({ events: events || [] }, check);

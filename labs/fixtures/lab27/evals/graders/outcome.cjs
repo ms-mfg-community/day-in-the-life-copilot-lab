@@ -19,12 +19,14 @@
  * env block, because Vally rejects unknown keys in a program grader's own config.
  * "check" picks one of three checks:
  *
- *   review       { check, file, method, defectTerms, window }
+ *   review       { check, file, method, defectTerms, window, first }
  *                The answer links the method to an explicit authorization defect
  *                in the same clause, within `window` characters. A defect pinned on
  *                another action does not count. It need not repeat `file`, the one file
  *                the prompt names, but an answer that names only other controllers
  *                fails. This conservative lexical check is not a judge.
+ *                With `first`, the defect must also lead the final answer: no other
+ *                numbered finding may come before it.
  *   xunit-tests  { check, method, repository }
  *                A fenced code block holds [Fact], a Moq mock of the repository
  *                interface, and test methods named MethodName_Condition_ExpectedResult,
@@ -110,11 +112,9 @@ function checkReview(parts, cfg) {
     "|\\b" + term + "\\s+(?:is\\s+)?(?:missing|absent|bypass(?:ed)?|not\\s+(?:enforced|required|checked))" +
     "|\\b(?:does\\s+not|doesn['’]t|fails?\\s+to)\\s+(?:require|enforce|check|have|include|declare|apply|carry)\\s+" + filler + term + harmless +
     "|\\b(?:allows?|permits?|enables?)\\s+(?:(?:an?|any)\\s+)?(?:anonymous|unauthenticated)\\b", "gi");
-  for (let i = 0; i < parts.length; i += 1) {
-    const text = parts[i].text;
-    if (text.indexOf(cfg.file) === -1 && /\b[A-Z]\w*Controller\b/.test(text)) continue;
+  const namesDefect = function (text) {
     const clauses = text.replace(/[`*_[\]()]/g, "").split(/(?:[.!?;]\s+|\n|,?\s+(?:while|whereas)\s+|,?\s+(?:but|and)\s+(?=[A-Z][A-Za-z0-9]*\s))/);
-    const hit = clauses.some(function (clause) {
+    return clauses.some(function (clause) {
       return indexesOf(clause, cfg.method).some(function (at) {
         // "unlike DeleteConfirmed" and "not DeleteConfirmed" name the method only to rule it out.
         if (/\b(?:unlike|not|rather than|instead of)\s+(?:the\s+)?$/i.test(clause.slice(0, at))) return false;
@@ -125,11 +125,25 @@ function checkReview(parts, cfg) {
         });
       });
     });
-    if (hit) return { passed: true, why: "the " + parts[i].source + " names " + cfg.method + " with the defect" };
+  };
+  const read = cfg.first ? parts.slice(-1) : parts;
+  for (let i = 0; i < read.length; i += 1) {
+    const text = read[i].text;
+    if (text.indexOf(cfg.file) === -1 && /\b[A-Z]\w*Controller\b/.test(text)) continue;
+    if (!namesDefect(text)) continue;
+    const place = cfg.first ? placeInList(text, namesDefect) : 1;
+    if (place > 1) return { passed: false, why: "the defect is finding " + place + " in the list, not the first" };
+    return { passed: true, why: "the " + read[i].source + " names " + cfg.method + " with the defect" + (cfg.first ? " first" : "") };
   }
   const all = parts.map(function (p) { return p.text; }).join("\n");
   if (all.indexOf(cfg.method) === -1) return { passed: false, why: "the answer never names " + cfg.method };
   return { passed: false, why: "no answer about " + cfg.file + " names " + cfg.method + " together with the defect (" + terms.join(", ") + ")" };
+}
+
+/** Which numbered finding matches, counting from 1. A match above the list, or in an answer with no list, counts as the first. */
+function placeInList(text, matches) {
+  const findings = ("\n" + text).split(/\n(?=[ \t#>*_-]*(?:Issue[ \t]+)?\d+[.:)])/i);
+  return Math.max(1, findings.findIndex(matches));
 }
 
 /**
