@@ -307,9 +307,10 @@ describe('lab27 recording inputs: staged fixtures (T5, T8)', () => {
 
 describe('lab27 recording inputs: comparison, judge and experiment files (T4-T6, T9, T10)', () => {
   const project = (): any => loadYaml(join(FIXTURE, '.vally.yaml'));
+  // The plans are recorded evidence, so they may name a model that has been retired since.
   const registryModels = (): string[] => {
-    const models = loadYaml(join(ROOT, 'docs/_meta/registry.yaml')).models;
-    return ['cheap', 'standard', 'premium'].flatMap((tier) => models[tier]);
+    const doc = loadYaml(join(ROOT, 'docs/_meta/registry.yaml'));
+    return [...Object.values<any>(doc.models), doc.retired_models ?? []].flat().filter((v) => typeof v === 'string');
   };
 
   it.each(Object.values(SPECS))('%s: every staged path resolves from the eval file', (rel) => {
@@ -327,7 +328,8 @@ describe('lab27 recording inputs: comparison, judge and experiment files (T4-T6,
     for (const stimulus of judge.stimuli) {
       expect(stimulus.tags?.priority, `${stimulus.name} must not carry a priority tag`).toBeUndefined();
       const prompt = stimulus.graders.find((g: any) => g.type === 'prompt');
-      expect(prompt.config.model).toBe('claude-haiku-4.5');
+      expect(prompt.config.model).toBe('claude-haiku-5.5');
+      expect(loadYaml(join(ROOT, 'docs/_meta/registry.yaml')).models.cheap).toContain(prompt.config.model);
       expect(Array.isArray(stimulus.rubric) && stimulus.rubric.length).toBeGreaterThan(0);
     }
     for (const suite of Object.values<any>(project().suites)) {

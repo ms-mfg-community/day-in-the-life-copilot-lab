@@ -65,8 +65,8 @@ recommended action. Examples of what to look for:
    with a path reference.
 
 Rank by estimated token savings. For each, write one sentence on
-**how** to apply the fix (e.g., "run `strategic-compact` and keep
-only the §3 summary").
+**how** to apply the fix (e.g., "run `/compact` and keep only
+the §3 summary").
 
 ## Model recommendation
 

@@ -47,7 +47,7 @@ Result: X/Y passed (previously Y/Y)
 Deterministic checks using code:
 ```bash
 # Check if file contains expected pattern
-grep -q "public class StudentService" dotnet/ContosoUniversity.Core/Services/StudentService.cs && echo "PASS" || echo "FAIL"
+grep -q "public class StudentsController" dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs && echo "PASS" || echo "FAIL"
 
 # Check if tests pass
 dotnet test dotnet/ContosoUniversity.Tests/ContosoUniversity.Tests.csproj --filter "FullyQualifiedName~Auth" && echo "PASS" || echo "FAIL"
@@ -123,7 +123,7 @@ Write code to pass the defined evals.
 [Run each capability eval, record PASS/FAIL]
 
 # Run regression evals
-dotnet test --filter "FullyQualifiedName~Existing"
+dotnet test dotnet/ContosoUniversity.Tests/ContosoUniversity.Tests.csproj --filter "FullyQualifiedName~Students"
 
 # Generate report
 ```

@@ -24,7 +24,7 @@ Analyze your repository's git history to extract coding patterns and generate SK
 4. **Records a lesson (optional)** — Append a note to `.copilot/lessons/log.md`
    describing why the skill exists, so future sessions can find it without
    re-deriving the analysis. Follow
-   [`.github/instructions/lessons.instructions.md`](../instructions/lessons.instructions.md).
+   [`.github/instructions/lessons.instructions.md`](../../instructions/lessons.instructions.md).
 
 ## Analysis Steps
 
@@ -79,5 +79,5 @@ description: Coding patterns extracted from {repo-name}
 - `/consolidate-lessons` — promote durable findings from the project wiki
   into the global wiki or flag them for the schema (`AGENTS.md` /
   `.github/instructions/`).
-- [`.copilot/lessons/`](../../.copilot/lessons/) — the in-repo markdown
+- [`.copilot/lessons/`](../../../.copilot/lessons/) — the in-repo markdown
   wiki where lessons live.

@@ -246,4 +246,4 @@ Your decision:
 - No history rewriting (no `--amend`, `--force`, rebase)
 - No skipping hooks (no `--no-verify`)
 - Verify each commit after creation
-- This prompt only creates commits locally - never pushes
+- This skill only creates commits locally - never pushes

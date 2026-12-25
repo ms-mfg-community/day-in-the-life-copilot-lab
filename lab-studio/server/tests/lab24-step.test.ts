@@ -248,7 +248,7 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
   it("body.theEditorFrame.startsHealthyWithTheExactBenchDispatchAndNothingBlocked", () => {
     const frame = editorFrame();
 
-    expect(frame).toContain("{&quot;agent&quot;:&quot;task-executor&quot;,&quot;tier&quot;:&quot;standard&quot;,&quot;model&quot;:&quot;claude-sonnet-5&quot;,&quot;fallback_model&quot;:&quot;claude-opus-5&quot;,&quot;execution&quot;:&quot;agent&quot;}");
+    expect(frame).toContain("{&quot;agent&quot;:&quot;task-executor&quot;,&quot;tier&quot;:&quot;standard&quot;,&quot;model&quot;:&quot;claude-sonnet-5&quot;,&quot;fallback_model&quot;:&quot;claude-opus-5.5&quot;,&quot;execution&quot;:&quot;agent&quot;}");
     expect(frame).not.toContain('data-ted="blocked"');
     expect(frame).toContain("1 of 3 allowed");
   });

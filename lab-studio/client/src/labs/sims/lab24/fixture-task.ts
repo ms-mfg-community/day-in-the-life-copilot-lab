@@ -10,9 +10,9 @@ export const REGISTRY_TIERS: readonly string[] = ["cheap", "standard", "premium"
 
 /** The first model of each tier: what `validate-tasks.mjs --dispatch` resolves (`ctx.models[tier][0]`). */
 export const TIER_MODEL: Readonly<Record<string, string>> = {
-  cheap: "claude-haiku-4.5",
+  cheap: "claude-haiku-5.5",
   standard: "claude-sonnet-5",
-  premium: "claude-opus-5",
+  premium: "claude-opus-5.5",
 };
 
 /** The id of the feature every prompt here belongs to, and the run id its keys end in. */

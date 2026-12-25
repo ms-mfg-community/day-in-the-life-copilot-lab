@@ -52,7 +52,7 @@ this lab adds the evaluation gate that sits on top of them and has no unit of it
 > - **Tier 2 is opt-in and spends AIC.** A live `vally eval` starts one agent trial for every
 >   stimulus, run and model combination, and one trial can make many model calls: the agent's
 >   tool-use loop, any subagents it dispatches and any retry of a failed trial each add some.
->   The default `MODEL` param is `claude-haiku-4.5`, from the `cheap` tier in `docs/_meta/registry.yaml`;
+>   The default `MODEL` param is `gpt-6-luna`, from the `cheap` tier in `docs/_meta/registry.yaml`;
 >   confirm it in the runtime's model catalog before any live run.
 >   The number of trials is only a lower bound on the number of model calls, so run
 >   `eval-cost.cjs` on the results before you raise the stimuli, the runs or the models.
@@ -224,7 +224,7 @@ paths:
   evalFilenames: ["eval.yaml", "eval.yml"]
 
 params:
-  MODEL: "claude-haiku-4.5"
+  MODEL: "gpt-6-luna"
   EVALS_DIR: "evals"
   RUN_DIR: "vally-results"
   AGENTS_DIR: "../../../.github/agents"
@@ -824,7 +824,10 @@ the synthetic fixture above. No command in this free route calls a model or the 
 service: the Node tools, static-grader replay and Vally experiment `--dry-run` read local
 artifacts. The recorded account's model catalog listed `claude-haiku-4.5` and
 `claude-sonnet-5` on 2026-12-17; that is account- and date-specific, not proof that a
-live session will execute. The separate opt-in reference below is for your own catalog
+live session will execute. GitHub [retired `claude-haiku-4.5`](https://docs.github.com/en/copilot/reference/ai-models/supported-models#model-retirement-history)
+on 2026-12-14, except on annual Pro and Pro+ plans, so read the recording as a worked example
+of the method and name a current model in any live run of your own. The separate opt-in
+reference below is for your own catalog
 check and live judge commands, not part of this route.
 
 🐚 **In your OS Terminal**, analyze the committed recording with the repository's own tool:
@@ -935,7 +938,8 @@ treatment is not evidence of agent value-add: the profile was not exercised. The
 delta says `no evidence of value-add (profile not dispatched)`, before cost is considered.
 
 **Skills (T6).** The [comparison spec](fixtures/lab27/evals/comparisons/t6-skill/eval.yaml)
-compares no `dotnet-testing` against the repository's skill, with `lab-studio-sync` staged in
+compares no `dotnet-testing` against the repository's skill as recorded (it has been edited
+since), with `lab-studio-sync` staged in
 both and `StudentsControllerTests.cs` staged in neither. The positive's outcome is test code
 only, not `skill_activation`: it improved from 1/5 to 3/5; activations were 0 versus 3.
 The negative is a p1 companion and passes 5/5 in both, so overall `pass^K` stays 0.50 while
@@ -1014,8 +1018,8 @@ variation in what the same model wrote, not an agent effect.
 <summary>Optional reference (Tier 1): raw saved judge artifacts and their join</summary>
 
 The dedicated [prompt-grader spec](fixtures/lab27/evals/llm-judge/review-quality/eval.yaml)
-has a written rubric and explicitly sets `claude-haiku-4.5`; it is outside all four
-suite globs and has no priority tag. The frozen
+has a written rubric and sets its own judge model, `claude-haiku-5.5`; it is outside all four
+suite globs and has no priority tag. The recorded judge was `claude-haiku-4.5`. The frozen
 [prompt-grade output](fixtures/lab27/evals/fixtures/recorded-live/t5-agent/prompt-grade.jsonl)
 is joined to [review trajectories](fixtures/lab27/evals/fixtures/recorded-live/t5-agent/review-trajectories.jsonl)
 on `trajectory.id`, because `vally grade --output jsonl` drops `variant`.
@@ -1071,20 +1075,21 @@ Before an approved live run, use the isolated
 account to check your own model availability:
 
 ```bash
-node scripts/check-model-catalog.cjs --require claude-haiku-4.5 --require claude-sonnet-5
+node scripts/check-model-catalog.cjs --require claude-haiku-5.5 --require claude-sonnet-5
 ```
 
 The dedicated prompt judge command below spends judge tokens even on saved trajectories.
-It is separate from the ordinary live eval example above:
+It is separate from the ordinary live eval example above. The judge model is the one the spec
+sets, because a grader's own `config.model` takes precedence over `--judge-model`:
 
 ```bash
-vally grade -e evals/llm-judge/review-quality/eval.yaml --judge-model claude-haiku-4.5 --output jsonl < evals/fixtures/recorded-live/t5-agent/review-trajectories.jsonl
+vally grade -e evals/llm-judge/review-quality/eval.yaml --output jsonl < evals/fixtures/recorded-live/t5-agent/review-trajectories.jsonl
 ```
 
 The pairwise command below is also opt-in and writes outside the frozen comparison:
 
 ```bash
-vally compare evals/fixtures/recorded-live/t5-agent --judge-model claude-haiku-4.5 --output compare-local.jsonl
+vally compare evals/fixtures/recorded-live/t5-agent --judge-model claude-haiku-5.5 --output compare-local.jsonl
 ```
 
 Delete `compare-local.jsonl` when finished; never overwrite the frozen comparison.
@@ -1097,7 +1102,8 @@ exits non-zero when some pairs could not be judged. `trajectory.metrics.tokenUsa
 price the evaluated agent only: LLM-judge usage is **excluded** from agent root-only AIC.
 `compare.jsonl` records no judge tokens; the prompt grader does, separately.
 
-Live experiment runs are optional and billable. `--compare` also spends judge tokens
+Live experiment runs are optional and billable. The shipped experiment files name the recorded
+models, so run a copy that names a current model instead of `claude-haiku-4.5`. `--compare` also spends judge tokens
 and does **not** gate on regression; use standalone
 `vally compare <output-dir> --fail-on-regression`. The
 [isolated recorder](fixtures/lab27/scripts/record-live.ps1) is **maintainer-only history**:

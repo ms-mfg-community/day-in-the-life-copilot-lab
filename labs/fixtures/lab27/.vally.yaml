@@ -43,7 +43,7 @@ paths:
     - "eval.yml"
 
 params:
-  MODEL: "claude-haiku-4.5"
+  MODEL: "gpt-6-luna"
   EVALS_DIR: "evals"
   RUN_DIR: "vally-results"
   AGENTS_DIR: "../../../.github/agents"

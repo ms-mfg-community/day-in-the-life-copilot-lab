@@ -153,7 +153,7 @@ Now let's look at the plan tiers — what you get at each pricing level.
 
 Here's the plan breakdown. Four tiers: Free, Pro, Business, and Enterprise. Let me walk through each one because the boundaries matter for what your team can actually use.
 
-Free. This launched in December 2024 and it's available to every GitHub account — no credit card required. You get two thousand code completions per month and fifty chat messages per month. It works in VS Code and JetBrains. The models available are GPT-4o and Claude Haiku 4.5 — Claude Haiku 4.5 replaced Claude Sonnet 3.5 in the Free tier in November 2025 (changelog: github.blog/changelog/2025-11-10-claude-sonnet-3-5-deprecated-claude-haiku-4-5-available-in-copilot-free). That's a real, usable tier. If you're evaluating Copilot, or you're running a hackathon, or you just want to try it on a side project — Free gets you there. The limits are per-month and they reset, so for light usage it's perfectly fine.
+Free. This launched in December 2024 and it's available to every GitHub account — no credit card required. You get two thousand code completions per month and fifty chat messages per month. It works in VS Code and JetBrains. The model set is limited, and it changes as models retire: Claude Haiku 4.5, which joined Free in November 2025, was retired on December 14, 2026 and now remains only on annual Copilot Pro and Pro+ plans. Check docs.github.com/en/copilot/reference/ai-models/supported-models for the models each plan offers today rather than quoting a list from memory. That's a real, usable tier. If you're evaluating Copilot, or you're running a hackathon, or you just want to try it on a side project — Free gets you there. The limits are per-month and they reset, so for light usage it's perfectly fine.
 
 Pro. Ten dollars a month. This is where the limits come off. Unlimited code completions. You get the full model picker — every model GitHub makes available, you can switch between them. Agent mode and MCP are unlocked. All supported IDEs, not just VS Code and JetBrains. For an individual developer who's using Copilot daily, Pro is the tier that makes sense. The jump from Free to Pro is significant in terms of capability.
 
@@ -169,7 +169,7 @@ The note bar on screen also calls out that the Free tier is great for hackathons
 - Title: "GitHub Copilot Plans"
 - Subtitle: "From free to enterprise — a tier for every developer"
 - Four cards: Free (🆓), Pro (⚡), Business (🏢), Enterprise (🔒)
-- Free: 2,000 completions/mo, 50 chat messages/mo, VS Code & JetBrains, GPT-4o & Claude Haiku 4.5
+- Free: 2,000 completions/mo, 50 chat messages/mo, VS Code & JetBrains, a limited model set (see the supported-models page; Claude Haiku 4.5 retired 2026-12-14)
 - Pro: $10/mo, unlimited completions, all models, agent mode & MCP, all IDEs
 - Business: $19/user/mo, everything in Pro, policy & model controls, audit logs, Copilot Spaces
 - Enterprise: $39/user/mo, everything in Business, custom fine-tuning (GA), Copilot cloud agent (GA), multi-repo context, advanced security controls

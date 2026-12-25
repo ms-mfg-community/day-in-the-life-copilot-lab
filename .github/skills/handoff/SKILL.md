@@ -33,7 +33,7 @@ Take these three values from the `/handoff` request; ask for any that are missin
 
 4. **Look for existing handoff documentation:**
    - Check if `handoff.md` or `HANDOFF.md` exists at the repo root
-   - Check `docs/SESSION_HANDOFFS/` for prior handoffs
+   - Check `docs/handoffs/` for prior handoffs
    - If found, read them and incorporate context
 
 5. **Analyze modified files:**

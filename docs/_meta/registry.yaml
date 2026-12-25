@@ -8,6 +8,8 @@
 #   - Keep keys stable; the audit workflow matches on them.
 #   - Labs that would otherwise hardcode a version MUST link to this file
 #     (see tests/content-currency/registry-consumed.test.ts).
+#   - Live model pins use the selectable tier lists; retired IDs are tracked
+#     separately below for historical references and compatibility checks.
 #   - Never place secrets here.
 
 schema_version: 1
@@ -235,24 +237,59 @@ models:
   # Re-verified 2026-10-10 against the installed Copilot CLI (1.0.96-2).
   # Dropped `claude-sonnet-4.6`, `claude-opus-4.7` and `gpt-5.2`: the CLI
   # no longer serves them, so a lab that pinned one was sending learners
-  # to a model they cannot select. `gpt-5.4` takes the standard-tier GPT
-  # slot and is the id the CLI's own `--help` uses in its `--model`
-  # example. These are CURATED tiers, not the full catalog — an
+  # to a model they cannot select. These are CURATED tiers, not the full catalog — an
   # enterprise default-availability policy (see
   # model_default_availability_policy below) can make more models
   # selectable than are listed here.
+  #
+  # Re-verified 2026-12-20 against the retirement history in
+  # https://docs.github.com/en/copilot/reference/ai-models/supported-models
+  # (drift report #98). Retired upstream and moved out of the tiers:
+  # `gpt-5-mini` and `gpt-5.4-mini` (2026-10-19, successor "latest GPT
+  # Luna"), `gpt-5.4` (2026-10-19, successor "latest GPT Sol"),
+  # `claude-opus-5` (2026-11-16, successor "latest Claude Opus"),
+  # `claude-haiku-4.5` and `grok-4.6` (2026-12-14, successors "latest
+  # Claude Haiku" / "latest Grok"). Haiku 4.5 remains on annual Pro/Pro+
+  # plans only. Each tier's FIRST id is the one Lab 24 dispatches; cheap[0]
+  # and premium[0] moved to the GA successors. The retired ids are retained
+  # separately for historical and compatibility checks, never dispatch.
+  # GPT-6.2 Sol is also GA per
+  # https://github.blog/changelog/2026-11-17-openais-gpt-6-2-astra-and-gpt-6-2-sol-now-available/
+  #
+  # Added 2026-12-23: `claude-sonnet-5.6` and `claude-opus-5.6`, both GA per
+  # https://github.blog/changelog/2026-12-21-claude-opus-5-6-and-claude-sonnet-5-6-in-github-copilot
+  # and both in the `task` tool's model enum of Copilot CLI 1.0.103. They are
+  # APPENDED: labs and the Lab Studio simulator resolve a tier to its FIRST
+  # id, so the order is significant. Opus 5.6 has an availability exception;
+  # see model_default_availability_policy below.
   default: auto
   cheap:
-    - claude-haiku-4.5
-    - gpt-5-mini
-    - gpt-5.4-mini
+    - claude-haiku-5.5
+    - gpt-6-luna
+    - gpt-5.6-luna
   standard:
     - claude-sonnet-5
-    - gpt-5.4
+    - claude-sonnet-5.5
+    - gpt-6-sol
+    - gpt-6.2-sol
+    - claude-sonnet-5.6
   premium:
-    - claude-opus-5
+    - claude-opus-5.5
     - gpt-5.3-codex
-    - grok-4.6
+    - grok-4.7
+    - claude-opus-5.6
+
+# Retired upstream model IDs retained for historical references and compatibility
+# checks; never use them as selectable tier entries or dispatch choices.
+# `gpt-5-mini` remains in Lab 27's recorded Studio/evaluation fixtures.
+# `gpt-5.4` appears only in explanatory workflow comments, not model fields.
+retired_models:
+  - claude-haiku-4.5
+  - gpt-5-mini
+  - gpt-5.4
+  - claude-opus-5
+  - gpt-5.4-mini
+  - grok-4.6
 
 # Enterprise AI governance policy this registry assumes labs teach against.
 # Confirmed via https://github.blog/changelog/2026-07-29-default-model-enablement-for-copilot-business-and-enterprise/ :
@@ -266,6 +303,11 @@ models:
 # to users by default org-wide (a change from the prior implicit-hold
 # behavior). Admins who want the old curated-allowlist behavior must
 # explicitly disable the global "default availability" policy.
+# Exception, per the 2026-12-21 changelog linked in the models: block:
+# Claude Opus 5.6 is OFF by default until an admin reviews its data
+# retention notice and enables its policy, except for eligible enterprises
+# enrolled in zero data retention (ZDR), where it follows the enterprise's
+# normal default. Claude Sonnet 5.6 follows the normal default everywhere.
 # Labs 14, 17, and 20 reference this.
 model_default_availability_policy: "default-on-unless-disabled"
 

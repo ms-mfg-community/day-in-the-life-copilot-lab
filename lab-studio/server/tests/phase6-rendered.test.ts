@@ -618,7 +618,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
     ],
     readsCards: true,
     output: [
-      '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}',
+      '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5.5","execution":"agent"}',
       '"correlation_key": "001-enrollment-cap/rework/T016/3f9a2c1e"',
       '"notify": "dana-dev"',
       'counts:   {"approve": 4, "reject": 1, "escalated": 0}',

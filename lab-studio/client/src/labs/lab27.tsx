@@ -227,7 +227,7 @@ paths:
     - "eval.yml"
 
 params:
-  MODEL: "gpt-5-mini"
+  MODEL: "gpt-6-luna"
   EVALS_DIR: "evals"
   RUN_DIR: "vally-results"
   AGENTS_DIR: ".github/agents"
@@ -266,7 +266,7 @@ grading_environment:
       dest: ".vally-grading/graders/tool-calls-issued.mjs"
 
 defaults:
-  model: "gpt-5-mini"
+  model: "gpt-6-luna"
   timeout: "2m"
   runs: 1
 
@@ -368,7 +368,7 @@ function LiveEvals(): JSX.Element {
   const [run, setRun] = useState<{ line: string; running: boolean; message: string } | null>(null);
   const [runs, setRuns] = useState(1);
   const [budget, setBudget] = useState(5);
-  const [model, setModel] = useState("claude-haiku-4.5");
+  const [model, setModel] = useState("claude-haiku-5.5");
   const revision = useRef(0);
   useEffect(() => { void api.health().then((health) => setHosted(health.hosted ?? !health.liveEvalsAvailable)).catch(() => setHosted(null)); }, []);
   const command = `vally eval --suite pr-gate --runs ${runs} --model ${model}`;
@@ -403,7 +403,7 @@ function LiveEvals(): JSX.Element {
       <p>{hosted ? "Hosted: billable commands are refused. Recording or local Studio." : "Local: billable commands need opt-in; judge usage is separate."}</p>
       {hosted === false ? <>
         <label>Runs <input type="number" min="1" max="10" value={runs} onChange={(e) => { clearPreview(); setRuns(Number(e.target.value)); }} /></label>{" "}
-        <label>Model <select value={model} onChange={(e) => { clearPreview(); setModel(e.target.value); }}><option>claude-haiku-4.5</option><option>claude-sonnet-5</option></select></label>{" "}
+        <label>Model <select value={model} onChange={(e) => { clearPreview(); setModel(e.target.value); }}><option>claude-haiku-5.5</option><option>claude-sonnet-5</option></select></label>{" "}
         <label>Agent AIC budget (checked after the run; it does not stop spending) <input type="number" min="0.01" step="0.01" value={budget} onChange={(e) => { clearPreview(); setBudget(Number(e.target.value)); }} /></label>
         <button type="button" disabled={run?.running || !Number.isInteger(runs) || runs < 1 || runs > 10 || !Number.isFinite(budget) || budget <= 0} onClick={preview}>Preview live cost</button>
         {estimate ? <p>{estimateSize(estimate)}. Agent AIC budget: {budget}. Judge usage is separate.</p> : null}

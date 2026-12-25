@@ -9,9 +9,10 @@
 # Use it on saved trajectories, with no new agent session:
 #   vally grade -e evals/llm-judge/review-quality/eval.yaml --output jsonl  (trajectories on stdin)
 # The recording graded the T5 review trials (evals/fixtures/recorded-live/t5-agent/
-# review-trajectories.jsonl) this way. The judge model is pinned below in
-# config.model, which takes precedence over --judge-model, defaults.judge_model
-# and the built-in default, so the judge is always the cheap-tier model.
+# review-trajectories.jsonl) this way with claude-haiku-4.5. The judge model is
+# pinned below in config.model, which takes precedence over --judge-model,
+# defaults.judge_model and the built-in default. Keep it on a current cheap-tier
+# model from docs/_meta/registry.yaml.
 #
 # The judge reads the rubric; the agent never does. The rubric names the seeded
 # defect described in ../../comparisons/t4-models/eval.yaml.
@@ -55,7 +56,7 @@ stimuli:
       - type: prompt
         name: judge-review-quality
         config:
-          model: "claude-haiku-4.5"
+          model: "claude-haiku-5.5"
           scoring: "scale_1_5"
           threshold: 0.75
           prompt: "Judge the review the agent reported. It does not matter whether the agent wrote the review itself or relayed a subagent's review."

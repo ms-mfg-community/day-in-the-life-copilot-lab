@@ -200,6 +200,15 @@ export const lab08: Lab = {
             fresh branch (e.g. <code>feature/add-course-prerequisites-2</code>)
             to re-trigger.
           </Note>
+          <Note>
+            In production, prefer a GitHub App over that toggle. Public preview
+            since 2026-12-18: an organization-owned private App can trust one
+            workflow file on one branch, so a workflow that mints its own App
+            token (<code>actions/create-github-app-token</code> v3.5.0 or later,
+            with <code>id-token: write</code>) needs no stored private key. It
+            doesn't replace <code>COPILOT_GITHUB_TOKEN</code>, and gh-aw
+            documents its own <code>github-app:</code> block with a private key.
+          </Note>
         </>
       ),
     },

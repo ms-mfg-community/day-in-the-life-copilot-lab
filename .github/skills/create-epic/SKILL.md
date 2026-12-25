@@ -103,7 +103,7 @@ Create `docs/epics/EPIC-XXX-[kebab-case-name].md`:
 
 ## Handoff
 
-[Link to handoff doc: docs/SESSION_HANDOFFS/EPIC-XXX-handoff-N.md]
+[Link to handoff doc: docs/handoffs/EPIC-XXX-handoff-N.md]
 ```
 
 ## TDD Enforcement

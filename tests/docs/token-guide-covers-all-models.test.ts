@@ -6,6 +6,14 @@ import yaml from 'js-yaml';
 const ROOT = process.cwd();
 const GUIDE = join(ROOT, 'docs/token-and-model-guide.md');
 const REGISTRY = join(ROOT, 'docs/_meta/registry.yaml');
+const RETIRED_MODEL_IDS = [
+  'claude-haiku-4.5',
+  'gpt-5-mini',
+  'gpt-5.4',
+  'claude-opus-5',
+  'gpt-5.4-mini',
+  'grok-4.6',
+];
 
 /**
  * The guide must document every model the registry actually offers.
@@ -45,6 +53,20 @@ describe('docs/token-and-model-guide.md', () => {
     expect(existsSync(GUIDE), `expected ${GUIDE} to exist`).toBe(true);
   });
 
+  it('puts only selectable model ids in the module 3 and 6 workshop recommendations', () => {
+    const selectable = new Set(registryModels());
+    for (const path of [
+      'workshop/slides/30-module-3.md',
+      'workshop/slides/60-module-6.md',
+      'workshop/speaker-scripts/module-06-a2a-tmux.md',
+    ]) {
+      const text = readFileSync(join(ROOT, path), 'utf8');
+      const ids = [...text.matchAll(/`((?:claude|gpt|gemini|grok)-[\w.-]+)`/g)].map((match) => match[1]);
+      expect(ids, `${path} should have at least one example`).not.toHaveLength(0);
+      expect(ids.filter((id) => !selectable.has(id)), `${path} recommends an unavailable tier choice`).toEqual([]);
+    }
+  });
+
   it('mentions every model the registry offers', () => {
     const body = readFileSync(GUIDE, 'utf8');
     const missing = registryModels().filter((id) => !body.includes(id));
@@ -76,6 +98,29 @@ describe('docs/token-and-model-guide.md', () => {
       `guide presents retired/unknown model id(s) as a live pick: ${leaked.join(', ')}. ` +
         `Move them under "### Retired — do not pin" or add them to the registry.`,
     ).toEqual([]);
+  });
+
+  it('keeps retired compatibility ids out of selectable tiers and live guide choices', () => {
+    const doc = yaml.load(readFileSync(REGISTRY, 'utf8')) as {
+      models?: Record<string, unknown>;
+      retired_models?: string[];
+    };
+    const selectable = Object.entries(doc.models ?? {})
+      .filter(([tier, value]) => tier !== 'default' && Array.isArray(value))
+      .flatMap(([, value]) => value as string[]);
+    const guide = readFileSync(GUIDE, 'utf8');
+    const retiredHeading = guide.search(/^###\s+Retired/m);
+    expect(retiredHeading, 'guide needs a "### Retired" subsection').toBeGreaterThan(-1);
+    const selectableGuide = guide.slice(0, retiredHeading);
+    const selectableGuideIds = (
+      selectableGuide.match(/\b(?:claude|gpt|gemini|grok)-[a-z0-9.]+(?:-[a-z0-9.]+)*\b/gi) ?? []
+    ).map((id) => id.toLowerCase());
+
+    expect(doc.retired_models).toEqual(expect.arrayContaining(RETIRED_MODEL_IDS));
+    expect(new Set(doc.retired_models).size).toBe(doc.retired_models?.length);
+    expect(selectable.filter((id) => (doc.retired_models ?? []).includes(id))).toEqual([]);
+    expect(RETIRED_MODEL_IDS.filter((id) => !guide.includes(id))).toEqual([]);
+    expect(RETIRED_MODEL_IDS.filter((id) => selectableGuideIds.includes(id))).toEqual([]);
   });
 
   it('has the five required sections', () => {

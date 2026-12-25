@@ -739,7 +739,7 @@ const TRACK5_LABS = [
       'node labs/fixtures/lab24/scripts/approvals.mjs --count labs/fixtures/lab24/approvals/pr-comments.json',
     ],
     output: [
-      '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}',
+      '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5.5","execution":"agent"}',
       '"correlation_key": "001-enrollment-cap/rework/T016/3f9a2c1e"',
       '"notify": "dana-dev"',
       '"project_status": "Rework"',

@@ -105,4 +105,13 @@ describe('workflows: weekly-content-audit dry-run plan shape', () => {
     expect(body).toContain('CODEOWNERS');
     expect(body).toContain('draft_pr_if_changes_exceed');
   });
+
+  it('reports source-confirmed model retirements and GA updates for human review without applying them', () => {
+    const body = readFileSync(WORKFLOW_MD, 'utf8');
+    const registryPolicy = body.split('### What to change in the PR')[1].split('### PR conventions')[0];
+    const modelCheck = body.split('\n').find((line) => line.startsWith('6. **Model names'));
+    expect(modelCheck).toContain('model catalogue');
+    expect(registryPolicy).toContain('Leave majors and model-catalogue churn for human review (record them in the report only)');
+    expect(registryPolicy).not.toMatch(/apply verified model-catalogue updates|update tier-based dispatch consumers|retired model ids must not remain/i);
+  });
 });

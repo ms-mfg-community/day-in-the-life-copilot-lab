@@ -40,9 +40,10 @@ Defaulting to `auto` is fine 80% of the time — it routes routine work
 to a cheap model and escalates only when the request is hard. The
 remaining 20% is where you save (or burn) the most tokens.
 
-The tiers below mirror the `models:` block of
+The tiers below mirror the selectable tier lists in the `models:` block of
 [docs/_meta/registry.yaml](_meta/registry.yaml), which is the single
-place this repo names a model id. If this page and the registry ever
+place this repo registers model ids. Retired ids are tracked separately
+and are not dispatch choices. If this page and the registry ever
 disagree, **the registry wins** — and the fix belongs there, not here.
 Run `/model` (or check the `task` tool's own `model` enum) to see what
 your account can actually serve today; per the availability note above,
@@ -61,14 +62,17 @@ do **not** need long-form reasoning. Examples: renaming a symbol,
 running a known shell command, summarizing a file you've already
 read, scaffolding a test stub.
 
-- **`claude-haiku-4.5`** — fastest Claude tier. Great for tool-heavy
-  loops (lots of small tool calls) where latency dominates cost.
-- **`gpt-5-mini`** — fastest GPT tier. Pairs well with `claude-haiku-4.5`
+- **`claude-haiku-5.5`** — fastest Claude tier (the "latest Claude
+  Haiku" GitHub names as the successor of the retired Haiku 4.5). Great
+  for tool-heavy loops (lots of small tool calls) where latency
+  dominates cost.
+- **`gpt-6-luna`** — fastest GPT tier (the "latest GPT Luna" line that
+  replaced the retired GPT minis). Pairs well with `claude-haiku-5.5`
   for A/B comparisons and as a fallback when Anthropic capacity is
   tight.
-- **`gpt-5.4-mini`** — current GPT mini line; same niche as `gpt-5-mini`
-  but on the newer training. Prefer it when you need slightly stronger
-  reasoning than `gpt-5-mini` while staying in the cheap tier.
+- **`gpt-5.6-luna`** — the previous Luna generation, still GA. Keep it
+  for comparison runs against `gpt-6-luna`, or when a policy has not
+  enabled the newer line yet.
 
 ### Standard (the workhorse middle)
 
@@ -79,8 +83,16 @@ is too weak.
 - **`claude-sonnet-5`** — the registry's Sonnet entry in the `standard`
   tier, and the default Claude pick for normal coding work. Strong
   all-rounder.
-- **`gpt-5.4`** — the registry's GPT entry in the `standard` tier. Reach
-  for it when you want a non-Anthropic second opinion at this level.
+- **`claude-sonnet-5.5`** — the newer Sonnet generation, GA alongside
+  `claude-sonnet-5`. Try it when Sonnet 5 falls short on a task.
+- **`gpt-6-sol`** — a GPT entry in the `standard` tier and a successor
+  to the retired Sol model. Reach for it when you want a non-Anthropic
+  second opinion at this level.
+- **`gpt-6.2-sol`** — the latest Sol model listed in the registry for
+  complex agentic coding and in-depth review; GA 2026-11-17.
+- **`claude-sonnet-5.6`** — the newer Sonnet, generally available since
+  2026-12-21 at the same token price as `claude-sonnet-5`. It is rolling
+  out gradually, so check `/model` before you pin it.
 
 ### Premium (deep reasoning, large refactors, planning)
 
@@ -89,14 +101,24 @@ of the task: multi-file refactors, architecture planning, debugging
 across modules, designing the orchestrator rubric for a new phase.
 Premium calls cost roughly 5–10× a cheap call — measure twice.
 
-- **`claude-opus-5`** — the registry's Opus entry in the `premium` tier,
-  and the default pick when you need the strongest reasoning available.
+- **`claude-opus-5.5`** — the registry's Opus entry in the `premium` tier
+  (the "latest Claude Opus" that replaced the retired Opus 5), and the
+  default pick when you need the strongest reasoning available.
 - **`gpt-5.3-codex`** — GPT premium-codex. The right choice for
   code-heavy reasoning (large refactors, multi-file diffs, complex
   test generation) when you want a non-Anthropic second opinion.
-- **`grok-4.6`** — the registry's third `premium` entry. Useful as an
+- **`grok-4.7`** — the registry's third `premium` entry (the "latest
+  Grok" that replaced the retired Grok 4.6). Useful as an
   independent opinion alongside the Claude/GPT premium pair on hard
   reasoning or architecture-planning tasks.
+- **`claude-opus-5.6`** — the newer Opus, generally available since
+  2026-12-21 on Copilot Pro+, Max, Business and Enterprise, and rolling
+  out gradually. **It is an exception to the default-on policy above:**
+  used without zero data retention (ZDR), Anthropic retains prompts and
+  outputs to run its safety classifiers (not to train models), so the
+  model is off by default until an admin reviews the retention notice and
+  enables its policy. Eligible enterprises enrolled in ZDR follow their
+  normal default. If it is missing from `/model`, ask your admin.
 
 Per [`AGENTS.md`](../AGENTS.md) "Token discipline", `task`-tool sub-agent
 dispatches are the other place a `models.premium` entry is justified —
@@ -119,13 +141,13 @@ Pick a **tier**, then read the concrete id out of
 
 ### Retired — do not pin
 
-These ids appear in older labs, scripts and session logs. The installed
-CLI **no longer serves them**, and they are deliberately absent from the
-registry's `models:` block — pinning one sends you to a model you cannot
-select. They are listed here only so you can recognise an old pin and
-replace it with the tier beside it. Everything above this heading is
-guarded by `tests/docs/token-guide-covers-all-models.test.ts`, which
-fails if a retired id drifts back up into a tier list.
+These ids appear in older labs, scripts and session logs. They are
+deliberately absent from the registry's selectable tiers — pinning one
+may send you to a model you cannot select. They are listed here only so
+you can recognise an old pin and replace it with the tier beside it.
+Everything above this heading is guarded by
+`tests/docs/token-guide-covers-all-models.test.ts`, which fails if a
+retired id drifts back up into a tier list.
 
 | Retired id | Replace with |
 |------------|--------------|
@@ -134,6 +156,25 @@ fails if a retired id drifts back up into a tier list.
 | `claude-opus-4.7`, `claude-opus-4.6`, `claude-opus-4.5` | `models.premium` |
 | `claude-opus-4.6-1m` | `models.premium` — check the current entry's context window before assuming you still need a long-context variant |
 | `gpt-5.2-codex` | `gpt-5.3-codex` |
+| `claude-haiku-4.5`, `gpt-5-mini`, `gpt-5.4-mini` | `models.cheap` (`claude-haiku-5.5` / `gpt-6-luna`) |
+| `gpt-5.4` | `models.standard` (`gpt-6-sol` / `gpt-6.2-sol`) |
+| `gpt-5.5` | `models.standard` (`gpt-6-sol` / `gpt-6.2-sol`) |
+| `claude-opus-4.8` | `models.premium` (`claude-opus-5.5`) |
+| `claude-opus-5` | `models.premium` (`claude-opus-5.5`) |
+| `grok-4.6` | `grok-4.7` |
+
+Retirement dates, from GitHub's
+[supported models](https://docs.github.com/en/copilot/reference/ai-models/supported-models)
+page (checked 2026-12-24): `gpt-5-mini`, `gpt-5.4-mini`, `gpt-5.4` and
+`gpt-5.5` on 2026-10-19; `claude-opus-5` and `claude-opus-4.8` on
+2026-11-16; `claude-haiku-4.5` and `grok-4.6` on 2026-12-14. Claude
+Haiku 4.5 remains available on annual Copilot Pro/Pro+ plans, and Claude
+Opus 4.8 remains available on annual individual plans; neither is a lab
+default. The six ids from drift report #98 are tracked separately in
+`retired_models` for history and compatibility; `gpt-5.4` is named only
+in explanatory workflow comments, not in workflow model fields, and
+`gpt-5-mini` remains in recorded Lab 27 Studio/evaluation fixtures, not
+live defaults.
 
 ---
 

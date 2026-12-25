@@ -616,7 +616,7 @@ const T016_BLOCK = `
   \`\`\`
 `;
 const T014_DISPATCH =
-  '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}';
+  '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5.5","execution":"agent"}';
 
 describe("simulated node scripts: validate-tasks.mjs (lab 24)", () => {
   it("validateTasks.noTasksFile.errorsNamingTheCard", () => {
@@ -653,7 +653,7 @@ describe("simulated node scripts: validate-tasks.mjs (lab 24)", () => {
     const result = run(`${VALIDATE} --dispatch T014`);
 
     expect(textOf(result)).toBe(
-      '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}',
+      '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5.5","execution":"agent"}',
     );
     expect(allSimulated(result)).toBe(true);
   });
@@ -694,7 +694,7 @@ describe("simulated node scripts: validate-tasks.mjs (lab 24)", () => {
     expect(JSON.parse(textOf(result))).toEqual({
       agent: "focused-implementer",
       tier: "premium",
-      model: "claude-opus-5",
+      model: "claude-opus-5.5",
       fallback_model: "claude-sonnet-5",
       execution: "agent",
     });
@@ -771,7 +771,7 @@ describe("simulated node scripts: validate-tasks.mjs (lab 24)", () => {
 
     expect(dispatch).toMatchObject({
       tier: "standard",
-      fallback_model: "claude-opus-5",
+      fallback_model: "claude-opus-5.5",
     });
   });
 
@@ -793,7 +793,7 @@ describe("simulated node scripts: validate-tasks.mjs (lab 24)", () => {
     expect(JSON.parse(textOf(result))).toEqual({
       agent: "focused-implementer",
       tier: "cheap",
-      model: "claude-haiku-4.5",
+      model: "claude-haiku-5.5",
       fallback_model: "claude-sonnet-5",
       execution: "split",
     });
@@ -843,13 +843,13 @@ describe("simulated node scripts: validate-tasks.mjs (lab 24)", () => {
 
   it("qa.validateTasks.invalidFallbackTier.refusesDispatch", () => {
     writeTasks(
-      TASKS_MD.replace("fallback_tier: premium", "fallback_tier: claude-opus-5"),
+      TASKS_MD.replace("fallback_tier: premium", "fallback_tier: claude-opus-5.5"),
     );
 
     const result = run(`${VALIDATE} --dispatch T014`);
 
     expect(textOf(result)).toContain(
-      "fallback_tier claude-opus-5 is not a registry tier",
+      "fallback_tier claude-opus-5.5 is not a registry tier",
     );
     expect(hasErrorBlock(result)).toBe(true);
     expect(allSimulated(result)).toBe(true);
@@ -869,9 +869,9 @@ describe("simulated node scripts: validate-tasks.mjs (lab 24)", () => {
 
   it("qa.validateTasks.optionalDispatchFields.defaultForEveryTier", () => {
     const cases = [
-      ["cheap", "claude-haiku-4.5", "claude-sonnet-5"],
-      ["standard", "claude-sonnet-5", "claude-opus-5"],
-      ["premium", "claude-opus-5", "claude-opus-5"],
+      ["cheap", "claude-haiku-5.5", "claude-sonnet-5"],
+      ["standard", "claude-sonnet-5", "claude-opus-5.5"],
+      ["premium", "claude-opus-5.5", "claude-opus-5.5"],
     ] as const;
     for (const [tier, model, fallback] of cases) {
       writeTasks(

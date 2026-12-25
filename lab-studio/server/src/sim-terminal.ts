@@ -1893,9 +1893,9 @@ const TASK_TIERS = ["cheap", "standard", "premium"] as const;
 type TaskTier = (typeof TASK_TIERS)[number];
 /** The first model of each tier in docs/_meta/registry.yaml. */
 const TIER_MODELS: Record<TaskTier, string> = {
-  cheap: "claude-haiku-4.5",
+  cheap: "claude-haiku-5.5",
   standard: "claude-sonnet-5",
-  premium: "claude-opus-5",
+  premium: "claude-opus-5.5",
 };
 /** What a prompt falls back to when it names no `fallback_tier`. */
 const NEXT_TIER: Record<TaskTier, TaskTier> = {
