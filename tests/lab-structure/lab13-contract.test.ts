@@ -81,11 +81,12 @@ function frontmatter(): Record<string, any> {
 interface Registry {
   labs?: Record<string, { pace_self_minutes?: number }>;
   models?: Record<string, unknown>;
+  retired_models?: string[];
 }
 const registry = (): Registry => yaml.load(readFileSync(REGISTRY, 'utf8')) as Registry;
 
-/** Every model id named in the registry's `models:` block, flattened across tiers. */
-function registryModels(): Set<string> {
+/** Every active or retired model id recorded in the registry. */
+function registryModels(includeRetired = true): Set<string> {
   const out = new Set<string>();
   for (const value of Object.values(registry().models ?? {})) {
     if (typeof value === 'string') out.add(value.toLowerCase());
@@ -93,6 +94,7 @@ function registryModels(): Set<string> {
       for (const v of value) if (typeof v === 'string') out.add(v.toLowerCase());
     }
   }
+  if (includeRetired) for (const id of registry().retired_models ?? []) out.add(id.toLowerCase());
   return out;
 }
 
@@ -223,6 +225,13 @@ describe('lab13 contract: AC8 — model names come from the registry', () => {
         `so the 💸 callout sends learners to a model they cannot select. ` +
         `Registry knows: ${[...known].sort().join(', ')}`,
     ).toEqual([]);
+  });
+
+  it('does not dispatch a retired model in its live examples', () => {
+    const found = new Set((lab().match(MODEL_ID) ?? []).map((m) => m.toLowerCase()));
+    const retired = registry().retired_models ?? [];
+    expect([...found].filter((id) => retired.includes(id))).toEqual([]);
+    expect([...found].filter((id) => !registryModels(false).has(id))).toEqual([]);
   });
 });
 

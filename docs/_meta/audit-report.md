@@ -11,11 +11,11 @@
 | 3. MCP server versions | 0 | 0 | 0 |
 | 4. Documentation URLs | 1 | 1 | 0 |
 | 5. Package versions | 0 | 0 | 0 |
-| 6. Model names & pricing | 6 | 4 | 2 |
+| 6. Model names & pricing | 6 | 5 | 1 |
 | 7. Lab pacing | 0 | 0 | 0 |
 | 8. Spec Kit release | 0 | 0 | 0 |
 | 9. Azure Monitor API versions | 0 | 0 | 0 |
-| **Total** | **9** | **5** | **4** |
+| **Total** | **9** | **6** | **3** |
 
 ## Checks
 
@@ -32,7 +32,7 @@ _No findings._ The drift report raised nothing for the CLI version floor.
 
 ### 2. gh-aw schema/features
 
-- `github/gh-aw` v1.5.0 and v1.4.13 are released. `gh_aw_schema_version` is report-only, so it stays at its current value. The compiled workflows under `.github/workflows/` are pinned and were not touched. **Needs review** by a maintainer.
+- `github/gh-aw` v1.5.0 and v1.4.13 are released. `gh_aw_schema_version` is report-only, so it stays at its current value. The weekly audit's own lock was refreshed with that existing pin after its contract changed; the compiler upgrade remains **needs review** by a maintainer.
 
 ### 3. MCP server versions
 
@@ -61,14 +61,14 @@ Source: <https://docs.github.com/en/copilot/reference/ai-models/supported-models
   - cheap: `claude-haiku-5.5` / `gpt-6-luna`
   - premium: `claude-opus-5.5`
   - `grok-4.7` added to premium
-  - `claude-sonnet-5.5` and `gpt-6-sol` added to standard
+  - `claude-sonnet-5.5`, `gpt-6-sol` and `gpt-6.2-sol` added to standard; [GPT-6.2 Sol's GA announcement](https://github.blog/changelog/2026-11-17-openais-gpt-6-2-astra-and-gpt-6-2-sol-now-available/) confirms the latter.
 - Consumers aligned:
   - Lab 13 and Lab 27, including the default `MODEL` in the Lab 27 fixture, its studio counterpart and the simulator.
   - Lab 24 fixtures, simulator, tests and diagrams.
   - Workshop slides, the speaker script and the presenter script.
   - `docs/token-and-model-guide.md`, including the Retired table.
-- **Needs review:** `gpt-5.4` stays as the last `standard` entry because authored files under `.github/workflows/` still name it, and this upkeep cannot edit `.github/`.
-- **Needs review:** `workshop/site/hackathon.html` is pinned by a SHA-256 guard (`tests/spa/hackathon-untouched.test.ts`) and still names retired models.
+- **Applied after #97 review:** the six retired ids are recorded in `retired_models`, never in selectable tiers. `gpt-5-mini` remains only in recorded Lab 27 Studio/evaluation fixtures, not live defaults; `gpt-5.4` appears only in explanatory workflow comments, not `model:` fields. The weekly audit contract now permits source-verified model retirement/GA updates and requires tier-based dispatch consumers to stay in sync.
+- **Needs review (historical exception):** `workshop/site/hackathon.html` is pinned by a SHA-256 guard (`tests/spa/hackathon-untouched.test.ts`) and still names retired models; it is not a live dispatch default.
 
 ### 7. Lab pacing
 
@@ -84,7 +84,6 @@ _No findings._
 
 ## Suggestions for Additions
 
-- A maintainer should update the model comments in `.github/workflows/{generate-prd,sdlc-funnel,code-review,self-improving-agents}.md` and recompile with the pinned compiler, so that `gpt-5.4` can leave `models:`.
 - Retire or refresh `workshop/site/hackathon.html` through its retirement record, so that it stops naming retired models.
 
 ## Metadata
