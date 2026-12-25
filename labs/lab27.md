@@ -1011,8 +1011,8 @@ does it establish a baseline win. Win rate counts treatment wins over all pairs;
 are separate. McNemar reports discordant pass pairs (baseline-only/treatment-only)
 and their p-value; T5's `0/0 p=null` means there were no discordant pairs to test.
 The prompt rubric is scale 1–5, normalized; T5's baseline mean is 0.90 and treatment
-0.60 (threshold 0.75). Treatment never dispatched its profile, so this gap is run-to-run
-variation in what the same model wrote, not an agent effect.
+0.60 (threshold 0.75). Treatment never dispatched its profile, so the profile's instructions
+cannot explain this gap; with five reviews per variant, do not read it as an agent effect.
 
 <details>
 <summary>Optional reference (Tier 1): raw saved judge artifacts and their join</summary>

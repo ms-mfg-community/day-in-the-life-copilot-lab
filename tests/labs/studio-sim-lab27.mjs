@@ -1315,7 +1315,7 @@ test('lab27.compare.signedOutShowsFrozenDeltasAdoptionAndHostedBoundary', async 
   assert.match(await frame.locator('.tp-evidence-progress').innerText(), /visit all tabs and choose a model: 3 left/);
   assert.equal(await frame.getByText(/Stay on claude-haiku-4\.5\./).count(), 0, 'the verdict waits for a decision');
   assert.match(await frame.innerText(), /12\/15.*14\/15/s);
-  assert.match(await frame.innerText(), /2\/3 p0.*1\/3 p0/s);
+  assert.match(await frame.innerText(), /2\/3 p0.*2\/3 p0/s);
   await frame.getByRole('button', { name: 'Agents', exact: true }).click();
   assert.match(await frame.innerText(), /code-reviewer was never dispatched \(0\/10\)/);
   assert.match(await frame.locator('.tp-evidence-progress').innerText(), /2 left/);
