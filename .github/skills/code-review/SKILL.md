@@ -5,7 +5,9 @@ disable-model-invocation: true
 ---
 # Code Review
 
-Comprehensive security and quality review of uncommitted changes:
+Comprehensive security and quality review of uncommitted changes. This is the
+user-invoked pre-commit check; the `code-reviewer` agent is the read-only
+reviewer to delegate to for .NET and SQL changes.
 
 1. Get changed files: git diff --name-only HEAD
 

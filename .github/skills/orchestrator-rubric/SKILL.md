@@ -65,7 +65,7 @@ are not. A missing section is an automatic `fail` — bounce.
   GREEN implementation commit. A single squashed commit collapsing
   RED + GREEN is `partial` — note for next phase.
 
-## 6. Token discipline (cross-ref `strategic-compact` skill)
+## 6. Token discipline (cross-ref the built-in `/compact` command)
 
 - The hand-off doc itself should be ≤ ~120 lines. Anything larger is
   a signal the worker is doing the orchestrator's bookkeeping for it.

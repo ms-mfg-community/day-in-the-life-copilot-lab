@@ -639,7 +639,7 @@ This repo ships with a rich set of configurations for you to explore and extend:
 | Category | Count | Examples |
 |----------|-------|---------|
 | **Agents** | 4 (+ more you build!) | `planner`, `code-reviewer`, `agentic-workflows`, `lab-studio-maintainer` — learners create more in Labs 03, 07 |
-| **Skills** | 7 | `coding-standards`, `tdd-workflow`, `security-review`, `verification-loop`, `frontend-patterns` |
+| **Skills** | 7 | `coding-standards`, `tdd-workflow`, `dotnet-testing`, `verification-loop`, `eval-harness` |
 | **Command skills** | 19 | `/commit`, `/code-review`, `/tdd`, `/create-test`, `/handoff`, `/cost-check` |
 | **Hooks** | 7 handlers across 4 events | `userPromptSubmitted`, `preToolUse`, `postToolUse`, `errorOccurred` — prompt logging, secret/doc/force-push blocking, build/format verification, error logging |
 | **MCP Servers** | 4 | Context7 (library docs), Sequential Thinking, WorkIQ, Microsoft Learn |

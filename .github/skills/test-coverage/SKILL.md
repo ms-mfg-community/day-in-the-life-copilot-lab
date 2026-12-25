@@ -7,9 +7,13 @@ disable-model-invocation: true
 
 Analyze test coverage and generate missing tests:
 
-1. Run tests with coverage: npm test --coverage or pnpm test --coverage
+1. Run tests with coverage for the track you changed:
+   - .NET: `dotnet test dotnet/ContosoUniversity.Tests/ContosoUniversity.Tests.csproj --collect:"XPlat Code Coverage"`
+   - Node: `pnpm -C node exec vitest run --coverage`
 
-2. Analyze coverage report (coverage/coverage-summary.json)
+2. Analyze the coverage report:
+   - .NET: `coverage.cobertura.xml` under `dotnet/ContosoUniversity.Tests/TestResults/`
+   - Node: `node/coverage/coverage-summary.json`
 
 3. Identify files below 80% coverage threshold
 

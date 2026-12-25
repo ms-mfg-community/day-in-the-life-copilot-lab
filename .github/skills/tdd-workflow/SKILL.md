@@ -15,6 +15,11 @@ This skill ensures all code development follows TDD principles with comprehensiv
 - Adding controller actions or service methods
 - Creating new domain entities or repositories
 
+For copy-ready test patterns that match this repo's test projects, see
+`dotnet-testing`. This skill covers the process. Service, DTO and exception
+names in the examples (`CreateCourseAsync`, `CreateCourseDto`) are illustrative:
+they stand for the code you are about to write.
+
 ## Core Principles
 
 ### 1. Tests BEFORE Code
@@ -79,7 +84,7 @@ public class CourseServiceTests
 
 ### Step 3: Run Tests (They Should Fail)
 ```bash
-dotnet test
+dotnet test dotnet/ContosoUniversity.Tests/ContosoUniversity.Tests.csproj
 # Tests should fail - we haven't implemented yet
 ```
 
@@ -96,7 +101,7 @@ public async Task<Course> CreateCourseAsync(CreateCourseDto dto)
 
 ### Step 5: Run Tests Again
 ```bash
-dotnet test
+dotnet test dotnet/ContosoUniversity.Tests/ContosoUniversity.Tests.csproj
 # Tests should now pass
 ```
 
@@ -109,7 +114,7 @@ Improve code quality while keeping tests green:
 
 ### Step 7: Verify Coverage
 ```bash
-dotnet test --collect:"XPlat Code Coverage"
+dotnet test dotnet/ContosoUniversity.Tests/ContosoUniversity.Tests.csproj --collect:"XPlat Code Coverage"
 # Verify 80%+ coverage achieved
 ```
 
@@ -117,82 +122,92 @@ dotnet test --collect:"XPlat Code Coverage"
 
 ### Unit Test Pattern (xUnit + Moq)
 ```csharp
+using ContosoUniversity.Core.Interfaces;
+using ContosoUniversity.Core.Models;
+using ContosoUniversity.Web.Controllers;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
 
-public class StudentServiceTests
+public class StudentsControllerTests
 {
-    private readonly Mock<IStudentRepository> _mockRepository;
-    private readonly StudentService _service;
+    private readonly Mock<IRepository<Student>> _mockRepository = new();
+    private readonly StudentsController _controller;
 
-    public StudentServiceTests()
+    public StudentsControllerTests()
     {
-        _mockRepository = new Mock<IStudentRepository>();
-        _service = new StudentService(_mockRepository.Object);
+        _controller = new StudentsController(
+            _mockRepository.Object,
+            Mock.Of<INotificationService>(),
+            Mock.Of<ILogger<StudentsController>>());
     }
 
     [Fact]
-    public async Task GetById_ExistingId_ReturnsStudent()
+    public async Task Details_ExistingId_ReturnsStudent()
     {
         // Arrange
-        var expected = new Student { Id = 1, LastName = "Smith", FirstMidName = "John" };
+        var expected = new Student { ID = 1, LastName = "Smith", FirstMidName = "John" };
         _mockRepository.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(expected);
 
         // Act
-        var result = await _service.GetByIdAsync(1);
+        var result = await _controller.Details(1);
 
         // Assert
-        Assert.NotNull(result);
-        Assert.Equal("Smith", result.LastName);
+        var view = Assert.IsType<ViewResult>(result);
+        var model = Assert.IsType<Student>(view.Model);
+        Assert.Equal("Smith", model.LastName);
     }
 
     [Fact]
-    public async Task GetById_NonExistentId_ReturnsNull()
+    public async Task Details_NonExistentId_ReturnsNotFound()
     {
         // Arrange
         _mockRepository.Setup(r => r.GetByIdAsync(999)).ReturnsAsync((Student?)null);
 
         // Act
-        var result = await _service.GetByIdAsync(999);
+        var result = await _controller.Details(999);
 
         // Assert
-        Assert.Null(result);
+        Assert.IsType<NotFoundResult>(result);
     }
 
     [Fact]
-    public async Task Create_DuplicateEmail_ThrowsException()
+    public async Task Create_MissingEnrollmentDate_ReturnsViewWithoutSaving()
     {
         // Arrange
-        var dto = new CreateStudentDto { LastName = "Smith", FirstMidName = "John" };
-        _mockRepository.Setup(r => r.ExistsAsync(It.IsAny<string>())).ReturnsAsync(true);
+        var student = new Student { LastName = "Smith", FirstMidName = "John" };
 
-        // Act & Assert
-        await Assert.ThrowsAsync<DuplicateEntityException>(
-            () => _service.CreateAsync(dto));
+        // Act
+        var result = await _controller.Create(student);
+
+        // Assert
+        Assert.IsType<ViewResult>(result);
+        _mockRepository.Verify(r => r.AddAsync(It.IsAny<Student>()), Times.Never);
     }
 }
 ```
 
 ### Integration Test Pattern (WebApplicationFactory)
 ```csharp
-using Microsoft.AspNetCore.Mvc.Testing;
 using System.Net;
+using ContosoUniversity.Tests.Infrastructure;
 using Xunit;
 
-public class StudentsControllerTests : IClassFixture<WebApplicationFactory<Program>>
+// BaseIntegrationTest resets and reseeds the SQLite in-memory database per test
+public class StudentIntegrationTests : BaseIntegrationTest
 {
-    private readonly HttpClient _client;
-
-    public StudentsControllerTests(WebApplicationFactory<Program> factory)
-    {
-        _client = factory.CreateClient();
-    }
+    public StudentIntegrationTests(CustomWebApplicationFactory<Program> factory)
+        : base(factory) { }
 
     [Fact]
-    public async Task GetStudents_ReturnsSuccessStatusCode()
+    public async Task GetStudents_AsAdmin_ReturnsSuccessStatusCode()
     {
+        // Arrange: the action is [Authorize(Roles = "Admin,Teacher")]
+        using var client = Factory.CreateAuthenticatedClient("Admin");
+
         // Act
-        var response = await _client.GetAsync("/Students");
+        var response = await client.GetAsync("/Students");
 
         // Assert
         response.EnsureSuccessStatusCode();
@@ -201,10 +216,13 @@ public class StudentsControllerTests : IClassFixture<WebApplicationFactory<Progr
     }
 
     [Fact]
-    public async Task GetStudent_InvalidId_ReturnsNotFound()
+    public async Task GetStudent_NonExistentId_ReturnsNotFound()
     {
+        // Arrange
+        using var client = Factory.CreateAuthenticatedClient("Admin");
+
         // Act
-        var response = await _client.GetAsync("/Students/Details/99999");
+        var response = await client.GetAsync("/Students/Details/99999");
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -213,59 +231,50 @@ public class StudentsControllerTests : IClassFixture<WebApplicationFactory<Progr
 ```
 
 ### E2E Test Pattern (Playwright)
+The E2E project uses NUnit with `PageTest`. `TestEndpoint` reads `E2E_BASE_URL`
+and falls back to `https://localhost:52379`.
+
 ```csharp
-using Microsoft.Playwright;
-using Xunit;
+using Microsoft.Playwright.NUnit;
+using NUnit.Framework;
 
-public class StudentE2ETests : IAsyncLifetime
+[TestFixture]
+public class StudentE2ETests : PageTest
 {
-    private IPlaywright _playwright = null!;
-    private IBrowser _browser = null!;
-    private IPage _page = null!;
+    private static string BaseUrl =>
+        TestEndpoint.Resolve(Environment.GetEnvironmentVariable("E2E_BASE_URL"));
 
-    public async Task InitializeAsync()
+    [SetUp]
+    public async Task SignIn()
     {
-        _playwright = await Playwright.CreateAsync();
-        _browser = await _playwright.Chromium.LaunchAsync();
-        _page = await _browser.NewPageAsync();
+        await Page.GotoAsync($"{BaseUrl}/Account/SignIn");
+        await Expect(Page).ToHaveURLAsync($"{BaseUrl}/");
     }
 
-    [Fact]
+    [Test]
     public async Task User_CanViewStudentList()
     {
-        // Navigate to students page
-        await _page.GotoAsync("https://localhost:5001/Students");
+        await Page.GotoAsync($"{BaseUrl}/Students");
 
-        // Verify page loaded
-        await Expect(_page.Locator("h2")).ToContainTextAsync("Students");
-
-        // Verify student table is displayed
-        var rows = _page.Locator("table tbody tr");
-        var count = await rows.CountAsync();
-        Assert.True(count > 0, "Student table should contain rows");
+        await Expect(Page.Locator("h2")).ToContainTextAsync("Students");
+        await Expect(Page.Locator("table tbody tr").First).ToBeVisibleAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task User_CanCreateNewStudent()
     {
-        await _page.GotoAsync("https://localhost:5001/Students/Create");
+        await Page.GotoAsync($"{BaseUrl}/Students/Create");
 
         // Fill the form
-        await _page.FillAsync("#LastName", "TestStudent");
-        await _page.FillAsync("#FirstMidName", "Integration");
-        await _page.FillAsync("#EnrollmentDate", "2024-09-01");
+        await Page.FillAsync("#LastName", "TestStudent");
+        await Page.FillAsync("#FirstMidName", "Integration");
+        await Page.FillAsync("#EnrollmentDate", "2024-09-01");
 
         // Submit
-        await _page.ClickAsync("input[type='submit']");
+        await Page.ClickAsync("input[type='submit'][value='Create']");
 
         // Verify redirect to index
-        await Expect(_page).ToHaveURLAsync(new Regex("/Students$"));
-    }
-
-    public async Task DisposeAsync()
-    {
-        await _browser.DisposeAsync();
-        _playwright.Dispose();
+        await Expect(Page).ToHaveURLAsync($"{BaseUrl}/Students");
     }
 }
 ```
@@ -274,41 +283,37 @@ public class StudentE2ETests : IAsyncLifetime
 
 ```
 dotnet/ContosoUniversity.Tests/
-├── Unit/
-│   ├── Services/
-│   │   ├── StudentServiceTests.cs
-│   │   └── CourseServiceTests.cs
-│   ├── Entities/
-│   │   ├── StudentTests.cs
-│   │   └── EnrollmentTests.cs
-│   └── Helpers/
-│       └── PaginatedListTests.cs
+├── Controllers/
+│   ├── StudentsControllerTests.cs
+│   └── DepartmentsControllerTests.cs
 ├── Integration/
-│   ├── Controllers/
-│   │   ├── StudentsControllerTests.cs
-│   │   └── CoursesControllerTests.cs
-│   └── Data/
-│       └── StudentRepositoryTests.cs
-└── Fixtures/
-    ├── TestDatabaseFixture.cs
-    └── TestDataBuilder.cs
+│   ├── StudentIntegrationTests.cs
+│   └── PreparedDatabaseTests.cs
+├── Services/
+│   ├── BlobStorageServiceTests.cs
+│   └── ServiceBusNotificationServiceTests.cs
+├── Infrastructure/                       # Shared fixtures, not tests
+│   ├── BaseIntegrationTest.cs
+│   ├── CustomWebApplicationFactory.cs
+│   └── TestDataSeeder.cs
+└── AuthorizationTests.cs
 
 dotnet/ContosoUniversity.PlaywrightTests/
-├── StudentE2ETests.cs
-├── CourseE2ETests.cs
-└── NavigationE2ETests.cs
+├── UnitTest1.cs                          # CourseEditTests
+├── TestEndpoint.cs                       # Resolves E2E_BASE_URL
+└── TestEndpointTests.cs
 ```
 
 ## Mocking with Moq
 
 ### Repository Mock
 ```csharp
-var mockRepo = new Mock<IStudentRepository>();
+var mockRepo = new Mock<IRepository<Student>>();
 mockRepo.Setup(r => r.GetAllAsync())
     .ReturnsAsync(new List<Student>
     {
-        new() { Id = 1, LastName = "Smith", FirstMidName = "John" },
-        new() { Id = 2, LastName = "Doe", FirstMidName = "Jane" }
+        new() { ID = 1, LastName = "Smith", FirstMidName = "John" },
+        new() { ID = 2, LastName = "Doe", FirstMidName = "Jane" }
     });
 ```
 
@@ -328,7 +333,7 @@ private static SchoolContext CreateInMemoryContext()
 
 ### Logger Mock
 ```csharp
-var mockLogger = new Mock<ILogger<StudentService>>();
+var mockLogger = new Mock<ILogger<StudentsController>>();
 // Verify logging occurred
 mockLogger.Verify(
     x => x.Log(
@@ -344,9 +349,9 @@ mockLogger.Verify(
 
 ### Run Coverage Report
 ```bash
-dotnet test --collect:"XPlat Code Coverage"
+dotnet test dotnet/ContosoUniversity.Tests/ContosoUniversity.Tests.csproj --collect:"XPlat Code Coverage"
 # or with ReportGenerator
-dotnet test --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=cobertura
+dotnet test dotnet/ContosoUniversity.Tests/ContosoUniversity.Tests.csproj --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=cobertura
 reportgenerator -reports:**/coverage.cobertura.xml -targetdir:coverage-report
 ```
 
@@ -400,7 +405,7 @@ public async Task CreatesStudent()
 
 ### Watch Mode During Development
 ```bash
-dotnet watch test --project ContosoUniversity.Tests
+dotnet watch test --project dotnet/ContosoUniversity.Tests/ContosoUniversity.Tests.csproj
 # Tests run automatically on file changes
 ```
 
@@ -408,7 +413,7 @@ dotnet watch test --project ContosoUniversity.Tests
 ```yaml
 # GitHub Actions
 - name: Run Tests
-  run: dotnet test --collect:"XPlat Code Coverage" --logger "trx"
+  run: dotnet test dotnet/ContosoUniversity.Tests/ContosoUniversity.Tests.csproj --collect:"XPlat Code Coverage" --logger "trx"
 - name: Upload Coverage
   uses: codecov/codecov-action@v7
   with:

@@ -5,7 +5,9 @@ disable-model-invocation: true
 ---
 # Create Test
 
-Generate comprehensive xUnit tests for a target .NET class or method.
+Generate comprehensive xUnit tests for a target .NET class or method. For
+ContosoUniversity controllers and services, prefer `create-dotnet-test`, which
+knows this repo's constructors and test folders.
 
 ## Process
 
@@ -58,14 +60,16 @@ public void MethodName_Condition_ExpectedResult()
 
 ## Integration Tests
 
-Use `WebApplicationFactory` when testing controllers or endpoints:
+For ASP.NET Core controllers or endpoints, use
+`WebApplicationFactory<TEntryPoint>` from
+`Microsoft.AspNetCore.Mvc.Testing` to host the app in memory:
 
 ```csharp
-public class StudentApiTests : IClassFixture<WebApplicationFactory<Program>>
+public class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 {
     private readonly HttpClient _client;
 
-    public StudentApiTests(WebApplicationFactory<Program> factory)
+    public ApiTests(WebApplicationFactory<Program> factory)
     {
         _client = factory.CreateClient();
     }

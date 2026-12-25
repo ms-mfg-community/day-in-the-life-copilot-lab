@@ -6,7 +6,8 @@ argument-hint: "define|check|report|list [feature-name]"
 ---
 # Eval Command
 
-Manage eval-driven development workflow.
+Manage eval-driven development workflow. This is the user-invoked command;
+`eval-harness` explains the eval types, graders and metrics it uses.
 
 ## Define Evals
 
