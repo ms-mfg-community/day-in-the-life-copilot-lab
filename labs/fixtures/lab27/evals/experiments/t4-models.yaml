@@ -7,8 +7,7 @@
 #
 # Only /defaults/model may differ between the variants: Vally rejects any other
 # difference as drift, so the comparison cannot be confounded by staging.
-# Adoption rule: switch only to a model that costs less and is at least as good,
-# with pass^K on p0 stimuli not lower.
+# Reading the result: decide per stimulus, good enough first and cost second (Lab 27, section 27.6).
 
 name: lab27-t4-models
 evals:

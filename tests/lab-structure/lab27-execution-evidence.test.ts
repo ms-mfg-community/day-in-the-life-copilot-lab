@@ -41,6 +41,9 @@ const markers = [
   'Activity evidence (not outcomes)',
   'Prompt judge (committed',
   'tier0: OK',
+  't4-models | negative-direct-read-csproj',
+  'Saved unit tests, compiled and run',
+  'the defect is finding 2 in the list',
 ];
 const example = (marker: string): string => {
   const found = fences('console').find((block) => block.includes(marker));
@@ -169,13 +172,36 @@ describe('lab27 execution evidence: every printed Tier 0/1 console block is pinn
     const run = runNode(command.split(' ').slice(1));
     expect(run.status, run.stderr).toBe(0);
     const actual = output(run);
-    for (const marker of [markers[9], markers[10], markers[11], markers[12]]) contains(actual, example(marker));
+    for (const marker of [markers[9], markers[10], markers[11], markers[12], markers[14], markers[15]]) contains(actual, example(marker));
     const json = runNode([...command.split(' ').slice(1), '--json']);
     expect(json.status, json.stderr).toBe(0);
     const data = JSON.parse(json.stdout);
     expect(data).toMatchObject({ trialCount: 70, pricedTrials: 70, status: 'PASS', judgeTokenUsage: { calls: 10 } });
     expect(data.variants).toHaveLength(6);
     expect(data.comparisons).toHaveLength(3);
+  });
+
+  it.skipIf(!v)('re-grades the saved reviews with the better question that the lab has the reader ask', () => {
+    const original = join(FIXTURE, 'evals/comparisons/t4-models/eval.yaml');
+    const edit = lab.match(/from `("window":\d+\})` to `([^`]+)`/)!;
+    const text = readFileSync(original, 'utf8').replace(/src:\s*"([^"]+)"/g, (_all, rel: string) =>
+      `src: "${resolve(dirname(original), rel).replace(/\\/g, '/')}"`);
+    expect(text.split(edit[1]), 'the edit in the lab names one place in the spec').toHaveLength(2);
+    const copy = join(scratch(), 'eval.yaml');
+    writeFileSync(copy, text.replace(edit[1], edit[2]));
+    const regrade = (variant: string, spec: string) => {
+      const saved = readFileSync(join(LIVE, 't4-models', variant, 'results.jsonl'), 'utf8').split(/\r?\n/).filter((line) => line.includes('"stimulus":"review-seeded-defect"'));
+      expect(saved).toHaveLength(5);
+      const run = runVally(['grade', '-e', spec, '--param', 'MODEL=unused'], saved.join('\n'));
+      expect(run.status, run.stderr).toBe(0);
+      return output(run);
+    };
+    const passes = (text: string) => (text.match(/✅ review-seeded-defect/g) ?? []).length;
+    expect([passes(regrade('model-haiku', original)), passes(regrade('model-sonnet', original))], 'the first question calls it a tie').toEqual([5, 5]);
+    const haiku = regrade('model-haiku', copy);
+    contains(haiku, example(markers[16]));
+    expect([...haiku.matchAll(/the defect is finding (\d+) in the list/g)].map((match) => match[1]).join(', ')).toBe('2, 2, 3, 2, 4');
+    expect([passes(haiku), passes(regrade('model-sonnet', copy))]).toEqual([0, 5]);
   });
 
   it('pins the final Tier 0 wrapper line in either shell', async () => {

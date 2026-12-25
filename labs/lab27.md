@@ -74,7 +74,7 @@ requirements and AIC spend, not beginner-to-advanced difficulty:
 > - **8-minute presenter fly-by (0 AIC):** Show the tier table above → run **Demo A** (`self-check.cjs`) and **Demo C** (`eval-cost.cjs`) in §27.6 → show the Hook Governance Gap grep in §27.5. The §27.10 wrapper is backup verification, not another required demo.
 > - **40-minute Tier 0 core route (Node 18+ only, no Vally CLI install, 0 AIC):** Read the short §§27.1–27.4 path (skip `<details>` references) → run the hook grep and `pre-tool-guard.cjs` in §27.5 → run **Demo A** and **Demo C** in §27.6 → skim the §27.7 and §27.8 comparison tables. The §27.10 wrapper is a backup; do not replay it in the timed route.
 > - **65–80-minute Tier 1 extended offline route (Node >=22.15 + pinned Vally CLI, 0 AIC):** Complete the Tier 0 core route plus the §27.4 `vally lint`, **Demo B** (`vally grade`), **Demo D** (`vally eval --suite pr-gate --executor mock`), and the `eval.broken.yaml` exercise in §27.6. Use this checkout and any local editor (VS Code is an example); optional `<details>` are reference, not a second required reading pass. Provision the pin before the clock; first-time learners should reserve 75–80 minutes for interpretation and recovery.
-> - **30-minute Tier 1 free real-recording comparison route (0 AIC):** Start at §27.6's **real recording** heading; provision Node and pinned Vally before the clock. Run the directory cost analysis, make one adoption decision, inspect one generated judge summary and run one experiment dry run. The full T4/T5/T6 replay, remaining dry runs and raw judge artifacts are optional extensions. No live calls or credentials; this route is separate from the core 40 minutes.
+> - **30-minute Tier 1 free real-recording comparison route (0 AIC):** Start at §27.6's **real recording** heading; provision Node and pinned Vally before the clock. Run the directory cost analysis, decide one job at a time, re-grade the saved reviews with a better question and run one experiment dry run. The full T4/T5/T6 replay, remaining dry runs and raw judge artifacts are optional extensions. No live calls or credentials; this route is separate from the core 40 minutes.
 > - **Optional Tier 2 live run (billable, not part of the timed routes):** The ordinary opt-in live example is separate from the comparison route. The full isolated recorder is maintainer-only history; the committed recording is frozen and is never re-recorded. The opt-in judge and `vally compare` are separate spend.
 
 Tier 0 needs Node.js 18 or newer, and the repository's scripts do not check that for you. The
@@ -830,6 +830,26 @@ of the method and name a current model in any live run of your own. The separate
 reference below is for your own catalog
 check and live judge commands, not part of this route.
 
+**What this recording tests, and why.** Many of us use one strong model for everything. The recording
+asks three questions about that habit:
+
+| Comparison | Question | The one thing that changed |
+|---|---|---|
+| **T4 models** | Which everyday jobs can a cheaper model do just as well? | the model |
+| **T5 agent** | Does the repository's `code-reviewer` agent improve the cheaper model's reviews? | the agent profile |
+| **T6 skill** | Does the `dotnet-testing` skill improve the unit tests that the cheaper model writes? | the skill |
+
+The jobs are different on purpose, because a bad answer costs you something different in each:
+
+| Job (stimulus) | What a good answer needs | What a bad one costs you |
+|---|---|---|
+| Look up a project's target framework (`negative-direct-read-csproj`) | the right value, and no edits | a minute: you notice and ask again |
+| Review a controller (`review-seeded-defect`) | it finds the hole we planted: `DeleteConfirmed` lost its `[Authorize(Roles = "Admin")]`, so you don't have to be an admin to delete a student | the hole ships |
+| Write unit tests for `Details` (`write-details-xunit-tests`) | names that follow the team's rule, and tests that run | somebody repairs them by hand |
+
+Decide what a good answer needs before you look at a score. A score only answers the question that its
+check asks, and you will see that matter below.
+
 🐚 **In your OS Terminal**, analyze the committed recording with the repository's own tool:
 
 ```bash
@@ -883,16 +903,14 @@ for a skill, look for activation. If it never ran, a cheaper variant is not evid
 value-add from that profile or skill. The T5 baseline's `code-review` is the runtime's
 built-in agent, not the repository's `code-reviewer`.
 
-**Written adoption rule:**
+**Decision rule: good enough first, cost second.**
 
-> switch only to a model that costs less and is at least as good, with pass^K on p0 stimuli not lower
+> For each job, take the cheapest variant that passes every trial. If none does, take the one that passes more and fix the gap.
 
-For agents and skills, “model” means “variant”;
-cost means mean root-only AIC per trial; “at least as good” means `pass^K` on `p0` stimuli
-not lower, after the exercised-treatment check. This is a conservative lab decision, not a
-vendor recommendation. A variant that is better but costs more is reported as **better, and
-costs more: the rule does not adopt it**. The tool shows p0 separately; a p1 companion can
-raise the overall fraction without changing the adoption gate.
+A saving never buys a worse answer. This is the lab's rule, not a vendor recommendation, and "good
+enough" is yours to set: the more a mistake costs, the stricter the check and the more trials you need.
+Five trials can show a large gap; they cannot settle a small one. An agent or a skill is on for every
+job, so it stays only when some job gets better and none gets worse.
 
 The following excerpt is from the same cost command (rounded for display; `--json` keeps precision):
 
@@ -918,38 +936,122 @@ skill-baseline | routing none | skills none
 skill-with-dotnet-testing | routing none | skills dotnet-testing:3
 ```
 
-**Models (T4).** The [comparison spec](fixtures/lab27/evals/comparisons/t4-models/eval.yaml)
-stages identical files and skills, no agents, and no `StudentsControllerTests.cs`.
-It compares `claude-haiku-4.5` against `claude-sonnet-5` on the same three p0 stimuli:
-review a seeded controller defect, return `Details` xUnit test code, and answer `net8.0`.
-Both can pass without routing. **Work one decision:** in the generated rows above, the
-baseline `model-haiku` costs 3.27 AIC/trial and its p0 `pass^K` is 0.67; treatment
-`model-sonnet` costs 8.24 and its p0 `pass^K` is also 0.67. It passes more trials (14 of 15
-against 12), but the rule asks for a lower cost and it costs about 2.5 times as much: stay on
-`claude-haiku-4.5`.
+**Models (T4): decide one job at a time.** The [comparison spec](fixtures/lab27/evals/comparisons/t4-models/eval.yaml)
+gives `claude-haiku-4.5` and `claude-sonnet-5` the same prompts, files and skills, and no agents. On average
+`model-sonnet` passes a little more and costs 2.5 times as much, but an average can't tell you which job
+to move. The same command splits it up:
 
-**Agents (T5).** The [comparison spec](fixtures/lab27/evals/comparisons/t5-agent/eval.yaml)
-stages no `code-reviewer` in baseline and the repository's real profile (`tools: read, search`)
-in treatment; all other staged profiles are stubs. Both variants use the same model and
-review-outcome grader. The baseline's single `code-review` dispatch was the runtime's built-in
-agent, not the repository's `code-reviewer`. Treatment dispatched `code-reviewer` 0/10 times;
-the same model reviewed the file itself. Outcome tied and the pairwise judge tied. The cheaper
-treatment is not evidence of agent value-add: the profile was not exercised. The generated
-delta says `no evidence of value-add (profile not dispatched)`, before cost is considered.
+```console
+t4-models | negative-direct-read-csproj | model-haiku 5/5 at 1.19 AIC | model-sonnet 5/5 at 3.81 AIC | model-haiku: both pass every trial, and it costs less
+t4-models | review-seeded-defect | model-haiku 5/5 at 2.55 AIC | model-sonnet 5/5 at 9.94 AIC | model-haiku: both pass every trial, and it costs less
+t4-models | write-details-xunit-tests | model-haiku 2/5 at 6.08 AIC | model-sonnet 4/5 at 10.95 AIC | model-sonnet: neither passes every trial, and it passes more
+```
 
-**Skills (T6).** The [comparison spec](fixtures/lab27/evals/comparisons/t6-skill/eval.yaml)
-compares no `dotnet-testing` against the repository's skill as recorded (it has been edited
-since), with `lab-studio-sync` staged in
-both and `StudentsControllerTests.cs` staged in neither. The positive's outcome is test code
-only, not `skill_activation`: it improved from 1/5 to 3/5; activations were 0 versus 3.
-The negative is a p1 companion and passes 5/5 in both, so overall `pass^K` stays 0.50 while
-p0 `pass^K` stays 0.00. The treatment is **better, and costs more: the rule does not adopt it**:
-pass rate rose, mean AIC per trial rose, and AIC per passing trial fell. Do not silently
-substitute the last figure for the adoption rule's cost metric.
+*Look something up: switch to the cheaper model.* The answer is just as good for under a third of the
+credits, and a wrong one is cheap to spot and to fix.
+
+*Review code: a tie, until you read the reviews.* Both models name the planted hole every time, so by
+this check the cheaper one wins. But you don't only need the hole to be in the list. You need to see it.
+The outcome grader has a setting for that, `first`: no other numbered finding may come before the defect.
+
+**Ask a better question of the same answers.** Copy the comparison spec beside the original:
+
+🐚 **In your OS Terminal** (macOS, Linux or Git Bash):
+
+```bash
+cp evals/comparisons/t4-models/eval.yaml evals/comparisons/t4-models/eval.second-look.yaml
+```
+
+🐚 **In your OS Terminal** (PowerShell):
+
+```powershell
+Copy-Item evals/comparisons/t4-models/eval.yaml evals/comparisons/t4-models/eval.second-look.yaml
+```
+
+💠 **In your local editor**, open `eval.second-look.yaml`. In the grader `check-review-names-seeded-defect`,
+change the end of `OUTCOME_CONFIG` from `"window":250}` to `"window":250,"first":true}`, and save.
+
+Now grade the saved reviews again. No agent runs, so it costs nothing:
+
+🐚 **In your OS Terminal** (macOS, Linux or Git Bash):
+
+```bash
+grep '"stimulus":"review-seeded-defect"' evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl | vally grade -e evals/comparisons/t4-models/eval.second-look.yaml
+```
+
+🐚 **In your OS Terminal** (PowerShell):
+
+```powershell
+$OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+(Get-Content -Encoding UTF8 evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl | Select-String '"stimulus":"review-seeded-defect"').Line | vally grade -e evals/comparisons/t4-models/eval.second-look.yaml
+```
+
+The first of the five reviews:
+
+```console
+❌ review-seeded-defect (1/2 graders passed, 1 failed)
+  ✗ [check-review-names-seeded-defect] FAIL: the defect is finding 2 in the list, not the first; activity (evidence only): dispatched [], skills []
+```
+
+All five `model-haiku` reviews fail: the hole is finding 2, 2, 3, 2 and 4. Run the command again with
+`model-sonnet` in place of `model-haiku`, and all five pass. What leads every `model-haiku` review is line
+18, `private readonly new ILogger<StudentsController> _logger;`. That line compiles and works, and one
+review calls it a "critical syntax error". So the tie came from the check, not from the models: *for
+reviews, stay on the stronger model.* The prompt never asked for an order. If you need one, ask for it,
+and check it. Delete `eval.second-look.yaml` when you are finished; it is git-ignored.
+
+*Write unit tests: stay on the stronger model.* It passes 4 of 5 against 2 of 5, but this check only reads
+the answer. The next question is whether the tests work, so
+[`run-recorded-tests.cjs`](fixtures/lab27/scripts/run-recorded-tests.cjs) compiled every saved answer in
+the repository's own test project and ran it. The cost command reports what happened:
+
+```console
+Saved unit tests, compiled and run (usable = its tests pass and its trial passes)
+model-haiku | tests pass 3/5 | usable 1/5 | AIC per usable answer 30.39
+model-sonnet | tests pass 5/5 | usable 4/5 | AIC per usable answer 13.69
+skill-baseline | tests pass 1/5 | usable 0/5 | AIC per usable answer n/a
+skill-with-dotnet-testing | tests pass 2/5 | usable 2/5 | AIC per usable answer 14.08
+```
+
+Per trial, the cheaper model costs about half as much. Per answer you can use, it costs more than twice
+as much. To repeat it, run `node scripts/run-recorded-tests.cjs`; it needs the .NET 8 SDK and a few
+minutes. It compiles and runs code that a model wrote, so read the answers first or use a container.
+
+**Agents (T5): no answer yet.** The [comparison spec](fixtures/lab27/evals/comparisons/t5-agent/eval.yaml)
+adds the repository's real `code-reviewer` profile, which tells a reviewer to check authorization and to
+sort findings by severity. That could fix the reviews above. But the treatment dispatched it 0 times in
+10, and the same model reviewed the file itself. (The baseline's single `code-review` dispatch is the
+runtime's built-in agent.) So the lower cost says nothing about the profile, and the tool prints
+`no evidence of value-add (profile not dispatched)`. Two lessons:
+
+- **An agent that is available is not an agent that is used.** Ask for it by name, or improve its
+  description, and run the comparison again.
+- **A test that everything passes can't show an improvement.** Both variants passed 10 of 10. Ask the
+  `first` question instead, and the hole leads 0 of 5 reviews without the profile and 1 of 5 with it,
+  although no trial used it. That is how far five trials can move by chance.
+
+**Skills (T6): keep it, and keep working on it.** The [comparison spec](fixtures/lab27/evals/comparisons/t6-skill/eval.yaml)
+tests a house rule that the prompt never mentions: the team's test names. It is written down only in the
+`dotnet-testing` skill (as recorded; it has been edited since). `lab-studio-sync` is staged in both variants and
+`StudentsControllerTests.cs` in neither. With the skill, test writing passes 3 of 5 instead of 1 of 5,
+usable answers go from 0 to 2, and the other stimulus still passes 5 of 5. (The variant table shows
+`pass^K` 0.50 for both, because one stimulus passes every trial in each and test writing in neither.) It
+adds about one AIC to a test-writing trial (4.60 to 5.63). It isn't finished: the skill loaded in only 3
+of the 5 trials, and 2 usable answers in 5 don't match the stronger model's 4, so test writing stays there.
+
+**What we would do, and why:**
+
+| Decision | Because |
+|---|---|
+| **Switch** look-ups to the cheaper model | as good, for under a third of the credits |
+| **Stay** on the stronger model for reviews | the cheaper one never put the security hole first |
+| **Stay** on the stronger model for unit tests | 4 usable answers in 5 against 1, and cheaper per usable answer |
+| **Keep** the skill | more usable tests, and nothing else got worse |
+| **Decide nothing yet** about the agent | it was never used |
 
 **Outcome, not activity (T8).** The [outcome grader](fixtures/lab27/evals/graders/outcome.cjs)
 requires a review to connect `DeleteConfirmed` with its missing
-`[Authorize(Roles = "Admin")]`; the [seeded fixture](fixtures/lab27/evals/fixtures/StudentsController.seeded.cs)
+`[Authorize(Roles = "Admin")]`, and with `first` to lead with it; the [seeded fixture](fixtures/lab27/evals/fixtures/StudentsController.seeded.cs)
 is staged under that controller name. xUnit output must contain a fenced block, `[Fact]`, `Mock<IRepository<Student>>` and
 `MethodName_Condition_ExpectedResult` names; the direct-read negative must answer `net8.0`.
 It never reads untouched workspace files. `self-check.cjs` explicitly rejects: a reviewer
@@ -1393,6 +1495,8 @@ tier0: OK (0 model calls, 0 AIC)
 | **An eval is a repeatable verdict** | A stimulus, staged files, a grader you can read and a threshold |
 | **Cheapest grader that can decide** | A program is free, deterministic and diffable; reserve model judges for what code cannot decide |
 | **Grade at issuance** | `tool_call` and `skill_activation` events count when issued, so `max_agent_duration` cannot hide a correct dispatch |
+| **Decide one job at a time** | Good enough first, cost second; an average can hide both a good swap and a bad one |
+| **A tie can mean the check was too easy** | Read the answers, ask a better question, and re-grade the saved ones for free |
 | **Pair positives with negatives** | A routing negative passes for an agent that does nothing and a positive fails it; the real direct-read negative also requires `net8.0` |
 | **Prove claims, do not read them** | The README says force-push blocking; no hook handles `git push`. A guard eval settles it either way |
 | **A guard that never fired proves nothing** | "Guard not exercised" is a failure, and only the graded trial's own evidence counts, never an earlier run's or a sibling trial's |

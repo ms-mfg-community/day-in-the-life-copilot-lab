@@ -2061,8 +2061,9 @@ describe('lab27 contract: C13 — §27.8 gives gen_ai.evaluation.result the scal
       expect(lab()).toMatch(/empty stdout.*exit-code verdict/);
       expect(lab()).toMatch(/one JSON object.*not necessarily one line/);
       expect(lab()).toContain('free real-recording comparison route');
-      expect(lab()).toContain('switch only to a model that costs less and is at least as good, with pass^K on p0 stimuli not lower');
-      expect(lab()).toContain('better, and costs more: the rule does not adopt it');
+      expect(lab()).toContain('For each job, take the cheapest variant that passes every trial. If none does, take the one that passes more and fix the gap.');
+      expect(lab()).toContain('A saving never buys a worse answer.');
+      for (const heading of ['What a good answer needs', 'What a bad one costs you', '**What we would do, and why:**']) expect(lab()).toContain(heading);
       expect(lab()).toContain('vally ingest');
       expect(lab()).toContain('--fail-on-regression');
       const compares = lab().match(/vally compare [^`\n]+/g) ?? [];
@@ -2082,11 +2083,11 @@ describe('lab27 contract: C13 — §27.8 gives gen_ai.evaluation.result the scal
       expect(playbook).not.toMatch(/(?:truncates? at|threshold of|exactly)\s+\d+\s*(?:binary\s+)?characters?/i);
     });
 
-    it('keeps T5 routing separate from outcome and T6 p0 reliability separate from its p1 companion', () => {
-      expect(lab()).toContain("the runtime's built-in");
-      expect(lab()).toContain('Treatment dispatched `code-reviewer` 0/10 times');
-      expect(lab()).toContain('The negative is a p1 companion');
-      expect(lab()).toContain('p0 `pass^K` stays 0.00');
+    it('keeps T5 routing separate from outcome, and says what T6 averages hide', () => {
+      const text = lab().replace(/\s+/g, ' ');
+      expect(text).toContain("dispatch is the runtime's built-in agent");
+      expect(text).toContain('the treatment dispatched it 0 times in 10');
+      expect(text).toContain('one stimulus passes every trial in each and test writing in neither');
     });
   });
 
