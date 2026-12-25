@@ -55,14 +55,27 @@ npm install --include=dev   # --include=dev matters only if your npm config sets
 LAB_STUDIO_MODE=local npm start  # builds the client, serves app + API at http://localhost:5180
 ```
 
+```powershell
+git clone https://github.com/ms-mfg-community/day-in-the-life-copilot-lab.git
+Set-Location day-in-the-life-copilot-lab/lab-studio
+npm install --include=dev
+$env:LAB_STUDIO_MODE = 'local'
+npm start
+```
+
 Open **http://localhost:5180** — that's it. First build takes ~1 minute
 (mostly `npm install`); after that, `LAB_STUDIO_MODE=local npm start` is a few seconds of Vite build
-plus server boot.
+plus server boot. In PowerShell, keep `$env:LAB_STUDIO_MODE = 'local'` set before `npm start`.
 
 For development with hot reload:
 
 ```bash
 LAB_STUDIO_MODE=local npm run dev  # server on :5180, Vite client with HMR on :5190
+```
+
+```powershell
+$env:LAB_STUDIO_MODE = 'local'
+npm run dev
 ```
 
 Other commands: `npm test` (server unit tests) · `npm run typecheck`.
@@ -77,6 +90,16 @@ COPILOT_GITHUB_TOKEN=<fine-grained PAT> \
 LAB_STUDIO_HOST=0.0.0.0 \
 LAB_STUDIO_MODE=hosted \
 LAB_STUDIO_PORT=5180 \
+npm start
+```
+
+```powershell
+Set-Location lab-studio
+npm install --include=dev
+$env:COPILOT_GITHUB_TOKEN = '<fine-grained PAT>'
+$env:LAB_STUDIO_HOST = '0.0.0.0'
+$env:LAB_STUDIO_MODE = 'hosted'
+$env:LAB_STUDIO_PORT = '5180'
 npm start
 ```
 
@@ -98,11 +121,11 @@ one long-lived process. Two things to know before exposing it:
 
 ### In a container
 
-A `Dockerfile` ships in this directory (one container = one learner):
+A `Dockerfile` ships in this directory (one container = one learner). Build it
+from the **repository root** so the image can include the Lab 27 fixtures:
 
 ```bash
-cd lab-studio
-docker build -t lab-studio .
+docker build -f lab-studio/Dockerfile -t lab-studio .
 
 # auth via token:
 docker run --rm -p 5180:5180 \
@@ -113,6 +136,12 @@ docker run --rm -p 5180:5180 \
 docker run --rm -p 5180:5180 \
   -e LAB_STUDIO_MODE=local \
   -v ~/.copilot:/root/.copilot lab-studio
+```
+
+```powershell
+docker build -f lab-studio/Dockerfile -t lab-studio .
+docker run --rm -p 5180:5180 -e LAB_STUDIO_MODE=local -e COPILOT_GITHUB_TOKEN='<PAT>' lab-studio
+docker run --rm -p 5180:5180 -e LAB_STUDIO_MODE=local -v "${HOME}/.copilot:/root/.copilot" lab-studio
 ```
 
 The image defaults to `LAB_STUDIO_MODE=hosted`; the examples explicitly opt a
@@ -167,8 +196,9 @@ live-vs-simulated boundary, step/verify conventions, and the prove-it steps
 
 ### Updating / resetting
 
-- Pull new code → `npm install --include=dev && npm start` again (the client
-  rebuild is part of `npm start`).
+- Pull new code → Bash: `npm install --include=dev && LAB_STUDIO_MODE=local npm start`;
+  PowerShell: `$env:LAB_STUDIO_MODE = 'local'; npm install --include=dev; if ($LASTEXITCODE -eq 0) { npm start }`
+  (the client rebuild is part of `npm start`).
 - The **reset workspace** button in the app's rail restores the sandbox to its
   template state; deleting `.sandbox/` by hand does the same on next boot.
 - Existing sandboxes pick up newly shipped template files automatically on
