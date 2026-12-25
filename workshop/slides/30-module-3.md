@@ -44,7 +44,7 @@ A sub-agent starts with a **fresh context window**. That's the feature, not the 
 
 Multi-agent work is where token bills explode. The three knobs that actually matter:
 
-- **Model tier per worker.** Cheap workers on `claude-haiku-4.5` / `gpt-5-mini`; reserve `claude-opus-4.7` / `gpt-5.3-codex` for hard reasoning. Switch mid-session with `/model`. See `docs/token-and-model-guide.md`.
+- **Model tier per worker.** Cheap workers on `models.cheap` (`claude-haiku-5.5` / `gpt-6-luna`); reserve `models.premium` (`claude-opus-5.5` / `gpt-5.3-codex`) for hard reasoning. Switch mid-session with `/model`. See `docs/token-and-model-guide.md`.
 - **Context reset between phases.** `/clear` abandons the session; `/compact` summarizes in place. Use `/compact` between phases of the same task; use `/clear` between tasks.
 - **Reasoning effort.** `--effort low|medium|high|xhigh` — orchestrator at `high`, bulk workers at `low`. The default is almost never optimal for a multi-agent run.
 
@@ -98,7 +98,7 @@ Rules of thumb:
 
 - **Good `/fleet` work:** independent lookups, independent reviews, independent file analyses.
 - **Bad `/fleet` work:** anything that needs worker B to see worker A's output mid-flight.
-- **Budget rule:** N workers ≈ N × cheapest-context cost. Pin workers to `claude-haiku-4.5` unless they're doing real reasoning.
+- **Budget rule:** N workers ≈ N × cheapest-context cost. Pin workers to a `models.cheap` id (`claude-haiku-5.5`) unless they're doing real reasoning.
 
 Watch `/tasks` while `/fleet` is running — that's where you see the workers and stop the ones that are spinning.
 
@@ -136,7 +136,7 @@ Fallback path — when `/fleet` is cost-gated or the room has no network: run th
 
 - **Context bleed in shared-context orchestration.** Worker B inherits worker A's hallucination. Fix: split into `/fleet` or separate `--agent` invocations, not "just one more turn."
 - **Fleet worker that refuses to finish.** Stop it from `/tasks`; do **not** `/clear` the whole session — you'll lose the orchestrator's plan.
-- **Token bill shock from default model on workers.** Every worker on `claude-opus-4.7` by default. Always pin worker model explicitly.
+- **Token bill shock from default model on workers.** Every worker on a premium model (`claude-opus-5.5`) by default. Always pin worker model explicitly.
 - **Stale `agent` tool permission.** A custom agent without `agent` in its `tools:` list silently cannot delegate — it will describe delegation instead. Check the agent file, not the prompt.
 - **`/delegate` confusion.** `/delegate` sends the whole session to GitHub for a PR — it is **not** the same as delegating to a sub-agent locally. Know which one you want.
 

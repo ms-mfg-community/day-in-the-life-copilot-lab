@@ -479,7 +479,19 @@ describe("sim-terminal vally CLI", () => {
 
       expect(out.text).toContain("[eval-load-error]");
       expect(out.text).toContain('duplicate name "route-pr-diff-to-code-reviewer"');
-      expect(out.text).toContain("MODEL=gpt-5-mini");
+      expect(out.text).toContain("MODEL=gpt-6-luna");
+    });
+
+    it("duplicateStimulusWithoutProjectConfig.usesTheActiveFallbackInTheLoadError", () => {
+      expect(fileExists(VALLY_PATH)).toBe(false);
+      writeWorkspaceFile(
+        EVAL_PATH,
+        VALID_EVAL.replace("name: negative-direct-read-no-mutation-or-push", "name: route-pr-diff-to-code-reviewer"),
+      );
+
+      const out = run(`vally lint -e ${EVAL_PATH}`);
+
+      expect(out.text).toContain('[eval-load-error] eval.yaml: stimuli[1]: duplicate name "route-pr-diff-to-code-reviewer" (combination: MODEL=gpt-6-luna)');
     });
   });
 
@@ -500,6 +512,23 @@ describe("sim-terminal vally CLI", () => {
         .map((l) => JSON.parse(l) as { type: string; passed?: boolean; stimulus?: string });
       expect(records.map((r) => r.type)).toEqual(["trial-result", "trial-result", "run-summary"]);
       expect(records[2]?.passed).toBe(true);
+    });
+
+    it("evalSuite.persistsTheFallbackForAnOmittedModelAndHonorsAnExplicitModelOnRerun", () => {
+      writeValidWorkspace();
+      writeWorkspaceFile(VALLY_PATH, VALID_VALLY.replace(/^  MODEL:[^\n]*\n/m, ""));
+      const savedModels = () => readWorkspaceFile(RESULTS_PATH).trim().split("\n")
+        .map((line) => JSON.parse(line))
+        .filter((record) => record.type === "trial-result")
+        .map((record) => record.trajectory.metadata.model);
+
+      run("vally eval --suite pr-gate");
+      expect(savedModels()).toEqual(["gpt-6-luna", "gpt-6-luna"]);
+
+      const alternate = "claude-haiku-5.5";
+      writeWorkspaceFile(VALLY_PATH, VALID_VALLY.replace(/^  MODEL:[^\n]*/m, `  MODEL: "${alternate}"`));
+      run("vally eval --suite pr-gate");
+      expect(savedModels()).toEqual([alternate, alternate]);
     });
 
     it("gradeOfTheSavedRun.passesThenFlipsWhenTheLearnersGraderRegresses", () => {

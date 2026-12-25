@@ -636,7 +636,7 @@ test('lab24.a3.theBenchDrawerKeepsTheCardAndTheCmdAndTheOptionalVerifyStillPasse
 
   const terminal = squash(await page.locator('.terminal .term-scroll').innerText());
   assert.ok(
-    terminal.includes('{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}'),
+    terminal.includes('{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5.5","execution":"agent"}'),
     `the T014 dispatch is byte-for-byte the pinned one:\n${terminal}`,
   );
   assert.equal(await page.locator('.terminal .term-line.error').count(), 0, 'the Cmd runs cleanly');
@@ -709,7 +709,7 @@ test('lab24.a3.dispatchingT016AfterSavingItUsesTheNewTaskFields', async (t) => {
   const dispatch = page.locator('.terminal .term-line', { hasText: '"agent":' });
   assert.equal(
     await dispatch.textContent({ timeout: 10_000 }),
-    'SIM{"agent":"qa-reviewer","tier":"premium","model":"claude-opus-5","fallback_model":"claude-haiku-4.5","execution":"agent"}',
+    'SIM{"agent":"qa-reviewer","tier":"premium","model":"claude-opus-5.5","fallback_model":"claude-haiku-5.5","execution":"agent"}',
   );
   await shot(page, 'lab24-a3-dispatch-saved-t016.png');
 });
@@ -742,7 +742,7 @@ const FITS = { page: 0, sideways: 0, frameBeyondTheColumn: 0, beyondTheFrame: []
 // ── B2: break and repair T014, the first step's second frame ─────────────────
 
 /** What the bench's `--dispatch T014` prints for the healthy task: the editor must give back exactly this. */
-const HEALTHY_DISPATCH = '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5","execution":"agent"}';
+const HEALTHY_DISPATCH = '{"agent":"task-executor","tier":"standard","model":"claude-sonnet-5","fallback_model":"claude-opus-5.5","execution":"agent"}';
 const FILE = {
   route: 'src/routes/students.ts',
   repo: 'src/repos/student-repo.ts',
@@ -796,7 +796,7 @@ test('lab24.b2.theEditorIsAnAmberSimulatedSubsetBelowTheFunnelAndStartsWithTheBe
 
   assert.equal(await blockedCount(page), 0);
   assert.equal(squash(await frame.locator('.ted-caption').innerText()), '✓ Registry-resolved dispatch preview. Nothing ran.');
-  assert.equal(squash(await frame.locator('[data-ted="resolution"]').innerText()), 'tier standard → claude-sonnet-5, fallback_tier premium → claude-opus-5');
+  assert.equal(squash(await frame.locator('[data-ted="resolution"]').innerText()), 'tier standard → claude-sonnet-5, fallback_tier premium → claude-opus-5.5');
   assert.equal(await drawerOf(page, 'Dispatch JSON').getAttribute('open'), null, 'raw dispatch JSON starts in a closed disclosure');
   assert.equal(await dispatchShown(page), HEALTHY_DISPATCH);
   assert.equal(await ownedCount(page), '1 of 3 allowed');
@@ -887,8 +887,8 @@ test('lab24.b2.3.aModelNameInTierIsRejectedAsNotARegistryTierAndTheOtherFieldSta
   assert.deepEqual(JSON.parse(await dispatchShown(page)), {
     agent: 'task-executor',
     tier: 'cheap',
-    model: 'claude-haiku-4.5',
-    fallback_model: 'claude-opus-5',
+    model: 'claude-haiku-5.5',
+    fallback_model: 'claude-opus-5.5',
     execution: 'agent',
   });
   bench.assertNoBenchCalls();
@@ -942,7 +942,7 @@ test('lab24.b2.4.repairingEachFieldClearsOnlyThatFieldAndTheLastRepairRestoresTh
   assert.equal(await dispatchShown(page), HEALTHY_DISPATCH, 'the exact dispatch the bench prints for T014');
   assert.equal(await tierInput(page).inputValue(), 'standard');
   assert.equal(await editorFrame(page).locator('[data-ted="error"]').count(), 0);
-  await editorSays(page, 'Repaired. No problems. Dispatch preview: tier standard resolves to claude-sonnet-5, fallback_tier premium to claude-opus-5.');
+  await editorSays(page, 'Repaired. No problems. Dispatch preview: tier standard resolves to claude-sonnet-5, fallback_tier premium to claude-opus-5.5.');
   assert.deepEqual(await progress(page), {}, 'the editor is not what completes the step');
   bench.assertNoBenchCalls();
   await shot(page, 'lab24-b2-4-repaired-exact-healthy-dispatch.png');

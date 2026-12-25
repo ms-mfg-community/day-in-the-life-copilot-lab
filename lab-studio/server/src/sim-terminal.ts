@@ -1862,9 +1862,9 @@ function lintDiagnostics(spec: VallyEval, modelParam: string): LintDiagnostic[] 
 }
 
 function modelParamOf(): string {
-  if (!fileExists(".vally.yaml")) return "gpt-5-mini";
+  if (!fileExists(".vally.yaml")) return "gpt-6-luna";
   const params = topLevelBlock(readWorkspaceFile(".vally.yaml"), "params") ?? [];
-  return scalarOf(params.join("\n"), "MODEL") ?? "gpt-5-mini";
+  return scalarOf(params.join("\n"), "MODEL") ?? "gpt-6-luna";
 }
 
 function vallyLint(args: string[]): TermResult {
@@ -2628,9 +2628,9 @@ const TASK_TIERS = ["cheap", "standard", "premium"] as const;
 type TaskTier = (typeof TASK_TIERS)[number];
 /** The first model of each tier in docs/_meta/registry.yaml. */
 const TIER_MODELS: Record<TaskTier, string> = {
-  cheap: "claude-haiku-4.5",
+  cheap: "claude-haiku-5.5",
   standard: "claude-sonnet-5",
-  premium: "claude-opus-5",
+  premium: "claude-opus-5.5",
 };
 /** What a prompt falls back to when it names no `fallback_tier`. */
 const NEXT_TIER: Record<TaskTier, TaskTier> = {
