@@ -1105,7 +1105,9 @@ price the evaluated agent only: LLM-judge usage is **excluded** from agent root-
 Live experiment runs are optional and billable. The shipped experiment files name the recorded
 models, so run a copy that names a current model instead of `claude-haiku-4.5`. `--compare` also spends judge tokens
 and does **not** gate on regression; use standalone
-`vally compare <output-dir> --fail-on-regression`. The
+`vally compare <output-dir> --judge-model claude-haiku-5.5 --fail-on-regression`. Name the judge with
+either one: the pinned Vally's default judge is a model that GitHub
+[retired on 2026-11-16](https://docs.github.com/en/copilot/reference/ai-models/supported-models#model-retirement-history). The
 [isolated recorder](fixtures/lab27/scripts/record-live.ps1) is **maintainer-only history**:
 its full reproduction is not a learner route because the committed recording is frozen.
 It requires separate agent-AIC and judge-call ceilings; do not rerun it against the

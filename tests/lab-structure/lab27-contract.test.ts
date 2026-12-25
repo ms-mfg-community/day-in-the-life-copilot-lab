@@ -2065,6 +2065,9 @@ describe('lab27 contract: C13 — §27.8 gives gen_ai.evaluation.result the scal
       expect(lab()).toContain('better, and costs more: the rule does not adopt it');
       expect(lab()).toContain('vally ingest');
       expect(lab()).toContain('--fail-on-regression');
+      const compares = lab().match(/vally compare [^`\n]+/g) ?? [];
+      expect(compares.length).toBeGreaterThan(1);
+      for (const command of compares) expect(command, 'the pinned default judge is a retired model').toContain('--judge-model ');
     });
 
     it('maps every target to an observable acceptance row and keeps the playbook runnable', () => {
