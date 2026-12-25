@@ -143,10 +143,10 @@ describe("local Vally spec confinement", () => {
     expect(specsFor(["eval", "--suite", "one"], SANDBOX_DIR).paths).toEqual([join(SANDBOX_DIR, "evals/one.yaml")]);
   });
 
-  it("runs every case a suite selects, even when a tag value holds a comma", async () => {
+  it("runs exactly the cases a suite selects, whatever commas and tags the cases carry", async () => {
     writeWorkspaceFile(".vally.yaml", 'suites:\n  release:\n    evals: [evals/one.yaml]\n    filter:\n      group: ["core,extended", smoke]\n');
     const item = (name: string, group: string): string => `  - name: ${name}\n    prompt: hi\n    tags: { group: "${group}" }\n`;
-    writeWorkspaceFile("evals/one.yaml", `name: one\nstimuli:\n${item("compound", "core,extended")}${item("plain", "smoke")}${item("other", "extended")}`);
+    writeWorkspaceFile("evals/one.yaml", `name: one\nstimuli:\n${item("compound", "core,extended")}${item("plain", "smoke")}${item("other", "extended").replace("tags: {", 'tags: { studio-suite: "yes",')}`);
     const args = ["eval", "--suite", "release", "--executor", "mock", "--workers", "1"];
     expect((await classifyVally(args, "local", SANDBOX_DIR)).estimate.trials).toBe(2);
     const run = await runVallyCommand({ args, mode: "local", root: SANDBOX_DIR });

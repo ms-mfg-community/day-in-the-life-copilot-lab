@@ -27,7 +27,6 @@ export const FREE_GRADER_TYPES: ReadonlySet<string> = new Set([
 const PROGRAM_KEYS = new Set(["program", "args", "env", "timeout"]);
 const PROGRAM_ENV = new Set(["ISSUED_CALL_CONFIG", "OUTCOME_CONFIG", "GUARD_CONFIG", "RUN_DIR"]);
 const ENV_EXECUTION = ["commands", "git", "mcpServers"];
-const SUITE_TAG = "studio-suite";
 
 let paramsApi: typeof import("@microsoft/vally/params") | undefined;
 let configApi: typeof import("@microsoft/vally/config") | undefined;
@@ -377,13 +376,14 @@ export async function prepareSpecs(args: string[], root: string, cleanup: string
   if (cmd === "grade" && paths.length > 1) refusal("a grade selector that matches more than one spec");
   if (!paths.length) return args;
   const suite = flag(args, "--suite");
+  const suiteTag = `studio-suite-${randomUUID()}`; // no learner tag can match it
   const replacements = new Map<string, string>();
   for (const path of paths) {
     const spec = await loadSpec(path, args, resolution);
     const project = await projectConfig(dirname(path), resolution);
     const confined = confineSpec(spec, path, root, cleanup, project.environments);
     // Copies are handed over one by one, so the suite's filter has to travel with them. One tag of our own does that; `--tag` would split a value that holds a comma.
-    if (suite) for (const item of confined.stimuli) if (matchesTags(confined.tags, item.tags, selected.filter)) item.tags = { ...item.tags, [SUITE_TAG]: "yes" };
+    if (suite) for (const item of confined.stimuli) if (matchesTags(confined.tags, item.tags, selected.filter)) item.tags = { ...item.tags, [suiteTag]: "yes" };
     replacements.set(path, copySpec(confined, path, cleanup));
   }
   if (explicit.length) {
@@ -415,7 +415,7 @@ export async function prepareSpecs(args: string[], root: string, cleanup: string
       if (token === "--suite") out.splice(index, 2);
       else if (token.startsWith("--suite=")) out.splice(index, 1);
     }
-    out.push("--tag", `${SUITE_TAG}=yes`);
+    out.push("--tag", `${suiteTag}=yes`);
   }
   for (const path of paths) out.push("-e", replacements.get(path)!);
   return out;
