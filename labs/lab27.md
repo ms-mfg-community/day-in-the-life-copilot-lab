@@ -997,8 +997,8 @@ All five `model-haiku` reviews fail: the hole is finding 2, 2, 3, 2 and 4. Run t
 `model-sonnet` in place of `model-haiku`, and all five pass. What leads every `model-haiku` review is line
 18, `private readonly new ILogger<StudentsController> _logger;`. That line compiles and works, and one
 review calls it a "critical syntax error". So the tie came from the check, not from the models: *for
-reviews, stay on the stronger model.* The prompt never asked for an order. If you need one, ask for it,
-and check it. Delete `eval.second-look.yaml` when you are finished; it is git-ignored.
+reviews, stay on the stronger model.* The prompt never asked for an order, though. Before you switch, ask
+for one and run both models again. Delete `eval.second-look.yaml` when you are finished; it is git-ignored.
 
 *Write unit tests: stay on the stronger model.* It passes 4 of 5 against 2 of 5, but this check only reads
 the answer. The next question is whether the tests work, so
@@ -1027,8 +1027,8 @@ runtime's built-in agent.) So the lower cost says nothing about the profile, and
 - **An agent that is available is not an agent that is used.** Ask for it by name, or improve its
   description, and run the comparison again.
 - **A test that everything passes can't show an improvement.** Both variants passed 10 of 10. Ask the
-  `first` question instead, and the hole leads 0 of 5 reviews without the profile and 1 of 5 with it,
-  although no trial used it. That is how far five trials can move by chance.
+  `first` question instead, and the hole leads 0 of 5 reviews without the profile and 1 of 5 with it.
+  The profile never ran, so even that says nothing about its instructions.
 
 **Skills (T6): keep it, and keep working on it.** The [comparison spec](fixtures/lab27/evals/comparisons/t6-skill/eval.yaml)
 tests a house rule that the prompt never mentions: the team's test names. It is written down only in the
@@ -1036,8 +1036,10 @@ tests a house rule that the prompt never mentions: the team's test names. It is 
 `StudentsControllerTests.cs` in neither. With the skill, test writing passes 3 of 5 instead of 1 of 5,
 usable answers go from 0 to 2, and the other stimulus still passes 5 of 5. (The variant table shows
 `pass^K` 0.50 for both, because one stimulus passes every trial in each and test writing in neither.) It
-adds about one AIC to a test-writing trial (4.60 to 5.63). It isn't finished: the skill loaded in only 3
-of the 5 trials, and 2 usable answers in 5 don't match the stronger model's 4, so test writing stays there.
+adds about one AIC to a test-writing trial (4.60 to 5.63). That isn't proof: the skill loaded in only 3 of
+the 5 trials, 2 of those 3 followed the naming rule, and one of the 2 usable answers came from a trial that
+never loaded it. But a skill costs little and is easy to remove, so keep it, get it to load, and run more
+trials. Nothing here says that the cheaper model is ready for test writing, so that job stays where it is.
 
 **What we would do, and why:**
 
@@ -1046,7 +1048,7 @@ of the 5 trials, and 2 usable answers in 5 don't match the stronger model's 4, s
 | **Switch** look-ups to the cheaper model | as good, for under a third of the credits |
 | **Stay** on the stronger model for reviews | the cheaper one never put the security hole first |
 | **Stay** on the stronger model for unit tests | 4 usable answers in 5 against 1, and cheaper per usable answer |
-| **Keep** the skill | more usable tests, and nothing else got worse |
+| **Keep** the skill, and run more trials | it looks better, costs about one AIC a trial and is easy to remove; it loaded in 3 trials of 5 |
 | **Decide nothing yet** about the agent | it was never used |
 
 **Outcome, not activity (T8).** The [outcome grader](fixtures/lab27/evals/graders/outcome.cjs)

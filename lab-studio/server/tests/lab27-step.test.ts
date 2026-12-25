@@ -648,7 +648,7 @@ describe("Lab 27 bench copy matches what Verify proves", () => {
     expect(textOf(html(step("lab27/guard").body))).toContain("Visit all six cases: 5 left");
     expect(textOf(html(step("lab27/guard").body))).toContain("Clearing the secret sentinel is not required; visiting it counts");
     expect(textOf(html(step("lab27/cost").body))).toContain("Try all four cases: 3 left");
-    expect(textOf(html(step("lab27/compare").body))).toContain("visit all tabs and choose a model: 3 left");
+    expect(textOf(html(step("lab27/compare").body))).toContain("choose a model for each job and visit all tabs: 3 left");
   });
 });
 

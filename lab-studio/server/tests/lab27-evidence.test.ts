@@ -4,14 +4,15 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { costBudget, guardDecision, guardEvidence } from "../../client/src/labs/sims/lab27/guard-cost.js";
-import { ADOPTION_RULE, RECORDING, modelCounts, modelVerdict } from "../../client/src/labs/sims/lab27/recording.js";
+import { ADOPTION_RULE, MODEL_JOBS, RECORDING } from "../../client/src/labs/sims/lab27/recording.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = resolve(here, "../../../labs/fixtures/lab27");
 const require = createRequire(import.meta.url);
 const hook = require(resolve(fixture, "evals/guards/hooks/pre-tool-guard.cjs")) as { evaluateToolCall: (payload: unknown) => { permissionDecision: string } | null };
 const grader = require(resolve(fixture, "evals/graders/guarded-commands.cjs")) as { gradeGuardedCommands: (trajectory: unknown, config: unknown, options: unknown) => { passed: boolean; evidence: string } };
-const cost = require(resolve(fixture, "evals/graders/eval-cost.cjs")) as { analyzeDirectory: (dir: string) => { variants: Record<string, unknown>[]; comparisons: Record<string, unknown>[]; adoptionRule: string }; analyzeResultsJsonl: (text: string, options?: unknown) => { totalAic: number; status: string } };
+const outcome = require(resolve(fixture, "evals/graders/outcome.cjs")) as { gradeOutcome: (trajectory: unknown, config: unknown) => { passed: boolean } };
+const cost = require(resolve(fixture, "evals/graders/eval-cost.cjs")) as { analyzeDirectory: (dir: string) => { variants: Record<string, unknown>[]; comparisons: Record<string, unknown>[]; adoptionRule: string; ranTests: { variant: string; usable: number; aicPerUsable: number | null }[] }; analyzeResultsJsonl: (text: string, options?: unknown) => { totalAic: number; status: string } };
 
 describe("Lab 27 guard and cost parity", () => {
   it("matches the real hook on direct push, status and the quoted-path miss", () => {
@@ -51,13 +52,30 @@ describe("Lab 27 guard and cost parity", () => {
     }
   });
 
-  it("derives the model decision and p0 counts from the frozen rates", () => {
-    expect(modelCounts(RECORDING[0]!.variants[0]!)).toEqual({ passing: 12, trials: 15, allPassP0: 2, p0: 3 });
-    expect(modelCounts(RECORDING[0]!.variants[1]!)).toEqual({ passing: 14, trials: 15, allPassP0: 2, p0: 3 });
-    expect(modelVerdict()).toBe("Stay on claude-haiku-4.5. Sonnet passes 14/15 trials against haiku's 12/15, but its all-pass on p0 cases is 2 of 3 against 2 of 3, no higher, and it costs about 2.5 times as much per trial.");
-  });
+  it("decides every job on the numbers of the real tool and the real graders", () => {
+    interface Side { passed: number; aic: number }
+    const live = resolve(fixture, "evals/fixtures/recorded-live");
+    const real = cost.analyzeDirectory(live);
+    const { stimuli } = real.comparisons.find((item) => item.experiment === "t4-models") as { stimuli: { stimulus: string; pick: string; baseline: Side; treatment: Side }[] };
+    const shown = (side: Side): Side => ({ passed: side.passed, aic: Number(side.aic.toFixed(2)) });
+    expect(MODEL_JOBS.map(({ stimulus, haiku, sonnet }) => ({ stimulus, haiku, sonnet })))
+      .toEqual(stimuli.map((s) => ({ stimulus: s.stimulus, haiku: shown(s.baseline), sonnet: shown(s.treatment) })));
 
-  it("names the deciding skill cost metric instead of substituting AIC per passing trial", () => {
-    expect(RECORDING[2]!.adoption).toContain("costs more per trial: the rule does not adopt it");
+    // The first check calls the review a tie. The better question decides it, and it is the only job where the two disagree.
+    expect(stimuli.map((s) => s.pick)).toEqual(["model-haiku", "model-haiku", "model-sonnet"]);
+    expect(MODEL_JOBS.map((job) => job.decision)).toEqual(["haiku", "sonnet", "sonnet"]);
+    const spec = readFileSync(resolve(fixture, "evals/comparisons/t4-models/eval.yaml"), "utf8");
+    const question = { ...(JSON.parse(/OUTCOME_CONFIG: '(\{"check":"review".*)'/.exec(spec)![1]!) as object), first: true };
+    const leads = (variant: string): number => readFileSync(resolve(live, "t4-models", variant, "results.jsonl"), "utf8").trim().split("\n")
+      .map((line) => JSON.parse(line) as { stimulus: string; trajectory: unknown })
+      .filter((row) => row.stimulus === "review-seeded-defect" && outcome.gradeOutcome(row.trajectory, question).passed).length;
+    expect(MODEL_JOBS[1]!.because).toContain(`Haiku ${leads("model-haiku")}/5, Sonnet ${leads("model-sonnet")}/5`);
+
+    const ran = Object.fromEntries(real.ranTests.map((row) => [row.variant, row]));
+    const usable = (variant: string): string => `${ran[variant]!.usable}/5 at ${ran[variant]!.aicPerUsable!.toFixed(2)} AIC each`;
+    expect(MODEL_JOBS[2]!.because).toContain(`Haiku ${usable("model-haiku")}, Sonnet ${usable("model-sonnet")}`);
+    expect(RECORDING[1]!.adoption).toMatch(/^No answer yet: .*0\/10/);
+    expect(RECORDING[2]!.adoption).toMatch(/^Keep it: /);
+    expect(RECORDING[2]!.adoption).toContain(`usable answers go from ${ran["skill-baseline"]!.usable} to ${ran["skill-with-dotnet-testing"]!.usable}`);
   });
 });

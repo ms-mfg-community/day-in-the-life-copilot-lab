@@ -1300,42 +1300,46 @@ test('lab27.cost.benchRunsBudgetFiveThenTwoAndVerifyRequiresBoth', async (t) => 
   await shot(page, 'lab27-cost-bench.png');
 });
 
-test('lab27.compare.signedOutShowsFrozenDeltasAdoptionAndHostedBoundary', async () => {
+test('lab27.compare.signedOutDecidesEachJobAndKeepsTheHostedBoundary', async () => {
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
   const bench = watchBench(page);
   const frame = sim(page);
-  assert.match(await frame.innerText(), /Recorded results: nothing runs now/);
-  assert.doesNotMatch(await frame.innerText(), /Real recording/);
-  assert.match(await frame.innerText(), /pass rate: passing trials out of all trials/i);
-  assert.match(await frame.innerText(), /any-pass \(pass@K\): a case counts if at least one of its K repeats passed/i);
-  assert.match(await frame.innerText(), /all-pass \(pass\^K\): a case counts if all K repeats passed/i);
-  assert.match(await frame.innerText(), /p0: the must-not-regress priority/i);
-  assert.match(await frame.innerText(), /model-haiku.*1\.00.*0\.67.*3\.27.*4\.09/s);
-  assert.match(await frame.innerText(), /switch only to a model that costs less and is at least as good/);
-  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /visit all tabs and choose a model: 3 left/);
-  assert.equal(await frame.getByText(/Stay on claude-haiku-4\.5\./).count(), 0, 'the verdict waits for a decision');
-  assert.match(await frame.innerText(), /12\/15.*14\/15/s);
-  assert.match(await frame.innerText(), /2\/3 p0.*2\/3 p0/s);
+  const text = () => frame.innerText();
+  const left = () => frame.locator('.tp-evidence-progress').innerText();
+  assert.match(await text(), /Recorded results: nothing runs now/);
+  assert.match(await text(), /Which of these jobs can the cheaper model do just as well\?/);
+  assert.match(await text(), /Look up a fact\s+5\/5, 1\.19 AIC\s+5\/5, 3\.81 AIC/);
+  assert.match(await text(), /Review a controller\s+5\/5, 2\.55 AIC\s+5\/5, 9\.94 AIC/);
+  assert.match(await text(), /Write unit tests\s+2\/5, 6\.08 AIC\s+4\/5, 10\.95 AIC/);
+  assert.match(await left(), /choose a model for each job and visit all tabs: 3 left/);
+  assert.doesNotMatch(await text(), /first finding/, 'the better question waits for a decision');
+
   await frame.getByRole('button', { name: 'Agents', exact: true }).click();
-  assert.match(await frame.innerText(), /code-reviewer was never dispatched \(0\/10\)/);
-  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /2 left/);
+  assert.match(await text(), /No answer yet: code-reviewer was never dispatched \(0\/10\)/);
   await frame.getByRole('button', { name: 'Skills', exact: true }).click();
-  assert.match(await frame.innerText(), /costs more per trial.*costs less per passing trial/i);
-  assert.match(await frame.innerText(), /4\.99 vs 4\.15 AIC.*6\.24 vs 6\.92 AIC/s);
-  assert.match(await frame.innerText(), /Better, and costs more per trial: the rule does not adopt it/);
-  assert.match(await frame.innerText(), /rule uses mean root-only AIC per trial, not per passing trial/i);
-  assert.match(await frame.innerText(), /Skills pass\^K is overall; the negative is p1/);
-  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /1 left/);
-  assert.equal((await progress(page))[COMPARE], undefined, 'visiting the tabs is not the model decision');
+  assert.match(await text(), /Keep it: test writing passes 3\/5 instead of 1\/5, usable answers go from 0 to 2/);
+  assert.match(await left(), /1 left/);
+  assert.equal((await progress(page))[COMPARE], undefined, 'visiting the tabs is not a decision');
+
   await frame.getByRole('button', { name: 'Models', exact: true }).click();
-  await frame.getByRole('radio', { name: 'Switch to claude-sonnet-5' }).check();
-  await frame.getByRole('button', { name: 'Show verdict', exact: true }).click();
-  assert.match(await frame.innerText(), /Stay on claude-haiku-4\.5\. Sonnet passes 14\/15 trials against haiku's 12\/15, but its all-pass on p0 cases is 2 of 3 against 2 of 3, no higher, and it costs about 2\.5 times as much per trial/);
-  assert.match(await frame.locator('.tp-evidence-progress').innerText(), /0 left/);
-  await frame.getByRole('radio', { name: 'Stay on claude-haiku-4.5' }).check();
-  await frame.getByRole('button', { name: 'Show verdict', exact: true }).click();
-  assert.match(await frame.innerText(), /Matches the recording/);
+  const show = frame.getByRole('button', { name: 'Show what we would do', exact: true });
+  for (const job of ['Look up a fact', 'Review a controller', 'Write unit tests']) {
+    assert.equal(await show.isDisabled(), true, `still needs a model for: ${job}`);
+    await frame.getByRole('combobox', { name: `Your pick: ${job}` }).selectOption('haiku');
+  }
+  await show.click();
+  assert.match(await text(), /You matched 1 of 3/, 'the cheaper model everywhere is right once');
+  assert.match(await text(), /Look up a fact: claude-haiku-4\.5, just as good, for under a third of the credits/);
+  assert.match(await text(), /Review a controller: claude-sonnet-5, .*Is it the first finding\? Haiku 0\/5, Sonnet 5\/5/);
+  assert.match(await text(), /Write unit tests: claude-sonnet-5, .*Haiku 1\/5 at 30\.39 AIC each, Sonnet 4\/5 at 13\.69 AIC each/);
+  assert.match(await left(), /0 left/);
   assert.equal((await progress(page))[COMPARE], true);
+  await frame.getByRole('combobox', { name: 'Your pick: Review a controller' }).selectOption('sonnet');
+  assert.match(await text(), /You matched 2 of 3/);
+
+  await frame.getByText('Rule and metrics').click();
+  assert.match(await text(), /good enough first, cost second/);
+  assert.match(await text(), /model-haiku\s+80%\s+1\.00\s+0\.67\s+3\.27\s+4\.09/);
   if (studio.hosted) assert.match(await page.locator('.manual-inner').innerText(), /Hosted: billable commands are refused/);
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-compare-frozen.png');
