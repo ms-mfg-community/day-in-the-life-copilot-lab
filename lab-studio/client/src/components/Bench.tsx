@@ -28,7 +28,7 @@ export function Bench(): JSX.Element {
   const tab = useStudio((s) => s.benchTab);
   const setTab = useStudio((s) => s.setBenchTab);
   return (
-    <section className="bench" aria-label="Lab bench">
+    <section className="bench" aria-label="Workspace">
       <div className="bench-bar">
         <button
           className={`bench-tab${tab === "terminal" ? " active" : ""}`}

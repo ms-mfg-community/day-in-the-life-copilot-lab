@@ -276,7 +276,7 @@ export const lab03: Lab = {
               <li>
                 <strong>Copilot CLI:</strong> type these inside the same
                 session. In the real CLI <code>/env</code> lists the custom
-                agents the session loaded (the bench's <code>/env</code>{" "}
+                agents the session loaded (here, <code>/env</code>{" "}
                 summarises counts, and <code>/agent</code> lists them by name),
                 and <code>/context</code> splits the context window into System
                 Prompt, Custom Instructions, System Tools, MCP Tools, Messages,

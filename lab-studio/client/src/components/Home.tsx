@@ -37,13 +37,13 @@ export function Home(): JSX.Element {
       <div className="big">
         The Copilot workshop,
         <br />
-        running <span className="accent">live on your bench</span>.
+        running <span className="accent">live in your workspace</span>.
       </div>
       <p>
         This studio walks you through all 27 labs of the{" "}
         <em>Everything GitHub Copilot</em> workshop, grouped into five learning
         tracks, without leaving the browser. The manual on this side teaches;
-        the dark bench on the right is a real instrument — a{" "}
+        the dark panel on the right is a real instrument — a{" "}
         <strong>live GitHub Copilot session</strong> driven through the official
         Copilot SDK, working inside a disposable lab workspace.
       </p>

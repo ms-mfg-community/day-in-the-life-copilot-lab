@@ -90,7 +90,7 @@ export const lab01: Lab = {
             </tbody>
           </table>
           <p>
-            Explore it from the bench terminal. An agent file is just YAML
+            Explore it from the Terminal tab. An agent file is just YAML
             frontmatter plus a markdown system prompt — read one and see:
           </p>
           <Cmd
@@ -259,7 +259,7 @@ export const lab01: Lab = {
                 lists the instruction files Copilot found (in the real CLI you
                 can also switch each one on or off), and <code>/env</code> shows
                 everything the session loaded: instructions, MCP servers,
-                skills, agents, hooks, plugins, LSPs and extensions. The bench
+                skills, agents, hooks, plugins, LSPs and extensions. Here, the
                 terminal answers both from the live session once you've sent the
                 prompt above.
               </li>

@@ -136,7 +136,7 @@ export const lab05: Lab = {
           </p>
           <PromptCard prompt="Use the lab-docs MCP server's get_contoso_fact tool to look up the topic 'data layer', then report exactly what it said." />
           <Note>
-            Watch the bench: the tool chip will read{" "}
+            Watch the terminal: the tool chip will read{" "}
             <code>lab-docs-get_contoso_fact</code>. That prefix is the MCP
             naming rule — <code>&lt;server&gt;-&lt;tool&gt;</code> — and the
             round-trip you just watched is a real subprocess, spawned by the
@@ -166,7 +166,7 @@ export const lab05: Lab = {
                 stopped or not connected, and{" "}
                 <code>/mcp get &lt;server-name&gt;</code> opens one server's
                 details and tools. (The cards above write <code>/mcp show</code>
-                ; the bench accepts both spellings, and in the real CLI{" "}
+                ; the terminal here accepts both spellings, and in the real CLI{" "}
                 <code>/help</code> shows the one your build accepts.){" "}
                 <code>/mcp reload</code> re-reads the configuration and restarts
                 the servers — real CLI only. At your shell prompt,{" "}
