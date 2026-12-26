@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -56,6 +56,53 @@ describe("Lab 27 Vally round three: fail-closed consent and confinement", () => 
     recordVallyExit(line, 1, true, "failed-trial", first);
     expect(commandHistory[0]).toMatchObject({ real: true, redEvidence: "failed-trial" });
     expect(commandHistory[1]).toMatchObject({ real: false });
+  });
+
+  it("grades only Vally's own results, because other formats hide their judge passes and a session can point outside", async () => {
+    const outside = mkdtempSync(join(tmpdir(), "vally-outside-"));
+    try {
+      writeFileSync(join(outside, "private.txt"), "PRIVATE-LINE\n", "utf8");
+      const judged = spec("evals/judged.yaml", "      - type: prompt\n        name: review\n        config:\n          prompt: Was it read?\n");
+      const atif = { schema_version: "ATIF-v1.7", session_id: "s", agent: { name: "mock", version: "1" }, steps: [{ step_id: 1, source: "user", message: "Read the file." }] };
+      const session = { sessionKind: "copilot-cli", sessionPath: join(outside, "private.txt") };
+      for (const [name, record] of [["atif", atif], ["session", session]] as const) {
+        const stdinFile = `${name}.jsonl`;
+        writeWorkspaceFile(stdinFile, `${JSON.stringify(record)}\n`);
+        for (const [mode, path] of [["local", judged], ["hosted", LEARNER_SPEC]] as const) {
+          const run = await runVallyCommand({ args: ["grade", "-e", path, "--output", "jsonl"], stdinFile, mode, root: SANDBOX_DIR });
+          expect(run, `${name}, ${mode}`).toMatchObject({ exitCode: 403, optIn: false, started: false });
+          expect(text(run), `${name}, ${mode}`).toMatch(/only Vally's own results/);
+          expect(text(run), `${name}, ${mode}`).not.toContain("PRIVATE");
+        }
+        await expect(classifyVally(["grade", "-e", judged], "local", SANDBOX_DIR, stdinFile)).rejects.toThrow(/only Vally's own results/);
+      }
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("previews the judge passes of a saved result by the case Vally grades, on one line or formatted", async () => {
+    const judged = spec("evals/judged.yaml", "      - type: prompt\n        name: review\n        config:\n          prompt: Was it read?\n");
+    const outcome = { status: "success", gradeResult: null, trajectory: { id: "t", stimulus: { name: "one", prompt: "Read the file." }, events: [], metrics: {}, output: "", workDir: "" } };
+    for (const saved of [JSON.stringify(outcome), JSON.stringify(outcome, null, 2), JSON.stringify({ ...outcome, stimulus: "another" })]) {
+      writeWorkspaceFile("saved.jsonl", saved);
+      expect((await classifyVally(["grade", "-e", judged], "local", SANDBOX_DIR, "saved.jsonl")).estimate, saved.slice(0, 60)).toMatchObject({ trials: 1, judgePasses: 1 });
+    }
+  });
+
+  it("refuses a model that is not one model id before it offers a live run", async () => {
+    const stimuli = "stimuli:\n  - name: one\n    prompt: Read the file.\n";
+    for (const [key, value] of [["model", "[claude-haiku-4.5, claude-sonnet-5]"], ["model", "{ id: claude-sonnet-5 }"], ["judge_model", "[claude-sonnet-5]"]] as const) {
+      writeWorkspaceFile("evals/models.yaml", `name: models\ndefaults:\n  ${key}: ${value}\n${stimuli}`);
+      const run = await runVallyCommand({ args: ["eval", "-e", "evals/models.yaml", "--executor", "copilot-sdk"], mode: "local", root: SANDBOX_DIR });
+      expect(run, `${key}: ${value}`).toMatchObject({ exitCode: 403, optIn: false, started: false });
+      expect(text(run)).toContain(`defaults.${key}`);
+    }
+    writeWorkspaceFile("evals/models.yaml", `name: models\ndefaults:\n  model: [claude-haiku-4.5, claude-sonnet-5]\n${stimuli}`);
+    writeWorkspaceFile("evals/experiments/list.yaml", "name: list\nevals: [../models.yaml]\nvary: [/defaults/runs]\nbaseline: one\nvariants:\n  one: { overrides: { runs: 1 } }\n  two: { overrides: { runs: 2 } }\n");
+    const plan = await runVallyCommand({ args: ["experiment", "run", "evals/experiments/list.yaml"], mode: "local", root: SANDBOX_DIR });
+    expect(plan).toMatchObject({ exitCode: 403, optIn: false, started: false });
+    expect(text(plan)).toContain("defaults.model");
   });
 
   it("classifies only literal built-in non-LLM grader types as free", async () => {

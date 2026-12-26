@@ -191,6 +191,33 @@ export function specDetails(data: RawEvalSchema, filter: SuiteFilter = vally().e
   return { judges, judgeStimuli: judges, stimuli: stimuli.length, runs: data.defaults?.runs ?? 1, models: typeof model === "string" && model ? [model] : [], byStimulus };
 }
 
+export interface SavedResult { type?: unknown; stimulus?: unknown; sessionKind?: unknown; trajectory?: { stimulus?: { name?: unknown } } | null }
+
+/**
+ * What a grade reads: the learner's file, or the shipped recording it is about to copy. It holds one JSON document, or one per line, and
+ * Vally skips a line it cannot parse. Vally also grades ATIF files and saved Copilot sessions. Neither names its case, so its judge
+ * passes cannot be previewed, and a session can name a file outside the project.
+ */
+export function savedResults(root: string, stdinFile: string | undefined): SavedResult[] | undefined {
+  if (!stdinFile) return undefined;
+  const roots = stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/") ? [root, SHIPPED_ROOT] : [root];
+  const input = roots.map((base) => canonicalPath(base, stdinFile)).find((path) => existsSync(path));
+  if (!input) return undefined;
+  const parse = (text: string): SavedResult[] => {
+    try {
+      const value: unknown = JSON.parse(text);
+      return value && typeof value === "object" ? [value] : [];
+    } catch { return []; }
+  };
+  const text = readFileSync(input, "utf8");
+  const whole = parse(text);
+  const results = whole.length ? whole : text.split("\n").flatMap(parse);
+  if (results.some((result) => vally().isAtifTrajectory(result) || typeof result.sessionKind === "string")) {
+    throw new Error("Lab Studio grades only Vally's own results. Grade an ATIF file or a saved session with Vally in your own terminal.");
+  }
+  return results;
+}
+
 function refusal(reason: string): never { throw new Error(`Lab Studio does not run ${reason}. Run it with Vally in your own terminal.`); }
 
 /** Returns the environment itself, so that the copy names nothing Vally could look up in another config. */
@@ -208,6 +235,11 @@ function checkEnvironment(value: unknown, environments: Record<string, Environme
 
 function checkDefaults(spec: RawEvalSchema): void {
   if (spec.defaults?.backend !== undefined) refusal("spec defaults.backend");
+  // Vally does not check these: a list passes lint, and then the run fails.
+  for (const key of ["model", "judge_model"] as const) {
+    const value: unknown = spec.defaults?.[key];
+    if (value !== undefined && value !== null && typeof value !== "string") throw new Error(`defaults.${key} must name one model. To compare models, pass --model a,b to vally eval.`);
+  }
 }
 
 function programConfig(value: unknown): Record<string, unknown> {

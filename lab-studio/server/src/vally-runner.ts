@@ -9,8 +9,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { TermBlock } from "./sim-terminal.js";
 import {
   canonicalPath, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
-  prepareExperiment, prepareSpecs, readYaml, resolvePlan, selectSpecs, SHIPPED_ROOT, specDetails, specValues, walkFiles, yaml,
-  type SpecDetails, type SpecMapper, type VallyResolution,
+  prepareExperiment, prepareSpecs, readYaml, resolvePlan, savedResults, selectSpecs, SHIPPED_ROOT, specDetails, specValues, walkFiles, yaml,
+  type SavedResult, type SpecDetails, type SpecMapper, type VallyResolution,
 } from "./vally-spec.js";
 export { canonicalPath, FREE_GRADER_TYPES, SHIPPED_ROOT } from "./vally-spec.js";
 
@@ -87,19 +87,11 @@ function trialCount(root: string, value: string): number {
   return files.reduce((sum, file) => sum + trialCount(root, file), 0);
 }
 
-function gradeJudgePasses(root: string, stdinFile: string | undefined, details: SpecDetails[]): number {
-  if (!stdinFile) return details.reduce((sum, detail) => sum + detail.judges, 0);
-  let input = canonicalPath(root, stdinFile);
-  if (!existsSync(input) && stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/")) {
-    input = canonicalPath(SHIPPED_ROOT, stdinFile);
-  }
-  if (!existsSync(input)) return details.reduce((sum, detail) => sum + detail.judges, 0);
-  return readFileSync(input, "utf8").split(/\r?\n/).filter((line) => line.trim()).reduce((sum, line) => {
-    try {
-      const row = JSON.parse(line) as { stimulus?: string; trajectory?: { stimulus?: { name?: string } } };
-      const name = row.stimulus ?? row.trajectory?.stimulus?.name;
-      return sum + (name ? details.reduce((count, detail) => count + (detail.byStimulus.get(name) ?? 0), 0) : 0);
-    } catch { return sum; }
+/** Vally grades a saved result by the case its trajectory names. */
+function gradeJudgePasses(results: SavedResult[], details: SpecDetails[]): number {
+  return results.reduce((sum, { stimulus, trajectory }) => {
+    const name = trajectory?.stimulus?.name ?? stimulus;
+    return sum + (typeof name === "string" ? details.reduce((count, detail) => count + (detail.byStimulus.get(name) ?? 0), 0) : 0);
   }, 0);
 }
 
@@ -196,9 +188,9 @@ export async function classifyVally(args: string[], mode: StudioMode, root: stri
       }
     }
   }
-  const judgePasses = compare ? pairs * 2 : cmd === "grade" ? gradeJudgePasses(root, stdinFile, details) : cmd === "eval" && !args.includes("--skip-grade") ? evalJudgePasses : 0;
-  const gradeInput = cmd === "grade" && stdinFile ? (existsSync(canonicalPath(root, stdinFile)) ? canonicalPath(root, stdinFile) : stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/") ? canonicalPath(SHIPPED_ROOT, stdinFile) : undefined) : undefined;
-  const gradeTrials = gradeInput && existsSync(gradeInput) ? trialCount(root === SHIPPED_ROOT ? root : existsSync(canonicalPath(root, stdinFile!)) ? root : SHIPPED_ROOT, gradeInput) : undefined;
+  const results = cmd === "grade" ? savedResults(root, stdinFile) : undefined;
+  const judgePasses = compare ? pairs * 2 : cmd === "grade" ? (results ? gradeJudgePasses(results, details) : judges) : cmd === "eval" && !args.includes("--skip-grade") ? evalJudgePasses : 0;
+  const gradeTrials = results?.filter((saved) => saved.type === "trial-result" || saved.trajectory).length;
   return { billable, estimate: { stimuli: trialStimuli, runs, models: modelCount, trials: gradeTrials ?? trials, judgePasses } };
 }
 
@@ -648,6 +640,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
       if (cmd === "grade" && !specs.length) return Promise.resolve(result(403, "Hosted mode requires a shipped static-grader spec."));
       if (selected.some((p) => !p.startsWith(runRoot + sep) || !existsSync(p))) return Promise.resolve(result(403, "Hosted mode runs only shipped static-grader specs."));
     }
+    if (mode === "hosted" && cmd === "grade") savedResults(root, request.stdinFile); // hosted mode classifies its copy of the shipped files, not the learner's file
     const classification = await classifyVally(localArgs, mode, mode === "hosted" ? runRoot : root, request.stdinFile, resolution);
     if (classification.billable && mode === "hosted") return Promise.resolve(result(403, "Billable Vally commands are disabled in hosted Studio. Read the committed recording or run local Studio."));
     if (classification.billable) {
