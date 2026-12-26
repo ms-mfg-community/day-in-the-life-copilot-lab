@@ -801,20 +801,26 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
 
   it('counts a skill as read when a tool returned its text, not when a call only names the file', () => {
     const skill = (name: string) => `---\r\nname: ${name}\r\ndescription: x\r\n---\r\n# Rules`;
-    const opened = (args: object, content: string) => cost.analyzeResultsJsonl(JSON.stringify({
+    const opened = (args: object, content: string, toolName = 'powershell', success = true) => cost.analyzeResultsJsonl(JSON.stringify({
       type: 'trial-result', variant: 'skill-with-dotnet-testing', stimulus: 'job', gradeResult: { passed: true },
       experiment: { name: 'lab27-read', baseline: 'skill-baseline', variant: 'skill-with-dotnet-testing' },
       trajectory: { metrics: {}, events: [
-        { type: 'tool_call', data: { toolName: 'any', toolCallId: 'a', arguments: args } },
-        { type: 'tool_result', data: { toolName: 'any', toolCallId: 'a', success: true, result: { content } } },
+        { type: 'tool_call', data: { toolName, toolCallId: 'a', arguments: args } },
+        { type: 'tool_result', data: { toolName, toolCallId: 'a', success, result: { content } } },
       ] },
     })).variants[0].skillFilesOpened;
     const file = '.github/skills/dotnet-testing/SKILL.md';
-    expect(opened({ path: file }, skill('dotnet-testing'))).toEqual({ 'dotnet-testing': 1 });
-    expect(opened({ path: file }, '1. ---\n2. name: dotnet-testing'), 'with line numbers').toEqual({ 'dotnet-testing': 1 });
+    const read = { 'dotnet-testing': 1 };
+    expect(opened({ path: file }, skill('dotnet-testing'), 'view')).toEqual(read);
+    expect(opened({ path: file, view_range: [19, 40] }, 'Name every test like this:', 'view'), 'a part of the file').toEqual(read);
+    expect(opened({ path: file }, 'Path does not exist', 'view', false), 'a view that failed').toEqual({});
+    expect(opened({ command: `cat -n ${file}` }, '     1\t---\n     2\tname: dotnet-testing'), 'with line numbers').toEqual(read);
+    expect(opened({ command: `Get-Content -Raw '${file.toLowerCase()}'` }, skill('dotnet-testing')), 'another spelling of the path').toEqual(read);
+    expect(opened({ command: 'cat .github/skills/*/SKILL.md' }, `${skill('dotnet-testing')}\n${skill('lab-studio-sync')}`)).toEqual({ ...read, 'lab-studio-sync': 1 });
     expect(opened({ command: `Get-Content .github\\skills\\lab-studio-sync\\SKILL.md, ${file}` }, `${skill('lab-studio-sync')}\n${skill('dotnet-testing')}`))
       .toEqual({ 'lab-studio-sync': 1, 'dotnet-testing': 1 });
-    expect(opened({ pattern: file }, file), 'a listing').toEqual({});
+    expect(opened({ pattern: file }, file, 'glob'), 'a listing').toEqual({});
+    expect(opened({ command: `Get-Item ${file} | % { 'name: ' + $_.Directory.Name }` }, 'name: dotnet-testing'), 'an inventory').toEqual({});
     expect(opened({ command: `cat ${file}` }, 'cat: Permission denied'), 'an error').toEqual({});
   });
 

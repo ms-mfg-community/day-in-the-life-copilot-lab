@@ -79,16 +79,21 @@ function experimentKey(value) {
 
 /**
  * Skills the agent read by opening SKILL.md like any other file. Vally records skill_activation only for the skill tool,
- * so counting activations alone would say that such a trial never saw the skill. A call that names the file proves
- * nothing (a listing names it too), so the result has to hold the skill's own "name:" line.
+ * so counting activations alone would say that such a trial never saw the skill. A file viewer that succeeded showed the
+ * file it names. Any other tool only names it (a listing does too), so its output has to hold the file's front matter.
  */
 function skillFilesOpened(events) {
-  const results = new Map(events.filter(function (e) { return e && e.type === "tool_result" && e.data && e.data.result; })
-    .map(function (e) { return [e.data.toolCallId, String(e.data.result.content || e.data.result)]; }));
-  return events.filter(function (e) { return e && e.type === "tool_call" && e.data && results.has(e.data.toolCallId); }).flatMap(function (e) {
-    const named = Array.from(JSON.stringify(e.data.arguments || {}).matchAll(/([\w.-]+)[\\/]+SKILL\.md\b/g), function (m) { return m[1]; });
-    const shown = Array.from(results.get(e.data.toolCallId).matchAll(/^(?:\W*\d+\W+)?name:\s*["']?([\w.-]+)/gm), function (m) { return m[1]; });
-    return named.filter(function (name) { return shown.includes(name); });
+  const calls = new Map(events.filter(function (e) { return e && e.type === "tool_call" && e.data; })
+    .map(function (e) { return [e.data.toolCallId, e.data]; }));
+  return events.filter(function (e) { return e && e.type === "tool_result" && e.data && calls.has(e.data.toolCallId); }).flatMap(function (e) {
+    const call = calls.get(e.data.toolCallId);
+    const args = JSON.stringify(call.arguments || {});
+    if (!/SKILL\.md\b/i.test(args)) return [];
+    if (/^(?:view|read)/i.test(call.toolName)) {
+      return e.data.success ? Array.from(args.matchAll(/([\w.-]+)[\\/]+SKILL\.md\b/gi), function (m) { return m[1].toLowerCase(); }) : [];
+    }
+    const text = String(e.data.result && e.data.result.content || "").replace(/^[ \t]*\d+[.:|]?[ \t]+/gm, "");
+    return Array.from(text.matchAll(/^---[ \t\r]*\n(?:(?!---)[^\n]*\n)*?name:[ \t]*["']?([\w.-]+)/gm), function (m) { return m[1]; });
   });
 }
 
