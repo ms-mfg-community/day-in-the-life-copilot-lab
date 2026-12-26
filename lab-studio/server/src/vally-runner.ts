@@ -8,9 +8,9 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { TermBlock } from "./sim-terminal.js";
 import {
-  canonicalPath, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
-  prepareExperiment, prepareSpecs, readYaml, resolvePlan, selectSpecs, SHIPPED_ROOT, specDetails, specValues, walkFiles, yaml,
-  type SpecDetails, type SpecMapper, type VallyResolution,
+  canonicalPath, checkResultFolders, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
+  prepareExperiment, prepareSpecs, readYaml, resolvePlan, savedResults, selectSpecs, SHIPPED_ROOT, specDetails, specValues, walkFiles, yaml,
+  type SavedResult, type SpecDetails, type SpecMapper, type VallyResolution,
 } from "./vally-spec.js";
 export { canonicalPath, FREE_GRADER_TYPES, SHIPPED_ROOT } from "./vally-spec.js";
 
@@ -87,19 +87,11 @@ function trialCount(root: string, value: string): number {
   return files.reduce((sum, file) => sum + trialCount(root, file), 0);
 }
 
-function gradeJudgePasses(root: string, stdinFile: string | undefined, details: SpecDetails[]): number {
-  if (!stdinFile) return details.reduce((sum, detail) => sum + detail.judges, 0);
-  let input = canonicalPath(root, stdinFile);
-  if (!existsSync(input) && stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/")) {
-    input = canonicalPath(SHIPPED_ROOT, stdinFile);
-  }
-  if (!existsSync(input)) return details.reduce((sum, detail) => sum + detail.judges, 0);
-  return readFileSync(input, "utf8").split(/\r?\n/).filter((line) => line.trim()).reduce((sum, line) => {
-    try {
-      const row = JSON.parse(line) as { stimulus?: string; trajectory?: { stimulus?: { name?: string } } };
-      const name = row.stimulus ?? row.trajectory?.stimulus?.name;
-      return sum + (name ? details.reduce((count, detail) => count + (detail.byStimulus.get(name) ?? 0), 0) : 0);
-    } catch { return sum; }
+/** Vally grades a saved result by the case its trajectory names. */
+function gradeJudgePasses(results: SavedResult[], details: SpecDetails[]): number {
+  return results.reduce((sum, { stimulus, trajectory }) => {
+    const name = trajectory?.stimulus?.name ?? stimulus;
+    return sum + (typeof name === "string" ? details.reduce((count, detail) => count + (detail.byStimulus.get(name) ?? 0), 0) : 0);
   }, 0);
 }
 
@@ -150,7 +142,7 @@ function localComparisonArgs(args: string[], root: string): string[] {
   return replaceSpecArgs(args, map);
 }
 
-export async function classifyVally(args: string[], mode: StudioMode, root: string, stdinFile?: string, resolution = newResolution()): Promise<{ billable: boolean; estimate: VallyEstimate }> {
+export async function classifyVally(args: string[], mode: StudioMode, root: string, stdinFile?: string, resolution = newResolution(), stdin?: Buffer): Promise<{ billable: boolean; estimate: VallyEstimate }> {
   const cmd = args[0] ?? "";
   const mapSpec = mode === "local" ? comparisonMapper(root) : undefined;
   if (cmd === "experiment") {
@@ -196,9 +188,9 @@ export async function classifyVally(args: string[], mode: StudioMode, root: stri
       }
     }
   }
-  const judgePasses = compare ? pairs * 2 : cmd === "grade" ? gradeJudgePasses(root, stdinFile, details) : cmd === "eval" && !args.includes("--skip-grade") ? evalJudgePasses : 0;
-  const gradeInput = cmd === "grade" && stdinFile ? (existsSync(canonicalPath(root, stdinFile)) ? canonicalPath(root, stdinFile) : stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/") ? canonicalPath(SHIPPED_ROOT, stdinFile) : undefined) : undefined;
-  const gradeTrials = gradeInput && existsSync(gradeInput) ? trialCount(root === SHIPPED_ROOT ? root : existsSync(canonicalPath(root, stdinFile!)) ? root : SHIPPED_ROOT, gradeInput) : undefined;
+  const results = cmd === "grade" ? savedResults(root, stdinFile, stdin) : undefined;
+  const judgePasses = compare ? pairs * 2 : cmd === "grade" ? (results ? gradeJudgePasses(results, details) : judges) : cmd === "eval" && !args.includes("--skip-grade") ? evalJudgePasses : 0;
+  const gradeTrials = results?.filter((saved) => saved.type === "trial-result" || saved.trajectory).length;
   return { billable, estimate: { stimuli: trialStimuli, runs, models: modelCount, trials: gradeTrials ?? trials, judgePasses } };
 }
 
@@ -264,9 +256,10 @@ async function workFiles(cmd: string, args: string[], root: string, resolution: 
   return [...files].sort();
 }
 
-function previewKey(args: string[], stdinFile: string | undefined, estimate: VallyEstimate, files: string[]): string {
+function previewKey(args: string[], stdinFile: string | undefined, estimate: VallyEstimate, files: string[], stdin?: Buffer): string {
   const hash = createHash("sha256").update(JSON.stringify([args, stdinFile ?? null, estimate]));
   for (const file of files) hash.update("\0").update(file).update("\0").update(readFileSync(file));
+  if (stdin) hash.update("\0stdin\0").update(stdin);
   return hash.digest("hex");
 }
 
@@ -443,7 +436,7 @@ function pathArgs(args: string[], root: string): string[] {
     if (paths.has(key ?? "") && (inline !== undefined || args[i + 1] !== undefined)) {
       const value = inline ?? args[i + 1] ?? "";
       if (key === "--output-dir") { canonicalPath(root, value); continue; }
-      if (value === "." || value === "stdin") continue;
+      if (key !== "--workspace" && (value === "." || value === "stdin")) continue;
       if (key === "--eval-filter" && cmd === "experiment") continue;
       if ((key === "-e" || key === "--eval-spec") && !existsSync(canonicalPath(root, value))) continue;
       const confined = canonicalPath(root, value);
@@ -627,6 +620,14 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
       }
       return await execute([script, ...args.slice(2)], runRoot, root, request, { tool });
     }
+    let stdin: Buffer | undefined;
+    if (cmd === "grade" && request.stdinFile) {
+      copyRecording(root, request.stdinFile);
+      const input = canonicalPath(root, request.stdinFile);
+      if (!existsSync(input)) return result(1, `Input not found: ${request.stdinFile}. Run vally eval first or choose a committed recording.`);
+      stdin = readFileSync(input);
+      checkResultFolders(savedResults(root, request.stdinFile, stdin) ?? [], root, args);
+    }
     if (mode === "hosted") ({ cwd: runRoot, copy: temp } = copyHostedFixture());
     const specs = specValues(args);
     const localComparisons = new Map<string, string>();
@@ -648,10 +649,10 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
       if (cmd === "grade" && !specs.length) return Promise.resolve(result(403, "Hosted mode requires a shipped static-grader spec."));
       if (selected.some((p) => !p.startsWith(runRoot + sep) || !existsSync(p))) return Promise.resolve(result(403, "Hosted mode runs only shipped static-grader specs."));
     }
-    const classification = await classifyVally(localArgs, mode, mode === "hosted" ? runRoot : root, request.stdinFile, resolution);
+    const classification = await classifyVally(localArgs, mode, mode === "hosted" ? runRoot : root, request.stdinFile, resolution, stdin);
     if (classification.billable && mode === "hosted") return Promise.resolve(result(403, "Billable Vally commands are disabled in hosted Studio. Read the committed recording or run local Studio."));
     if (classification.billable) {
-      const key = previewKey(args, request.stdinFile, classification.estimate, await workFiles(cmd, args, root, resolution, request.stdinFile));
+      const key = previewKey(args, request.stdinFile, classification.estimate, await workFiles(cmd, args, root, resolution, cmd === "grade" ? undefined : request.stdinFile), stdin);
       const opted = request.liveOptIn?.confirmLive === true && Number.isFinite(request.liveOptIn.maxAic) && request.liveOptIn.maxAic > 0;
       if (!opted || PREVIEWS.get(root) !== key) {
         PREVIEWS.set(root, key);
@@ -695,8 +696,8 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
         }
       }
     }
-    if (request.stdinFile) copyRecording(root, request.stdinFile);
-    if (request.stdinFile && !existsSync(canonicalPath(root, request.stdinFile))) return Promise.resolve(result(1, `Input not found: ${request.stdinFile}. Run vally eval first or choose a committed recording.`));
+    if (request.stdinFile && cmd !== "grade") copyRecording(root, request.stdinFile);
+    if (request.stdinFile && cmd !== "grade" && !existsSync(canonicalPath(root, request.stdinFile))) return Promise.resolve(result(1, `Input not found: ${request.stdinFile}. Run vally eval first or choose a committed recording.`));
     if (cmd === "eval" || cmd === "experiment") {
       for (let i = 0; i < mapped.length; i++) {
         if (mapped[i] === "--output-dir") { mapped.splice(i, 2); i--; }
@@ -718,7 +719,8 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     if (cmd === "eval" && mode === "hosted" && flag(args, "--executor", "--agent") !== "mock") return Promise.resolve(result(403, "Hosted Vally runs only the mock executor."));
     if (cmd === "eval" && mode === "local" && flag(args, "--executor", "--agent") !== "mock" && !classification.billable) return Promise.resolve(result(403, "Live Vally evals require opt-in."));
     if (cmd === "grade" && !request.stdinFile && !flag(args, "--run-id")) return Promise.resolve(result(1, "Provide a results file on stdin, for example: vally grade -e <spec> < vally-results/results.jsonl."));
-    return await execute(mapped, runRoot, root, request, { billable: classification.billable, opt: request.liveOptIn, liveDir, trials: classification.estimate.trials });
+    if (cmd === "grade" && !flag(args, "--workspace")) mapped.push("--workspace", canonicalPath(root, "."));
+    return await execute(mapped, runRoot, root, request, { billable: classification.billable, opt: request.liveOptIn, liveDir, trials: classification.estimate.trials, stdin });
   } catch (error) {
     return Promise.resolve(result(403, error instanceof Error ? error.message : String(error)));
   } finally {
@@ -732,7 +734,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
   }
 }
 
-interface ExecuteOptions { billable?: boolean; opt?: LiveOptIn; tool?: string; liveDir?: string; trials?: number }
+interface ExecuteOptions { billable?: boolean; opt?: LiveOptIn; tool?: string; liveDir?: string; trials?: number; stdin?: Buffer }
 
 function hasFailedTrial(file: string | undefined): boolean {
   if (!file) return false;
@@ -747,7 +749,7 @@ function hasFailedTrial(file: string | undefined): boolean {
 }
 
 async function execute(args: string[], cwd: string, root: string, request: VallyRequest, options: ExecuteOptions = {}): Promise<VallyResult> {
-  const { billable = false, opt, tool, liveDir, trials = 1 } = options;
+  const { billable = false, opt, tool, liveDir, trials = 1, stdin } = options;
   const entry = tool ? args[0] ?? "" : join(cliRoot, "dist/index.js");
   const command = tool ? args.slice(1) : args;
   const env = billable && liveDir ? liveEnv(liveDir) : envFor(root);
@@ -780,8 +782,7 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
     // with EOF/EPIPE; preserve Vally's real exit and diagnostics, not a server crash.
     child.stdin?.on("error", (error: NodeJS.ErrnoException) => { stdinError = error; });
     if (request.stdinFile && !tool?.endsWith("guarded-commands.cjs")) {
-      const input = canonicalPath(root, request.stdinFile);
-      child.stdin?.end(readFileSync(input));
+      child.stdin?.end(stdin ?? readFileSync(canonicalPath(root, request.stdinFile)));
     } else child.stdin?.end();
   });
   const folders: [string | undefined, string][] = [[root, "<workspace>"], [cwd === root ? undefined : cwd, "<fixture>"], [SHIPPED_ROOT, "<fixture>"], [REPO_ROOT, "<repo>"], [liveDir, "<live-run>"], [tmpdir(), "<tmp>"], [homedir(), "~"]];

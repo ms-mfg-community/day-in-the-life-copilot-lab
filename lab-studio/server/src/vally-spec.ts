@@ -191,6 +191,49 @@ export function specDetails(data: RawEvalSchema, filter: SuiteFilter = vally().e
   return { judges, judgeStimuli: judges, stimuli: stimuli.length, runs: data.defaults?.runs ?? 1, models: typeof model === "string" && model ? [model] : [], byStimulus };
 }
 
+/** Folders besides the workspace that a saved result can send a grader to, and the flag that replaces each. */
+const RESULT_FOLDERS = [["artifactDir", "--artifact-dir"], ["assetsDir", "--assets-dir"], ["baselineGitDir", "--diff-file"]] as const;
+type ResultFolders = { [folder in (typeof RESULT_FOLDERS)[number][0]]?: unknown };
+export interface SavedResult { type?: unknown; stimulus?: unknown; sessionKind?: unknown; trajectory?: ({ stimulus?: { name?: unknown } } & ResultFolders) | null }
+
+/**
+ * What a grade reads: the learner's file, or the shipped recording it is about to copy. It holds one JSON document, or one per line, and
+ * Vally skips a line it cannot parse. Vally also grades ATIF files and saved Copilot sessions. Neither names its case, so its judge
+ * passes cannot be previewed, and a session can name a file outside the project.
+ */
+export function savedResults(root: string, stdinFile: string | undefined, input?: Buffer): SavedResult[] | undefined {
+  if (!stdinFile) return undefined;
+  const frozen = stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/");
+  const parse = (text: string): SavedResult[] => {
+    try {
+      const value: unknown = JSON.parse(text);
+      return value && typeof value === "object" ? [value] : [];
+    } catch { return []; }
+  };
+  let text: string;
+  if (input !== undefined) text = input.toString("utf8");
+  else {
+    const source = (frozen ? [SHIPPED_ROOT, root] : [root]).map((base) => canonicalPath(base, stdinFile)).find((path) => existsSync(path));
+    if (!source) return undefined;
+    text = readFileSync(source, "utf8");
+  }
+  const whole = parse(text);
+  const results = whole.length ? whole : text.split("\n").flatMap(parse);
+  if (results.some((result) => vally().isAtifTrajectory(result) || typeof result.sessionKind === "string")) {
+    throw new Error("Lab Studio grades only Vally's own results. Grade an ATIF file or a saved session with Vally in your own terminal.");
+  }
+  return results;
+}
+
+/** The folders of a finished trial are gone, so a grade never reads them. One that still exists has to be in the project. */
+export function checkResultFolders(results: SavedResult[], root: string, args: string[]): void {
+  for (const { trajectory } of results) for (const [field, option] of RESULT_FOLDERS) {
+    const folder = trajectory?.[field];
+    if (typeof folder !== "string" || flag(args, option) !== undefined || (isAbsolute(folder) && !existsSync(folder))) continue;
+    try { canonicalPath(root, folder); } catch { throw new Error(`A saved result's ${field} is outside the project. Pass ${option} with a path in the project.`); }
+  }
+}
+
 function refusal(reason: string): never { throw new Error(`Lab Studio does not run ${reason}. Run it with Vally in your own terminal.`); }
 
 /** Returns the environment itself, so that the copy names nothing Vally could look up in another config. */
@@ -208,6 +251,15 @@ function checkEnvironment(value: unknown, environments: Record<string, Environme
 
 function checkDefaults(spec: RawEvalSchema): void {
   if (spec.defaults?.backend !== undefined) refusal("spec defaults.backend");
+}
+
+/** Vally does not check these: a list passes lint, and then the run fails. A flag replaces the value, and a grade runs no agent. */
+function checkModels(spec: RawEvalSchema, args: string[]): void {
+  for (const [key, option] of [["model", "--model"], ["judge_model", "--judge-model"]] as const) {
+    const value: unknown = spec.defaults?.[key];
+    if (value === undefined || value === null || typeof value === "string" || flag(args, option) !== undefined || (key === "model" && args[0] === "grade")) continue;
+    throw new Error(`defaults.${key} must name one model. To compare models, pass --model a,b to vally eval.`);
+  }
 }
 
 function programConfig(value: unknown): Record<string, unknown> {
@@ -340,6 +392,7 @@ export async function prepareSpecs(args: string[], root: string, cleanup: string
   const replacements = new Map<string, string>();
   for (const path of selected.paths) {
     const spec = await loadSpec(path, args, root, resolution, selected.project);
+    checkModels(spec, args);
     const project = selected.project ?? await projectConfig(dirname(path), resolution);
     // A suite's copy holds only the cases the suite selects, so the filter does not have to travel with it.
     const stimuli = suite ? vally().filterStimuli(spec.stimuli, spec.tags, selected.filter).matched : spec.stimuli;
@@ -453,6 +506,7 @@ export async function prepareExperiment(args: string[], root: string, cleanup: s
   for (const entry of selected) {
     const source = canonicalPath(root, entry.evalFile);
     checkDefaults(entry.effectiveSpec);
+    checkModels(entry.effectiveSpec, args);
     checkEnvironment(entry.effectiveSpec.environment, project.environments, `variant ${entry.variant} environment`);
     if (copies.has(source)) continue;
     const spec = confineSpec(entry.originalEvalSpec, source, root, cleanup, project.environments);

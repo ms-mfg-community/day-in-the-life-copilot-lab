@@ -4,8 +4,8 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetSandbox, SANDBOX_DIR, writeWorkspaceFile } from "../src/sandbox.js";
-import { classifyVally, runVallyCommand } from "../src/vally-runner.js";
-import { canonicalPath, cliRoot, selectSpecs } from "../src/vally-spec.js";
+import { classifyVally, runVallyCommand, SHIPPED_ROOT } from "../src/vally-runner.js";
+import { canonicalPath, cliRoot, savedResults, selectSpecs } from "../src/vally-spec.js";
 
 const spec = "evals/hermetic/probe/eval.yaml";
 const proof = join(SANDBOX_DIR, "learner-write.txt");
@@ -136,6 +136,21 @@ describe("local Vally spec confinement", () => {
   it("accepts a forward-slash absolute selector inside a Windows workspace", () => {
     const file = join(SANDBOX_DIR, "file.yaml");
     expect(canonicalPath(SANDBOX_DIR, file.replace(/\\/g, "/"))).toBe(file);
+  });
+
+  it("parses the captured stdin snapshot instead of rereading a changed file", () => {
+    const path = "saved.jsonl";
+    writeWorkspaceFile(path, '{"type":"trial-result","stimulus":"changed"}\n');
+    const snapshot = Buffer.from('{"type":"trial-result","stimulus":"captured"}\n');
+
+    expect(savedResults(SANDBOX_DIR, path, snapshot)).toEqual([{ type: "trial-result", stimulus: "captured" }]);
+  });
+
+  it("uses the shipped copy of a frozen recording ahead of a workspace copy", () => {
+    const path = "evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl";
+    writeWorkspaceFile(path, '{"type":"trial-result","stimulus":"workspace-copy"}\n');
+
+    expect(savedResults(SANDBOX_DIR, path)).toEqual(savedResults(SHIPPED_ROOT, path));
   });
 
   it("selects a suite whose evals key is Vally's scalar form", async () => {
