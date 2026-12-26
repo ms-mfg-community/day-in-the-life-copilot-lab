@@ -718,7 +718,15 @@ function checkReviewOrder() {
     ["## Bugs\n1. A\n2. B\n\n## Security\n1. " + hole, 3],
     ["#### **1. Naming**\n- x\n#### **2. Speed**\n- y\n#### **3. Access**\n- " + hole, 3],
     ["### Issue 1: A\n### Issue 2: " + hole, 2],
+    ["### Finding 1: Speed\nSlow.\n### Finding 2: Access\n" + hole, 2],
     ["1. A\n2. B", NaN],
+    // A summary or an opening line above the list doesn't change the order of the list.
+    ["| # | Finding |\n|---|---|\n| 1 | Line 18 |\n| 2 | " + hole + " |\n\n1. Line 18\n2. " + hole, 2],
+    ["This review covers speed and access. " + hole + "\n\n1. `StudentExists` is slow.\n2. " + hole, 2],
+    // Without numbers, only titles may come first. Anything else fails, because the order is a guess.
+    ["## Review\n\nWhat I found:\n\n### Critical\n- " + hole + "\n- `StudentExists` is slow.", 1],
+    ["- `StudentExists` is slow.\n- " + hole, NaN],
+    ["### Warning\n`StudentExists` is slow.\n### Critical\n" + hole, NaN],
   ]) assert.deepEqual(place({ output: text }), expected, text);
   const list = "1. A\n2. " + hole;
   assert.equal(place({ events: [message("Checking: " + hole), message(list)], output: list }), 2, "only the final answer is ordered");

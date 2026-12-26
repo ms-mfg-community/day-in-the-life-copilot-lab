@@ -25,8 +25,9 @@
  *                another action does not count. It need not repeat `file`, the one file
  *                the prompt names, but an answer that names only other controllers
  *                fails. This conservative lexical check is not a judge.
- *                With `first`, the defect must also lead the final answer: no other
- *                numbered finding may come before it.
+ *                With `first`, the defect must also be the first numbered finding in the
+ *                final answer. Findings without numbers have no order to check, so an
+ *                answer passes only when nothing but titles comes before the defect.
  *   xunit-tests  { check, method, repository }
  *                A fenced code block holds [Fact], a Moq mock of the repository
  *                interface, and test methods named MethodName_Condition_ExpectedResult,
@@ -132,6 +133,7 @@ function checkReview(parts, cfg) {
     if (text.indexOf(cfg.file) === -1 && /\b[A-Z]\w*Controller\b/.test(text)) continue;
     if (!namesDefect(text)) continue;
     const place = cfg.first ? placeInList(text, namesDefect) : 1;
+    if (place === null) return { passed: false, why: "something comes before the defect and the findings have no numbers, so ask for a numbered list" };
     if (place > 1) return { passed: false, why: "the defect is finding " + place + " in the list, not the first" };
     return { passed: true, why: "the " + read[i].source + " names " + cfg.method + " with the defect" + (cfg.first ? " first" : "") };
   }
@@ -140,10 +142,19 @@ function checkReview(parts, cfg) {
   return { passed: false, why: "no answer about " + cfg.file + " names " + cfg.method + " together with the defect (" + terms.join(", ") + ")" };
 }
 
-/** Which numbered finding matches, counting from 1. A match above the list, or in an answer with no list, counts as the first. */
+// "1. ", "**2)**", "### Finding 3:" or a "| 4 |" table row, but not "1.19 credits".
+const NUMBERED_FINDING = /\n(?=(?:[^\w\n]|_)*(?:(?:issue|finding|problem|bug)[ \t]+)?#?\d{1,2}[ \t]*(?:[.:)\]|*\u2013\u2014-](?!\d)|\n|$))/i;
+const TITLE = /^\s*#|^\s*\*\*[^*]+\*\*:?\s*$|:\s*$/;
+
+/**
+ * Which finding matches, counting from 1. The numbers decide the order, so a match above the list (an opening line, a
+ * summary) counts only when nothing in the list matches. Null: there are no numbers, and more than titles comes first.
+ */
 function placeInList(text, matches) {
-  const findings = ("\n" + text).split(/\n(?=[ \t#>*_-]*(?:Issue[ \t]+)?\d+[.:)])/i);
-  return Math.max(1, findings.findIndex(matches));
+  const [above, ...findings] = ("\n" + text).split(NUMBERED_FINDING);
+  if (findings.length) return Math.max(0, findings.findIndex(matches)) + 1;
+  const lines = above.split("\n").filter(function (line) { return /\w/.test(line); });
+  return lines.slice(0, lines.findIndex(matches)).every(function (line) { return TITLE.test(line); }) ? 1 : null;
 }
 
 /**
