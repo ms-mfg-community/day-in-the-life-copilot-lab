@@ -1144,6 +1144,31 @@ test('lab27.bench.theBenchDrawerKeepsTheGraderCardAndTheOptionalVerifyStillPasse
   await shot(page, 'lab27-bench-verify-of-the-grader-passes.png');
 });
 
+test('lab27.bench.anInsertOrASaveThatIsRefusedSaysWhyBesideTheButton', async () => {
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 0 });
+  const unhandled = [];
+  page.on('pageerror', (error) => unhandled.push(error.message));
+  // A hosted studio refuses by itself when nobody is signed in; a local one is made to refuse as the hosted gateway does.
+  if (!studio.hosted) {
+    await page.route('**/api/sandbox/file*', (route) => route.request().method() === 'PUT'
+      ? route.fulfill({ status: 409, json: { error: 'Start your personal lab workspace first.' } })
+      : route.fallback());
+  }
+  await page.locator('details.bench-drawer > summary').click();
+  const card = fileCard(page, GRADER_PATH);
+
+  await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
+  assert.match(await card.getByRole('alert').innerText(), /start (?:your personal lab|a) workspace/i);
+  assert.equal(await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).count(), 1, 'it does not claim the file was written');
+
+  await card.getByRole('button', { name: 'Open in Files', exact: true }).click();
+  await page.getByRole('button', { name: 'Save ▸', exact: true }).click();
+  const editor = page.locator('.file-editor');
+  assert.match(await editor.getByRole('alert').innerText(), /start (?:your personal lab|a) workspace/i);
+  assert.match(await editor.innerText(), /unsaved changes/);
+  assert.deepEqual(unhandled, []);
+});
+
 test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', async (t) => {
   if (benchOnly(t)) return;
   // vally eval runs the learner's own tool-calls-issued.mjs, so the grader is written first, on step 1.

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { openWorkspaceFile, saveOpenFile } from "../controller";
 import { useStudio } from "../store";
 import type { TreeNode } from "../types";
@@ -37,6 +38,14 @@ export function FilesPanel(): JSX.Element {
   const fileContent = useStudio((s) => s.fileContent);
   const fileDirty = useStudio((s) => s.fileDirty);
   const setFileContent = useStudio((s) => s.setFileContent);
+  const [problem, setProblem] = useState("");
+  useEffect(() => setProblem(""), [selectedFile]);
+  const save = (): void => {
+    setProblem("");
+    saveOpenFile().catch((error: unknown) =>
+      setProblem(error instanceof Error ? error.message : String(error)),
+    );
+  };
 
   return (
     <div className="files">
@@ -56,11 +65,16 @@ export function FilesPanel(): JSX.Element {
               <button
                 className="action run"
                 disabled={!fileDirty}
-                onClick={() => void saveOpenFile()}
+                onClick={save}
               >
                 Save ▸
               </button>
             </div>
+            {problem ? (
+              <p className="write-problem" role="alert">
+                {problem}
+              </p>
+            ) : null}
             <textarea
               value={fileContent}
               spellCheck={false}
@@ -68,7 +82,7 @@ export function FilesPanel(): JSX.Element {
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === "s") {
                   e.preventDefault();
-                  void saveOpenFile();
+                  save();
                 }
               }}
               aria-label={`Editing ${selectedFile}`}
