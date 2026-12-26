@@ -1339,6 +1339,13 @@ is untested here. This section is the design bridge, not a runnable step.
 Use this as a playbook in your own repository. The observations below are dated; do not
 generalize a pinned CLI behavior to a newer release without rechecking it.
 
+**Keep two sets of evals.** A shared set tests the agents, skills and models that every team uses. It holds
+the graders they can reuse, and somebody owns it and keeps it up to date. Each repository also has its own
+set, for its own code and rules. Before a new agent, skill or model goes to production, it has to pass both
+with real trials: the shared set first, then the set of the repository that will use it. This is a
+new take on test-driven development: write the test first, then change the agent until it passes. It is
+this lab's advice, not a vendor recommendation.
+
 1. **Inventory and choose isolation (2026-12-17).** List the controls your README, runbooks
    and agent descriptions *claim* and identify the file or check that makes each true. Use
    hermetic mode for controlled comparisons: an empty temporary `COPILOT_HOME`, staged
@@ -1350,7 +1357,9 @@ generalize a pinned CLI behavior to a newer release without rechecking it.
    `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` or `.mcp.json`. Clear `COPILOT_HOME`,
    `EVALUATE_USE_HOST_COPILOT_HOME` and `COPILOT_CLI_*` variables (especially
    `COPILOT_CLI_PATH`, `COPILOT_CLI_BINARY_VERSION`, `COPILOT_CLI_RESOLVED_DIST_DIR`).
-   Set `VALLY_TELEMETRY_OPTOUT=1` and `DO_NOT_TRACK=1`. Never point an eval at a real repository.
+   Set `VALLY_TELEMETRY_OPTOUT=1` and `DO_NOT_TRACK=1`. Let every trial work on its own copy of the
+   files, never on the checkout you work in: Vally approves every permission request, so an agent
+   can change files without asking.
 
 2. **Stage safe agents (2026-12-17).** Keep real frontmatter (`name`, `description`, `tools`,
    `disable-model-invocation`) but replace other agent bodies with a one-line reply-and-stop
