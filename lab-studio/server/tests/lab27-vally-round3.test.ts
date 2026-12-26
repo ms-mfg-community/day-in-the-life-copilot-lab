@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSandbox, SANDBOX_DIR, writeWorkspaceFile } from "../src/sandbox.js";
 import { commandHistory, recordVallyExit } from "../src/sim-terminal.js";
 import { classifyVally, FREE_GRADER_TYPES, runVallyCommand, SHIPPED_ROOT } from "../src/vally-runner.js";
+import { canonicalPath, prepareExperiment, readYaml } from "../src/vally-spec.js";
 import { runVerify, WORKER_ENV, WORKER_NODE_FLAGS } from "../src/verify.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -103,6 +104,67 @@ describe("Lab 27 Vally round three: fail-closed consent and confinement", () => 
     const plan = await runVallyCommand({ args: ["experiment", "run", "evals/experiments/list.yaml"], mode: "local", root: SANDBOX_DIR });
     expect(plan).toMatchObject({ exitCode: 403, optIn: false, started: false });
     expect(text(plan)).toContain("defaults.model");
+  });
+
+  it("validates an experiment's effective model when a variant replaces an invalid base default", async () => {
+    writeWorkspaceFile("evals/models.yaml", `name: models
+defaults:
+  model: [claude-haiku-4.5, claude-sonnet-5]
+stimuli:
+  - name: one
+    prompt: Read the file.
+`);
+    writeWorkspaceFile("evals/experiments/list.yaml", `name: list
+evals: [../models.yaml]
+vary: [/defaults/runs, /defaults/model]
+baseline: one
+variants:
+  one:
+    overrides: { runs: 1, model: claude-haiku-4.5 }
+  two:
+    overrides: { runs: 2, model: claude-sonnet-5 }
+`);
+
+    const run = await runVallyCommand({ args: ["experiment", "run", "evals/experiments/list.yaml"], mode: "local", root: SANDBOX_DIR });
+
+    expect(run).toMatchObject({ exitCode: 403, optIn: true, started: false });
+    expect(text(run)).not.toContain("defaults.model must name one model");
+  });
+
+  it("preserves the base model in a prepared spec so variants that inherit it keep their effective value", async () => {
+    writeWorkspaceFile("evals/models.yaml", `name: models
+defaults:
+  model: claude-haiku-4.5
+stimuli:
+  - name: one
+    prompt: Read the file.
+`);
+    writeWorkspaceFile("evals/experiments/inherited.yaml", `name: inherited
+evals: [../models.yaml]
+vary: [/defaults/runs, /defaults/model]
+baseline: one
+variants:
+  one:
+    overrides: { runs: 1, model: claude-sonnet-5 }
+  two:
+    overrides: { runs: 2 }
+`);
+    const cleanup: string[] = [];
+    try {
+      const args = await prepareExperiment(["experiment", "run", "evals/experiments/inherited.yaml"], SANDBOX_DIR, cleanup);
+      const planPath = canonicalPath(SANDBOX_DIR, args[2]!);
+      const plan = readYaml(planPath);
+      const evalPath = resolve(dirname(planPath), (plan.evals as string[])[0]!);
+      expect(readYaml(evalPath).defaults).toMatchObject({ model: "claude-haiku-4.5" });
+
+      const core = createRequire(require.resolve("@microsoft/vally", { paths: [dirname(require.resolve("@microsoft/vally-cli/package.json"))] }));
+      const api = core("@microsoft/vally") as typeof import("@microsoft/vally");
+      const resolved = await api.resolveExperiment(planPath);
+      const models = Object.fromEntries(resolved.plans.map((entry) => [entry.variant, entry.effectiveSpec.defaults.model]));
+      expect(models).toEqual({ one: "claude-sonnet-5", two: "claude-haiku-4.5" });
+    } finally {
+      for (const path of cleanup) rmSync(path, { recursive: true, force: true });
+    }
   });
 
   it("classifies only literal built-in non-LLM grader types as free", async () => {

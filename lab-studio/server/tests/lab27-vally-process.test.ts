@@ -70,6 +70,58 @@ function executable(config: Record<string, unknown> = {}, type = "program", envi
 }
 
 describe("Lab 27 Vally child-process boundary", () => {
+  it("grades with a confined default workspace and retains explicit workspace validation", async () => {
+    const stdinFile = "input.jsonl";
+    writeFileSync(join(root, stdinFile), results);
+    execFile.mockImplementation((_node, _args, _options, callback: ChildCallback) => finish(callback, null));
+    for (const [mode, evalSpec] of [["local", spec], ["hosted", "evals/hermetic/reviewer-routing/eval.yaml"]] as const) {
+      const request = { args: ["grade", "-e", evalSpec], stdinFile, root, mode };
+      expect((await runVallyCommand(request)).started, mode).toBe(true);
+      expect(execFile.mock.calls.at(-1)?.[1]).toEqual(expect.arrayContaining(["--workspace", root]));
+      mkdirSync(join(root, "safe"), { recursive: true });
+      expect((await runVallyCommand({ ...request, args: [...request.args, "--workspace", "safe"] })).started, mode).toBe(true);
+      expect(execFile.mock.calls.at(-1)?.[1]).toEqual(expect.arrayContaining(["--workspace", join(root, "safe")]));
+      expect((await runVallyCommand({ ...request, args: [...request.args, "--workspace", "."] })).started, mode).toBe(true);
+      expect(execFile.mock.calls.at(-1)?.[1]).toEqual(expect.arrayContaining(["--workspace", root]));
+      const refused = await runVallyCommand({ ...request, args: [...request.args, "--workspace", "../outside"] });
+      expect(refused).toMatchObject({ exitCode: 403, started: false });
+      if (!existsSync(join(root, "escape"))) symlinkSync(tmpdir(), join(root, "escape"), process.platform === "win32" ? "junction" : "dir");
+      const linked = await runVallyCommand({ ...request, args: [...request.args, "--workspace=escape"] });
+      expect(linked).toMatchObject({ exitCode: 403, started: false });
+    }
+  });
+
+  it("executes the validated grade input even if its file changes before the child reads it", async () => {
+    const stdinFile = "input.jsonl";
+    const replacement = JSON.stringify({ sessionKind: "copilot-cli", sessionPath: "/outside/private" });
+    for (const [mode, evalSpec] of [["local", spec], ["hosted", "evals/hermetic/reviewer-routing/eval.yaml"]] as const) {
+      writeFileSync(join(root, stdinFile), results);
+      let sent: unknown;
+      execFile.mockImplementationOnce((_node, _args, _options, callback: ChildCallback) => {
+        writeFileSync(join(root, stdinFile), replacement);
+        const child = finish(callback, null);
+        child.stdin.end.mockImplementation((input) => { sent = input; });
+        return child;
+      });
+      const run = await runVallyCommand({ args: ["grade", "-e", evalSpec], stdinFile, root, mode });
+      expect(run.started, mode).toBe(true);
+      expect(Buffer.from(sent as Buffer).toString(), mode).toBe(results);
+    }
+  });
+
+  it("binds grade consent to the captured input bytes even when the estimate is unchanged", async () => {
+    writeFileSync(join(root, spec), "name: example\nstimuli:\n  - name: one\n    prompt: Read the example.\n    graders:\n      - type: prompt\n        name: judge\n        config:\n          prompt: Was it read?\n");
+    const stdinFile = "input.jsonl";
+    const changed = '{"type":"trial-result","stimulus":"one","extra":"changed"}\n';
+    const request = { args: ["grade", "-e", spec], stdinFile, root, mode: "local" as const };
+    const liveOptIn = { confirmLive: true, maxAic: costCeiling };
+    writeFileSync(join(root, stdinFile), results);
+    expect(await runVallyCommand(request)).toMatchObject({ optIn: true, estimate: { trials: 1 } });
+    writeFileSync(join(root, stdinFile), changed);
+    expect(await runVallyCommand({ ...request, liveOptIn })).toMatchObject({ optIn: true, started: false, estimate: { trials: 1 } });
+    expect(execFile).not.toHaveBeenCalled();
+  });
+
   it("only attributes a failed trial from this run's new result folder", async () => {
     const failed = '{"type":"trial-result","status":"success","gradeResult":{"passed":false}}\n';
     const error = Object.assign(new Error("failed"), { code: 1 });

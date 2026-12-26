@@ -198,18 +198,22 @@ export interface SavedResult { type?: unknown; stimulus?: unknown; sessionKind?:
  * Vally skips a line it cannot parse. Vally also grades ATIF files and saved Copilot sessions. Neither names its case, so its judge
  * passes cannot be previewed, and a session can name a file outside the project.
  */
-export function savedResults(root: string, stdinFile: string | undefined): SavedResult[] | undefined {
+export function savedResults(root: string, stdinFile: string | undefined, input?: Buffer): SavedResult[] | undefined {
   if (!stdinFile) return undefined;
-  const roots = stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/") ? [root, SHIPPED_ROOT] : [root];
-  const input = roots.map((base) => canonicalPath(base, stdinFile)).find((path) => existsSync(path));
-  if (!input) return undefined;
+  const frozen = stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/");
   const parse = (text: string): SavedResult[] => {
     try {
       const value: unknown = JSON.parse(text);
       return value && typeof value === "object" ? [value] : [];
     } catch { return []; }
   };
-  const text = readFileSync(input, "utf8");
+  let text: string;
+  if (input !== undefined) text = input.toString("utf8");
+  else {
+    const source = (frozen ? [SHIPPED_ROOT, root] : [root]).map((base) => canonicalPath(base, stdinFile)).find((path) => existsSync(path));
+    if (!source) return undefined;
+    text = readFileSync(source, "utf8");
+  }
   const whole = parse(text);
   const results = whole.length ? whole : text.split("\n").flatMap(parse);
   if (results.some((result) => vally().isAtifTrajectory(result) || typeof result.sessionKind === "string")) {
@@ -233,12 +237,14 @@ function checkEnvironment(value: unknown, environments: Record<string, Environme
   return environment;
 }
 
-function checkDefaults(spec: RawEvalSchema): void {
+function checkDefaults(spec: RawEvalSchema, validateModelDefaults = true): void {
   if (spec.defaults?.backend !== undefined) refusal("spec defaults.backend");
   // Vally does not check these: a list passes lint, and then the run fails.
-  for (const key of ["model", "judge_model"] as const) {
-    const value: unknown = spec.defaults?.[key];
-    if (value !== undefined && value !== null && typeof value !== "string") throw new Error(`defaults.${key} must name one model. To compare models, pass --model a,b to vally eval.`);
+  if (validateModelDefaults) {
+    for (const key of ["model", "judge_model"] as const) {
+      const value: unknown = spec.defaults?.[key];
+      if (value !== undefined && value !== null && typeof value !== "string") throw new Error(`defaults.${key} must name one model. To compare models, pass --model a,b to vally eval.`);
+    }
   }
 }
 
@@ -321,9 +327,9 @@ function confineProgram(grader: { type: string; config?: Record<string, unknown>
   item.args = [shipped];
 }
 
-export function confineSpec(input: RawEvalSchema, path: string, root: string, cleanup: string[], environments: Record<string, EnvironmentConfig> = {}): RawEvalSchema {
+export function confineSpec(input: RawEvalSchema, path: string, root: string, cleanup: string[], environments: Record<string, EnvironmentConfig> = {}, validateModelDefaults = true): RawEvalSchema {
   const spec = JSON.parse(JSON.stringify(input)) as RawEvalSchema; // not structuredClone: a YAML anchor makes two cases share one grader
-  checkDefaults(spec);
+  checkDefaults(spec, validateModelDefaults);
   spec.environment = checkEnvironment(spec.environment, environments, "agent_environment");
   const rootFiles = spec.grading_environment?.files ?? [];
   const state: Confinement = { root, spec: path, cleanup, wrapped: new WeakMap(), rootExtra: [] };
@@ -487,7 +493,7 @@ export async function prepareExperiment(args: string[], root: string, cleanup: s
     checkDefaults(entry.effectiveSpec);
     checkEnvironment(entry.effectiveSpec.environment, project.environments, `variant ${entry.variant} environment`);
     if (copies.has(source)) continue;
-    const spec = confineSpec(entry.originalEvalSpec, source, root, cleanup, project.environments);
+    const spec = confineSpec(entry.originalEvalSpec, source, root, cleanup, project.environments, false);
     copies.set(source, copySpec(spec, source, cleanup));
   }
   if (!copies.size) return args;
