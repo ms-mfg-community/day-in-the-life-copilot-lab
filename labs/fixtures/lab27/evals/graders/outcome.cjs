@@ -146,10 +146,17 @@ function checkReview(parts, cfg) {
 const NUMBERED = /^(?:\W|_)*(?:(?:issue|finding|problem|bug)\s+)?#?\d{1,2}\s*(?:[.:)\]|*\u2013\u2014-](?!\d)|$)/i;
 const TITLE = /^\s*#|^\s*\*\*[^*]+\*\*:?\s*$|:\s*$/;
 
-/** How far in a line sits. Any Markdown heading sits further out than any list item. */
+/** How far in a line sits. A Markdown heading sits further out than any list item, unless it is indented into one. */
 function depthOf(line) {
-  const heading = /^\s*(#+)/.exec(line);
+  const heading = /^ ?(#+)/.exec(line);
   return heading ? heading[1].length - 100 : line.search(/\S/);
+}
+
+/** Marks the lines of a code block, so that "18:" there reads as a line number. Their words still count. */
+function markCode(text) {
+  return text.replace(/^[ \t]*(```|~~~)[^\n]*\n([\s\S]*?)^[ \t]*\1[ \t\r]*$/gm, function (_, fence, code) {
+    return code.replace(/^(?=[^\n])/gm, "code ");
+  });
 }
 
 /**
@@ -158,7 +165,7 @@ function depthOf(line) {
  * Null: nothing is numbered, and more than titles comes before the match.
  */
 function placeInList(text, matches) {
-  const lines = text.split("\n").filter(function (line) { return /\w/.test(line); });
+  const lines = markCode(text).split("\n").filter(function (line) { return /\w/.test(line); });
   const numbered = lines.filter(function (line) { return NUMBERED.test(line); });
   if (numbered.length === 0) return lines.slice(0, lines.findIndex(matches)).every(function (line) { return TITLE.test(line); }) ? 1 : null;
   const outermost = Math.min(...numbered.map(depthOf));

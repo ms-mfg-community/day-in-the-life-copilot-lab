@@ -728,6 +728,10 @@ function checkReviewOrder() {
     ["### 1. Access\n#### Evidence\n" + hole + "\n### 2. Speed", 1],
     ["## 1. Security\n1. " + hole + "\n2. Cookies\n## 2. Speed\n1. `StudentExists` is slow.", 1],
     ["## Findings\n1. `StudentExists` is slow.\n\n## Also\n- " + hole, 2],
+    ["1. **Access**\n\n   ### Evidence\n   " + hole + "\n2. **Speed**", 1],
+    // "18:" in a code block is a line number, not a finding. The words in the block still count.
+    ["```text\n18: private readonly new ILogger _logger;\n```\n\n1. " + hole + "\n2. **Speed**", 1],
+    ["1. **Speed**\n2. **Access**\n```text\n20: // " + hole + "\n```", 2],
     // Without numbers, only titles may come first. Anything else fails, because the order is a guess.
     ["## Review\n\nWhat I found:\n\n### Critical\n- " + hole + "\n- `StudentExists` is slow.", 1],
     ["- `StudentExists` is slow.\n- " + hole, NaN],
