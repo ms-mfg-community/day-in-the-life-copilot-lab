@@ -8,7 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { TermBlock } from "./sim-terminal.js";
 import {
-  canonicalPath, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
+  canonicalPath, checkResultFolders, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
   prepareExperiment, prepareSpecs, readYaml, resolvePlan, savedResults, selectSpecs, SHIPPED_ROOT, specDetails, specValues, walkFiles, yaml,
   type SavedResult, type SpecDetails, type SpecMapper, type VallyResolution,
 } from "./vally-spec.js";
@@ -626,7 +626,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
       const input = canonicalPath(root, request.stdinFile);
       if (!existsSync(input)) return result(1, `Input not found: ${request.stdinFile}. Run vally eval first or choose a committed recording.`);
       stdin = readFileSync(input);
-      savedResults(root, request.stdinFile, stdin);
+      checkResultFolders(savedResults(root, request.stdinFile, stdin) ?? [], root, args);
     }
     if (mode === "hosted") ({ cwd: runRoot, copy: temp } = copyHostedFixture());
     const specs = specValues(args);
