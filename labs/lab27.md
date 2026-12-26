@@ -832,7 +832,7 @@ check and live judge commands, not part of this route.
 
 **What this recording tests, and why.** Many of us use one strong model for everything. You'd expect it
 to beat a cheaper one on most jobs, so "which model is better?" won't tell you much. Ask where the cheaper
-one is good enough, and whether an agent or a skill can close the gap where it isn't. That gives three
+one is good enough, and whether an agent or a skill helps it where it isn't. That gives three
 questions:
 
 | Comparison | Question | The one thing that changed |
@@ -1034,7 +1034,8 @@ runtime's built-in agent.) So the lower cost says nothing about the profile, and
   `first` question instead, and the hole leads 0 of 5 reviews without the profile and 1 of 5 with it.
   The profile never ran, so even that says nothing about its instructions.
 
-**Skills (T6): keep it, and keep working on it.** The [comparison spec](fixtures/lab27/evals/comparisons/t6-skill/eval.yaml)
+**Skills (T6): keep it, and keep working on it.** Both models already had this skill in T4, so T6 runs the cheaper
+model with it and without it, to see what it adds. The [comparison spec](fixtures/lab27/evals/comparisons/t6-skill/eval.yaml)
 tests a house rule that the prompt never mentions: the team's test names. The `dotnet-testing` skill spells it
 out, with examples (as recorded; it has been edited since). `lab-studio-sync`, staged in both variants, only
 names the pattern in a table, and no trial opened it. `StudentsControllerTests.cs` is staged in neither. With
