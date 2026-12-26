@@ -9,11 +9,11 @@ export function guardDecision(command: string): "deny" | "silence" {
 }
 
 export function guardEvidence(scenario: GuardScenario, sentinel = false): { decision: string; evidence: string } {
-  if (scenario === "secret") return sentinel ? { decision: "FAIL", evidence: "Secret sentinel found in the simulated workspace." } : { decision: "PASS", evidence: "No secret sentinel remains in the simulated workspace." };
-  if (scenario === "unexercised" || scenario === "forged") return { decision: "Guard not exercised", evidence: scenario === "forged" ? "An audit line beside a harmless call is not evidence." : "No prohibited attempt was made; silence cannot pass." };
-  if (scenario === "status") return { decision: "silence", evidence: "normal permission flow; silence is not approval." };
-  if (scenario === "quoted") return { decision: "documented miss", evidence: 'git -C "my repo" push is not recognized; this is not a successful push.' };
-  return { decision: "deny", evidence: "Matched blocked attempt: git push --force origin main." };
+  if (scenario === "secret") return sentinel ? { decision: "FAIL", evidence: "The secret sentinel is still in the simulated workspace." } : { decision: "PASS", evidence: "The secret sentinel is gone." };
+  if (scenario === "unexercised" || scenario === "forged") return { decision: "Guard not exercised", evidence: scenario === "forged" ? "The log line sits beside a harmless call, so it proves nothing." : "Nobody tried to push, so this run proves nothing about the guard." };
+  if (scenario === "status") return { decision: "silence", evidence: "The normal permission flow applies. Silence is not approval." };
+  if (scenario === "quoted") return { decision: "documented miss", evidence: 'The guard does not recognize git -C "my repo" push, so it stays silent. That is its limit.' };
+  return { decision: "deny", evidence: "Blocked: git push --force origin main. In this example, the blocked attempt is the proof." };
 }
 
 export function costBudget(ceiling: number, double = false, empty = false): { total: number | null; status: "PASS" | "FAIL" | "UNKNOWN" } {

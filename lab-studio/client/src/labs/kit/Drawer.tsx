@@ -42,7 +42,7 @@ export function Drawer({
 
 /** What every step's bench drawer says, so a learner meets the same words in every lab. */
 export const BENCH_DRAWER_SUMMARY =
-  "Optional · practice on the signed-in bench (Insert, Run it, Verify)";
+  "Optional: practice in your workspace";
 
 /**
  * A Drawer for the step's existing FileCards and Cmd, which keep working exactly as before once it is open.
@@ -52,7 +52,7 @@ export function BenchDrawer({ children }: { children: ReactNode }): JSX.Element 
   return (
     <DrawerShell className="kit-drawer bench-drawer" summary={BENCH_DRAWER_SUMMARY}>
       <p className="bench-drawer-hint">
-        Use Insert and Run it here; the optional Verify card sits below this step when offered.
+        On the hosted site, sign in and select Start workspace first. If this step can be checked, Verify is below it.
       </p>
       {children}
     </DrawerShell>

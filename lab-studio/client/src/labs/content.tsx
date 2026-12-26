@@ -202,6 +202,15 @@ export function FileCard({
   mode?: "create" | "replace";
 }): JSX.Element {
   const [inserted, setInserted] = useState(false);
+  const [problem, setProblem] = useState("");
+  const insert = (): void => {
+    setProblem("");
+    insertFile(path, content.endsWith("\n") ? content : content + "\n")
+      .then(() => setInserted(true))
+      .catch((error: unknown) =>
+        setProblem(error instanceof Error ? error.message : String(error)),
+      );
+  };
   return (
     <div className="snippet">
       <div className="snippet-head">
@@ -210,15 +219,7 @@ export function FileCard({
       </div>
       <pre>{content}</pre>
       <div className="card-actions">
-        <button
-          className="action run"
-          onClick={() => {
-            void insertFile(
-              path,
-              content.endsWith("\n") ? content : content + "\n",
-            ).then(() => setInserted(true));
-          }}
-        >
+        <button className="action run" onClick={insert}>
           {inserted ? "Written ✓" : "Insert for me ▸"}
         </button>
         <button
@@ -228,6 +229,11 @@ export function FileCard({
           Open in Files
         </button>
       </div>
+      {problem ? (
+        <p className="write-problem" role="alert">
+          {problem}
+        </p>
+      ) : null}
     </div>
   );
 }

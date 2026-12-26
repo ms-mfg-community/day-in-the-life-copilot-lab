@@ -846,7 +846,7 @@ test('A3.3 the bench drawer keeps both cards and the command, and Verify is desc
   assert.equal(await drawer.getByRole('button', { name: 'Run it ▸', exact: true }).count(), 1);
   assert.match(await drawer.innerText(), /Verify, below the step, is a two-file check/);
   assert.match(await drawer.innerText(), /Insert the card again to restore it\./);
-  assert.match(await page.locator('.verify-card').nth(1).innerText(), /Optional — check your work on the signed-in bench/);
+  assert.match(await page.locator('.verify-card').nth(1).innerText(), /Optional: check your work in the workspace/);
   bench.assertNoBenchCalls();
   await shot(page, 'lab22-A3-3-bench-drawer.png');
 });

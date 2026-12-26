@@ -287,7 +287,7 @@ describe("the optional bench is one drawer holding the card and the shell comman
     const markup = html(step(CANVAS).body);
 
     expect(markup.match(/class="kit-drawer bench-drawer"/g)).toHaveLength(1);
-    expect(markup).toContain('<details class="kit-drawer bench-drawer"><summary>Optional · practice on the signed-in bench (Insert, Run it, Verify)</summary>');
+    expect(markup).toContain('<details class="kit-drawer bench-drawer"><summary>Optional: practice in your workspace</summary>');
   });
 
   it("benchDrawer.holdsTheUnchangedFileCardThenTheCmdAndNothingElseDoes", () => {

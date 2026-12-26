@@ -122,10 +122,6 @@ describe("before anything is delivered the player shows the whole trial and what
     ]);
   });
 
-  it("chain.asksTheLearnerToStepForward", () => {
-    expect(view().chain.caption).toBe("Step forward.");
-  });
-
   it("rules.areWaitingOrClearSoFarBecauseNothingHasArrived", () => {
     expect(view().rules).toEqual([
       { rule: "requiredAgents", value: "code-reviewer", text: "waiting", tone: "wait" },
@@ -134,8 +130,8 @@ describe("before anything is delivered the player shows the whole trial and what
     ]);
   });
 
-  it("verdict.isNotJudgedYetAndSaysAMissingRuleIsJudgedOnlyAtTheEnd", () => {
-    expect(view().verdict).toEqual({ state: "pending", headline: "Not judged yet", score: "", evidence: "", note: "Missing rules wait for trial end." });
+  it("verdict.isNotJudgedYet", () => {
+    expect(view().verdict).toEqual({ state: "pending", headline: "Not judged yet", score: "", evidence: "", note: "" });
   });
 
   it("controls.cannotGoBackButCanStep", () => {
@@ -181,7 +177,7 @@ describe("stepping to the dispatch highlights the match chain and marks every ot
   it("anIgnoredEvent.explainsWhyAndTheChainIsDim", () => {
     const { chain } = view(...STEPS(2));
 
-    expect([chain.caption, states(chain.links)]).toEqual(["Only tool_call or skill_activation.", ["dim", "dim", "dim"]]);
+    expect([chain.caption, states(chain.links)]).toEqual(["The check skips this line.", ["dim", "dim", "dim"]]);
   });
 
   it("theToolResult.isIgnoredBecauseTheRuleNeverWaitsForOne", () => {

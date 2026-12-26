@@ -33,7 +33,7 @@ describe.skipIf(playwrightCandidates().length === 0)("simulation completion in C
     await open("manual");
     expect(await page.locator(".verify-card strong").allTextContents()).toEqual([
       "Finish the simulation above to complete this step.",
-      "Optional — check your work on the signed-in bench",
+      "Optional: check your work in the workspace",
     ]);
     const bodies: unknown[] = [];
     await page.route("**/api/verify", async (route: any) => {

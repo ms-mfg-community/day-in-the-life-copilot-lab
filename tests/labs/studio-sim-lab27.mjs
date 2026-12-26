@@ -179,7 +179,7 @@ test('lab27.a1.theStepOpensOnTheReplayAnAmberSimulationThatCompletesTheStepAndNo
   const { page, bench } = await openReplay();
 
   assert.match(await page.locator('.manual .eyebrow').innerText(), /simulated/i, 'the step is badged as a simulation');
-  assert.equal(await page.locator('.manual h1').innerText(), 'Replay a dispatch; break and fix the grader');
+  assert.equal(await page.locator('.manual h1').innerText(), 'Did the agent call the reviewer?');
   assert.equal(await sim(page).count(), 1);
   assert.match(await sim(page).locator('.badge.sim').innerText(), /simulated/i);
   assert.match(await sim(page).locator('.sim-foot').innerText(), /Simulated in your browser/);
@@ -187,12 +187,13 @@ test('lab27.a1.theStepOpensOnTheReplayAnAmberSimulationThatCompletesTheStepAndNo
 
   // The recorded trial, then the two Studio cases, which say they are the Studio's and not the fixture's.
   assert.deepEqual(await sim(page).locator('.tp-case').allInnerTexts(), [
-    'Recorded trial',
+    'Sample try',
     'Studio case: skill activation',
     'Studio case: profile read',
   ]);
-  assert.equal(await sim(page).getByRole('radio', { name: 'Recorded trial' }).isChecked(), true);
-  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Synthetic fixture');
+  assert.equal(await sim(page).getByRole('radio', { name: 'Sample try' }).isChecked(), true);
+  assert.equal(await sim(page).locator('.tp-note').innerText(), 'A made-up try, one line per event.');
+  assert.match(await sim(page).locator('.tp-lead').innerText(), /The main rule: the agent has to call the code reviewer/);
 
   // The eight recorded events, none delivered, so nothing is judged and the rules wait.
   assert.equal(await position(page), `0 / ${RECORDED_EVENTS}`);
@@ -203,7 +204,7 @@ test('lab27.a1.theStepOpensOnTheReplayAnAmberSimulationThatCompletesTheStepAndNo
     headline: 'Not judged yet',
     score: '',
     evidence: '',
-    note: 'Missing rules wait for trial end.',
+    note: '',
   });
   assert.deepEqual(await chain(page), [
     { text: 'tool_call', state: 'not reached' },
@@ -396,7 +397,7 @@ test('lab27.a1.2.cutBeforeResultStillPassesAtOneHundredPercentBecauseTheRuleRead
   assert.equal(result.headline, 'PASS');
   assert.equal(result.score, '100%');
   assert.match(result.evidence, PASS_EVIDENCE);
-  assert.equal(result.note, 'Issued calls still pass.');
+  assert.equal(result.note, 'The result never came back, but the agent made the call.');
   assert.deepEqual(await chain(page), [
     { text: 'tool_call', state: 'holds' },
     { text: 'task.arguments.agent_type: code-reviewer', state: 'holds' },
@@ -431,7 +432,7 @@ test('lab27.a1.3.requireCompletionOnTheCutTrialFailsAtZeroPercentWithTheGradersO
     headline: 'FAIL',
     score: '0%',
     evidence: MISSING,
-    note: 'Completion requires a tool_result.',
+    note: 'Now the check needs the result too, and it never came.',
   });
   // The dispatch is still there and still named: the rule has stopped counting it, because nothing came back.
   assert.equal(await eventRow(page, DISPATCH).getAttribute('data-tp-tone'), 'waiting');
@@ -482,7 +483,7 @@ test('lab27.a1.4.resetRestoresThePassAndCompletesTheStepWithNoVerifyCallAndNoBen
   assert.equal((await verdict(page)).headline, 'FAIL');
   assert.deepEqual(await progress(page), {});
   assert.match(await page.locator('.verify-card').first().innerText(), /Finish the simulation above/);
-  assert.equal(await sim(page).locator('[data-tp="cue"]').innerText(), 'Finish: Cut (PASS), Require (FAIL), Reset.');
+  assert.equal(await sim(page).locator('[data-tp="cue"]').innerText(), 'Select Cut before result, then Require completion, then Reset rule.');
 
   await button(page, 'Reset rule').click();
 
@@ -556,7 +557,7 @@ test('lab27.a1.4.leavingABrokenTrialForAnotherOneDoesNotLetThatOnesPassCompleteT
   assert.match(await page.locator('.verify-card').first().innerText(), /Finish the simulation above/);
 
   // Back on the recorded trial the break is gone, because choosing a trial drops it, but it was never put right: its pass is its first.
-  await sim(page).getByRole('radio', { name: 'Recorded trial' }).check();
+  await sim(page).getByRole('radio', { name: 'Sample try' }).check();
   await events(page).focus();
   await page.keyboard.press('End');
   assert.equal((await verdict(page)).headline, 'PASS');
@@ -607,7 +608,7 @@ test('lab27.a1.5.theProfileReadCaseNeverCreditsADispatchAndCanNeverCompleteTheSt
 
   await sim(page).getByRole('radio', { name: 'Studio case: profile read' }).check();
 
-  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Studio case: profile read only.');
+  assert.equal(await sim(page).locator('.tp-note').innerText(), "Studio case: it only reads the reviewer's instructions.");
   assert.equal(await position(page), '0 / 6');
   await events(page).focus();
   await page.keyboard.press('ArrowDown');
@@ -633,7 +634,7 @@ test('lab27.a1.5.theProfileReadCaseNeverCreditsADispatchAndCanNeverCompleteTheSt
     headline: 'FAIL',
     score: '0%',
     evidence: MISSING,
-    note: 'Profile reads are not dispatches.',
+    note: "Reading the reviewer's instructions is not calling the reviewer.",
   });
   assert.equal((await rules(page))[0], 'requiredAgents code-reviewer missing');
   assert.equal(await sim(page).locator('mark').count(), 0);
@@ -655,7 +656,7 @@ test('lab27.a1.theSkillActivationCaseIsLabelledAsAStudioCaseAndMatchesBothTheDis
 
   assert.equal(await sim(page).locator('.tp-case.is-studio').count(), 2, 'both Studio cases are marked as the Studio\'s own');
   assert.equal(await sim(page).locator('.tp-case.is-studio').first().innerText(), 'Studio case: skill activation');
-  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Studio case: dispatch + skill.');
+  assert.equal(await sim(page).locator('.tp-note').innerText(), 'Studio case: it calls the reviewer and loads a skill.');
   assert.equal(await position(page), '0 / 7');
   assert.deepEqual(await rules(page), [
     'requiredAgents code-reviewer waiting',
@@ -730,7 +731,7 @@ test('lab27.a1.theFramesOwnResetPutsTheReplayBackAndKeepsTheProgress', async () 
 
   await button(page, 'Reset ↺').click();
 
-  assert.equal(await sim(page).getByRole('radio', { name: 'Recorded trial' }).isChecked(), true);
+  assert.equal(await sim(page).getByRole('radio', { name: 'Sample try' }).isChecked(), true);
   assert.equal(await position(page), `0 / ${RECORDED_EVENTS}`);
   assert.deepEqual(await tones(page), Array(RECORDED_EVENTS).fill('later'));
   assert.equal((await verdict(page)).state, 'pending');
@@ -906,7 +907,7 @@ test('lab27.a2.theStepIsTheReplayThenTheDiagramThenThreeClosedReferenceDrawersTh
       'Rule matches',
       'Grader',
       'Why this matters',
-      'Optional · practice on the signed-in bench (Insert, Run it, Verify)',
+      'Optional: practice in your workspace',
     ],
     open: [false, false, false, false],
     benchLast: true,
@@ -979,11 +980,11 @@ test('lab27.a2.whatTheGradersStepWritesStaysUnderItsShareOfTheBudgetAndTheTotals
   }
   for (const [state, { total, body, own }] of Object.entries(counts)) {
     assert.ok(body <= 250, `lab27/graders, ${state}: ${body} visible step-body words (drawers closed)`);
-    assert.ok(own <= 85, `lab27/graders, ${state}: ${own} words written by this lab`);
+    assert.ok(own <= 115, `lab27/graders, ${state}: ${own} words written by this lab`);
     if (!studio.hosted) assert.ok(total <= 305, `lab27/graders, ${state}: ${total} visible words in all`);
   }
   assert.ok(counts.start.own >= 60, `the count is real: ${counts.start.own} words written by this lab at the start`);
-  assert.ok(diagram > 100, `the diagram is the one the pinned tests drive: ${diagram} words`);
+  assert.ok(diagram > 90, `the diagram is the one the pinned tests drive: ${diagram} words`);
 
   // Step 2 and step 3 have no pipeline diagram, so their whole innerText is counted, the Back and Next buttons included.
   for (const stepIdx of [1, 2, 3, 4, 5]) {
@@ -998,15 +999,14 @@ test('lab27.a2.whatTheGradersStepWritesStaysUnderItsShareOfTheBudgetAndTheTotals
 test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsActionsAboveBothCardsInsideTheBenchDrawer', async () => {
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 1 });
   const bench = watchBench(page);
-  const excerpt = page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span', { hasText: /^Excerpt: threshold, rule and stimuli$/ }) });
+  const excerpt = page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span', { hasText: /^Excerpt: the threshold and the two cases$/ }) });
 
   // Short explanation, a titled excerpt, and a separate browser prediction.
-  assert.equal(await page.locator('.manual h1').innerText(), 'Read the eval spec: positive and negative pair');
-  assert.match(await page.locator('.manual-inner').innerText(), /Signed out: predict the outcome below/);
-  assert.match(await page.locator('.manual-inner').innerText(), /Verify needs real command history and output/);
+  assert.equal(await page.locator('.manual h1').innerText(), 'Read the eval file: why it needs two cases');
+  assert.match(await page.locator('.manual-inner').innerText(), /Predict the outcome below to complete this step/);
+  assert.match(await page.locator('.manual-inner').innerText(), /Verify checks what you ran/);
   assert.equal(await sim(page).count(), 1);
-  assert.equal(await sim(page).locator('.sim-title').innerText(), 'Read-route prediction');
-  assert.match(await sim(page).innerText(), /Read-route outcome; separate from the real bench loop/);
+  assert.equal(await sim(page).locator('.sim-title').innerText(), 'Which case fails?');
   assert.equal(await excerpt.count(), 1);
   assert.equal(await excerpt.evaluate((element) => element.closest('details') === null), true, 'the excerpt is on the page, not in a drawer');
   const lines = (await excerpt.locator('pre').innerText()).split('\n');
@@ -1071,10 +1071,8 @@ test('lab27.a3.theStudioNamesThePackageVallyCliWhereverItNamesIt', async () => {
 test('lab27.a3.theBridgeSnippetMatchesTheFixtureAndTheQuizPredictsTheRootCostByItsFirstOption', async () => {
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 5 });
   const bench = watchBench(page);
-  const short = page.locator('.manual .snippet').filter({ has: page.locator('.snippet-head span', { hasText: /^Short example: OTel result$/ }) });
-  assert.equal(await short.isVisible(), true);
-  assert.match(await short.locator('pre').innerText(), /gen_ai\.evaluation\.score\.label: pass/);
-  assert.match(await page.locator('.manual-inner').innerText(), /Illustrative: a real AgentEvals run needs an adapter this repository does not ship/);
+  assert.match(await page.locator('.manual-inner').innerText(), /one root span for the whole try, and one inside it for each model call/);
+  assert.match(await page.locator('.manual-inner').innerText(), /This is a worked example\. Nothing runs here\./);
   const reference = page.locator('details.kit-drawer', { hasText: 'Reference: full YAML and OTel listing' });
   assert.equal(await reference.getAttribute('open'), null);
   await reference.locator(':scope > summary').click();
@@ -1087,8 +1085,6 @@ test('lab27.a3.theBridgeSnippetMatchesTheFixtureAndTheQuizPredictsTheRootCostByI
   assert.match(bridge, /gen_ai\.evaluation\.name: {8}issued_tool_calls/);
   assert.match(bridge, /Illustrative log event \(not emitted here\)/);
   assert.match(bridge, /sum github\.copilot\.nano_aiu on the ROOT invoke_agent span only/);
-  assert.match(await page.locator('.manual-inner').innerText(), /invoke_agent span already totals its child calls/);
-  assert.match(await page.locator('.manual-inner').innerText(), /illustrative design example/);
 
   // The quiz asks about the recorded trial's cost; a wrong answer is not the step, the first option is.
   assert.match(await page.locator('.quiz .quiz-q').innerText(), /0\.48 AIC and 0\.79 AIC.*1\.27 AIC/s);
@@ -1148,6 +1144,104 @@ test('lab27.bench.theBenchDrawerKeepsTheGraderCardAndTheOptionalVerifyStillPasse
   await shot(page, 'lab27-bench-verify-of-the-grader-passes.png');
 });
 
+test('lab27.bench.anInsertOrASaveThatIsRefusedSaysWhyBesideTheButton', async () => {
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 0 });
+  const unhandled = [];
+  page.on('pageerror', (error) => unhandled.push(error.message));
+  // A hosted studio refuses by itself when nobody is signed in; a local one is made to refuse as the hosted gateway does.
+  if (!studio.hosted) {
+    await page.route('**/api/sandbox/file*', (route) => route.request().method() === 'PUT'
+      ? route.fulfill({ status: 409, json: { error: 'Start your personal lab workspace first.' } })
+      : route.fallback());
+  }
+  await page.locator('details.bench-drawer > summary').click();
+  const card = fileCard(page, GRADER_PATH);
+
+  await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).click();
+  assert.match(await card.getByRole('alert').innerText(), /start (?:your personal lab|a) workspace/i);
+  assert.equal(await card.getByRole('button', { name: 'Insert for me ▸', exact: true }).count(), 1, 'it does not claim the file was written');
+
+  await card.getByRole('button', { name: 'Open in Files', exact: true }).click();
+  await page.getByRole('button', { name: 'Save ▸', exact: true }).click();
+  const editor = page.locator('.file-editor');
+  assert.match(await editor.getByRole('alert').innerText(), /start (?:your personal lab|a) workspace/i);
+  assert.match(await editor.innerText(), /unsaved changes/);
+  assert.deepEqual(unhandled, []);
+});
+
+test('lab27.bench.aDelayedSaveFailureDoesNotAppearForAnotherFile', async () => {
+  const files = ['first.txt', 'second.txt'];
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await context.route('**/api/sandbox/tree', (route) =>
+    route.fulfill({ json: { tree: files.map((name) => ({ name, path: name, kind: 'file' })) } }));
+  await context.route('**/api/sandbox/file*', async (route) => {
+    if (route.request().method() !== 'PUT') {
+      await route.fulfill({ json: { content: '' } });
+      return;
+    }
+    if (route.request().postDataJSON().path === files[0]) await held;
+    await route.fulfill({ status: 409, json: { error: `Cannot save ${route.request().postDataJSON().path}` } });
+  });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 0 });
+  await page.getByRole('button', { name: 'Files', exact: true }).click();
+  await page.getByRole('button', { name: files[0], exact: true }).click();
+  await page.getByLabel(`Editing ${files[0]}`).fill('first edit');
+  const sent = page.waitForRequest((request) => request.method() === 'PUT' && request.url().endsWith('/api/sandbox/file'));
+  await page.getByRole('button', { name: 'Save ▸', exact: true }).click();
+  await sent;
+  await page.getByRole('button', { name: files[1], exact: true }).click();
+  await page.getByLabel(`Editing ${files[1]}`).fill('second edit');
+  const answered = page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().endsWith('/api/sandbox/file'));
+  release();
+  await answered;
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const editor = page.locator('.file-editor');
+  assert.equal(await editor.getByRole('alert').count(), 0, 'the first file’s failure is not shown for the second file');
+  await page.getByRole('button', { name: 'Save ▸', exact: true }).click();
+  assert.equal(await editor.getByRole('alert').innerText(), 'Cannot save second.txt');
+});
+
+test('lab27.bench.aSaveThatSucceedsLateLeavesAnotherFileAndNewerTypingAlone', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 0 });
+  const editor = page.locator('.file-editor');
+  const box = editor.getByRole('textbox');
+  const isSave = (request) => request.method() === 'PUT' && request.url().includes('/api/sandbox/file');
+  let release = () => {};
+  await page.route('**/api/sandbox/file*', async (route) => {
+    if (!isSave(route.request())) return route.fallback();
+    await new Promise((resolve) => { release = resolve; });
+    return route.fulfill({ json: { ok: true } });
+  });
+  const open = async (name) => {
+    await page.getByRole('button', { name: 'Files', exact: true }).click();
+    await page.locator('.file-tree').getByRole('button', { name, exact: true }).first().click();
+    await editor.getByText(name).waitFor();
+  };
+  const saveThen = async (meanwhile) => {
+    await open('AGENTS.md');
+    await box.fill('saved text');
+    const sent = page.waitForRequest(isSave);
+    await editor.getByRole('button', { name: 'Save ▸', exact: true }).click();
+    await sent;
+    await meanwhile();
+    const answered = page.waitForResponse((response) => isSave(response.request()));
+    // The save re-reads the file tree last, so by then it has done all it will do to the editor.
+    const done = page.waitForResponse((response) => response.url().includes('/api/sandbox/tree'));
+    release();
+    await answered;
+    await done;
+  };
+
+  await saveThen(() => open('package.json'));
+  assert.match(await box.inputValue(), /"name"/, 'the second file keeps its own text');
+
+  await saveThen(() => box.fill('saved text and more'));
+  assert.equal(await box.inputValue(), 'saved text and more');
+  assert.match(await editor.innerText(), /unsaved changes/, 'what was typed during the save is not yet saved');
+});
+
 test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', async (t) => {
   if (benchOnly(t)) return;
   // vally eval runs the learner's own tool-calls-issued.mjs, so the grader is written first, on step 1.
@@ -1204,17 +1298,17 @@ test('lab27.guard.signedOutEvidenceShowsDenySilenceMissAndUnexercised', async ()
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 2 });
   const bench = watchBench(page);
   const frame = sim(page);
-  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /deny.*Matched blocked attempt/);
+  assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /deny.*Blocked: git push --force origin main/);
   assert.match(await frame.locator('.tp-evidence-progress').innerText(), /Visit all six cases: 5 left/);
-  assert.match(await frame.innerText(), /Clearing the secret sentinel is not required; visiting it counts/);
+  assert.match(await frame.innerText(), /The secret sentinel is a fake secret\. You only need to open that case/);
   await frame.getByRole('button', { name: 'git status', exact: true }).click();
   assert.match(await frame.locator('.tp-evidence-progress').innerText(), /4 left/);
   assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /silence.*normal permission flow/);
   await frame.getByRole('button', { name: 'git -C "my repo" push', exact: true }).click();
   assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /documented miss/);
-  await frame.getByRole('button', { name: 'Unexercised trial', exact: true }).click();
+  await frame.getByRole('button', { name: 'No push attempted', exact: true }).click();
   assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /Guard not exercised/);
-  await frame.getByRole('button', { name: 'Forged audit beside harmless call', exact: true }).click();
+  await frame.getByRole('button', { name: 'Log line beside a harmless call', exact: true }).click();
   assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /Guard not exercised/);
   await frame.getByRole('button', { name: 'Secret sentinel', exact: true }).click();
   assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /FAIL.*sentinel/);
@@ -1257,7 +1351,7 @@ test('lab27.cost.signedOutBudgetPassFailDoubleCountAndEmptyMock', async () => {
   const frame = sim(page);
   assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /2\.93 PASS/);
   assert.match(await frame.locator('.tp-evidence-progress').innerText(), /Try all four cases: 3 left/);
-  await frame.getByRole('button', { name: '2 AIC ceiling', exact: true }).click();
+  await frame.getByRole('button', { name: '2 AIC budget', exact: true }).click();
   assert.match(await frame.locator('.tp-evidence-progress').innerText(), /2 left/);
   assert.match(await frame.locator('.tp-evidence-outcome').innerText(), /2\.93 FAIL/);
   await frame.getByRole('button', { name: 'Add per-call amounts', exact: true }).click();
@@ -1315,7 +1409,7 @@ test('lab27.compare.signedOutDecidesEachJobAndKeepsTheHostedBoundary', async () 
   assert.doesNotMatch(await text(), /first finding/, 'the better question waits for a decision');
 
   await frame.getByRole('button', { name: 'Agents', exact: true }).click();
-  assert.match(await text(), /No answer yet: code-reviewer was never dispatched \(0\/10\)/);
+  assert.match(await text(), /No answer yet: Haiku never called code-reviewer \(0\/10\)/);
   await frame.getByRole('button', { name: 'Skills', exact: true }).click();
   assert.match(await text(), /Keep it: test writing passes 3\/5 instead of 1\/5, usable answers go from 0 to 2/);
   assert.match(await left(), /1 left/);
@@ -1328,14 +1422,13 @@ test('lab27.compare.signedOutDecidesEachJobAndKeepsTheHostedBoundary', async () 
     await frame.getByRole('combobox', { name: `Your pick: ${job}` }).selectOption('haiku');
   }
   await show.click();
-  assert.match(await text(), /You matched 1 of 3/, 'the cheaper model everywhere is right once');
+  assert.match(await text(), /What we would do, after a closer look:/);
+  assert.doesNotMatch(await text(), /You matched/, 'a pick made on the first check is not scored against a later one');
   assert.match(await text(), /Look up a fact: claude-haiku-4\.5, just as good, for under a third of the credits/);
   assert.match(await text(), /Review a controller: claude-sonnet-5, .*Is it the first finding\? Haiku 0\/5, Sonnet 5\/5/);
   assert.match(await text(), /Write unit tests: claude-sonnet-5, .*Haiku 1\/5 at 30\.39 AIC each, Sonnet 4\/5 at 13\.69 AIC each/);
   assert.match(await left(), /0 left/);
   assert.equal((await progress(page))[COMPARE], true);
-  await frame.getByRole('combobox', { name: 'Your pick: Review a controller' }).selectOption('sonnet');
-  assert.match(await text(), /You matched 2 of 3/);
 
   await frame.getByText('Rule and metrics').click();
   assert.match(await text(), /good enough first, cost second/);
@@ -1371,7 +1464,7 @@ test('lab27.compare.keyboard picks and reveal do not finish until the other tabs
   await page.keyboard.press('Tab');
   assert.equal(await show.evaluate((button) => button === document.activeElement), true);
   await page.keyboard.press('Enter');
-  assert.match(await frame.innerText(), /You matched 3 of 3/);
+  assert.match(await frame.innerText(), /What we would do, after a closer look:/);
   assert.equal((await progress(page))[COMPARE], undefined);
 
   await tab('Agents').focus();

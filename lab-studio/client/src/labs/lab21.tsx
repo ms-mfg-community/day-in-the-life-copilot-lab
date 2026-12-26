@@ -58,7 +58,7 @@ export const lab21: Lab = {
           <Note>
             <strong>Privilege and admin boundary.</strong> Nothing on this step
             needs special rights: the walk, the QA rehearsal and the preflight
-            run in your browser, and the optional bench practice runs a
+            run in your browser, and the optional workspace practice runs a
             simulated dry-run (its output is tagged SIM). In production, the
             lockdown on the next step needs a GitHub Enterprise or organization
             admin, because managed settings live in the source org&apos;s{" "}
@@ -117,8 +117,8 @@ export const lab21: Lab = {
               </p>
               <p>
                 Keep three results apart: the simulated result here, the
-                pending live release check, and the optional bench&apos;s
-                one-file check. The evaluation &quot;is a release check, not
+                pending live release check, and the optional one-file
+                check in your workspace. The evaluation &quot;is a release check, not
                 runtime prevention.&quot;
               </p>
               <p>
@@ -166,7 +166,7 @@ export const lab21: Lab = {
                 </strong>{" "}
                 Keep one comparison in each simulation and leave the extra
                 cases for reference: Try Edit, the pass status, the walk&apos;s
-                Text version, the fixture files and the bench. Allow a minute
+                Text version, the fixture files and the workspace practice. Allow a minute
                 to press New run in the QA rehearsal, or to reselect the right
                 source in Try install, when a comparison goes out of order.
               </p>
@@ -241,18 +241,18 @@ export const lab21: Lab = {
               <p>
                 Now run the dry-run. The real <code>install.mjs</code> only
                 checks that every entrypoint in the bundle manifest exists. The
-                bench version does that and, as a Studio-only extra, also reads
+                workspace version does that and, as a Studio-only extra, also reads
                 your <code>enterprise/qa-reviewer.agent.md</code>, so it fails
                 if <code>qa-boundary/write_verdict</code> goes missing or{" "}
                 <code>edit</code> comes back into the tool list. Add{" "}
                 <code>edit</code> to the file, run it again, and watch it fail.
                 Insert the card again to put the file back. That one file is
-                the only thing the bench reads from your sandbox; every other
+                the only thing it reads from your workspace; every other
                 entrypoint it lists is fixed example data, and Verify checks the
                 same file.
               </p>
               <Cmd
-                label="Run the bundle installer dry-run in the bench terminal"
+                label="Run the bundle installer dry-run in the terminal"
                 lines={["node enterprise-harness-bundle/scripts/install.mjs"]}
               />
             </div>

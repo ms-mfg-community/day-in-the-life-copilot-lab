@@ -522,7 +522,7 @@ const TRACK5_INTERACTIVE: ReadonlyArray<{
       ".github-private",
       "OS admin or MDM",
     ],
-    cmdLabel: "Run the bundle installer dry-run in the bench terminal",
+    cmdLabel: "Run the bundle installer dry-run in the terminal",
     cmdLines: ["node enterprise-harness-bundle/scripts/install.mjs"],
     readsCards: true,
     output: [

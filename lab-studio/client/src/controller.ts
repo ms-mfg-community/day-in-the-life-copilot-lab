@@ -347,6 +347,9 @@ export async function saveOpenFile(): Promise<void> {
   const { selectedFile, fileContent, setFileContent } = useStudio.getState();
   if (!selectedFile) return;
   await api.writeFile(selectedFile, fileContent);
-  setFileContent(fileContent, false);
+  // By now the learner may have opened another file, or typed more.
+  const now = useStudio.getState();
+  if (now.selectedFile === selectedFile && now.fileContent === fileContent)
+    setFileContent(fileContent, false);
   await refreshTree();
 }

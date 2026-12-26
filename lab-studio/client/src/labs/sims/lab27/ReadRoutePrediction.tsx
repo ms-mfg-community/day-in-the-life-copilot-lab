@@ -6,7 +6,7 @@ export function ReadRoutePrediction({ positive, negative }: { positive: string; 
   const { announce, complete } = useSim();
   const [selected, setSelected] = useState<string | null>(null);
   const outcome = (name: string): string => name === negative
-    ? "The negative case fails: it forbids code-reviewer, but every request was sent to it."
+    ? "The negative case fails: it forbids code-reviewer, but every request was sent to it. With only the first case, you would never have noticed."
     : "Not the failing case: the positive case requires code-reviewer.";
   const choose = (name: string): void => {
     setSelected(name);
@@ -15,7 +15,6 @@ export function ReadRoutePrediction({ positive, negative }: { positive: string; 
   };
   return (
     <div className="tp-evidence">
-      <p>Read-route outcome; separate from the real bench loop.</p>
       <p>If the agent sends every request to the reviewer, which case fails?</p>
       <div className="tp-evidence-controls" role="group" aria-label="Read-route cases">
         {[positive, negative].map((name) => <button key={name} type="button" aria-pressed={selected === name} onClick={() => choose(name)}>{name}</button>)}

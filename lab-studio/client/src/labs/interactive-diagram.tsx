@@ -389,8 +389,7 @@ export function PipelineDiagram({
           })}
         </div>
         <p className="idg-legend">
-          Pick a cost band to see what each stage is in that tier. “same” means
-          the stage does not change with the tier.
+          AIC means AI credits. Pick a cost band to see what changes.
         </p>
 
         <div
@@ -444,8 +443,7 @@ export function PipelineDiagram({
             </>
           ) : (
             <p>
-              Select a stage, or press Next to walk the pipeline. You get what
-              the stage is, the artifact it works with and which tiers run it.
+              Select a stage, or press Next, to see what it does.
             </p>
           )}
         </Inspector>

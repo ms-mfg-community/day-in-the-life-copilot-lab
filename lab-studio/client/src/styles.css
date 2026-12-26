@@ -494,6 +494,15 @@ button.action:disabled {
   justify-content: space-between;
 }
 
+.manual p.write-problem,
+.write-problem {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #f08a73;
+  background: var(--bench-raise);
+}
+
 .verify-msg {
   font-size: 13.5px;
   margin-top: 8px;

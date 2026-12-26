@@ -33,6 +33,7 @@ describe("Lab 27 guard and cost parity", () => {
   it("prices the synthetic fixture and reproduces pass, fail, double count and unknown", () => {
     const text = readFileSync(resolve(fixture, "evals/fixtures/recorded-results.jsonl"), "utf8");
     expect(cost.analyzeResultsJsonl(text, { maxAic: 5 }).totalAic).toBe(2.93);
+    expect(text.split("\n").filter((line) => line.includes('"type":"trial-result"')), "the step says a run of three tries").toHaveLength(3);
     expect(costBudget(5)).toEqual({ total: 2.93, status: "PASS" });
     expect(costBudget(2)).toEqual({ total: 2.93, status: "FAIL" });
     expect(costBudget(5, true)).toEqual({ total: 5.86, status: "FAIL" });
@@ -77,7 +78,7 @@ describe("Lab 27 guard and cost parity", () => {
     expect(RECORDING[1]!.adoption).toMatch(/^No answer yet: .*0\/10/);
     expect(RECORDING[2]!.adoption).toMatch(/^Keep it: /);
     const { skillActivations, skillFilesOpened } = real.variants.find((row) => row.variant === "skill-with-dotnet-testing") as Record<"skillActivations" | "skillFilesOpened", Record<string, number>>;
-    expect(RECORDING[2]!.adoption).toContain(`The agent read it in ${skillActivations["dotnet-testing"]! + skillFilesOpened["dotnet-testing"]!} of 5 trials`);
+    expect(RECORDING[2]!.adoption).toContain(`Haiku opened it in ${skillActivations["dotnet-testing"]! + skillFilesOpened["dotnet-testing"]!} of 5 tries`);
     expect(RECORDING[2]!.adoption).toContain(`usable answers go from ${ran["skill-baseline"]!.usable} to ${ran["skill-with-dotnet-testing"]!.usable}`);
   });
 });

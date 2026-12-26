@@ -120,7 +120,7 @@ describe('SimFrame', () => {
 
     await page.getByRole('button', { name: 'Finish twice' }).click();
     expect(await verify.count(), 'the simulation completed the step, but this card has not run').toBe(1);
-    expect(await page.getByText('Optional — check your work on the signed-in bench').count()).toBe(1);
+    expect(await page.getByText('Optional: check your work in the workspace').count()).toBe(1);
     await verify.click();
     await page.locator('.verify-msg.pass').waitFor();
 
@@ -243,7 +243,7 @@ describe('SimFrame', () => {
 });
 
 describe('Drawer and BenchDrawer', () => {
-  const SUMMARY = 'Optional · practice on the signed-in bench (Insert, Run it, Verify)';
+  const SUMMARY = 'Optional: practice in your workspace';
 
   it('keeps the bench cards in a drawer that is closed by default and opens to the real FileCard and Cmd', async () => {
     await open('bench');

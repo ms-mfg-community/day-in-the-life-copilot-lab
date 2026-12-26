@@ -59,7 +59,7 @@ export const lab24: Lab = {
           <Note>
             <strong>Privilege and admin boundary.</strong> The validator, the
             router and the approvals counter are plain Node scripts. They need
-            no admin rights and no model, and in the bench their output is
+            no admin rights and no model, and in the workspace their output is
             simulated and tagged SIM. Going live is different. Switching the
             funnel from staged to real writes needs an organization Projects
             admin token plus repository write access, and{" "}
@@ -110,7 +110,7 @@ export const lab24: Lab = {
             <ul>
               <li>
                 <strong>What you need.</strong> The core runs in your browser
-                alone, and the signed-in bench is optional. The lab assumes you know
+                alone, and the workspace practice is optional. The lab assumes you know
                 what a push and a pull request are, and Lab 23&apos;s stages and
                 gates.
               </li>
@@ -211,7 +211,7 @@ export const lab24: Lab = {
           <BenchDrawer>
             <p>
               The commands themselves need no GitHub authentication: they run
-              in the bench&apos;s simulated workspace shell, and no Copilot
+              in a simulated workspace shell, and no Copilot
               session starts. Insert the card first.
             </p>
             <FileCard

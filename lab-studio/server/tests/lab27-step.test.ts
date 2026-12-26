@@ -107,7 +107,7 @@ describe("lab27/graders is a simulation that completes the step", () => {
 
     expect(first).toMatchObject({ kind: "sim", verifyId: GRADERS, simCompletes: true });
     expect(first.quiz).toBeFalsy();
-    expect(first.title).toBe("Replay a dispatch; break and fix the grader");
+    expect(first.title).toBe("Did the agent call the reviewer?");
   });
 
   it("body.hasExactlyOneSimFrameBoundToTheStepsOwnKey", () => {
@@ -115,7 +115,7 @@ describe("lab27/graders is a simulation that completes the step", () => {
 
     expect(frames).toHaveLength(1);
     expect(frames[0]?.props.completesStep).toBe(GRADERS);
-    expect(frames[0]?.props.title).toBe("Replay one recorded trial");
+    expect(frames[0]?.props.title).toBe("Replay one try");
   });
 
   it("body.leadsWithTheSimulationThenTheDiagramThenTheReferenceThenTheBench", () => {
@@ -245,13 +245,12 @@ describe("lab27/graders is a simulation that completes the step", () => {
 
   it("body.visibleWords.whatTheStepWritesStaysWellUnderTheBudgetOnceThePinnedDiagramIsLeftOut", () => {
     // The manual adds 52 words of its own around every step (the eyebrow, the title, the two completion cards and Back and Next).
-    // The pipeline diagram adds 139 more and has to stay on screen (see above), and the frame's own head and foot and the bench
-    // drawer's summary are the kit's 38: 229 words that this step cannot shorten, so about 20 of the spec's "about 250" are left
-    // for the replay and the reference drawers' titles, which need about 90. The whole page cannot reach 250. What this step
-    // writes is held to 140 here (it is 128 with the frame's head, foot and bench summary) and, state by state, to the browser test.
+    // The pipeline diagram adds about 110 more and has to stay on screen (see above), and the frame's own head and foot and the bench
+    // drawer's summary are the kit's 38. The whole page cannot reach 250. What this step writes is held to 160 here, which leaves
+    // room to say what a newcomer is looking at, and, state by state, to the browser test.
     const markup = html(step(GRADERS).body);
 
-    expect(visibleWords(markup) - wordsIn(diagramOf(markup))).toBeLessThanOrEqual(140);
+    expect(visibleWords(markup) - wordsIn(diagramOf(markup))).toBeLessThanOrEqual(160);
     expect(wordsIn(diagramOf(markup)), "the diagram is the one the pinned tests drive").toBeGreaterThan(100);
   });
 });
@@ -285,7 +284,7 @@ describe("the replay player's markup, state by state", () => {
     const inputs = [...markup.matchAll(/<input type="radio"[^>]*\/><span>([^<]*)<\/span>/g)];
     const recorded = /<input type="radio"[^>]*value="recorded"[^>]*\/>/.exec(markup)?.[0] ?? "";
 
-    expect(inputs.map((match) => match[1])).toEqual(["Recorded trial", "Studio case: skill activation", "Studio case: profile read"]);
+    expect(inputs.map((match) => match[1])).toEqual(["Sample try", "Studio case: skill activation", "Studio case: profile read"]);
     expect(markup.match(/checked=""/g)).toHaveLength(1);
     expect(recorded).toContain('checked=""');
   });
@@ -316,7 +315,16 @@ describe("the replay player's markup, state by state", () => {
     expect(markup).toMatch(/aria-pressed="false"[^>]*>Cut before result</);
     expect(markup).toMatch(/aria-pressed="false"[^>]*>Require completion</);
     expect(markup).toMatch(/<button[^>]*>Reset rule<\/button>/);
-    expect(markup).toContain("Finish: Cut (PASS), Require (FAIL), Reset.");
+  });
+
+  it("start.saysWhatIsOnScreenAndWhatTheCheckAsksBeforeItNamesTheButtons", () => {
+    const text = textOf(render(machine.initialReplay));
+    const at = (needle: string): number => text.indexOf(needle);
+
+    expect(at("A made-up try, one line per event.")).toBeGreaterThanOrEqual(0);
+    expect(at("The main rule: the agent has to call the code reviewer.")).toBeGreaterThan(at("A made-up try"));
+    expect(at("Select Cut before result, then Require completion, then Reset rule.")).toBeGreaterThan(at("The main rule"));
+    expect(text, "the check also has rules for what the agent must not do").not.toMatch(/passes if/);
   });
 
   it("start.makesTheEventListOneTabStopWithAnAccessibleNameThatTellsTheKeys", () => {
@@ -397,28 +405,27 @@ describe("the replay player's markup, state by state", () => {
 
 describe("lab27/eval-spec leads with a short explanation and an excerpt, and keeps the bench in its one drawer", () => {
   const cardOf = (path: string): string => String(elements(step(EVAL_SPEC).body).find((element) => element.props.path === path)?.props.content);
-  const snippet = (): ReactElement<Props> | undefined => elements(step(EVAL_SPEC).body).find((element) => element.props.title === "Excerpt: threshold, rule and stimuli");
+  const snippet = (): ReactElement<Props> | undefined => elements(step(EVAL_SPEC).body).find((element) => element.props.title === "Excerpt: the threshold and the two cases");
   const benchOf = (markup: string): string => /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(markup)?.[1] ?? "";
 
   it("step.keepsItsVerifyIdAndCompletesTheReadRouteInTheBrowser", () => {
     expect(step(EVAL_SPEC)).toMatchObject({ kind: "mixed", verifyId: EVAL_SPEC, simCompletes: true });
   });
 
-  it("body.bindsThePredictionToItsOwnStepAndLabelsItApartFromTheBench", () => {
+  it("body.bindsThePredictionToItsOwnStep", () => {
     const frame = elements(step(EVAL_SPEC).body).find((element) => element.props.completesStep === EVAL_SPEC);
-    expect(frame?.props.title).toBe("Read-route prediction");
-    expect(textOf(html(step(EVAL_SPEC).body))).toContain("Read-route outcome; separate from the real bench loop.");
+    expect(frame?.props.title).toBe("Which case fails?");
   });
 
   it("body.leadsWithSignedOutGuidanceAndTheTwoHalvesBeforeTheExcerptAndConfig", () => {
     const markup = html(step(EVAL_SPEC).body);
     const at = (needle: string): number => markup.indexOf(needle);
 
-    expect(at("Compare the two test cases and predict")).toBeGreaterThanOrEqual(0);
-    expect(at("Signed out: predict the outcome below")).toBeGreaterThan(at("Compare the two test cases and predict"));
-    expect(textOf(markup)).toContain("Verify needs real command history and output");
-    expect(at("Excerpt: threshold, rule and stimuli")).toBeGreaterThan(at("Signed out: predict the outcome below"));
-    expect(at("<summary>Why this matters</summary>")).toBeGreaterThan(at("Excerpt: threshold, rule and stimuli"));
+    expect(at("An eval file lists its test cases and what each one checks")).toBeGreaterThanOrEqual(0);
+    expect(at("Predict the outcome below to complete this step")).toBeGreaterThan(at("An eval file lists its test cases"));
+    expect(textOf(markup)).toContain("Verify checks what you ran");
+    expect(at("Excerpt: the threshold and the two cases")).toBeGreaterThan(at("Predict the outcome below to complete this step"));
+    expect(at("<summary>Why this matters</summary>")).toBeGreaterThan(at("Excerpt: the threshold and the two cases"));
     expect(at("sets paths, parameters and suite filters")).toBeGreaterThan(at("<summary>Why this matters</summary>"));
     expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("sets paths, parameters and suite filters"));
   });
@@ -528,23 +535,19 @@ describe("lab27/agentevals-otel follows the fixture and asks a question the lear
     expect(bridge().simCompletes).toBeFalsy();
   });
 
-  it("body.recapsTheRootSpanRuleAndLabelsTheSnippetAsAnIllustrativeDesignExampleBeforeTheQuiz", () => {
+  it("body.explainsSpansAndSaysItIsAnExampleBeforeTheQuizWithoutGivingTheAnswerAway", () => {
     const markup = html(bridge().body);
-    const preamble = textOf(markup.slice(0, markup.indexOf('<div class="snippet">')));
+    const preamble = textOf(markup.slice(0, markup.indexOf('<div class="quiz">')));
 
-    expect(preamble).toContain("invoke_agent span already totals its child calls");
-    expect(preamble).toContain("double-counts spend");
-    expect(preamble).toContain("illustrative design example");
-    expect(preamble).toContain("adds no cost");
-    expect(preamble).toContain("Illustrative: a real AgentEvals run needs an adapter this repository does not ship");
+    expect(preamble).toContain("one root span for the whole try, and one inside it for each model call");
+    expect(preamble).toContain("This is a worked example. Nothing runs here.");
+    expect(preamble, "the quiz asks what the root span means for the total").not.toMatch(/already (?:totals|includes|adds)|double|once|no cost/);
+    expect(textOf(markup)).toContain("a real AgentEvals run needs an adapter this repository does not ship");
     expect(snippet()).toContain("Illustrative log event (not emitted here)");
   });
 
-  it("body.keepsAShortVisibleExampleAndMovesTheLongListingToAReferenceDrawer", () => {
+  it("body.keepsTheListingInAReferenceDrawerAfterTheQuiz", () => {
     const markup = html(bridge().body);
-    const short = elements(bridge().body).find((element) => element.props.title === "Short example: OTel result");
-    expect(String(short?.props.children).split("\n")).toHaveLength(3);
-    expect(markup.indexOf("Short example: OTel result")).toBeLessThan(markup.indexOf('<div class="quiz">'));
     expect(markup).toContain("<summary>Reference: full YAML and OTel listing</summary>");
     expect(markup.indexOf("Reference: full YAML and OTel listing")).toBeGreaterThan(markup.indexOf('<div class="quiz">'));
   });
@@ -578,21 +581,21 @@ describe("lab27/agentevals-otel follows the fixture and asks a question the lear
 
     expect(question).toContain("0.48 AIC and 0.79 AIC");
     expect(question).toContain("1.27 AIC");
-    expect(question).toMatch(/What does the trial cost\?$/);
+    expect(question).toMatch(/What did this try cost\?$/);
   });
 
-  it("quiz.theRightAnswerIsNotTheSecondOptionAndSaysTheRootIsSummedOnceAndAddsNoCost", () => {
+  it("quiz.theRightAnswerIsTheRootsTotal", () => {
     const options = quiz()?.props.options as string[];
 
     expect(quiz()?.props.correct).toBe(0);
-    expect(options[0]).toMatch(/^1\.27 AIC: .*sum it once.* adds no cost$/);
+    expect(options[0]).toMatch(/^1\.27 AIC\. The root span already includes both calls/);
   });
 
   it("quiz.theWrongAnswersArePlausibleSoTheyAreDoubleCountedAndReplacedCost", () => {
     const options = quiz()?.props.options as string[];
 
-    expect(options[1]).toMatch(/^2\.54 AIC: /);
-    expect(options[2]).toMatch(/^0 AIC: .*replaces the cost attribute/);
+    expect(options[1]).toMatch(/^2\.54 AIC\. /);
+    expect(options[2]).toMatch(/^0 AIC\. .*replaces the cost/);
   });
 
   it("quiz.optionLengthsAreBalancedSoLengthIsNoClue", () => {
@@ -604,6 +607,10 @@ describe("lab27/agentevals-otel follows the fixture and asks a question the lear
 
   it("quiz.explainsThatAnEvaluationEventIsAResultNotACostRecord", () => {
     expect(String(quiz()?.props.explain)).toContain("it is a result, not a cost record");
+  });
+
+  it("body.promisesNoModelCallsOnlyForAProgramGrader", () => {
+    expect(textOf(html(bridge().body))).toContain("a mock with a program grader. That uses no model calls.");
   });
 
   it("source.enrollsTheLabInTheQuizAuthoringLint", () => {
@@ -646,9 +653,20 @@ describe("Lab 27 bench copy matches what Verify proves", () => {
 
   it("evidence shows the remaining finish criteria and the optional sentinel", () => {
     expect(textOf(html(step("lab27/guard").body))).toContain("Visit all six cases: 5 left");
-    expect(textOf(html(step("lab27/guard").body))).toContain("Clearing the secret sentinel is not required; visiting it counts");
-    expect(textOf(html(step("lab27/cost").body))).toContain("Try all four cases: 3 left");
+    expect(textOf(html(step("lab27/guard").body))).toContain("The secret sentinel is a fake secret. You only need to open that case.");
+    expect(textOf(html(step("lab27/cost").body))).toContain("This made-up run of three tries used 2.93 AIC. Try all four cases: 3 left");
     expect(textOf(html(step("lab27/compare").body))).toContain("choose a model for each job and visit all tabs: 3 left");
+  });
+});
+
+describe("steps 3 to 5 say what they are about before the simulation asks for a click", () => {
+  it.each([
+    ["lab27/guard", "A push guard is a hook that blocks git push before it runs"],
+    ["lab27/cost", "Copilot usage is counted in AI credits (AIC)."],
+    ["lab27/compare", "Two models did the same three jobs, five times each."],
+  ])("%s", (key, opening) => {
+    const markup = html(step(key).body);
+    expect(textOf(markup.slice(0, markup.indexOf("sim-frame")))).toContain(opening);
   });
 });
 

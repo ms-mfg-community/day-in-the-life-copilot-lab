@@ -56,16 +56,17 @@ export function CaseChoice({ state, act }: { state: ReplayState; act: Act }): JS
   );
 }
 
-/** Compact opening block: the pass → fail → restore lead and the fixture caveat. */
+/** Compact opening block: what is on screen, what the check asks, then the three buttons that finish the step. */
 export function TrialNote({ state }: { state: ReplayState }): JSX.Element {
   return (
     <div className="tp-lead-block">
       <p className="tp-lead">
-        <span className="tp-cue" data-tp="cue">
-          Finish: Cut (PASS), Require (FAIL), Reset.
-        </span>
+        <span className="tp-note">{caseById(state.caseId).note}</span> The main rule: the agent has to call the code reviewer. The
+        review doesn&apos;t have to finish.
       </p>
-      <p className="tp-note">{caseById(state.caseId).note}</p>
+      <p className="tp-cue" data-tp="cue">
+        Select Cut before result, then Require completion, then Reset rule.
+      </p>
     </div>
   );
 }
