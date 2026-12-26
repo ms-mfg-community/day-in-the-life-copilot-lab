@@ -42,9 +42,11 @@ export function FilesPanel(): JSX.Element {
   useEffect(() => setProblem(""), [selectedFile]);
   const save = (): void => {
     setProblem("");
-    saveOpenFile().catch((error: unknown) =>
-      setProblem(error instanceof Error ? error.message : String(error)),
-    );
+    saveOpenFile().catch((error: unknown) => {
+      if (useStudio.getState().selectedFile === selectedFile) {
+        setProblem(error instanceof Error ? error.message : String(error));
+      }
+    });
   };
 
   return (

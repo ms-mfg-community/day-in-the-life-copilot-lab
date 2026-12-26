@@ -1169,6 +1169,39 @@ test('lab27.bench.anInsertOrASaveThatIsRefusedSaysWhyBesideTheButton', async () 
   assert.deepEqual(unhandled, []);
 });
 
+test('lab27.bench.aDelayedSaveFailureDoesNotAppearForAnotherFile', async () => {
+  const files = ['first.txt', 'second.txt'];
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await context.route('**/api/sandbox/tree', (route) =>
+    route.fulfill({ json: { tree: files.map((name) => ({ name, path: name, kind: 'file' })) } }));
+  await context.route('**/api/sandbox/file*', async (route) => {
+    if (route.request().method() !== 'PUT') {
+      await route.fulfill({ json: { content: '' } });
+      return;
+    }
+    if (route.request().postDataJSON().path === files[0]) await held;
+    await route.fulfill({ status: 409, json: { error: `Cannot save ${route.request().postDataJSON().path}` } });
+  });
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 0 });
+  await page.getByRole('button', { name: 'Files', exact: true }).click();
+  await page.getByRole('button', { name: files[0], exact: true }).click();
+  await page.getByLabel(`Editing ${files[0]}`).fill('first edit');
+  const sent = page.waitForRequest((request) => request.method() === 'PUT' && request.url().endsWith('/api/sandbox/file'));
+  await page.getByRole('button', { name: 'Save ▸', exact: true }).click();
+  await sent;
+  await page.getByRole('button', { name: files[1], exact: true }).click();
+  await page.getByLabel(`Editing ${files[1]}`).fill('second edit');
+  const answered = page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().endsWith('/api/sandbox/file'));
+  release();
+  await answered;
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const editor = page.locator('.file-editor');
+  assert.equal(await editor.getByRole('alert').count(), 0, 'the first file’s failure is not shown for the second file');
+  await page.getByRole('button', { name: 'Save ▸', exact: true }).click();
+  assert.equal(await editor.getByRole('alert').innerText(), 'Cannot save second.txt');
+});
+
 test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', async (t) => {
   if (benchOnly(t)) return;
   // vally eval runs the learner's own tool-calls-issued.mjs, so the grader is written first, on step 1.
