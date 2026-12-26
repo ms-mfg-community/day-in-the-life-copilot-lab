@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Drawer, useSim } from "../../kit";
-import { ADOPTION_RULE, MODEL_JOBS, RECORDING, REPEATS, signed, type Model } from "./recording";
+import { ADOPTION_RULE, MODEL_JOBS, RECORDING, REPEATS, signed, type Model, type RecordedComparison } from "./recording";
 import "./evidence.css";
 
 const NAMES: Record<Model, string> = { haiku: "claude-haiku-4.5", sonnet: "claude-sonnet-5" };
@@ -9,6 +9,33 @@ const TABS = [
   { label: "Agents", question: "Does the code-reviewer agent improve the cheaper model's reviews?" },
   { label: "Skills", question: "Does the dotnet-testing skill improve the unit tests the cheaper model writes?" },
 ];
+
+function JobPicks({ picks, onPick }: { picks: Record<string, Model>; onPick: (stimulus: string, model: Model) => void }): JSX.Element {
+  return (
+    <table><thead><tr><th>Job</th><th>{NAMES.haiku}</th><th>{NAMES.sonnet}</th><th>Your pick</th></tr></thead>
+      <tbody>{MODEL_JOBS.map((job) => <tr key={job.stimulus}>
+        <td>{job.label}</td>
+        {(["haiku", "sonnet"] as const).map((model) => <td key={model}>{job[model].passed}/{REPEATS}, {job[model].aic.toFixed(2)} AIC</td>)}
+        <td><select aria-label={`Your pick: ${job.label}`} value={picks[job.stimulus] ?? ""} onChange={(event) => onPick(job.stimulus, event.target.value as Model)}>
+          <option value="" disabled>Choose</option><option value="haiku">Haiku</option><option value="sonnet">Sonnet</option>
+        </select></td>
+      </tr>)}</tbody>
+    </table>
+  );
+}
+
+function RuleAndMetrics({ comparison: { variants, deltas } }: { comparison: RecordedComparison }): JSX.Element {
+  return (
+    <Drawer title="Rule and metrics">
+      <p>Decision rule: {ADOPTION_RULE}.</p>
+      <table><thead><tr><th>Variant</th><th>Pass rate</th><th>pass@K</th><th>pass^K</th><th>AIC/trial</th><th>AIC/pass</th></tr></thead>
+        <tbody>{variants.map((v) => <tr key={v.variant}><td>{v.variant}</td><td>{(v.passRate * 100).toFixed(0)}%</td><td>{v.passAtK.toFixed(2)}</td><td>{v.passPowK.toFixed(2)}</td><td>{v.meanRootOnlyAicPerTrial.toFixed(2)}</td><td>{v.aicPerPassingTrial.toFixed(2)}</td></tr>)}</tbody>
+      </table>
+      <p>pass@K counts a case when any of its K tries passed; pass^K when all did. Delta: pass rate {signed(deltas.passRate)}, pass^K {signed(deltas.passPowK)}, AIC/trial {signed(deltas.meanRootOnlyAicPerTrial)}, AIC/pass {signed(deltas.aicPerPassingTrial)}.</p>
+      <ul>{variants.map((v) => <li key={v.variant}>{v.variant}: wall {v.meanWallTimeMs.toFixed(1)} ms; turns {v.meanTurns.toFixed(2)}.</li>)}</ul>
+    </Drawer>
+  );
+}
 
 export function CompareRecording(): JSX.Element {
   const { announce, complete } = useSim();
@@ -39,29 +66,14 @@ export function CompareRecording(): JSX.Element {
       </div>
       <p><strong>{TABS[selected]?.question}</strong> {REPEATS} saved tries each; nothing runs.</p>
       {selected === 0 ? <>
-        <table><thead><tr><th>Job</th><th>{NAMES.haiku}</th><th>{NAMES.sonnet}</th><th>Your pick</th></tr></thead>
-          <tbody>{MODEL_JOBS.map((job) => <tr key={job.stimulus}>
-            <td>{job.label}</td>
-            {(["haiku", "sonnet"] as const).map((model) => <td key={model}>{job[model].passed}/{REPEATS}, {job[model].aic.toFixed(2)} AIC</td>)}
-            <td><select aria-label={`Your pick: ${job.label}`} value={picks[job.stimulus] ?? ""} onChange={(event) => setPicks({ ...picks, [job.stimulus]: event.target.value as Model })}>
-              <option value="" disabled>Choose</option><option value="haiku">Haiku</option><option value="sonnet">Sonnet</option>
-            </select></td>
-          </tr>)}</tbody>
-        </table>
+        <JobPicks picks={picks} onPick={(stimulus, model) => setPicks({ ...picks, [stimulus]: model })} />
         <button type="button" disabled={Object.keys(picks).length < MODEL_JOBS.length} onClick={reveal}>Show what we would do</button>
         {revealed ? <div className="tp-evidence-outcome">
           <p>You matched {matches} of {MODEL_JOBS.length}.</p>
           <ul>{MODEL_JOBS.map((job) => <li key={job.stimulus}><strong>{job.label}: {NAMES[job.decision]}</strong>, {job.because}</li>)}</ul>
         </div> : null}
       </> : <p className="tp-evidence-outcome">{current.adoption}</p>}
-      <Drawer title="Rule and metrics">
-        <p>Decision rule: {ADOPTION_RULE}.</p>
-        <table><thead><tr><th>Variant</th><th>Pass rate</th><th>pass@K</th><th>pass^K</th><th>AIC/trial</th><th>AIC/pass</th></tr></thead>
-          <tbody>{current.variants.map((v) => <tr key={v.variant}><td>{v.variant}</td><td>{(v.passRate * 100).toFixed(0)}%</td><td>{v.passAtK.toFixed(2)}</td><td>{v.passPowK.toFixed(2)}</td><td>{v.meanRootOnlyAicPerTrial.toFixed(2)}</td><td>{v.aicPerPassingTrial.toFixed(2)}</td></tr>)}</tbody>
-        </table>
-        <p>pass@K counts a case when any of its K tries passed; pass^K when all did. Delta: pass rate {signed(current.deltas.passRate)}, pass^K {signed(current.deltas.passPowK)}, AIC/trial {signed(current.deltas.meanRootOnlyAicPerTrial)}, AIC/pass {signed(current.deltas.aicPerPassingTrial)}.</p>
-        <ul>{current.variants.map((v) => <li key={v.variant}>{v.variant}: wall {v.meanWallTimeMs.toFixed(1)} ms; turns {v.meanTurns.toFixed(2)}.</li>)}</ul>
-      </Drawer>
+      <RuleAndMetrics comparison={current} />
     </div>
   );
 }

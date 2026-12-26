@@ -830,12 +830,14 @@ of the method and name a current model in any live run of your own. The separate
 reference below is for your own catalog
 check and live judge commands, not part of this route.
 
-**What this recording tests, and why.** Many of us use one strong model for everything. The recording
-asks three questions about that habit:
+**What this recording tests, and why.** Many of us use one strong model for everything. You'd expect it
+to beat a cheaper one on most jobs, so "which model is better?" won't tell you much. Ask where the cheaper
+one is good enough, and whether an agent or a skill can close the gap where it isn't. That gives three
+questions:
 
 | Comparison | Question | The one thing that changed |
 |---|---|---|
-| **T4 models** | Which everyday jobs can a cheaper model do just as well? | the model |
+| **T4 models** | Which of three everyday jobs can a cheaper model do just as well? | the model |
 | **T5 agent** | Does the repository's `code-reviewer` agent improve the cheaper model's reviews? | the agent profile |
 | **T6 skill** | Does the `dotnet-testing` skill improve the unit tests that the cheaper model writes? | the skill |
 
@@ -948,7 +950,8 @@ t4-models | write-details-xunit-tests | model-haiku 2/5 at 6.08 AIC | model-sonn
 ```
 
 *Look something up: switch to the cheaper model.* The answer is just as good for under a third of the
-credits, and a wrong one is cheap to spot and to fix.
+credits, and a wrong one is cheap to spot and to fix. Try the cheaper model first on other jobs like this:
+small, clear and quick to check.
 
 *Review code: a tie, until you read the reviews.* Both models name the planted hole every time, so by
 this check the cheaper one wins. But you don't only need the hole to be in the list. You need to see it.
@@ -968,8 +971,8 @@ cp evals/comparisons/t4-models/eval.yaml evals/comparisons/t4-models/eval.second
 Copy-Item evals/comparisons/t4-models/eval.yaml evals/comparisons/t4-models/eval.second-look.yaml
 ```
 
-💠 **In your local editor**, open `eval.second-look.yaml`. In the grader `check-review-names-seeded-defect`,
-change the end of `OUTCOME_CONFIG` from `"window":250}` to `"window":250,"first":true}`, and save.
+💠 **In your local editor** (VS Code is an example), open `eval.second-look.yaml`. In the grader
+`check-review-names-seeded-defect`, change the end of `OUTCOME_CONFIG` from `"window":250}` to `"window":250,"first":true}`, and save.
 
 Now grade the saved reviews again. No agent runs, so it costs nothing:
 
