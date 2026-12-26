@@ -744,6 +744,26 @@ function checkReviewOrder() {
     .map((line) => JSON.parse(line)).filter((row) => row.stimulus === "review-seeded-defect").map((row) => place(row.trajectory));
   assert.deepEqual(places("model-sonnet"), [1, 1, 1, 1, 1], "every Sonnet review leads with the seeded defect");
   assert.deepEqual(places("model-haiku"), [2, 2, 3, 2, 4], "no Haiku review does");
+  checkReviewLayouts(place, hole);
+}
+
+/** The usual ways to lay out a review, with the hole at each number. Nothing but the number may decide its place. */
+function checkReviewLayouts(place, hole) {
+  const numbers = [
+    (n, title) => n + ". **" + title + "**", (n, title) => "**" + n + ") " + title + "**", (n, title) => "> " + n + ". " + title,
+    (n, title) => "### " + n + ". " + title, (n, title) => "### Finding " + n + ": " + title,
+  ];
+  const details = [
+    (text) => "\n   " + text, (text) => "\n- Line 232\n- " + text, (text) => "\n   1. Open the file\n   2. " + text,
+    (text) => "\n\n   ### Evidence\n   " + text, (text) => "\n\n```csharp\n18: a\n1. b\n### 2. c\n```\n" + text,
+  ];
+  const openings = ["", "## Review\n\n### Critical\n\n", "Overview: " + hole + "\n\n", "```text\n18: a\n```\n\n"];
+  for (const number of numbers) for (const detail of details) for (const opening of openings) for (const expected of [1, 2, 3]) {
+    const findings = [["Speed", "`StudentExists` loads every student."], ["Paging", "`Index` accepts a negative page."]];
+    findings.splice(expected - 1, 0, ["Access", hole]);
+    const text = opening + findings.map(([title, body], i) => number(i + 1, title) + detail(body)).join("\n\n");
+    assert.equal(place({ output: text }), expected, text);
+  }
 }
 
 function checkLiveOutcomes() {
