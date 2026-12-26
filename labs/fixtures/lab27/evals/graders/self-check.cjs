@@ -723,6 +723,11 @@ function checkReviewOrder() {
     // A summary or an opening line above the list doesn't change the order of the list.
     ["| # | Finding |\n|---|---|\n| 1 | Line 18 |\n| 2 | " + hole + " |\n\n1. Line 18\n2. " + hole, 2],
     ["This review covers speed and access. " + hole + "\n\n1. `StudentExists` is slow.\n2. " + hole, 2],
+    // A step or a heading below a finding belongs to it. A new heading after the list doesn't.
+    ["1. **Access**\n   1. Evidence: " + hole + "\n2. **Speed**", 1],
+    ["### 1. Access\n#### Evidence\n" + hole + "\n### 2. Speed", 1],
+    ["## 1. Security\n1. " + hole + "\n2. Cookies\n## 2. Speed\n1. `StudentExists` is slow.", 1],
+    ["## Findings\n1. `StudentExists` is slow.\n\n## Also\n- " + hole, 2],
     // Without numbers, only titles may come first. Anything else fails, because the order is a guess.
     ["## Review\n\nWhat I found:\n\n### Critical\n- " + hole + "\n- `StudentExists` is slow.", 1],
     ["- `StudentExists` is slow.\n- " + hole, NaN],

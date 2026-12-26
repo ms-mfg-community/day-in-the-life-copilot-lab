@@ -143,18 +143,33 @@ function checkReview(parts, cfg) {
 }
 
 // "1. ", "**2)**", "### Finding 3:" or a "| 4 |" table row, but not "1.19 credits".
-const NUMBERED_FINDING = /\n(?=(?:[^\w\n]|_)*(?:(?:issue|finding|problem|bug)[ \t]+)?#?\d{1,2}[ \t]*(?:[.:)\]|*\u2013\u2014-](?!\d)|\n|$))/i;
+const NUMBERED = /^(?:\W|_)*(?:(?:issue|finding|problem|bug)\s+)?#?\d{1,2}\s*(?:[.:)\]|*\u2013\u2014-](?!\d)|$)/i;
 const TITLE = /^\s*#|^\s*\*\*[^*]+\*\*:?\s*$|:\s*$/;
 
+/** How far in a line sits. Any Markdown heading sits further out than any list item. */
+function depthOf(line) {
+  const heading = /^\s*(#+)/.exec(line);
+  return heading ? heading[1].length - 100 : line.search(/\S/);
+}
+
 /**
- * Which finding matches, counting from 1. The numbers decide the order, so a match above the list (an opening line, a
- * summary) counts only when nothing in the list matches. Null: there are no numbers, and more than titles comes first.
+ * Which finding matches, counting from 1. The outermost numbers decide the order: a step below a finding belongs to it, a
+ * new heading ends it, and text above the list (an opening line, a summary) counts only when nothing after it matches.
+ * Null: nothing is numbered, and more than titles comes before the match.
  */
 function placeInList(text, matches) {
-  const [above, ...findings] = ("\n" + text).split(NUMBERED_FINDING);
-  if (findings.length) return Math.max(0, findings.findIndex(matches)) + 1;
-  const lines = above.split("\n").filter(function (line) { return /\w/.test(line); });
-  return lines.slice(0, lines.findIndex(matches)).every(function (line) { return TITLE.test(line); }) ? 1 : null;
+  const lines = text.split("\n").filter(function (line) { return /\w/.test(line); });
+  const numbered = lines.filter(function (line) { return NUMBERED.test(line); });
+  if (numbered.length === 0) return lines.slice(0, lines.findIndex(matches)).every(function (line) { return TITLE.test(line); }) ? 1 : null;
+  const outermost = Math.min(...numbered.map(depthOf));
+  let count = 0;
+  let place = 0;
+  for (const line of lines) {
+    if (depthOf(line) === outermost && NUMBERED.test(line)) place = count += 1;
+    else if (count && depthOf(line) < 0 && depthOf(line) <= outermost) place = count + 1;
+    if (place && matches(line)) return place;
+  }
+  return 1;
 }
 
 /**
