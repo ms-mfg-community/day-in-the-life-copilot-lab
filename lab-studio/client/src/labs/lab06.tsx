@@ -770,7 +770,7 @@ export const lab06: Lab = {
             hooks file still points at it, Copilot denies every matching{" "}
             <code>edit</code>, <code>create</code>, <code>write</code> and{" "}
             <code>apply_patch</code> call. That is also why you pipe-test a hook
-            before you register it. The bench pipes events into <code>.sh</code>{" "}
+            before you register it. The terminal here pipes events into <code>.sh</code>{" "}
             scripts (you'll do that next); to try the Node or Python versions,
             run{" "}
             <code>
@@ -843,7 +843,7 @@ export const lab06: Lab = {
           <p>
             Hooks load from <code>.github/hooks/</code> at session start.
             Restart, then make Copilot edit a TypeScript file — and watch the
-            amber <strong>⛓ hook</strong> chips appear in the bench as the
+            amber <strong>⛓ hook</strong> chips appear in the terminal as the
             lifecycle runs:
           </p>
           <Cmd
@@ -895,7 +895,7 @@ export const lab06: Lab = {
             <strong>🔍 Debug It</strong> note that points here.)
           </p>
           <Note tone="sim">
-            The bench can't open VS Code panels or your real{" "}
+            Lab Studio can't open VS Code panels or your real{" "}
             <code>~/.copilot</code> folder, so this step is reading plus a
             check: run these on your own machine. Lab Studio's closest
             equivalents are the amber <strong>⛓ hook</strong> chips and the{" "}

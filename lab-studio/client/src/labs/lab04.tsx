@@ -140,7 +140,7 @@ export const lab04: Lab = {
           />
           <p>
             Now ask a testing question <em>without naming the skill</em> — and
-            watch the bench for the purple <strong>skill activated</strong>{" "}
+            watch the terminal for the purple <strong>skill activated</strong>{" "}
             chip:
           </p>
           <PromptCard prompt="How should I write unit tests for the student repository in src/repos/student-repo.ts?" />
@@ -169,7 +169,7 @@ export const lab04: Lab = {
                 servers and hooks, and <code>/context</code> shows what the
                 session's context costs. In experimental mode{" "}
                 <code>/context</code> also breaks usage down per skill,
-                subagent, MCP server, tool and plugin. (The bench emulates{" "}
+                subagent, MCP server, tool and plugin. (The terminal here emulates{" "}
                 <code>/skills list</code> and <code>/env</code>;{" "}
                 <code>/context</code> is real-CLI only. The purple chip above is
                 Lab Studio's own view of the same evidence.)
@@ -300,7 +300,7 @@ export const lab04: Lab = {
             </li>
           </ul>
           <Note tone="sim">
-            Lab Studio's bench terminal doesn't route <code>/name</code> to
+            Lab Studio's terminal doesn't route <code>/name</code> to
             skills, so this step is read-only here (later labs translate a
             command skill into "follow <code>.github/skills/…/SKILL.md</code>").
             In the full workshop you'd type{" "}

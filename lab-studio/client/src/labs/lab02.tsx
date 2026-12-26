@@ -361,7 +361,7 @@ export const lab02: Lab = {
                 instructions included, and <code>/context</code> splits the
                 context window into System Prompt, Custom Instructions, System
                 Tools, MCP Tools, Messages, Free Space and Buffer, so you can
-                see what your instructions cost. (The bench terminal emulates{" "}
+                see what your instructions cost. (The terminal here emulates{" "}
                 <code>/instructions</code> and <code>/env</code>;{" "}
                 <code>/context</code> is real-CLI only.)
               </li>

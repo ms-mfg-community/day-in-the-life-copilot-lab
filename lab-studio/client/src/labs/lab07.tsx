@@ -184,7 +184,7 @@ lab-orchestrator (coordinates)
           <Note tone="warn">
             <strong>Narration is not delegation.</strong> An orchestrator can
             write "Delegating to contoso-dev…" without dispatching anything. The
-            proof is the green <strong>⇄ dispatch</strong> chips in the bench —
+            proof is the green <strong>⇄ dispatch</strong> chips in the terminal —
             each one is a real <code>subagent.started</code> event with its own
             context window, tool calls, and token count. The Verify below counts
             actual dispatches, not phase headings.
@@ -214,7 +214,7 @@ lab-orchestrator (coordinates)
                 request and read the spans: for a built-in subagent, an{" "}
                 <code>invoke_agent</code> span nested under the{" "}
                 <code>execute_tool task</code> span that launched it (observed
-                on a current build). The bench doesn't emulate{" "}
+                on a current build). Lab Studio doesn't emulate{" "}
                 <code>/tasks</code> — its green ⇄ dispatch chips are the same
                 evidence.
               </li>
