@@ -1202,6 +1202,46 @@ test('lab27.bench.aDelayedSaveFailureDoesNotAppearForAnotherFile', async () => {
   assert.equal(await editor.getByRole('alert').innerText(), 'Cannot save second.txt');
 });
 
+test('lab27.bench.aSaveThatSucceedsLateLeavesAnotherFileAndNewerTypingAlone', async (t) => {
+  if (benchOnly(t)) return;
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 0 });
+  const editor = page.locator('.file-editor');
+  const box = editor.getByRole('textbox');
+  const isSave = (request) => request.method() === 'PUT' && request.url().includes('/api/sandbox/file');
+  let release = () => {};
+  await page.route('**/api/sandbox/file*', async (route) => {
+    if (!isSave(route.request())) return route.fallback();
+    await new Promise((resolve) => { release = resolve; });
+    return route.fulfill({ json: { ok: true } });
+  });
+  const open = async (name) => {
+    await page.getByRole('button', { name: 'Files', exact: true }).click();
+    await page.locator('.file-tree').getByRole('button', { name, exact: true }).first().click();
+    await editor.getByText(name).waitFor();
+  };
+  const saveThen = async (meanwhile) => {
+    await open('AGENTS.md');
+    await box.fill('saved text');
+    const sent = page.waitForRequest(isSave);
+    await editor.getByRole('button', { name: 'Save ▸', exact: true }).click();
+    await sent;
+    await meanwhile();
+    const answered = page.waitForResponse((response) => isSave(response.request()));
+    // The save re-reads the file tree last, so by then it has done all it will do to the editor.
+    const done = page.waitForResponse((response) => response.url().includes('/api/sandbox/tree'));
+    release();
+    await answered;
+    await done;
+  };
+
+  await saveThen(() => open('package.json'));
+  assert.match(await box.inputValue(), /"name"/, 'the second file keeps its own text');
+
+  await saveThen(() => box.fill('saved text and more'));
+  assert.equal(await box.inputValue(), 'saved text and more');
+  assert.match(await editor.innerText(), /unsaved changes/, 'what was typed during the save is not yet saved');
+});
+
 test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', async (t) => {
   if (benchOnly(t)) return;
   // vally eval runs the learner's own tool-calls-issued.mjs, so the grader is written first, on step 1.
