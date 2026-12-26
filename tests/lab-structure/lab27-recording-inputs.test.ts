@@ -626,6 +626,9 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
     expect(by['agent-baseline'].routing).toMatchObject({ 'code-review': 1 });
     expect(by['agent-with-code-reviewer'].routing).toEqual({});
     expect(by['skill-with-dotnet-testing'].skillActivations).toMatchObject({ 'dotnet-testing': 3 });
+    // In one more trial the agent read the skill as an ordinary file. Vally records no activation for that.
+    expect(analysis.variants.map((v: any) => v.skillFilesOpened)).toEqual([{}, {}, {}, {}, {}, { 'dotnet-testing': 1 }]);
+    expect(cost.renderReport(analysis, 'live')).toContain('skill-with-dotnet-testing | routing none | skills dotnet-testing:3 | opened as a file dotnet-testing:1\n');
     const skill = by['skill-with-dotnet-testing'];
     expect(skill.stimuli.find((s: any) => s.stimulus === 'write-details-xunit-tests')).toMatchObject({
       trialCount: 5, passedTrials: 3, passAtK: 1, passPowK: 0, flaky: true,
@@ -738,12 +741,12 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
   });
 
   it('puts quality before cost when it picks a model for a stimulus', () => {
-    const rows = (variant: string, passes: boolean[], aic: number) => passes.map((passed) => JSON.stringify({
+    const rows = (variant: string, passes: boolean[], aic: number | null) => passes.map((passed) => JSON.stringify({
       type: 'trial-result', variant, model: `model-of-${variant}`, experiment: { name: 'lab27-pick', baseline: 'big', variant },
       stimulus: 'job', gradeResult: { passed },
-      trajectory: { events: [], metrics: { tokenUsage: { cost: { provider: 'github-copilot', unit: 'nano-aiu', amount: aic * 1e9 } } } },
+      trajectory: { events: [], metrics: aic === null ? {} : { tokenUsage: { cost: { provider: 'github-copilot', unit: 'nano-aiu', amount: aic * 1e9 } } } },
     }));
-    const pick = (big: boolean[], bigAic: number, small: boolean[], smallAic: number) => {
+    const pick = (big: boolean[], bigAic: number, small: boolean[], smallAic: number | null) => {
       const { stimuli: [job], adoption } = cost.analyzeResultsJsonl([...rows('big', big, bigAic), ...rows('small', small, smallAic)].join('\n')).comparisons[0];
       expect(adoption).toBe('decide per stimulus');
       return [job.pick, job.reason];
@@ -754,6 +757,19 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
     expect(pick(some, 9, none, 3)).toEqual(['big', 'neither passes every trial, and it passes more']);
     expect(pick(some, 9, some, 3)).toEqual(['small', 'neither passes every trial; it passes as often and costs less']);
     expect(pick(all, 3, all, 3)).toEqual([null, 'no difference in passes or cost']);
+    expect(pick(all, 9, all, null), 'an unknown cost is not a low one').toEqual([null, 'passes as often; cost unknown']);
+    expect(cost.analyzeResultsJsonl(rows('big', all, 9).join('\n')).comparisons[0]).toMatchObject({ treatment: null, adoption: null, stimuli: [] });
+  });
+
+  it('decides nothing about a job that only one variant ran', () => {
+    const trials = (variant: string, without = '') => lines(join(LIVE, variant, 'results.jsonl')).filter((t) => t.stimulus !== without);
+    const analyze = (...rows: any[][]) => cost.analyzeResultsJsonl(rows.flat().map((row) => JSON.stringify(row)).join('\n'));
+    const skill = analyze(trials('t6-skill/skill-baseline'), trials('t6-skill/skill-with-dotnet-testing', 'negative-ef-core-question'));
+    expect(skill.comparisons[0].adoption).toBe('undecided: only one variant ran negative-ef-core-question');
+
+    const models = analyze(trials('t4-models/model-haiku'), trials('t4-models/model-sonnet', 'negative-direct-read-csproj'));
+    expect(models.comparisons[0].stimuli[0]).toMatchObject({ stimulus: 'negative-direct-read-csproj', treatment: null, pick: null });
+    expect(cost.renderReport(models, 'partial')).toContain('negative-direct-read-csproj | model-haiku 5/5 at 1.19 AIC | model-sonnet not run | only model-haiku ran it');
   });
 
   it('does not report skill value-add when the treatment skill never activates', () => {
@@ -780,6 +796,20 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
       trial('skill-with-dotnet-testing', true, 500_000_000),
     ].join('\n')).comparisons[0];
     expect(activated).toMatchObject({ adoption: 'keep: passes as often and costs less', p0Delta: 0 });
+
+    const opened = (success: boolean) => JSON.stringify({
+      ...JSON.parse(trial('skill-with-dotnet-testing', false, 500_000_000)),
+      trajectory: {
+        events: [
+          { type: 'tool_call', data: { toolName: 'view', toolCallId: 'a', arguments: { path: '/w/dotnet-testing/SKILL.md' } } },
+          { type: 'tool_result', data: { toolName: 'view', toolCallId: 'a', success } },
+        ],
+        metrics: { tokenUsage: { cost: { provider: 'github-copilot', unit: 'nano-aiu', amount: 500_000_000 } } },
+      },
+    });
+    const adoption = (row: string) => cost.analyzeResultsJsonl(`${trial('skill-baseline', false, 1_000_000_000)}\n${row}`).comparisons[0].adoption;
+    expect(adoption(opened(true)), 'the agent read the skill as a file').toBe('keep: passes as often and costs less');
+    expect(adoption(opened(false)), 'the file did not open').toBe('no evidence of value-add (skill not activated)');
   });
 
   it.skipIf(!pwshAvailable() && process.env.CI !== 'true')('records-live reserves judge retries and rejects failed or incomplete experiment results', () => {

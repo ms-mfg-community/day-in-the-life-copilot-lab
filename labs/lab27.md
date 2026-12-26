@@ -901,8 +901,9 @@ Do not treat the native estimate as the lab's all-trials gate.
 
 **Check that the treatment was exercised before reading cost or reliability.** For an
 agent treatment, look for dispatch of the named repository profile in `Activity evidence`;
-for a skill, look for activation. If it never ran, a cheaper variant is not evidence of
-value-add from that profile or skill. The T5 baseline's `code-review` is the runtime's
+for a skill, look for activation, or for the agent opening its `SKILL.md` like any other
+file. Vally records no activation for that, so the tool counts it separately. If the profile or
+skill was never used, a cheaper variant is not evidence of its value. The T5 baseline's `code-review` is the runtime's
 built-in agent, not the repository's `code-reviewer`.
 
 **Decision rule: good enough first, cost second.**
@@ -935,7 +936,7 @@ model-sonnet | routing none | skills dotnet-testing:5
 agent-baseline | routing code-review:1 | skills none
 agent-with-code-reviewer | routing none | skills none
 skill-baseline | routing none | skills none
-skill-with-dotnet-testing | routing none | skills dotnet-testing:3
+skill-with-dotnet-testing | routing none | skills dotnet-testing:3 | opened as a file dotnet-testing:1
 ```
 
 **Models (T4): decide one job at a time.** The [comparison spec](fixtures/lab27/evals/comparisons/t4-models/eval.yaml)
@@ -1001,7 +1002,7 @@ All five `model-haiku` reviews fail: the hole is finding 2, 2, 3, 2 and 4. Run t
 18, `private readonly new ILogger<StudentsController> _logger;`. That line compiles and works, and one
 review calls it a "critical syntax error". So the tie came from the check, not from the models: *for
 reviews, stay on the stronger model.* The prompt never asked for an order, though. Before you switch, ask
-for one and run both models again. Delete `eval.second-look.yaml` when you are finished; it is git-ignored.
+for a numbered list with the worst problem first, and run both models again. Delete `eval.second-look.yaml` when you are finished; it is git-ignored.
 
 *Write unit tests: stay on the stronger model.* It passes 4 of 5 against 2 of 5, but this check only reads
 the answer. The next question is whether the tests work, so
@@ -1034,15 +1035,18 @@ runtime's built-in agent.) So the lower cost says nothing about the profile, and
   The profile never ran, so even that says nothing about its instructions.
 
 **Skills (T6): keep it, and keep working on it.** The [comparison spec](fixtures/lab27/evals/comparisons/t6-skill/eval.yaml)
-tests a house rule that the prompt never mentions: the team's test names. It is written down only in the
-`dotnet-testing` skill (as recorded; it has been edited since). `lab-studio-sync` is staged in both variants and
-`StudentsControllerTests.cs` in neither. With the skill, test writing passes 3 of 5 instead of 1 of 5,
-usable answers go from 0 to 2, and the other stimulus still passes 5 of 5. (The variant table shows
-`pass^K` 0.50 for both, because one stimulus passes every trial in each and test writing in neither.) It
-adds about one AIC to a test-writing trial (4.60 to 5.63). That isn't proof: the skill loaded in only 3 of
-the 5 trials, 2 of those 3 followed the naming rule, and one of the 2 usable answers came from a trial that
-never loaded it. But a skill costs little and is easy to remove, so keep it, get it to load, and run more
-trials. Nothing here says that the cheaper model is ready for test writing, so that job stays where it is.
+tests a house rule that the prompt never mentions: the team's test names. The `dotnet-testing` skill spells it
+out, with examples (as recorded; it has been edited since). `lab-studio-sync`, staged in both variants, only
+names the pattern in a table, and no trial opened it. `StudentsControllerTests.cs` is staged in neither. With
+the skill, test writing passes 3 of 5 instead of 1 of 5, usable answers go from 0 to 2, and the other stimulus
+still passes 5 of 5. (The variant table shows `pass^K` 0.50 for both, because one stimulus passes every trial in
+each and test writing in neither.) It adds about one AIC to a test-writing trial (4.60 to 5.63).
+
+Was the skill used? In 4 of the 5 test-writing trials: 3 activated it, and 1 opened `SKILL.md` as a file. Of
+those 4, 3 followed the naming rule. The trial that never read it broke the rule. Five trials are too few to
+prove that the skill works. But it costs little and is easy to remove, so keep it, get it read every time, and
+run more trials. Nothing here says that the cheaper model is ready for test writing, so that job stays where it
+is.
 
 **What we would do, and why:**
 
@@ -1051,7 +1055,7 @@ trials. Nothing here says that the cheaper model is ready for test writing, so t
 | **Switch** look-ups to the cheaper model | as good, for under a third of the credits |
 | **Stay** on the stronger model for reviews | the cheaper one never put the security hole first |
 | **Stay** on the stronger model for unit tests | 4 usable answers in 5 against 1, and cheaper per usable answer |
-| **Keep** the skill, and run more trials | it looks better, costs about one AIC a trial and is easy to remove; it loaded in 3 trials of 5 |
+| **Keep** the skill, and run more trials | it looks better, costs about one AIC a trial and is easy to remove; 1 trial in 5 never read it |
 | **Decide nothing yet** about the agent | it was never used |
 
 **Outcome, not activity (T8).** The [outcome grader](fixtures/lab27/evals/graders/outcome.cjs)

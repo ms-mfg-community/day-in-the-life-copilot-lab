@@ -76,6 +76,8 @@ describe("Lab 27 guard and cost parity", () => {
     expect(MODEL_JOBS[2]!.because).toContain(`Haiku ${usable("model-haiku")}, Sonnet ${usable("model-sonnet")}`);
     expect(RECORDING[1]!.adoption).toMatch(/^No answer yet: .*0\/10/);
     expect(RECORDING[2]!.adoption).toMatch(/^Keep it: /);
+    const { skillActivations, skillFilesOpened } = real.variants.find((row) => row.variant === "skill-with-dotnet-testing") as Record<"skillActivations" | "skillFilesOpened", Record<string, number>>;
+    expect(RECORDING[2]!.adoption).toContain(`The agent read it in ${skillActivations["dotnet-testing"]! + skillFilesOpened["dotnet-testing"]!} of 5 trials`);
     expect(RECORDING[2]!.adoption).toContain(`usable answers go from ${ran["skill-baseline"]!.usable} to ${ran["skill-with-dotnet-testing"]!.usable}`);
   });
 });

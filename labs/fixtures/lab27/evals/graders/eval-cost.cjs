@@ -77,6 +77,20 @@ function experimentKey(value) {
   return String(value || "").replace(/^lab27-/, "").replace(/-value-add$/, "");
 }
 
+/**
+ * Skills the agent read by opening SKILL.md like any other file. Vally records skill_activation only for the skill tool,
+ * so counting activations alone would say that such a trial never saw the skill.
+ */
+function skillFilesOpened(events) {
+  const succeeded = new Set(events.filter(function (e) { return e && e.type === "tool_result" && e.data && e.data.success; })
+    .map(function (e) { return e.data.toolCallId; }));
+  return events.flatMap(function (e) {
+    if (!e || e.type !== "tool_call" || !e.data || !succeeded.has(e.data.toolCallId) || /^(?:create|edit|write)/i.test(e.data.toolName)) return [];
+    const name = /([\w.-]+)[\\/]+SKILL\.md\b/.exec(JSON.stringify(e.data.arguments || {}));
+    return name ? [name[1]] : [];
+  });
+}
+
 function activity(trajectory, record) {
   const dispatch = new Set();
   const skills = new Set();
@@ -98,7 +112,8 @@ function activity(trajectory, record) {
     const target = args.agent || args.agent_type || args.subagent_type || args.agentName;
     if (target) dispatch.add(target);
   });
-  return { routing: Array.from(dispatch), activatedSkills: Array.from(skills) };
+  const opened = new Set(skillFilesOpened(events).filter(function (name) { return !skills.has(name); }));
+  return { routing: Array.from(dispatch), activatedSkills: Array.from(skills), skillFilesOpened: Array.from(opened) };
 }
 
 /** Fold one trial-result record into a plain summary row. */
@@ -249,9 +264,11 @@ function variantMetrics(variant, rows) {
   const p0 = stimuli.filter(function (row) { return row.priority === "p0"; });
   const routing = {};
   const skills = {};
+  const opened = {};
   rows.forEach(function (row) {
     addActivity(routing, row.routing);
     addActivity(skills, row.activatedSkills);
+    addActivity(opened, row.skillFilesOpened);
   });
   const costKnown = priced === rows.length;
   return {
@@ -266,7 +283,7 @@ function variantMetrics(variant, rows) {
     meanRootOnlyAicPerTrial: costKnown ? totalNano / NANO_PER_AIC / rows.length : null,
     aicPerPassingTrial: costKnown && passed ? totalNano / NANO_PER_AIC / passed : null,
     meanWallTimeMs: average(rows, "wallTimeMs"), meanTurns: average(rows, "turns"),
-    routing, skillActivations: skills, stimuli,
+    routing, skillActivations: skills, skillFilesOpened: opened, stimuli,
   };
 }
 
@@ -284,23 +301,26 @@ function pickFor(sides) {
 }
 
 function perStimulus(baseline, treatment) {
-  return baseline.stimuli.flatMap(function (row) {
-    const other = treatment.stimuli.find(function (s) { return s.stimulus === row.stimulus; });
-    if (!other) return [];
-    const [base, change] = [[baseline, row], [treatment, other]].map(function ([variant, s]) {
-      return { variant: variant.variant, passed: s.passedTrials, trials: s.trialCount, aic: s.meanRootOnlyAicPerTrial };
+  const names = new Set(baseline.stimuli.concat(treatment.stimuli).map(function (s) { return s.stimulus; }));
+  return Array.from(names, function (stimulus) {
+    const [base, change] = [baseline, treatment].map(function (variant) {
+      const s = variant.stimuli.find(function (row) { return row.stimulus === stimulus; });
+      return s ? { variant: variant.variant, passed: s.passedTrials, trials: s.trialCount, aic: s.meanRootOnlyAicPerTrial } : null;
     });
-    return [Object.assign({ stimulus: row.stimulus, baseline: base, treatment: change }, pickFor([base, change]))];
+    const verdict = base && change ? pickFor([base, change]) : { pick: null, reason: "only " + (base || change).variant + " ran it" };
+    return Object.assign({ stimulus, baseline: base, treatment: change }, verdict);
   });
 }
 
 /** An agent or a skill is on for every job, so it stays only when some job gets better and none gets worse. */
 function setupVerdict(stimuli, costDelta) {
-  const rate = function (side) { return side.passed / side.trials; };
   const names = function (test) { return stimuli.filter(test).map(function (s) { return s.stimulus; }).join(", "); };
-  const less = names(function (s) { return rate(s.treatment) < rate(s.baseline); });
-  const more = names(function (s) { return rate(s.treatment) > rate(s.baseline); });
+  const oneSided = names(function (s) { return !s.baseline || !s.treatment; });
+  const gain = function (s) { return s.baseline && s.treatment ? s.treatment.passed / s.treatment.trials - s.baseline.passed / s.baseline.trials : 0; };
+  const less = names(function (s) { return gain(s) < 0; });
+  const more = names(function (s) { return gain(s) > 0; });
   if (less) return "do not keep: passes less on " + less;
+  if (oneSided) return "undecided: only one variant ran " + oneSided;
   if (more) return "keep: passes more on " + more + ", and less on none";
   if (costDelta === null) return "undecided: passes as often; cost unknown";
   return costDelta < 0 ? "keep: passes as often and costs less" : "do not keep: passes as often and costs no less";
@@ -326,7 +346,7 @@ function comparisons(variants, comparisonRecords) {
     const agent = treatment && /^agent-with-(.+)$/.exec(treatment.variant);
     const skill = treatment && /^skill-with-(.+)$/.exec(treatment.variant);
     const unexercisedAgent = agent && !treatment.routing[agent[1]];
-    const unexercisedSkill = skill && !treatment.skillActivations[skill[1]];
+    const unexercisedSkill = skill && !treatment.skillActivations[skill[1]] && !treatment.skillFilesOpened[skill[1]];
     const stimuli = treatment ? perStimulus(baseline, treatment) : [];
     return {
       experiment, baseline: baseline.variant, treatment: treatment ? treatment.variant : null, deltas,
@@ -519,10 +539,10 @@ function variantReport(analysis) {
     });
     lines.push("");
     lines.push("Decision rule: " + ADOPTION_RULE);
-    const side = function (s) { return s.variant + " " + s.passed + "/" + s.trials + " at " + fixed(s.aic, 2) + " AIC"; };
+    const side = function (s, variant) { return variant + (s ? " " + s.passed + "/" + s.trials + " at " + fixed(s.aic, 2) + " AIC" : " not run"); };
     analysis.comparisons.filter(function (c) { return c.adoption === "decide per stimulus"; }).forEach(function (c) {
       c.stimuli.forEach(function (s) {
-        lines.push(c.experiment + " | " + s.stimulus + " | " + side(s.baseline) + " | " + side(s.treatment) + " | " + (s.pick ? s.pick + ": " : "") + s.reason);
+        lines.push(c.experiment + " | " + s.stimulus + " | " + side(s.baseline, c.baseline) + " | " + side(s.treatment, c.treatment) + " | " + (s.pick ? s.pick + ": " : "") + s.reason);
       });
     });
     lines.push("");
@@ -536,7 +556,8 @@ function variantReport(analysis) {
     lines.push("Activity evidence (not outcomes)");
     analysis.variants.forEach(function (row) {
       const names = function (counts) { return Object.keys(counts).map(function (key) { return key + ":" + counts[key]; }).join(", ") || "none"; };
-      lines.push(row.variant + " | routing " + names(row.routing) + " | skills " + names(row.skillActivations));
+      const opened = names(row.skillFilesOpened);
+      lines.push(row.variant + " | routing " + names(row.routing) + " | skills " + names(row.skillActivations) + (opened === "none" ? "" : " | opened as a file " + opened));
     });
     if (analysis.comparisonRecords.length) {
       lines.push("");
