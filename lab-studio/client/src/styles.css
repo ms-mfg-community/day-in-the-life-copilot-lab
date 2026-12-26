@@ -215,6 +215,8 @@ body {
 /* ───────── manual ───────── */
 
 .manual {
+  /* Hidden screen-reader lines are placed against this pane. Placed against the page, they would make it scroll too. */
+  position: relative;
   background: var(--paper);
   overflow-y: auto;
   box-shadow: inset -14px 0 24px -18px rgba(5, 10, 16, 0.55);

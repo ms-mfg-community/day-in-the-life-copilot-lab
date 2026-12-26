@@ -555,3 +555,15 @@ for (const { lab, stepIdx } of PHONE_STEPS_THAT_SCROLLED_SIDEWAYS) {
     }
   });
 }
+
+// A command card's hidden status line, far down a lesson, must scroll with the lesson and not make the page itself taller.
+for (const { lab, stepIdx, open } of [{ lab: 13, stepIdx: 1, open: false }, { lab: 27, stepIdx: 1, open: true }]) {
+  test(`manualPane.lab${lab}Step${stepIdx + 1}${open ? 'WithItsSectionsOpen' : ''}GivesThePageNoScrollbarOfItsOwn`, async () => {
+    const page = await openStep(context, studio.base, { lab, stepIdx });
+    if (open) await page.locator('.manual details').evaluateAll((all) => all.forEach((d) => { d.open = true; }));
+    const pane = page.locator('.manual');
+    assert.ok(await pane.evaluate((el) => el.scrollHeight > el.clientHeight), 'the lesson is long enough to scroll');
+    const taller = await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight);
+    assert.equal(taller, 0, `the page is ${taller}px taller than the window`);
+  });
+}
