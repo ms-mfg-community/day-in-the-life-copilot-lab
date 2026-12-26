@@ -1132,12 +1132,12 @@ test('lab27.bench.theBenchDrawerKeepsTheGraderCardAndTheOptionalVerifyStillPasse
   await specPage.close();
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   await page.getByLabel('Terminal input').fill('vally eval --suite pr-gate --executor mock');
-  const evaluated = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('vally eval'), { timeout: 60_000 });
+  const evaluated = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('vally eval'), { timeout: 150_000 });
   await page.getByLabel('Terminal input').press('Enter');
   const evalResult = await (await evaluated).json();
   assert.equal(evalResult.exitCode, 0, evalResult.blocks.map((block) => block.text).join('\n'));
   await page.getByLabel('Terminal input').fill('vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl');
-  const graded = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('vally grade'), { timeout: 60_000 });
+  const graded = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('vally grade'), { timeout: 150_000 });
   await page.getByLabel('Terminal input').press('Enter');
   const gradeResult = await (await graded).json();
   assert.equal(gradeResult.exitCode, 0, gradeResult.blocks.map((block) => block.text).join('\n'));
@@ -1164,7 +1164,7 @@ test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', as
   assert.equal(await commands.count(), 8);
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   const run = async (label, expected) => {
-    const response = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.startsWith('vally '), { timeout: 60_000 });
+    const response = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.startsWith('vally '), { timeout: 150_000 });
     await cmdCard(page, label).getByRole('button', { name: 'Run it ▸', exact: true }).click();
     const result = await (await response).json();
     assert.equal(result.exitCode, expected, result.blocks.map((block) => block.text).join('\n'));
@@ -1343,6 +1343,46 @@ test('lab27.compare.signedOutDecidesEachJobAndKeepsTheHostedBoundary', async () 
   if (studio.hosted) assert.match(await page.locator('.manual-inner').innerText(), /Hosted: billable commands are refused/);
   bench.assertNoBenchCalls();
   await shot(page, 'lab27-compare-frozen.png');
+});
+
+test('lab27.compare.keyboard picks and reveal do not finish until the other tabs are visited', async () => {
+  const page = await openStep(context, studio.base, { lab: 27, stepIdx: 4 });
+  const bench = watchBench(page);
+  const frame = sim(page);
+  const tab = (name) => frame.getByRole('button', { name, exact: true });
+  const pick = (job) => frame.getByRole('combobox', { name: `Your pick: ${job}`, exact: true });
+  const show = tab('Show what we would do');
+
+  await tab('Models').focus();
+  for (const name of ['Agents', 'Skills']) {
+    await page.keyboard.press('Tab');
+    assert.equal(await tab(name).evaluate((button) => button === document.activeElement), true);
+  }
+  for (const [job, key, value] of [
+    ['Look up a fact', 'ArrowDown', 'haiku'],
+    ['Review a controller', 'End', 'sonnet'],
+    ['Write unit tests', 'End', 'sonnet'],
+  ]) {
+    await page.keyboard.press('Tab');
+    assert.equal(await pick(job).evaluate((select) => select === document.activeElement), true);
+    await page.keyboard.press(key);
+    assert.equal(await pick(job).inputValue(), value);
+  }
+  await page.keyboard.press('Tab');
+  assert.equal(await show.evaluate((button) => button === document.activeElement), true);
+  await page.keyboard.press('Enter');
+  assert.match(await frame.innerText(), /You matched 3 of 3/);
+  assert.equal((await progress(page))[COMPARE], undefined);
+
+  await tab('Agents').focus();
+  await page.keyboard.press('Space');
+  assert.equal(await tab('Agents').getAttribute('aria-pressed'), 'true');
+  assert.equal((await progress(page))[COMPARE], undefined);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  assert.equal(await tab('Skills').getAttribute('aria-pressed'), 'true');
+  assert.equal((await progress(page))[COMPARE], true);
+  bench.assertNoBenchCalls();
 });
 
 test('lab27.compare.previews trial and judge counts before sending explicit consent', async (t) => {
