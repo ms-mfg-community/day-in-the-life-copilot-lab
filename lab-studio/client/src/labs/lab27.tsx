@@ -799,6 +799,12 @@ export const lab27: Lab = {
             </table>
           </Drawer>
           <Note>
+            <strong>At work, keep two sets of evals:</strong> one shared by every
+            team, and one for each repository&apos;s code and rules. A new agent,
+            skill or model passes the shared set in real trials, then the
+            repository&apos;s, then goes to production.
+          </Note>
+          <Note>
             <strong>Track 5 and the series are complete.</strong>
           </Note>
         </>
