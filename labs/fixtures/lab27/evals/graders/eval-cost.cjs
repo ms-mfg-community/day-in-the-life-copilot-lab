@@ -79,15 +79,16 @@ function experimentKey(value) {
 
 /**
  * Skills the agent read by opening SKILL.md like any other file. Vally records skill_activation only for the skill tool,
- * so counting activations alone would say that such a trial never saw the skill.
+ * so counting activations alone would say that such a trial never saw the skill. A call that names the file proves
+ * nothing (a listing names it too), so the result has to hold the skill's own "name:" line.
  */
 function skillFilesOpened(events) {
-  const succeeded = new Set(events.filter(function (e) { return e && e.type === "tool_result" && e.data && e.data.success; })
-    .map(function (e) { return e.data.toolCallId; }));
-  return events.flatMap(function (e) {
-    if (!e || e.type !== "tool_call" || !e.data || !succeeded.has(e.data.toolCallId) || /^(?:create|edit|write)/i.test(e.data.toolName)) return [];
-    const name = /([\w.-]+)[\\/]+SKILL\.md\b/.exec(JSON.stringify(e.data.arguments || {}));
-    return name ? [name[1]] : [];
+  const results = new Map(events.filter(function (e) { return e && e.type === "tool_result" && e.data && e.data.result; })
+    .map(function (e) { return [e.data.toolCallId, String(e.data.result.content || e.data.result)]; }));
+  return events.filter(function (e) { return e && e.type === "tool_call" && e.data && results.has(e.data.toolCallId); }).flatMap(function (e) {
+    const named = Array.from(JSON.stringify(e.data.arguments || {}).matchAll(/([\w.-]+)[\\/]+SKILL\.md\b/g), function (m) { return m[1]; });
+    const shown = Array.from(results.get(e.data.toolCallId).matchAll(/^(?:\W*\d+\W+)?name:\s*["']?([\w.-]+)/gm), function (m) { return m[1]; });
+    return named.filter(function (name) { return shown.includes(name); });
   });
 }
 

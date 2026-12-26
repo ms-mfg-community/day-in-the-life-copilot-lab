@@ -797,19 +797,25 @@ describe('lab27 recording inputs: free re-analysis of the frozen recording (T3, 
     ].join('\n')).comparisons[0];
     expect(activated).toMatchObject({ adoption: 'keep: passes as often and costs less', p0Delta: 0 });
 
-    const opened = (success: boolean) => JSON.stringify({
-      ...JSON.parse(trial('skill-with-dotnet-testing', false, 500_000_000)),
-      trajectory: {
-        events: [
-          { type: 'tool_call', data: { toolName: 'view', toolCallId: 'a', arguments: { path: '/w/dotnet-testing/SKILL.md' } } },
-          { type: 'tool_result', data: { toolName: 'view', toolCallId: 'a', success } },
-        ],
-        metrics: { tokenUsage: { cost: { provider: 'github-copilot', unit: 'nano-aiu', amount: 500_000_000 } } },
-      },
-    });
-    const adoption = (row: string) => cost.analyzeResultsJsonl(`${trial('skill-baseline', false, 1_000_000_000)}\n${row}`).comparisons[0].adoption;
-    expect(adoption(opened(true)), 'the agent read the skill as a file').toBe('keep: passes as often and costs less');
-    expect(adoption(opened(false)), 'the file did not open').toBe('no evidence of value-add (skill not activated)');
+  });
+
+  it('counts a skill as read when a tool returned its text, not when a call only names the file', () => {
+    const skill = (name: string) => `---\r\nname: ${name}\r\ndescription: x\r\n---\r\n# Rules`;
+    const opened = (args: object, content: string) => cost.analyzeResultsJsonl(JSON.stringify({
+      type: 'trial-result', variant: 'skill-with-dotnet-testing', stimulus: 'job', gradeResult: { passed: true },
+      experiment: { name: 'lab27-read', baseline: 'skill-baseline', variant: 'skill-with-dotnet-testing' },
+      trajectory: { metrics: {}, events: [
+        { type: 'tool_call', data: { toolName: 'any', toolCallId: 'a', arguments: args } },
+        { type: 'tool_result', data: { toolName: 'any', toolCallId: 'a', success: true, result: { content } } },
+      ] },
+    })).variants[0].skillFilesOpened;
+    const file = '.github/skills/dotnet-testing/SKILL.md';
+    expect(opened({ path: file }, skill('dotnet-testing'))).toEqual({ 'dotnet-testing': 1 });
+    expect(opened({ path: file }, '1. ---\n2. name: dotnet-testing'), 'with line numbers').toEqual({ 'dotnet-testing': 1 });
+    expect(opened({ command: `Get-Content .github\\skills\\lab-studio-sync\\SKILL.md, ${file}` }, `${skill('lab-studio-sync')}\n${skill('dotnet-testing')}`))
+      .toEqual({ 'lab-studio-sync': 1, 'dotnet-testing': 1 });
+    expect(opened({ pattern: file }, file), 'a listing').toEqual({});
+    expect(opened({ command: `cat ${file}` }, 'cat: Permission denied'), 'an error').toEqual({});
   });
 
   it.skipIf(!pwshAvailable() && process.env.CI !== 'true')('records-live reserves judge retries and rejects failed or incomplete experiment results', () => {
