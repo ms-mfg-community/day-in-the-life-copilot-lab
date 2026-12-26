@@ -45,10 +45,12 @@
 #   stimuli[].graders[]            assert[] (file level) or tests[].assert[] (per test)
 #   program grader                 code_judge
 #   tool-calls / issued-call check tool_trajectory
+#   skill activation check         no direct equivalent (skill-trigger is Claude Code only)
 #   stimuli[].rubric               tests[].rubrics
 #   scoring.weights / threshold    per-evaluator weight and `required` gates; the
 #                                  verdict is pass >= 0.8, borderline >= 0.6, fail < 0.6
-#   constraints.max_agent_duration execution_metrics.max_duration_ms
+#   constraints.max_agent_duration execution_metrics.max_duration_ms (scores the time
+#                                  afterwards; it does not stop the agent)
 # Vally gates a trial on one score against scoring.threshold (1.0 here, so any
 # failed check fails the trial). AgentEvals averages weighted evaluator scores,
 # so the gates that must not be averaged away are marked `required`.

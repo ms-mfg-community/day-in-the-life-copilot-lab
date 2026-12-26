@@ -2,8 +2,8 @@ import type { TrialEvent } from "./issued-rule";
 
 /**
  * One line of the replay's events.jsonl view: the event as JSON, cut down to the fields the issued-call rule can read. The real
- * file carries more on every line (timestamps, turn numbers, message text, token counts and costs), and the rule never looks at
- * any of it, so this view leaves it out and says so in its heading. Nothing is rewritten: every key shown is the event's own.
+ * file carries more on every line (timestamps, turn numbers, message text, token counts and costs). The stock rule ignores
+ * those fields; completion matching can use toolCallId, and dispatch matching can use agentId. The view keeps shown keys intact.
  */
 
 /** The arguments a rule can use: the four agent-target fields of a dispatch, and the two a profile read or a command carries. */

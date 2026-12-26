@@ -1,0 +1,31 @@
+# T5 experiment: the same model and stimuli with and without the code-reviewer profile.
+#
+# Free:      vally experiment run evals/experiments/t5-agent-value-add.yaml --dry-run
+# Billable:  without --dry-run, 2 stimuli x 2 variants x 5 runs = 20 live sessions.
+#            Run it only through scripts/record-live.ps1.
+#
+# The baseline stages no code-reviewer. The treatment adds one file, the
+# repository's real .github/agents/code-reviewer.agent.md (tools: read, search).
+# Every other profile is a stub staged by the eval itself, so it is the same in
+# both variants. Only /environment/files may differ.
+
+name: lab27-t5-agent-value-add
+evals:
+  - ../comparisons/t5-agent/eval.yaml
+vary:
+  - /environment/files
+baseline: agent-baseline
+overrides:
+  runs: 5
+  model: claude-haiku-4.5
+variants:
+  agent-baseline:
+    environment:
+      files: []
+  # A variant's environment paths resolve from THIS file's directory, not from the
+  # eval's: evals/experiments/ is five levels below the repository root.
+  agent-with-code-reviewer:
+    environment:
+      files:
+        - src: "../../../../../.github/agents/code-reviewer.agent.md"
+          dest: ".github/agents/code-reviewer.agent.md"

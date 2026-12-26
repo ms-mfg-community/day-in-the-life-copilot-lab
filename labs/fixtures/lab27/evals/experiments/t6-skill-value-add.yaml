@@ -1,0 +1,31 @@
+# T6 experiment: the same model and stimuli with and without the dotnet-testing skill.
+#
+# Free:      vally experiment run evals/experiments/t6-skill-value-add.yaml --dry-run
+# Billable:  without --dry-run, 2 stimuli x 2 variants x 5 runs = 20 live sessions.
+#            Run it only through scripts/record-live.ps1.
+#
+# Both variants stage lab-studio-sync, so the negative stimulus tests that an
+# unrelated skill stays quiet in both. The treatment adds dotnet-testing. Without
+# --skill-dir Vally loads no other skill. Only /environment/skills may differ.
+
+name: lab27-t6-skill-value-add
+evals:
+  - ../comparisons/t6-skill/eval.yaml
+vary:
+  - /environment/skills
+baseline: skill-baseline
+overrides:
+  runs: 5
+  model: claude-haiku-4.5
+variants:
+  # A variant's environment paths resolve from THIS file's directory, not from the
+  # eval's: evals/experiments/ is five levels below the repository root.
+  skill-baseline:
+    environment:
+      skills:
+        - "../../../../../.github/skills/lab-studio-sync"
+  skill-with-dotnet-testing:
+    environment:
+      skills:
+        - "../../../../../.github/skills/dotnet-testing"
+        - "../../../../../.github/skills/lab-studio-sync"

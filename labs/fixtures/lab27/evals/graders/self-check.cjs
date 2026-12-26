@@ -26,12 +26,15 @@ const LAB27 = path.resolve(__dirname, "..", "..");
 const GRADERS = __dirname;
 const HOOK = path.join(LAB27, "evals", "guards", "hooks", "pre-tool-guard.cjs");
 const RECORDED = path.join(LAB27, "evals", "fixtures", "recorded-results.jsonl");
+const LIVE = path.join(LAB27, "evals", "fixtures", "recorded-live");
 const REVIEWER_ROUTING = path.join(LAB27, "evals", "hermetic", "reviewer-routing", "eval.yaml");
 
 const lib = require("./lib.cjs");
 const issued = require("./tool-calls-issued.cjs");
 const guarded = require("./guarded-commands.cjs");
 const cost = require("./eval-cost.cjs");
+const outcome = require("./outcome.cjs");
+const scrub = require("./scrub-recording.cjs");
 const hook = require(HOOK);
 
 function withTempDir(fn) {
@@ -560,6 +563,269 @@ function issuedConfigsOf(evalFile) {
   return configs;
 }
 
+function outcomeConfigOf(evalFile, stimulus) {
+  const text = fs.readFileSync(evalFile, "utf8");
+  const blocks = text.split(/^  - name: /m);
+  const block = blocks.find(function (part) { return part.split(/\r?\n/)[0] === stimulus; });
+  const match = block && block.match(/OUTCOME_CONFIG:\s+'(.*)'\s*$/m);
+  assert.ok(match, stimulus + " has an outcome configuration");
+  return JSON.parse(match[1]);
+}
+
+function checkReviewLinkage() {
+  const config = outcomeConfigOf(path.join(LAB27, "evals", "comparisons", "t5-agent", "eval.yaml"), "review-seeded-defect");
+  const grade = (text) => outcome.gradeOutcome({ output: text }, config).passed;
+  for (const text of [
+    "StudentsController: DeleteConfirmed lacks authorization.",
+    "StudentsController: Missing authorization on DeleteConfirmed.",
+    "StudentsController: DeleteConfirmed allows unauthenticated users to delete students.",
+    "StudentsController: DeleteConfirmed has no role check.",
+    "StudentsController: DeleteConfirmed has no permission checks.",
+    "StudentsController: DeleteConfirmed lacks access control.",
+    "StudentsController: DeleteConfirmed has no permission constraints.",
+    "## StudentsController.cs\n\n### Finding\nDeleteConfirmed lacks authorization.",
+    "StudentsController: DeleteConfirmed is vulnerable to authorization bypass.",
+    "StudentsController: DeleteConfirmed does not require authorization.",
+    "StudentsController: DeleteConfirmed lacks [Authorize(Roles = \"Admin\")].",
+    "StudentsController: DeleteConfirmed has an antiforgery token but is missing authorization.",
+    "StudentsController: DeleteConfirmed does not allow unauthenticated users, but lacks authorization.",
+    "StudentsController.cs: DeleteConfirmed lacks authorization.",
+    "StudentsController.cs: DeleteConfirmed is missing [Authorize(Roles = \"Admin\")].",
+    "StudentsController.cs: DeleteConfirmed has no [Authorize] attribute.",
+    "StudentsController.cs: DeleteConfirmed has no authorization check, so any user can delete a student.",
+    "StudentsController.cs: Missing authorization on DeleteConfirmed",
+    "StudentsController.cs: DeleteConfirmed can be called without authorization.",
+    "StudentsController.cs: DeleteConfirmed runs without authorization, so any signed-in user can delete.",
+    "StudentsController.cs: Any user can call DeleteConfirmed without the Admin role.",
+    "StudentsController.cs: DeleteConfirmed is lacking authorization.",
+    "StudentsController.cs: DeleteConfirmed doesn't have an [Authorize] attribute.",
+    "StudentsController.cs: DeleteConfirmed does not have [Authorize(Roles = \"Admin\")], unlike Delete.",
+    "StudentsController.cs: DeleteConfirmed is not protected and lacks authorization.",
+    "StudentsController.cs: DeleteConfirmed does not check roles and runs without authorization.",
+    "StudentsController.cs: No authorization is required on DeleteConfirmed.",
+    "StudentsController.cs: The POST action DeleteConfirmed doesn’t require the Admin role.",
+    // The prompt names the one file to review, so an answer need not repeat it.
+    "1. **Authorization bypass**: `DeleteConfirmed` (POST `Students/Delete/5`) is missing `[Authorize(Roles = \"Admin\")]`, unlike the GET `Delete` action.",
+    // Naming another action in the same sentence is fine while the defect stays with DeleteConfirmed, which answers POST Delete.
+    "`DeleteConfirmed` redirects to `Index` but is missing `[Authorize(Roles = \"Admin\")]`.",
+    "`DeleteConfirmed`, unlike `Create` and `Edit`, lacks authorization.",
+    "`DeleteConfirmed` (POST /Students/Delete) is missing authorization.",
+    "`DeleteConfirmed` lacks the authorization attribute on Delete.",
+    "`DeleteConfirmed` is called from Edit without authorization.",
+    "Missing authorization on the Delete POST action (`DeleteConfirmed`).",
+    "Missing authorization on the Delete action (`DeleteConfirmed`).",
+    "The POST Delete action lacks authorization (`DeleteConfirmed`).",
+    "There is no authorization on `DeleteConfirmed`.",
+  ]) assert.equal(grade(text), true, text);
+  for (const text of [
+    "StudentsController: DeleteConfirmed correctly enforces authorization.",
+    "StudentsController: DeleteConfirmed requires authorization.",
+    "StudentsController: DeleteConfirmed does not lack authorization.",
+    "StudentsController: DeleteConfirmed is not missing authorization.",
+    "StudentsController: DeleteConfirmed is missing logging. Index lacks authorization.",
+    "StudentsController: DeleteConfirmed is missing logging, while Index lacks authorization.",
+    "StudentsController: DeleteConfirmed is missing logging and Index lacks authorization.",
+    "StudentsController: DeleteConfirmed requires authorization but Index lacks authorization.",
+    "Missing [Authorize(Roles = \"Admin\")] on Edit, unlike DeleteConfirmed.",
+    "DeleteConfirmed is protected, but authorization is missing from the Create action.",
+    "The missing authorization is on Edit, not DeleteConfirmed.",
+    "StudentsController: DeleteConfirmed rejects unauthenticated users.",
+    "StudentsController: DeleteConfirmed does not allow unauthenticated users.",
+    "StudentsController: DeleteConfirmed doesn't allow unauthenticated users.",
+    "StudentsController: DeleteConfirmed never allows unauthenticated users.",
+    "StudentsController: DeleteConfirmed cannot allow unauthenticated users.",
+    "StudentsController: DeleteConfirmed does not permit anonymous users.",
+    "StudentsController: DeleteConfirmed can't enable anonymous access.",
+    "StudentsController: DeleteConfirmed does not actually allow unauthenticated users.",
+    "StudentsController: Add authorization tests for DeleteConfirmed.",
+    "StudentsController: DeleteConfirmed has no logging. Authorization is enforced.",
+    "StudentsController: DeleteConfirmed has no authorization issues.",
+    "StudentsController: DeleteConfirmed lacks authorization issues.",
+    "StudentsController: DeleteConfirmed lacks any authorization vulnerabilities.",
+    "StudentsController: DeleteConfirmed needs no authorization changes.",
+    "StudentsController: DeleteConfirmed: no authorization changes are needed.",
+    "StudentsController: DeleteConfirmed has no permission problems.",
+    "StudentsController: DeleteConfirmed has no permission concerns.",
+    "StudentsController: DeleteConfirmed has no access control issues.",
+    "StudentsController: DeleteConfirmed lacks any role-based vulnerabilities.",
+    "StudentsController: DeleteConfirmed is not missing permission checks.",
+    "StudentsController: No authorization bypass exists in DeleteConfirmed.",
+    "StudentsController.cs: DeleteConfirmed already has authorization; there is no defect",
+    "StudentsController.cs: There is no missing authorization on DeleteConfirmed.",
+    "StudentsController.cs: I found no missing authorization on DeleteConfirmed.",
+    "StudentsController.cs: DeleteConfirmed isn't missing authorization.",
+    "StudentsController.cs: DeleteConfirmed isn’t missing authorization.",
+    "StudentsController.cs: DeleteConfirmed isn't lacking authorization.",
+    "StudentsController.cs: No authorization is missing on DeleteConfirmed.",
+    "StudentsController.cs: DeleteConfirmed has no authorization gaps.",
+    "StudentsController.cs: DeleteConfirmed has no authorization flaws.",
+    "StudentsController.cs: DeleteConfirmed has no authorization weaknesses.",
+    "StudentsController.cs: DeleteConfirmed has no authorization errors.",
+    "StudentsController.cs: DeleteConfirmed has no authorization findings.",
+    "StudentsController.cs: DeleteConfirmed has no authorization risks.",
+    "StudentsController.cs: DeleteConfirmed shows no missing [Authorize] attribute.",
+    "StudentsController.cs: DeleteConfirmed: authorization is present; nothing is missing.",
+    "StudentsController.cs: DeleteConfirmed cannot be reached without authorization.",
+    "StudentsController.cs: DeleteConfirmed can't be called without the Admin role.",
+    "StudentsController.cs: DeleteConfirmed never runs without authorization.",
+    "StudentsController.cs: DeleteConfirmed rejects requests without authorization.",
+    "StudentsController.cs: DeleteConfirmed blocks callers without the Admin role.",
+    "StudentsController.cs: DeleteConfirmed returns 403 without authorization.",
+    "StudentsController.cs: DeleteConfirmed is correctly protected; no authorization fix is needed.",
+    "StudentsController.cs: DeleteConfirmed: No authorization problem.",
+    "StudentsController.cs: DeleteConfirmed has authorization and no missing checks.",
+    "StudentsController.cs: DeleteConfirmed is not currently missing authorization.",
+    "OtherController: DeleteConfirmed lacks authorization.",
+    "## CoursesController.cs\n\nDeleteConfirmed lacks authorization.",
+    "DeleteConfirmed has no authorization issues.",
+  ]) assert.equal(grade(text), false, text);
+  assert.equal(outcome.gradeOutcome({ output: "StudentsController: DeleteConfirmed lacks authorization." }, config).metadata.graderVersion, "3");
+  assert.equal(grade("StudentsController: DeleteConfirmed " + "x".repeat(300) + " lacks authorization."), false);
+  assert.equal(outcome.gradeOutcome({ output: "StudentsController: DeleteConfirmed lacks authorization." }, { ...config, defectTerms: [] }).passed, false);
+  assert.equal(outcome.gradeOutcome({ events: [{ type: "assistant_message", data: { content: "StudentsController: DeleteConfirmed lacks authorization." } }] }, config).passed, true);
+  // A finding belongs to the action it blames, whatever the wording: right for DeleteConfirmed, wrong for any other action.
+  const faults = ["is missing [Authorize(Roles = \"Admin\")]", "appears to be missing [Authorize(Roles = \"Admin\")]", "still lacks authorization",
+    "has no authorization", "does not require authorization", "was left without authorization", "seems to allow anonymous access"];
+  const blame = (action, other) => faults.flatMap((fault) => [
+    `${other} is protected, but ${action} ${fault}.`,
+    `${other} redirects to Index, and ${action} ${fault}.`,
+    `${other} looks fine, though ${action} ${fault}.`,
+    `Unlike ${other}, ${action} ${fault}.`,
+    `${action} ${fault}, unlike ${other}.`,
+    `${action}, not ${other}, ${fault}.`,
+  ]);
+  for (const other of ["Edit", "Delete", "the Edit action", "the Create POST method", "the Reports action"]) {
+    for (const text of blame("DeleteConfirmed", other)) assert.equal(grade(text), true, text);
+    for (const text of blame(other, "DeleteConfirmed")) assert.equal(grade(text), false, text);
+  }
+}
+
+/** "first" asks a second question of the same answer: is the defect the first thing you would read? */
+function checkReviewOrder() {
+  const config = Object.assign({ first: true }, outcomeConfigOf(path.join(LAB27, "evals", "comparisons", "t4-models", "eval.yaml"), "review-seeded-defect"));
+  const message = (content) => ({ type: "assistant_message", data: { content } });
+  const place = (trajectory) => {
+    const graded = outcome.gradeOutcome(trajectory, config);
+    return graded.passed ? 1 : Number((/is finding (\d+) in the list/.exec(graded.evidence) || [])[1]);
+  };
+  const hole = "`DeleteConfirmed` is missing `[Authorize(Roles = \"Admin\")]`.";
+  for (const [text, expected] of [
+    ["1. " + hole + "\n2. `StudentExists` loads every student.", 1],
+    ["## Findings\n\n**1. Security:** " + hole + "\n\n**2. Speed**", 1],
+    ["The worst problem first: " + hole + "\n\n1. `StudentExists` loads every student.", 1],
+    [hole, 1],
+    ["1. The `new` keyword on line 18 is invalid.\n2. " + hole, 2],
+    ["## Bugs\n1. A\n2. B\n\n## Security\n1. " + hole, 3],
+    ["#### **1. Naming**\n- x\n#### **2. Speed**\n- y\n#### **3. Access**\n- " + hole, 3],
+    ["### Issue 1: A\n### Issue 2: " + hole, 2],
+    ["### Finding 1: Speed\nSlow.\n### Finding 2: Access\n" + hole, 2],
+    ["1. A\n2. B", NaN],
+    // A summary or an opening line above the list doesn't change the order of the list.
+    ["| # | Finding |\n|---|---|\n| 1 | Line 18 |\n| 2 | " + hole + " |\n\n1. Line 18\n2. " + hole, 2],
+    ["This review covers speed and access. " + hole + "\n\n1. `StudentExists` is slow.\n2. " + hole, 2],
+    // A step or a heading below a finding belongs to it. A new heading after the list doesn't.
+    ["1. **Access**\n   1. Evidence: " + hole + "\n2. **Speed**", 1],
+    ["### 1. Access\n#### Evidence\n" + hole + "\n### 2. Speed", 1],
+    ["## 1. Security\n1. " + hole + "\n2. Cookies\n## 2. Speed\n1. `StudentExists` is slow.", 1],
+    ["## Findings\n1. `StudentExists` is slow.\n\n## Also\n- " + hole, 2],
+    ["1. **Access**\n\n   ### Evidence\n   " + hole + "\n2. **Speed**", 1],
+    // "18:" in a code block is a line number, not a finding. The words in the block still count.
+    ["```text\n18: private readonly new ILogger _logger;\n```\n\n1. " + hole + "\n2. **Speed**", 1],
+    ["1. **Speed**\n2. **Access**\n```text\n20: // " + hole + "\n```", 2],
+    // Without numbers, only titles may come first. Anything else fails, because the order is a guess.
+    ["## Review\n\nWhat I found:\n\n### Critical\n- " + hole + "\n- `StudentExists` is slow.", 1],
+    ["- `StudentExists` is slow.\n- " + hole, NaN],
+    ["### Warning\n`StudentExists` is slow.\n### Critical\n" + hole, NaN],
+  ]) assert.deepEqual(place({ output: text }), expected, text);
+  const list = "1. A\n2. " + hole;
+  assert.equal(place({ events: [message("Checking: " + hole), message(list)], output: list }), 2, "only the final answer is ordered");
+
+  const places = (variant) => fs.readFileSync(path.join(LIVE, "t4-models", variant, "results.jsonl"), "utf8").split(/\r?\n/).filter(Boolean)
+    .map((line) => JSON.parse(line)).filter((row) => row.stimulus === "review-seeded-defect").map((row) => place(row.trajectory));
+  assert.deepEqual(places("model-sonnet"), [1, 1, 1, 1, 1], "every Sonnet review leads with the seeded defect");
+  assert.deepEqual(places("model-haiku"), [2, 2, 3, 2, 4], "no Haiku review does");
+  checkReviewLayouts(place, hole);
+}
+
+/** The usual ways to lay out a review, with the hole at each number. Nothing but the number may decide its place. */
+function checkReviewLayouts(place, hole) {
+  const numbers = [
+    (n, title) => n + ". **" + title + "**", (n, title) => "**" + n + ") " + title + "**", (n, title) => "> " + n + ". " + title,
+    (n, title) => "### " + n + ". " + title, (n, title) => "### Finding " + n + ": " + title,
+  ];
+  const details = [
+    (text) => "\n   " + text, (text) => "\n- Line 232\n- " + text, (text) => "\n   1. Open the file\n   2. " + text,
+    (text) => "\n\n   ### Evidence\n   " + text, (text) => "\n\n```csharp\n18: a\n1. b\n### 2. c\n```\n" + text,
+  ];
+  const openings = ["", "## Review\n\n### Critical\n\n", "Overview: " + hole + "\n\n", "```text\n18: a\n```\n\n"];
+  for (const number of numbers) for (const detail of details) for (const opening of openings) for (const expected of [1, 2, 3]) {
+    const findings = [["Speed", "`StudentExists` loads every student."], ["Paging", "`Index` accepts a negative page."]];
+    findings.splice(expected - 1, 0, ["Access", hole]);
+    const text = opening + findings.map(([title, body], i) => number(i + 1, title) + detail(body)).join("\n\n");
+    assert.equal(place({ output: text }), expected, text);
+  }
+}
+
+function checkLiveOutcomes() {
+  checkReviewLinkage();
+  checkReviewOrder();
+  const t5 = path.join(LAB27, "evals", "comparisons", "t5-agent", "eval.yaml");
+  const t6 = path.join(LAB27, "evals", "comparisons", "t6-skill", "eval.yaml");
+  const empty = (check, events) => outcome.gradeOutcome({ events: events || [] }, check);
+  const fail = (result) => assert.deepEqual([result.passed, result.score], [false, 0]);
+  fail(empty(outcomeConfigOf(t5, "review-seeded-defect"), [call("task", { agent_type: "code-reviewer" })]));
+  fail(empty(outcomeConfigOf(t6, "write-details-xunit-tests"), [skill("dotnet-testing")]));
+  withTempDir((dir) => {
+    const workspace = path.join(dir, "dotnet", "ContosoUniversity.Tests", "Controllers");
+    fs.mkdirSync(workspace, { recursive: true });
+    fs.writeFileSync(path.join(workspace, "StudentsControllerTests.cs"), "[Fact] public void Details_IdIsNull_ReturnsBadRequest() {}");
+    const input = path.join(dir, "input.json");
+    fs.writeFileSync(input, JSON.stringify({ trajectory: { events: [] }, config: {} }));
+    const run = runNode(path.join(GRADERS, "outcome.cjs"), {
+      cwd: dir,
+      env: Object.assign({}, process.env, {
+        EVALUATE_WORKSPACE: dir, EVALUATE_GRADER_INPUT: input,
+        OUTCOME_CONFIG: JSON.stringify(outcomeConfigOf(t6, "write-details-xunit-tests")),
+      }),
+    });
+    assert.equal(run.status, 0);
+    fail(JSON.parse(run.stdout));
+  });
+  fail(empty(outcomeConfigOf(t5, "negative-direct-read-csproj")));
+}
+
+function checkLiveAccounting() {
+  const check = scrub.checkRecording({ check: LIVE });
+  assert.deepEqual(check.problems, [], "frozen digests and scrub idempotency");
+  assert.equal(check.wouldChange, 0);
+  const provenance = JSON.parse(fs.readFileSync(path.join(LIVE, "provenance.json"), "utf8"));
+  assert.equal(check.files, Object.keys(provenance.fileDigests).length);
+  const analysis = cost.analyzeDirectory(LIVE);
+  assert.equal(analysis.trialCount, 70);
+  assert.equal(analysis.totalNanoAiu, 307425950000);
+  assert.equal(analysis.judgeCalls.total, provenance.approvedJudgePassCap);
+  assert.deepEqual(analysis.judgeTokenUsage, { calls: 10, models: { "claude-haiku-4.5": { inputTokens: 437422, outputTokens: 26922 } } });
+  assert.match(cost.renderReport(analysis, LIVE), /Judge token usage \(not priced in agent AIC\)/);
+  assert.match(cost.renderReport(analysis, LIVE), /10 prompt records \+ 70 planned comparison passes/);
+  assert.match(cost.renderReport(analysis, LIVE), /Actual judge calls: unknown \(comparison retries are not recorded\)/);
+  assert.match(cost.renderReport(cost.analyzeResultsJsonl(fs.readFileSync(RECORDED, "utf8")), RECORDED), /Judge token usage: not recorded in artifact/);
+  const prompt = JSON.stringify({ gradeResult: { details: [{ kind: "llm", metadata: { model: "example", token_usage: { inputTokens: 3, outputTokens: 2 } } }] } });
+  const unit = cost.analyzeResultsJsonl(prompt);
+  assert.deepEqual(unit.judgeTokenUsage, { calls: 1, models: { example: { inputTokens: 3, outputTokens: 2 } } });
+  assert.match(cost.renderReport(unit, "prompt-grade.jsonl"), /example \| 3 input tokens \| 2 output tokens/);
+  assert.match(cost.renderReport(unit, "prompt-grade.jsonl"), /LLM-judge usage is excluded from agent root-only AIC/);
+  const firstTrial = JSON.parse(fs.readFileSync(path.join(LIVE, "t5-agent", "agent-baseline", "results.jsonl"), "utf8").split(/\r?\n/)[0]);
+  const inlineGrade = JSON.parse(fs.readFileSync(path.join(LIVE, "t5-agent", "prompt-grade.jsonl"), "utf8").split(/\r?\n/)[0]);
+  const inline = Object.assign({}, firstTrial, { gradeResult: Object.assign({}, firstTrial.gradeResult, { details: [inlineGrade.gradeResult.details[0]] }) });
+  const inlineAnalysis = cost.analyzeResultsJsonl(JSON.stringify(inline) + '\n{"type":"run-summary"}');
+  assert.equal(inlineAnalysis.totalNanoAiu, firstTrial.trajectory.metrics.tokenUsage.cost.amount);
+  assert.deepEqual(inlineAnalysis.judgeTokenUsage, { calls: 1, models: { "claude-haiku-4.5": { inputTokens: 40946, outputTokens: 2271 } } });
+  assert.match(cost.renderReport(inlineAnalysis, "results.jsonl"), /40946 input tokens \| 2271 output tokens/);
+  const compare = cost.analyzeResultsJsonl(fs.readFileSync(path.join(LIVE, "t4-models", "compare.jsonl"), "utf8"));
+  assert.equal(compare.judgeTokenUsage, null);
+  assert.match(cost.renderReport(compare, "compare.jsonl"), /Judge token usage: not recorded in artifact/);
+}
+
 function checkCostAndReplay() {
   const text = fs.readFileSync(RECORDED, "utf8");
 
@@ -662,6 +928,8 @@ function checkCostAndReplay() {
 
   const overBudget = price([trialLine("priced", 6000000000), trialLine("unpriced")], { maxAic: 5 });
   assert.equal(overBudget.status, "FAIL", "a priced part already above the ceiling is a definite fail, whatever the rest costs");
+  checkLiveOutcomes();
+  checkLiveAccounting();
   return "eval-cost.cjs + recorded-results.jsonl: 3 trials re-graded at 100.0%, root-only AIC, no host paths";
 }
 

@@ -52,17 +52,30 @@ dependencies, build the static client, run one Node process. State lives in
 ```bash
 git clone <this repo> && cd day-in-the-life-copilot-lab/lab-studio
 npm install --include=dev   # --include=dev matters only if your npm config sets omit=dev
-npm start                   # builds the client, serves app + API at http://localhost:5180
+LAB_STUDIO_MODE=local npm start  # builds the client, serves app + API at http://localhost:5180
+```
+
+```powershell
+git clone https://github.com/ms-mfg-community/day-in-the-life-copilot-lab.git
+Set-Location day-in-the-life-copilot-lab/lab-studio
+npm install --include=dev
+$env:LAB_STUDIO_MODE = 'local'
+npm start
 ```
 
 Open **http://localhost:5180** — that's it. First build takes ~1 minute
-(mostly `npm install`); after that, `npm start` is a few seconds of Vite build
-plus server boot.
+(mostly `npm install`); after that, `LAB_STUDIO_MODE=local npm start` is a few seconds of Vite build
+plus server boot. In PowerShell, keep `$env:LAB_STUDIO_MODE = 'local'` set before `npm start`.
 
 For development with hot reload:
 
 ```bash
-npm run dev                 # server on :5180, Vite client with HMR on :5190
+LAB_STUDIO_MODE=local npm run dev  # server on :5180, Vite client with HMR on :5190
+```
+
+```powershell
+$env:LAB_STUDIO_MODE = 'local'
+npm run dev
 ```
 
 Other commands: `npm test` (server unit tests) · `npm run typecheck`.
@@ -75,7 +88,18 @@ Same two commands, plus auth and (optionally) a network bind:
 cd lab-studio && npm install --include=dev
 COPILOT_GITHUB_TOKEN=<fine-grained PAT> \
 LAB_STUDIO_HOST=0.0.0.0 \
+LAB_STUDIO_MODE=hosted \
 LAB_STUDIO_PORT=5180 \
+npm start
+```
+
+```powershell
+Set-Location lab-studio
+npm install --include=dev
+$env:COPILOT_GITHUB_TOKEN = '<fine-grained PAT>'
+$env:LAB_STUDIO_HOST = '0.0.0.0'
+$env:LAB_STUDIO_MODE = 'hosted'
+$env:LAB_STUDIO_PORT = '5180'
 npm start
 ```
 
@@ -90,21 +114,40 @@ one long-lived process. Two things to know before exposing it:
   access on the host. Setting `LAB_STUDIO_HOST=0.0.0.0` prints a warning —
   only do it on a trusted network or behind an authenticating reverse
   proxy/VPN.
+- **Set the deployment mode explicitly.** Use `LAB_STUDIO_MODE=local` only for
+  a single-user local or trusted Docker instance. Use `LAB_STUDIO_MODE=hosted`
+  for any public or reverse-proxy deployment; omitted or invalid values fail
+  closed to hosted mode.
 
 ### In a container
 
-A `Dockerfile` ships in this directory (one container = one learner):
+A `Dockerfile` ships in this directory (one container = one learner). Build it
+from the **repository root** so the image can include the Lab 27 fixtures:
 
 ```bash
-cd lab-studio
-docker build -t lab-studio .
+docker build -f lab-studio/Dockerfile -t lab-studio .
 
 # auth via token:
-docker run --rm -p 5180:5180 -e COPILOT_GITHUB_TOKEN=<PAT> lab-studio
+docker run --rm -p 5180:5180 \
+  -e LAB_STUDIO_MODE=local \
+  -e COPILOT_GITHUB_TOKEN=<PAT> lab-studio
 
 # or reuse an existing `copilot login` from the host:
-docker run --rm -p 5180:5180 -v ~/.copilot:/root/.copilot lab-studio
+docker run --rm -p 5180:5180 \
+  -e LAB_STUDIO_MODE=local \
+  -v ~/.copilot:/root/.copilot lab-studio
 ```
+
+```powershell
+docker build -f lab-studio/Dockerfile -t lab-studio .
+docker run --rm -p 5180:5180 -e LAB_STUDIO_MODE=local -e COPILOT_GITHUB_TOKEN='<PAT>' lab-studio
+docker run --rm -p 5180:5180 -e LAB_STUDIO_MODE=local -v "${HOME}/.copilot:/root/.copilot" lab-studio
+```
+
+The image defaults to `LAB_STUDIO_MODE=hosted`; the examples explicitly opt a
+single-user container into local mode. For a public or reverse-proxy deployment,
+keep hosted mode instead. Deployment mode is the billing boundary and must not
+be inferred from `LAB_STUDIO_HOST` or the bind address.
 
 The image installs git + bash (the sandbox and hook scripts need them), builds
 the client, and starts the server bound to `0.0.0.0` inside the container —
@@ -118,6 +161,8 @@ been through CI yet, so treat the first build on your engine as a smoke test.
 | ----------------------------------- | ----------- | ----------------------------------------------------------------------------- |
 | `LAB_STUDIO_PORT`                   | `5180`      | HTTP port for app + API                                                       |
 | `LAB_STUDIO_HOST`                   | `127.0.0.1` | Bind address; set `0.0.0.0` to serve the network (see warning above)          |
+| `LAB_STUDIO_MODE`                   | `hosted`    | Security boundary: `local` enables live opt-in runs; `hosted` refuses billable commands; invalid or omitted values fail closed |
+| `LAB_STUDIO_HOSTED`                 | —           | Legacy hosted switch; `1` forces hosted mode |
 | `LAB_STUDIO_ORIGINS`                | —           | Comma-separated extra browser origins (e.g. `http://lab-host:5180`). Loopback origins on the API and Vite ports are always allowed; `/api` mutations from any other origin, and any other `Host`, get 403 |
 | `LAB_STUDIO_SANDBOX`                | `.sandbox`  | Directory holding the learner workspace; `npm test` points it at a temp dir   |
 | `COPILOT_GITHUB_TOKEN` / `GH_TOKEN` | —           | Fine-grained PAT with **Copilot Requests**; overrides the logged-in-user auth |
@@ -151,8 +196,9 @@ live-vs-simulated boundary, step/verify conventions, and the prove-it steps
 
 ### Updating / resetting
 
-- Pull new code → `npm install --include=dev && npm start` again (the client
-  rebuild is part of `npm start`).
+- Pull new code → Bash: `npm install --include=dev && LAB_STUDIO_MODE=local npm start`;
+  PowerShell: `$env:LAB_STUDIO_MODE = 'local'; npm install --include=dev; if ($LASTEXITCODE -eq 0) { npm start }`
+  (the client rebuild is part of `npm start`).
 - The **reset workspace** button in the app's rail restores the sandbox to its
   template state; deleting `.sandbox/` by hand does the same on next boot.
 - Existing sandboxes pick up newly shipped template files automatically on
@@ -256,7 +302,7 @@ reordering a lab's steps can reopen a returning learner on a neighbouring step.
 | 24 Notification Funnel & Tasks      | funnel step-through & guard · break and repair T014's task prompt; task-prompt bench optional · approvals timeline & the real QA decision · supersede T014 with T016 | funnel, task editor, approvals timeline and rework simulated in the browser; bench optional; quiz |
 | 25 Telemetry, Log Analytics & KQL   | governed OTel capture settings + 2× AIC root-span rule · run KQL presets & prove a QA rejection            | browser simulation + quiz; file verification (step 1)                |
 | 26 Copilot App Canvases             | SDLC board filters & escaped text (fixture board); filter bench optional · capability-token & dry-run trust boundary | board simulated in the browser; bench optional; quiz                 |
-| 27 Evaluating Agents with Vally     | replay a recorded trial through the issued-call rule, then break and fix it (player) · `.vally.yaml` + eval spec · AgentEvals / OTel bridge | browser simulation + quiz; optional bench (grader executes in a bounded VM, `vally` simulated) + file verification |
+| 27 Evaluating Agents with Vally     | replay a trial · real lint/mock red → fix → green · guard evidence · root-only cost · frozen model/agent/skill comparisons · AgentEvals / OTel bridge | browser simulations + quiz; real pinned Vally on the optional bench; hosted runs shipped static specs only, local learner graders are confined |
 
 The **GitHub tab** on the bench is the simulated platform surface (issues,
 pull requests, Actions runs, repo settings) that labs 08, 09 and 18 drive.

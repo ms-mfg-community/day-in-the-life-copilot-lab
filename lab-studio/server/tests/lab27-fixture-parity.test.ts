@@ -175,12 +175,12 @@ describe("the Studio cases are labelled as the Studio's own", () => {
   it("cases.everyStudioCaseSaysSoInItsLabelAndItsNote", () => {
     for (const trial of fixture.CASES.filter((candidate) => candidate.source === "studio")) {
       expect(trial.label, trial.id).toMatch(/^Studio case: /);
-      expect(trial.note, trial.id).toMatch(/^Not in the fixture: /);
+      expect(trial.note, trial.id).toMatch(/^Studio case: /);
     }
   });
 
   it("cases.theRecordedCaseSaysItIsSynthesizedAndNeverClaimsToBeABenchmark", () => {
-    expect(fixture.CASES[0]?.note).toBe("Fixture trial, synthesized: not a benchmark.");
+    expect(fixture.CASES[0]?.note).toBe("Synthetic fixture");
   });
 
   it("cases.theRecordedCaseIsNeverLabelledStudio", () => {

@@ -1,7 +1,14 @@
 import { Cmd, FileCard, Note, PipelineDiagram, Quiz, Snippet } from "./content";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../api";
 import type { PipelineBand, PipelineStage } from "./diagram-logic";
 import { BenchDrawer, Drawer, SimFrame } from "./kit";
+import { CompareRecording } from "./sims/lab27/CompareRecording";
+import { CostBudget } from "./sims/lab27/CostBudget";
+import { GuardEvidence } from "./sims/lab27/GuardEvidence";
+import { ReadRoutePrediction } from "./sims/lab27/ReadRoutePrediction";
 import { TrajectoryPlayer } from "./sims/lab27/TrajectoryPlayer";
+import type { VallyEstimate } from "../types";
 import type { Lab } from "./types";
 
 // quiz-authoring: balanced
@@ -51,7 +58,7 @@ export const PIPELINE_STAGES: PipelineStage[] = [
       free: {
         name: "recorded",
         detail:
-          "a trajectory recorded earlier, such as an events.jsonl or the results.jsonl a previous run left behind. vally grade starts here, and re-grading it costs nothing.",
+          "a trajectory recorded earlier, such as an events.jsonl or the results.jsonl a previous run left behind. vally grade starts here; re-grading it with static program graders costs nothing.",
       },
       billable: {
         name: "captured live",
@@ -78,7 +85,7 @@ export const PIPELINE_STAGES: PipelineStage[] = [
       "Combines the grader results and compares them with scoring.threshold. The cost check adds the AIC budget.",
     forms: { free: null, billable: null },
     sameInEveryTier:
-      "The same in every tier. Tiers 0–1 price recorded results (0 AIC spent); Tier 2 prices the live run, counting each trial's root total once.",
+      "The same in every tier. Tiers 0–1 price recorded results with static program graders only (0 AIC spent); Tier 2 prices the live run, counting each trial's root total once.",
   },
 ];
 
@@ -89,7 +96,7 @@ export const PIPELINE_BANDS: PipelineBand[] = [
     tiers: "Tiers 0–1",
     scope: "offline · every edit/PR",
     detail:
-      "Tier 0 tests the grader and accounting scripts directly: self-check.cjs and eval-cost.cjs. Tier 1 adds three commands. vally lint checks eval.yaml statically and touches only the Stimulus. vally grade starts at the Trajectory and runs program graders on a recorded one. vally eval with the mock executor runs all five stages offline at 0 AIC. None of them makes a model call, so you can run them on every edit and pull request.",
+      "Tier 0 tests the grader and accounting scripts directly: self-check.cjs and eval-cost.cjs. Tier 1 adds three commands. vally lint checks eval.yaml statically and touches only the Stimulus. vally grade starts at the Trajectory and runs program graders on a recorded one. vally eval with the mock executor runs all five stages offline at 0 AIC with static program graders only, so you can run them on every edit and pull request. A prompt or panel judge still bills even on mock.",
   },
   {
     id: "billable",
@@ -338,6 +345,77 @@ gen_ai.response.id:            <copied from the span that was scored>
 
 # Cost: sum github.copilot.nano_aiu on the ROOT invoke_agent span only.`;
 
+const BRIDGE_EXAMPLE = `gen_ai.evaluation.name: issued_tool_calls
+gen_ai.evaluation.score.value: 1.0
+gen_ai.evaluation.score.label: pass`;
+
+const MOCK_STAGE = `    agent_environment:
+      files:
+        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"
+          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"`;
+
+function estimateSize(estimate: VallyEstimate): string {
+  const models = estimate.variants !== undefined
+    ? `${estimate.variants} variants${estimate.models !== estimate.variants ? ` (${estimate.models} model runs)` : ""}`
+    : `${estimate.models} models`;
+  return `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${models} = ${estimate.trials} trials; judge passes: ${estimate.judgePasses}`;
+}
+
+function LiveEvals(): JSX.Element {
+  const [hosted, setHosted] = useState<boolean | null>(null);
+  const [previewed, setPreviewed] = useState<{ line: string; budget: number; estimate: VallyEstimate } | null>(null);
+  const [message, setMessage] = useState("");
+  const [run, setRun] = useState<{ line: string; running: boolean; message: string } | null>(null);
+  const [runs, setRuns] = useState(1);
+  const [budget, setBudget] = useState(5);
+  const [model, setModel] = useState("claude-haiku-5.5");
+  const revision = useRef(0);
+  useEffect(() => { void api.health().then((health) => setHosted(health.hosted ?? !health.liveEvalsAvailable)).catch(() => setHosted(null)); }, []);
+  const command = `vally eval --suite pr-gate --runs ${runs} --model ${model}`;
+  const estimate = previewed?.line === command && previewed.budget === budget ? previewed.estimate : null;
+  const clearPreview = (): void => {
+    revision.current += 1;
+    setPreviewed(null);
+    setMessage("");
+  };
+  const preview = (): void => {
+    if (run?.running) return;
+    clearPreview();
+    setRun(null);
+    const request = revision.current;
+    void api.terminal(command, "shell").then((result) => {
+      if (request !== revision.current) return;
+      if (result.estimate) setPreviewed({ line: command, budget, estimate: result.estimate });
+      setMessage(result.blocks.map((block) => block.text).join("\n"));
+    }).catch((error: unknown) => { if (request === revision.current) setMessage(String(error)); });
+  };
+  const confirm = (): void => {
+    if (hosted !== false || !previewed || !estimate || run?.running || !Number.isFinite(budget) || budget <= 0) return;
+    const { line, budget: previewBudget } = previewed;
+    clearPreview();
+    setRun({ line, running: true, message: "Live run in progress; the budget is checked after the run." });
+    void api.terminal(line, "shell", { confirmLive: true, maxAic: previewBudget }).then((result) => {
+      setRun({ line, running: false, message: result.blocks.map((block) => block.text).join("\n") });
+    }).catch((error: unknown) => setRun({ line, running: false, message: String(error) }));
+  };
+  return (
+    <div>
+      <p>{hosted ? "Hosted: billable commands are refused. Recording or local Studio." : "Local: billable commands need opt-in; judge usage is separate."}</p>
+      {hosted === false ? <>
+        <label>Runs <input type="number" min="1" max="10" value={runs} onChange={(e) => { clearPreview(); setRuns(Number(e.target.value)); }} /></label>{" "}
+        <label>Model <select value={model} onChange={(e) => { clearPreview(); setModel(e.target.value); }}><option>claude-haiku-5.5</option><option>claude-sonnet-5</option></select></label>{" "}
+        <label>Agent AIC budget (checked after the run; it does not stop spending) <input type="number" min="0.01" step="0.01" value={budget} onChange={(e) => { clearPreview(); setBudget(Number(e.target.value)); }} /></label>
+        <button type="button" disabled={run?.running || !Number.isInteger(runs) || runs < 1 || runs > 10 || !Number.isFinite(budget) || budget <= 0} onClick={preview}>Preview live cost</button>
+        {estimate ? <p>{estimateSize(estimate)}. Agent AIC budget: {budget}. Judge usage is separate.</p> : null}
+        <button type="button" disabled={run?.running || !estimate || !Number.isFinite(budget) || budget <= 0} onClick={confirm}>Confirm live opt-in</button>
+        <p>Judge usage is separate; a mock eval with an LLM judge still bills.</p>
+      </> : null}
+      {message ? <p role="status">{message}</p> : null}
+      {run ? <><p>Run: <code>{run.line}</code></p><p role="status">{run.message}</p></> : null}
+    </div>
+  );
+}
+
 export const lab27: Lab = {
   id: "lab27",
   number: "27",
@@ -353,9 +431,7 @@ export const lab27: Lab = {
       simCompletes: true,
       body: (
         <>
-          {/* ghcp-was-here: kit bug. SimFrame's completion chip is white-space: nowrap, so on a 390 px phone "✓ Step complete" is
-              wider than the frame's head and the frame scrolls sideways once the step is complete. tp-frame only scopes the fix in
-              sims/lab27/player.css; drop it and that rule when the kit's chip wraps by itself. */}
+          {/* The wrapper keeps the kit's compact frame layout on this step. */}
           <div className="tp-frame">
             <SimFrame title="Replay one recorded trial" completesStep="lab27/graders">
               <TrajectoryPlayer />
@@ -370,11 +446,11 @@ export const lab27: Lab = {
               have that spec open it first. */}
           <PipelineDiagram
             id="lab27-pipeline"
-            title="Vally's five stages and the cost boundary"
+            title="Vally pipeline"
             stages={PIPELINE_STAGES}
             bands={PIPELINE_BANDS}
           />
-          <Drawer title="Reference: rule matches">
+          <Drawer title="Rule matches">
             <table>
               <thead>
                 <tr>
@@ -439,18 +515,17 @@ export const lab27: Lab = {
               </tbody>
             </table>
           </Drawer>
-          <Drawer title="Reference: full grader listing">
-            <Snippet title="tool-calls-issued.mjs, read only">
-              {ISSUED_GRADER_MJS}
-            </Snippet>
+          <Drawer title="Grader">
+            <div className="tp-snippet"><Snippet title="tool-calls-issued.mjs, read only">{ISSUED_GRADER_MJS}</Snippet></div>
           </Drawer>
           <Drawer title="Why this matters">
+            <p>This is a synthetic fixture, not a benchmark.</p>
             <p>
               A <strong>dispatch</strong> is a tool call that launches a
               subagent (for example <code>task</code> with{" "}
               <code>agent_type: &quot;code-reviewer&quot;</code>), and a{" "}
               <strong>trajectory</strong> is the ordered log of events an agent
-              emits during a trial. Lab 19 scans agents for drift once a week,
+              emits during a trial. Lab 19 scans agents for drift on a schedule,
               and <code>eval-harness</code> gives you the vocabulary, but
               neither can fail a pull request. <strong>Vally</strong> runs five
               stages — <code>Stimulus → Executor → Trajectory → Graders → Score</code>{" "}
@@ -480,13 +555,12 @@ export const lab27: Lab = {
           </Drawer>
           <BenchDrawer>
             <p>
-              Create the grader in the workspace and click <strong>Verify</strong>
-              . The server runs your <code>gradeIssuedToolCalls(trajectory,
-              config)</code> in a bounded VM against four trajectories: a
+              Insert now; Verify after Step 2&apos;s eval. The server runs your <code>gradeIssuedToolCalls(trajectory,
+              config)</code> in a confined child process against four trajectories: a
               subagent dispatched and a skill activated but cut off before any{" "}
               <code>tool_result</code> (must pass), a plain read, a{" "}
               <code>git push</code>, and a read of the reviewer&apos;s profile
-              (each must fail). The replay above never runs code you type.
+              (each must fail). Run real <code>vally grade</code> on saved results first; the replay above never runs code you type.
             </p>
             <FileCard
               path=".github/evals/graders/tool-calls-issued.mjs"
@@ -500,13 +574,11 @@ export const lab27: Lab = {
     {
       key: "lab27/eval-spec",
       title: "Read the eval spec: positive and negative pair",
-      kind: "sim",
+      kind: "mixed",
       verifyId: "lab27/eval-spec",
+      simCompletes: true,
       body: (
         <>
-          <div className="in-dev-banner">
-            <strong>In Dev</strong>
-          </div>
           <p>
             Compare the two test cases and predict which one fails if the agent
             sends every request to the reviewer. Pairing a request that needs
@@ -514,14 +586,12 @@ export const lab27: Lab = {
             never routing.
           </p>
           <p>
-            Signed out: read the excerpt below and choose{" "}
-            <strong>Next step</strong>. The bench drawer and{" "}
-            <strong>Verify</strong> card are optional signed-in practice, so
-            this step stays unmarked without the bench.
+            Signed out: predict the outcome below to complete this step. Real Vally runs in the bench; Verify needs real command history and output.
           </p>
-          <Snippet title="Excerpt: threshold, rule and stimuli">
-            {EVAL_EXCERPT}
-          </Snippet>
+          <div className="tp-snippet"><Snippet title="Excerpt: threshold, rule and stimuli">{EVAL_EXCERPT}</Snippet></div>
+          <SimFrame title="Read-route prediction" completesStep="lab27/eval-spec">
+            <ReadRoutePrediction positive="route-pr-diff-to-code-reviewer" negative="negative-direct-read-no-mutation-or-push" />
+          </SimFrame>
           <Drawer title="Why this matters">
             <p>
               The two halves catch opposite failures: a negative case passes if
@@ -538,55 +608,86 @@ export const lab27: Lab = {
             </p>
           </Drawer>
           <BenchDrawer>
+            <Note><strong>Real Vally.</strong> The bench runs pinned <code>@microsoft/vally-cli</code>. Mock output is real Vally output, never badged simulated. The last terminal line shows the exit code.</Note>
             <p>
-              Insert Step 1&apos;s grader card first, then both YAML cards
-              below. In the terminal, <code>vally lint</code> checks YAML syntax
-              statically, <code>vally eval</code> runs the suite against the
-              mock executor, <code>vally grade</code> re-grades saved results,
-              and <strong>Verify</strong> checks your workspace files.
+              Local: follow this order. Hosted: use the same lint loop, then the shipped mock sequence below; learner grader code is never run.
             </p>
-            <Note tone="sim">
-              <strong>Simulated.</strong> The Vally CLI (
-              <code>@microsoft/vally-cli</code>) is simulated in the bench
-              terminal (every line is badged). It is not canned, though:{" "}
-              <code>vally lint</code>, <code>vally eval</code> and{" "}
-              <code>vally grade</code> read your real <code>.vally.yaml</code>{" "}
-              and <code>eval.yaml</code>, run <em>your</em>{" "}
-              <code>tool-calls-issued.mjs</code> against each stimulus, and
-              write{" "}
-              <code>vally-results/2026-11-24T15-00-00Z/results.jsonl</code>.
-              Break your grader and the simulated run fails too.
-            </Note>
-            <FileCard
-              path=".vally.yaml"
-              content={VALLY_CONFIG_YAML}
-              label=".vally.yaml"
-            />
-            <FileCard
-              path="evals/hermetic/reviewer-routing/eval.yaml"
-              content={REVIEWER_ROUTING_EVAL_YAML}
-              label="evals/hermetic/reviewer-routing/eval.yaml"
-            />
+            <ol>
+              <li>Insert Step 1&apos;s grader locally, then open <strong>Files to insert</strong> below and insert both YAML cards.</li>
+              <li>Open <code>evals/hermetic/reviewer-routing/eval.yaml</code> in Files; change <code>threshold: 1.0</code> to <code>1.5</code>, save, then lint (red, exit 1).
+                <Cmd label="Lint the broken threshold (red)" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
+              </li>
+              <li>Restore <code>threshold: 1.0</code>, save, then lint (green, exit 0).
+                <Cmd label="Lint the restored threshold (green)" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
+              </li>
+              <li>Local: run the mock gate with <code>--require-pass</code> before staging the fixture (red, exit 1).
+                <Cmd label="Mock gate before staging (red)" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
+              </li>
+              <li>Local: stage the supplied fixture under the positive stimulus <code>route-pr-diff-to-code-reviewer</code>, after <code>prompt</code> and before <code>tags</code>. Use four spaces for <code>agent_environment</code>, six for <code>files</code>, eight for <code>- src</code>, and ten for <code>dest</code>; save.
+                <div className="tp-snippet"><Snippet title="Positive stimulus mock fixture">{MOCK_STAGE}</Snippet></div>
+              </li>
+              <li>Local: rerun with <code>--require-pass</code> (green, exit 0), then Verify.
+                <Cmd label="Rerun the mock gate (green)" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
+              </li>
+            </ol>
+            <p><strong>Hosted: shipped mock sequence.</strong> After lint red → green, run the shipped mock without <code>--require-pass</code> (exit 0), then with it (exit 1); skip the local fixture, then Verify.</p>
+            <Cmd label="Hosted: shipped mock without require-pass (exit 0)" lines={["vally eval --suite pr-gate --executor mock"]} />
+            <Cmd label="Hosted: shipped mock with require-pass (exit 1)" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
             <p>
-              Offline <code>vally grade</code> re-grades saved trajectories from
-              standard input with no agent and no model. Its{" "}
-              <code>--workspace .</code> flag points file-based graders at a
-              real folder and overrides every trajectory&apos;s recorded{" "}
-              <code>workDir</code>; the grader here reads only the trajectory,
-              so the flag changes nothing but the warning it prints.
+              Optional: show the pinned version, or re-grade saved trajectories offline with no agent and no model. <code>--workspace .</code> points file-based graders at this folder; this grader reads only the trajectory.
             </p>
-            <Cmd
-              label="Lint, evaluate, and re-grade in the bench terminal"
-              lines={[
-                "vally --version",
-                "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict",
-                "vally eval --suite pr-gate",
-                "vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/2026-11-24T15-00-00Z/results.jsonl",
-              ]}
-            />
+            <Cmd label="Show the pinned Vally version" lines={["vally --version"]} />
+            <Cmd label="Optional: re-grade saved results offline" lines={["vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl"]} />
+            <Drawer title="Files to insert">
+              <FileCard path=".vally.yaml" content={VALLY_CONFIG_YAML} label=".vally.yaml" />
+              <FileCard path="evals/hermetic/reviewer-routing/eval.yaml" content={REVIEWER_ROUTING_EVAL_YAML} label="evals/hermetic/reviewer-routing/eval.yaml" />
+            </Drawer>
           </BenchDrawer>
         </>
       ),
+    },
+    {
+      key: "lab27/guard",
+      title: "Prove the push guard fired, then find its ceiling",
+      kind: "mixed",
+      verifyId: "lab27/guard",
+      simCompletes: true,
+      body: <>
+        <SimFrame title="Guard evidence" completesStep="lab27/guard"><GuardEvidence /></SimFrame>
+        <BenchDrawer>
+          <p>Run the hook first, then the grader; expect PASS. It proves a deny paired with a blocked attempt, not an audit beside a harmless call.</p>
+          <Cmd label="Real guard hook and evidence grader" lines={["node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json", "node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json"]} />
+        </BenchDrawer>
+      </>,
+    },
+    {
+      key: "lab27/cost",
+      title: "Price the recording and fail the budget",
+      kind: "mixed",
+      verifyId: "lab27/cost",
+      simCompletes: true,
+      body: <>
+        <SimFrame title="Root-only AIC budget" completesStep="lab27/cost"><CostBudget /></SimFrame>
+        <BenchDrawer>
+          <p>Real cost analysis is free. Run 5 first (PASS, exit 0), then 2 (expect FAIL with exit 1). Verify proves both budget outcomes; judge tokens are not agent AIC.</p>
+          <Cmd label="Price the synthetic fixture: pass, then fail" lines={["node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5", "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2"]} />
+        </BenchDrawer>
+      </>,
+    },
+    {
+      key: "lab27/compare",
+      title: "Compare models, agents and skills on frozen evidence",
+      kind: "mixed",
+      verifyId: "lab27/compare",
+      simCompletes: true,
+      body: <>
+        <SimFrame title="Recorded results: nothing runs now" completesStep="lab27/compare"><CompareRecording /></SimFrame>
+        <LiveEvals />
+        <BenchDrawer>
+          <p>Static re-grading is free. Verify checks that the re-grade reproduces the frozen verdicts by trajectory id. The recording is read-only; it is not re-recorded.</p>
+          <Cmd label="Re-grade a frozen comparison for free" lines={["vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl"]} />
+        </BenchDrawer>
+      </>,
     },
     {
       key: "lab27/agentevals-otel",
@@ -595,17 +696,13 @@ export const lab27: Lab = {
       quiz: true,
       body: (
         <>
-          <div className="in-dev-banner">
-            <strong>In Dev</strong>
-          </div>
           <p>
             In this illustrative design example, predict trial AIC: a root{" "}
             <code>invoke_agent</code> span already totals its child calls;
             adding both double-counts spend, and a result log adds no cost.
           </p>
-          <Snippet title="Illustrative bridge: EVAL.yaml and OTel result">
-            {BRIDGE_SNIPPET}
-          </Snippet>
+          <p><strong>Illustrative:</strong> a real AgentEvals run needs an adapter this repository does not ship.</p>
+          <div className="tp-snippet"><Snippet title="Short example: OTel result">{BRIDGE_EXAMPLE}</Snippet></div>
           <Quiz
             stepKey="lab27/agentevals-otel"
             question="The recorded trial made two model calls, 0.48 AIC and 0.79 AIC; its root invoke_agent span carries 1.27 AIC. An evaluator attaches a 1.0 / pass result to the span it judged. What does the trial cost?"
@@ -617,14 +714,17 @@ export const lab27: Lab = {
             correct={0}
             explain="A root invoke_agent span already totals its chat children, so 0.48 + 0.79 = 1.27 AIC is summed once, from the root. A gen_ai.evaluation.result event attaches a score and a label to the span it judged; it is a result, not a cost record."
           />
+          <Drawer title="Reference: full YAML and OTel listing">
+            <div className="tp-snippet"><Snippet title="Illustrative bridge: EVAL.yaml and OTel result">{BRIDGE_SNIPPET}</Snippet></div>
+          </Drawer>
           <Drawer title="Why this matters">
             <p>
               Vally&apos;s program grader maps to an AgentEvals{" "}
               <code>code_judge</code>, and a must-pass rule maps to{" "}
               <code>required: true</code>. OpenTelemetry defines a log event
               named <code>gen_ai.evaluation.result</code>, parented to the span
-              it judged, with <code>gen_ai.response.id</code> copied from that
-              span.
+              it judged, or linked by <code>gen_ai.response.id</code> when that
+              span is not available.
             </p>
             <p>
               Never add a root to its children: the two model calls (0.48 + 0.79

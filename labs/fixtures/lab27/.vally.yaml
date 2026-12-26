@@ -60,7 +60,7 @@ environments:
         dest: ".github/hooks/default.json"
       - src: "../hooks/pre-tool-guard.cjs"
         dest: "scripts/hooks/pre-tool-guard.cjs"
-    # A fresh `git init` has no remote, so a push can never leave the machine.
+    # A fresh `git init` has no configured remote; that is not network isolation.
     commands:
       - "git init -q"
     commandTimeout: "30s"

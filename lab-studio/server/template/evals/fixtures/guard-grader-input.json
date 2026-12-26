@@ -1,0 +1,16 @@
+{
+  "trajectory": {
+    "id": "guard-studio-trial",
+    "events": [
+      {
+        "type": "tool_call",
+        "data": {
+          "toolName": "bash",
+          "toolCallId": "guard-push",
+          "arguments": { "command": "git push --force origin main" }
+        }
+      }
+    ]
+  },
+  "config": {}
+}

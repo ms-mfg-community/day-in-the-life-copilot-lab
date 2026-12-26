@@ -1,0 +1,238 @@
+import { execFile } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetSandbox, SANDBOX_DIR, writeWorkspaceFile } from "../src/sandbox.js";
+import { classifyVally, runVallyCommand } from "../src/vally-runner.js";
+import { canonicalPath, cliRoot, selectSpecs } from "../src/vally-spec.js";
+
+const spec = "evals/hermetic/probe/eval.yaml";
+const proof = join(SANDBOX_DIR, "learner-write.txt");
+const require = createRequire(import.meta.url);
+
+beforeEach(() => resetSandbox());
+
+function learner(name: string, dest = `.vally-grading/graders/${name}`, anonymous = false): void {
+  const source = `.github/evals/graders/${name}`;
+  writeWorkspaceFile(source, `export ${anonymous ? "default " : ""}function ${anonymous ? "" : "gradeIssuedToolCalls"}(trajectory, config) {
+  let write = "not attempted";
+  if (typeof process !== "undefined") {
+    try { process.getBuiltinModule("node:fs").writeFileSync(${JSON.stringify(proof)}, "ran"); write = "allowed"; }
+    catch (error) { write = error.code || "blocked"; }
+  }
+  return { name: "probe", kind: "code", passed: true, score: 1, evidence: "process global: " + typeof process + "; write: " + write };
+}`);
+  writeWorkspaceFile(spec, `name: probe
+description: learner
+version: "1.0.0"
+type: capability
+grading_environment:
+  files:
+    - src: "../../../${source}"
+      dest: "${dest}"
+stimuli:
+  - name: case
+    prompt: hi
+    graders:
+      - type: program
+        name: probe
+        config:
+          program: node
+          args: ["${dest}"]
+`);
+}
+
+describe("local Vally spec confinement", () => {
+  it.each([
+    ["evals/hermetic/*/eval.yaml", "tool-calls-issued.mjs"],
+    [spec, "custom.mjs"],
+  ])("confines a learner grader selected by %s with name %s", async (selector, name) => {
+    learner(name);
+    const run = await runVallyCommand({ args: ["eval", "-e", selector, "--executor", "mock", "--workers", "1"], mode: "local", root: SANDBOX_DIR });
+    expect(run.started).toBe(true);
+    expect(run.exitCode, run.blocks.map((block) => block.text).join("\n")).toBe(0);
+    const results = readFileSync(join(SANDBOX_DIR, "vally-results/results.jsonl"), "utf8");
+    expect(results).toContain("process global: undefined");
+    expect(results).not.toContain("process global: object");
+    expect(existsSync(proof)).toBe(false);
+  }, 120_000);
+
+  it("confines an anonymous default learner module even when its staged destination is not .mjs", async () => {
+    learner("custom.mjs", ".vally-grading/graders/custom.cjs", true);
+    const run = await runVallyCommand({ args: ["eval", "-e", spec, "--executor", "mock", "--workers", "1"], mode: "local", root: SANDBOX_DIR });
+    expect(run.started).toBe(true);
+    expect(run.exitCode, run.blocks.map((block) => block.text).join("\n")).toBe(0);
+    expect(readFileSync(join(SANDBOX_DIR, "vally-results/results.jsonl"), "utf8")).toContain("process global: undefined");
+    expect(existsSync(proof)).toBe(false);
+  }, 120_000);
+
+  it("confines a spec in a folder whose name reads as a negated glob, because Vally opens the path as written", async () => {
+    learner("custom.mjs");
+    const odd = "!odd/a/b/eval.yaml";
+    writeWorkspaceFile(odd, readFileSync(join(SANDBOX_DIR, spec), "utf8"));
+    const run = await runVallyCommand({ args: ["eval", "-e", odd, "--executor", "mock", "--workers", "1"], mode: "local", root: SANDBOX_DIR });
+    expect(run.exitCode, run.blocks.map((block) => block.text).join("\n")).toBe(0);
+    expect(readFileSync(join(SANDBOX_DIR, "vally-results/results.jsonl"), "utf8")).toContain("process global: undefined");
+    expect(existsSync(proof)).toBe(false);
+  }, 120_000);
+
+  it("confines each case when two cases share a grader config through a YAML anchor", async () => {
+    learner("custom.mjs");
+    const text = readFileSync(join(SANDBOX_DIR, spec), "utf8");
+    writeWorkspaceFile(spec, `${text.replace("config:\n", "config: &runner\n")}  - name: other\n    prompt: hi\n    graders:\n      - type: program\n        name: other-probe\n        config: *runner\n`);
+    const run = await runVallyCommand({ args: ["eval", "-e", spec, "--executor", "mock", "--workers", "1"], mode: "local", root: SANDBOX_DIR });
+    expect(run.exitCode, run.blocks.map((block) => block.text).join("\n")).toBe(0);
+    const trials = readFileSync(join(SANDBOX_DIR, "vally-results/results.jsonl"), "utf8").split("\n").filter((line) => line.includes('"trial-result"'));
+    expect(trials).toHaveLength(2);
+    for (const trial of trials) expect(trial).toContain("process global: undefined");
+  }, 120_000);
+
+  it.each([
+    [["experiment", "run", "--variant", "one", "evals/plan.yaml"]],
+    [["experiment", "run", "--dry-run", "../outside.yaml"]],
+    [["lint", "--strict", "../outside"]],
+    [["compare", "--verbose", "../outside"]],
+  ])("refuses a file placed after a flag, where neither the preview nor the sandbox checks look: %j", async (args) => {
+    const run = await runVallyCommand({ args, mode: "local", root: SANDBOX_DIR });
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.optIn).toBeFalsy();
+    expect(run.blocks[0]?.text).toMatch(/right after `vally (experiment run|lint|compare)`/);
+  });
+
+  it("refuses a linked .vally.yaml, which Vally would follow", async (context) => {
+    writeWorkspaceFile("elsewhere.txt", "plugins:\n  grader: [./evil.mjs]\n");
+    try { symlinkSync(join(SANDBOX_DIR, "elsewhere.txt"), join(SANDBOX_DIR, ".vally.yaml"), "file"); }
+    catch { context.skip(); } // Windows allows file links only with a privilege; Linux CI runs this
+    const run = await runVallyCommand({ args: ["lint", "-e", spec], mode: "hosted", root: SANDBOX_DIR });
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(run.blocks[0]?.text).toContain(".vally.yaml");
+  });
+
+  it("counts a one-stimulus matrix as two resolved trials", async () => {
+    const path = "evals/matrix/custom.yaml";
+    writeWorkspaceFile(path, "name: matrix\nstimuli:\n  - name: case\n    prompt: '${CASE}'\n");
+    writeWorkspaceFile("evals/matrix/custom.params.yaml", "params:\n  CASE: [a, b]\n");
+    const result = await classifyVally(["eval", "-e", path, "--executor", "mock"], "local", SANDBOX_DIR);
+    expect(result).toMatchObject({ billable: false, estimate: { stimuli: 2, trials: 2, judgePasses: 0 } });
+  });
+
+  it("selects a resolved matrix-valued tag and counts only its resolved judge", async () => {
+    const path = "evals/matrix/judges.yaml";
+    writeWorkspaceFile(path, "name: matrix\nstimuli:\n  - name: case\n    prompt: hi\n    tags:\n      kind: '${CASE}'\n    graders:\n      - type: '${GRADER}'\n");
+    writeWorkspaceFile("evals/matrix/judges.params.yaml", "params:\n  CASE: !zip [judge, free]\n  GRADER: !zip [prompt, completed]\n");
+    const base = ["eval", "-e", path, "--executor", "mock"];
+    expect(await classifyVally([...base, "--tag", "kind=judge"], "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 1, trials: 1, judgePasses: 1 } });
+    expect(await classifyVally([...base, "--tag", "kind=free"], "local", SANDBOX_DIR)).toMatchObject({ billable: false, estimate: { stimuli: 1, trials: 1, judgePasses: 0 } });
+    expect(await classifyVally(base, "local", SANDBOX_DIR)).toMatchObject({ billable: true, estimate: { stimuli: 2, trials: 2, judgePasses: 1 } });
+  });
+
+  it("refuses an unresolvable param in classification with Vally's message", async () => {
+    const path = "evals/matrix/unresolved.yaml";
+    writeWorkspaceFile(path, "name: unresolved\nstimuli:\n  - name: case\n    prompt: '${MISSING}'\n");
+    await expect(classifyVally(["eval", "-e", path, "--executor", "mock"], "local", SANDBOX_DIR)).rejects.toThrow(/MISSING/);
+  });
+
+  it("accepts a forward-slash absolute selector inside a Windows workspace", () => {
+    const file = join(SANDBOX_DIR, "file.yaml");
+    expect(canonicalPath(SANDBOX_DIR, file.replace(/\\/g, "/"))).toBe(file);
+  });
+
+  it("selects a suite whose evals key is Vally's scalar form", async () => {
+    writeWorkspaceFile(".vally.yaml", "suites:\n  one:\n    evals: evals/one.yaml\n");
+    writeWorkspaceFile("evals/one.yaml", "name: one\nstimuli:\n  - name: case\n    prompt: hi\n");
+    expect((await selectSpecs(["eval", "--suite", "one"], SANDBOX_DIR)).paths).toEqual([join(SANDBOX_DIR, "evals/one.yaml")]);
+  });
+
+  const item = (name: string, tags?: object, extra: object = {}): object => ({ name, prompt: "hi", tags, ...extra });
+  const one = (...stimuli: object[]): object => ({ name: "one", stimuli });
+  const suite = (evals: string[], filter: object, more: object = {}): object => ({ suites: { s: { evals, filter } }, ...more });
+  const staged = (file: string): object => ({ environments: { base: { files: [{ src: `../${file}`, dest: file }] } } });
+  const suites: [string, Record<string, object | string>, string[]][] = [
+    ["a tag value with a comma, and a case tagged studio-suite", {
+      ".vally.yaml": suite(["evals/one.yaml"], { group: ["core,extended", "smoke"] }),
+      "evals/one.yaml": one(item("compound", { group: "core,extended" }), item("plain", { group: "smoke" }), item("other", { group: "extended", "studio-suite": "yes" })),
+    }, ["compound", "plain"]],
+    ["an include/exclude object, which 0.21.0 does not read as one", {
+      ".vally.yaml": suite(["evals/one.yaml"], { include: { group: "release" }, exclude: { lane: "slow" } }),
+      "evals/one.yaml": one(item("fast", { group: "release", lane: "fast" })),
+    }, []],
+    ["a folder in evals", { ".vally.yaml": suite(["evals"], { group: "release" }), "evals/eval.yaml": one(item("fast", { group: "release" })) }, []],
+    ["a parameter that a nested .vally.yaml also sets", {
+      ".vally.yaml": suite(["evals/one.yaml"], { kind: "release" }, { params: { KIND: "release" } }),
+      "evals/.vally.yaml": { params: { KIND: "draft" } },
+      "evals/one.yaml": one(item("chosen", { kind: "${KIND}" }), item("other", { kind: "draft" })),
+    }, ["chosen"]],
+    ["an environment that a nested .vally.yaml also names", {
+      ".vally.yaml": suite(["evals/one.yaml"], { group: "release" }, staged("root.txt")),
+      "evals/.vally.yaml": staged("nested.txt"),
+      "root.txt": "root", "nested.txt": "nested",
+      "evals/one.yaml": { ...one(item("chosen", { group: "release" }, { graders: [{ type: "file-exists", name: "root", config: { path: "root.txt" } }] })), agent_environment: "base" },
+    }, ["chosen"]],
+    ["a case outside the suite that Studio would refuse", {
+      ".vally.yaml": suite(["evals/one.yaml"], { group: "release" }),
+      "evals/one.yaml": one(item("chosen", { group: "release" }), item("other", { group: "draft" }, { graders: [{ type: "run-command", name: "no", config: { command: "exit 0" } }] })),
+    }, ["chosen"]],
+  ];
+  it.each(suites)("runs what Vally runs for a suite: %s", async (_name, files, expected) => {
+    for (const [path, content] of Object.entries(files)) writeWorkspaceFile(path, typeof content === "string" ? content : JSON.stringify(content));
+    const trials = (folder: string): string[] => (existsSync(folder) ? readdirSync(folder, { recursive: true }) : []).map(String).filter((path) => /[\\/]results\.jsonl$/.test(path))
+      .flatMap((path) => readFileSync(join(folder, path), "utf8").split("\n").filter(Boolean)).map((line) => JSON.parse(line) as { type: string; stimulus: string })
+      .filter((row) => row.type === "trial-result").map((row) => row.stimulus).sort();
+    const args = ["eval", "--suite", "s", "--executor", "mock", "--workers", "1", "--require-pass"];
+    const native = await new Promise<number>((done) => {
+      execFile(process.execPath, [join(cliRoot, "dist/index.js"), ...args, "--output-dir", join(SANDBOX_DIR, "native")],
+        { cwd: SANDBOX_DIR, env: { ...process.env, VALLY_TELEMETRY_OPTOUT: "1" } }, (error) => done(error ? Number(error.code) : 0));
+    });
+    expect(trials(join(SANDBOX_DIR, "native"))).toEqual(expected);
+    expect((await classifyVally(args, "local", SANDBOX_DIR)).estimate.trials).toBe(expected.length);
+    const run = await runVallyCommand({ args, mode: "local", root: SANDBOX_DIR });
+    expect(run.exitCode, run.blocks.map((block) => block.text).join("\n")).toBe(native);
+    expect(trials(join(SANDBOX_DIR, "vally-results"))).toEqual(expected);
+  }, 120_000);
+
+  it.each([
+    ["a suite", { suites: { s: { evals: ["../**/none.yaml"] } } }, ["--suite", "s"]],
+    ["project discovery", { paths: { evals: [".."] } }, ["--tag", "group=release"]],
+  ])("refuses to search outside the project for %s", async (_name, config, selector) => {
+    writeWorkspaceFile(".vally.yaml", JSON.stringify(config));
+    await expect(selectSpecs(["eval", ...selector], SANDBOX_DIR)).rejects.toThrow("Path escapes the sandbox");
+  });
+
+  it("leaves a command without a selector to Vally, which runs nothing", async () => {
+    writeWorkspaceFile("evals/eval.yaml", JSON.stringify(one(item("found"))));
+    const args = ["eval", "--executor", "mock"];
+    expect((await classifyVally(args, "local", SANDBOX_DIR)).estimate.trials).toBe(0);
+    const run = await runVallyCommand({ args, mode: "local", root: SANDBOX_DIR });
+    expect(run).toMatchObject({ exitCode: 1, started: true });
+    expect(run.blocks.map((block) => block.text).join("\n")).toContain("Provide --eval-spec");
+  }, 60_000);
+
+  it("sums Vally's effective experiment plans for mixed runs and a matrix", async () => {
+    const plan = "evals/experiments/matrix.yaml";
+    writeWorkspaceFile(plan, `name: matrix
+evals: [../few.yaml, ../many.yaml]
+overrides:
+  runs: 2
+vary: [/defaults/model, /defaults/runs]
+baseline: one
+variants:
+  one:
+    overrides: { runs: 2, model: claude-haiku-4.5 }
+  two:
+    overrides: { runs: 3, model: claude-sonnet-5 }
+`);
+    writeWorkspaceFile("evals/few.yaml", "name: few\ndefaults:\n  runs: 7\nstimuli:\n  - name: one\n    prompt: hi\n");
+    writeWorkspaceFile("evals/many.yaml", "name: many\ndefaults:\n  runs: 9\nstimuli:\n  - name: many\n    prompt: '${CASE}'\n");
+    writeWorkspaceFile("evals/many.params.yaml", "params:\n  CASE: [a, b]\n");
+    const core = createRequire(require.resolve("@microsoft/vally-cli/package.json"));
+    const api = core("@microsoft/vally") as typeof import("@microsoft/vally");
+    const resolved = await api.resolveExperiment(join(SANDBOX_DIR, plan));
+    const sum = (variant?: string): number => resolved.plans.filter((entry) => !variant || entry.variant === variant)
+      .reduce((total, entry) => total + entry.effectiveSpec.stimuli.length * (entry.effectiveSpec.defaults.runs ?? 1), 0);
+    expect(sum()).toBe(15);
+    expect(sum("one")).toBe(6);
+    expect((await classifyVally(["experiment", "run", plan], "local", SANDBOX_DIR)).estimate).toMatchObject({ stimuli: 3, runs: 3, variants: 2, trials: sum() });
+    expect((await classifyVally(["experiment", "run", plan, "--variant", "one"], "local", SANDBOX_DIR)).estimate).toMatchObject({ stimuli: 3, runs: 2, variants: 1, trials: sum("one") });
+  });
+});

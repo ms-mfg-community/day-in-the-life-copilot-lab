@@ -6,5 +6,7 @@ vally-results/
 # from this folder (Lab 27, section 27.5) creates it in this folder; it is evidence, not source.
 .vally-guard-audit.jsonl
 
-# The scratch copy a learner edits to watch a gate fail on purpose (Lab 27, section 27.6).
+# The scratch copies a learner edits: one to watch a gate fail on purpose, one to ask a better question of
+# the saved reviews (Lab 27, section 27.6).
 evals/**/eval.broken.yaml
+evals/**/eval.second-look.yaml

@@ -125,8 +125,8 @@ export const RECORDED_EVENTS: readonly TrialEvent[] = [
 ];
 
 /**
- * Studio case: a subagent dispatched through `dispatch_agent` (named in launchedAgentIds, the other structured field the rule
- * reads) and a skill activated while it runs. The self-check's own timed-out case has exactly this shape.
+ * Studio case: a subagent dispatched through `dispatch_agent` (named in launchedAgentIds) and a skill activated while it runs.
+ * It follows the self-check's timed-out case; the Studio's event sequence is its own.
  */
 const SKILL_CONFIG_TEXT =
   '{"requiredAgents":["code-reviewer"],"requiredSkills":["contoso-testing"],"forbiddenArgSubstrings":[{"toolName":"bash","substring":"git push"}]}';
@@ -194,7 +194,7 @@ export const CASES: readonly TrialCase[] = [
     id: "recorded",
     label: "Recorded trial",
     source: "recorded",
-    note: "Fixture trial, synthesized: not a benchmark.",
+    note: "Synthetic fixture",
     configText: RECORDED_CONFIG_TEXT,
     events: RECORDED_EVENTS,
   },
@@ -202,7 +202,7 @@ export const CASES: readonly TrialCase[] = [
     id: "skill",
     label: "Studio case: skill activation",
     source: "studio",
-    note: "Not in the fixture: a dispatch and a skill.",
+    note: "Studio case: dispatch + skill.",
     configText: SKILL_CONFIG_TEXT,
     events: SKILL_EVENTS,
   },
@@ -210,7 +210,7 @@ export const CASES: readonly TrialCase[] = [
     id: "profile",
     label: "Studio case: profile read",
     source: "studio",
-    note: "Not in the fixture: reads a profile, dispatches nothing.",
+    note: "Studio case: profile read only.",
     configText: RECORDED_CONFIG_TEXT,
     events: PROFILE_EVENTS,
   },

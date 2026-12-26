@@ -137,6 +137,7 @@ export interface Judgement {
 
 export const REASON_NOT_READ = "The rule reads only tool_call and skill_activation events.";
 export const REASON_NEVER_WAITS = "The rule never waits for a tool_result.";
+export const REASON_NO_MATCHING_CALL = "No earlier matching call uses this result.";
 export const REASON_NOT_A_DISPATCH = "Not a dispatch: only a dispatch tool's own fields name an agent.";
 export const REASON_NO_RULE = "No rule names it.";
 
@@ -171,7 +172,7 @@ function judgeResult(event: TrialEvent, at: number, delivered: readonly TrialEve
   const id = callIdOf(event);
   const call = delivered.findIndex((other, i) => i < at && other.type === "tool_call" && id !== undefined && callIdOf(other) === id);
   const hits = call === -1 ? [] : hitsOf(delivered[call] as TrialEvent, config);
-  return hits.length > 0 ? { state: "completes", hits, reason: "" } : ignoredBecause(REASON_NEVER_WAITS);
+  return hits.length > 0 ? { state: "completes", hits, reason: "" } : ignoredBecause(REASON_NO_MATCHING_CALL);
 }
 
 /** What the grader makes of every event delivered so far, in order. */

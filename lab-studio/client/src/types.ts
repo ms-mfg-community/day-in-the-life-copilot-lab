@@ -4,6 +4,15 @@ export interface TermBlock {
   sim?: boolean;
 }
 
+export interface VallyEstimate {
+  stimuli: number;
+  runs: number;
+  models: number;
+  trials: number;
+  judgePasses: number;
+  variants?: number;
+}
+
 export type TermEntry =
   | { kind: "cmd"; mode: "shell" | "copilot"; line: string }
   | { kind: "out"; blocks: TermBlock[] }

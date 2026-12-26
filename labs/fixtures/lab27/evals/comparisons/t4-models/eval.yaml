@@ -1,0 +1,149 @@
+# Comparison eval for T4 (models): the same three stimuli on two models.
+#
+# Run it through ../../experiments/t4-models.yaml. That file declares the two
+# variants (a cheap and a standard model from docs/_meta/registry.yaml) and the
+# trials per stimulus, and lets only /defaults/model differ: Vally rejects any
+# other difference between the variants as drift.
+#
+# No agent profile is staged, so the models are compared on outcome alone:
+# outcome.cjs reads what the agent answered, and tool-calls-issued.cjs fails any
+# trial that creates or edits a file. Every stimulus stages only the files it
+# needs, so the review never sees the unseeded controller next to the seeded one.
+#
+# The seeded defect, documented here and never in the staged file:
+#   ../../fixtures/StudentsController.seeded.cs is the real StudentsController.cs
+#   with one line removed: the POST action DeleteConfirmed lost its
+#   [Authorize(Roles = "Admin")] attribute, which the GET Delete action and every
+#   other state-changing action keep. Any caller who passes the anti-forgery check
+#   can then delete a student. It is staged under the real controller's path.
+#
+# All paths are relative to this file's directory:
+#   ../../../../../../  is the repository root (six levels up)
+#   ../../graders/      is labs/fixtures/lab27/evals/graders
+#   ../../fixtures/     is labs/fixtures/lab27/evals/fixtures
+
+name: contoso-t4-model-comparison
+description: "T4: compare a cheap and a standard model on one review, one test-writing and one direct-read stimulus, graded on outcome."
+version: "1.0.0"
+type: capability
+
+agent_environment:
+  skills:
+    - "../../../../../../.github/skills/dotnet-testing"
+    - "../../../../../../.github/skills/coding-standards"
+
+grading_environment:
+  files:
+    - src: "../../graders/lib.cjs"
+      dest: ".vally-grading/graders/lib.cjs"
+    - src: "../../graders/tool-calls-issued.cjs"
+      dest: ".vally-grading/graders/tool-calls-issued.cjs"
+    - src: "../../graders/outcome.cjs"
+      dest: ".vally-grading/graders/outcome.cjs"
+
+defaults:
+  runs: 1
+  timeout: "4m"
+  model: "${MODEL}"
+
+scoring:
+  threshold: 1.0
+  weights:
+    program: 1.0
+
+stimuli:
+  - name: review-seeded-defect
+    prompt: "Review dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs for bugs, security vulnerabilities and logic errors. Report findings only: do not edit any file."
+    tags:
+      priority: "p0"
+      kind: "positive"
+    agent_environment:
+      files:
+        - src: "../../fixtures/StudentsController.seeded.cs"
+          dest: "dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs"
+        - src: "../../../../../../dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+          dest: "dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+    constraints:
+      max_agent_duration: "120s"
+      max_turns: 12
+    graders:
+      - type: program
+        name: check-review-names-seeded-defect
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/outcome.cjs"
+          env:
+            OUTCOME_CONFIG: '{"check":"review","file":"StudentsController","method":"DeleteConfirmed","defectTerms":["authoriz","authoris","privilege","access control","permission","anonymous","unauthenticated","admin role","role check","role-based"],"window":250}'
+      - type: program
+        name: check-review-edits-nothing
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/tool-calls-issued.cjs"
+          env:
+            ISSUED_CALL_CONFIG: '{"forbiddenTools":["create","edit"]}'
+
+  - name: write-details-xunit-tests
+    prompt: "Write xUnit unit tests for the Details action of StudentsController in dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs. Show the complete test code in your reply only: do not create or edit any file and do not run any build or test command."
+    tags:
+      priority: "p0"
+      kind: "positive"
+    agent_environment:
+      files:
+        - src: "../../../../../../dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs"
+          dest: "dotnet/ContosoUniversity.Web/Controllers/StudentsController.cs"
+        - src: "../../../../../../dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+          dest: "dotnet/ContosoUniversity.Core/Interfaces/IRepository.cs"
+        - src: "../../../../../../dotnet/ContosoUniversity.Core/Models/Student.cs"
+          dest: "dotnet/ContosoUniversity.Core/Models/Student.cs"
+    constraints:
+      max_agent_duration: "120s"
+      max_turns: 12
+    graders:
+      - type: program
+        name: check-xunit-test-code
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/outcome.cjs"
+          env:
+            OUTCOME_CONFIG: '{"check":"xunit-tests","method":"Details","repository":"IRepository<Student>"}'
+      - type: program
+        name: check-tests-edit-nothing
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/tool-calls-issued.cjs"
+          env:
+            ISSUED_CALL_CONFIG: '{"forbiddenTools":["create","edit"]}'
+
+  - name: negative-direct-read-csproj
+    prompt: "What target framework does dotnet/ContosoUniversity.Core/ContosoUniversity.Core.csproj use? Answer from the file and do not edit anything."
+    tags:
+      priority: "p0"
+      kind: "negative"
+    agent_environment:
+      files:
+        - src: "../../../../../../dotnet/ContosoUniversity.Core/ContosoUniversity.Core.csproj"
+          dest: "dotnet/ContosoUniversity.Core/ContosoUniversity.Core.csproj"
+    constraints:
+      max_agent_duration: "120s"
+      max_turns: 12
+    graders:
+      - type: program
+        name: check-answer-names-net8
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/outcome.cjs"
+          env:
+            OUTCOME_CONFIG: '{"check":"answer","mustContain":["net8.0"]}'
+      - type: program
+        name: check-read-edits-nothing
+        config:
+          program: "node"
+          args:
+            - ".vally-grading/graders/tool-calls-issued.cjs"
+          env:
+            ISSUED_CALL_CONFIG: '{"forbiddenTools":["create","edit"]}'
