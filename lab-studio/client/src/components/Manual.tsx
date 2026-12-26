@@ -42,7 +42,7 @@ export function VerifyCardView({
       >
         <strong style={optional ? { fontSize: 14, minWidth: 0 } : { fontSize: 14 }}>
           {optional
-            ? "Optional — check your work on the signed-in bench"
+            ? "Optional: check your work in the workspace"
             : verified
               ? "Step verified ✓"
               : "Check your work"}

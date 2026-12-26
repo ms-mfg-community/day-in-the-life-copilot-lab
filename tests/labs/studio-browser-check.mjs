@@ -658,7 +658,7 @@ const TRACK5_LABS = [
     files: ['enterprise/qa-reviewer.agent.md'],
     verifyBefore: /enterprise\/qa-reviewer\.agent\.md/,
     verifyAfter: /QA reviewer boundary verified/,
-    cmdLabel: 'Run the bundle installer dry-run in the bench terminal',
+    cmdLabel: 'Run the bundle installer dry-run in the terminal',
     cmdLines: ['node enterprise-harness-bundle/scripts/install.mjs'],
     output: [
       'enterprise-harness-bundle dry-run: enterprise-harness@0.1.0 ok=true',

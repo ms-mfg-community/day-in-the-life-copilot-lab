@@ -180,11 +180,11 @@ describe("the Studio cases are labelled as the Studio's own", () => {
   });
 
   it("cases.theRecordedCaseSaysItIsSynthesizedAndNeverClaimsToBeABenchmark", () => {
-    expect(fixture.CASES[0]?.note).toBe("Synthetic fixture");
+    expect(fixture.CASES[0]?.note).toBe("A made-up try, one line per event.");
   });
 
   it("cases.theRecordedCaseIsNeverLabelledStudio", () => {
-    expect(fixture.CASES[0]?.label).toBe("Recorded trial");
+    expect(fixture.CASES[0]?.label).toBe("Sample try");
   });
 });
 

@@ -206,7 +206,7 @@ describe("the bundle step leads with the figure, then the load walk, the QA rehe
       .replace(/\s+/g, " ");
 
     expect(bench).toContain("as a Studio-only extra, also reads your");
-    expect(bench).toContain("only thing the bench reads from your sandbox");
+    expect(bench).toContain("only thing it reads from your workspace");
     expect(bench).toContain("every other entrypoint it lists is fixed example data");
   });
 

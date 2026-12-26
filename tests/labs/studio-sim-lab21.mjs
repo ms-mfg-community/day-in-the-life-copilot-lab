@@ -605,7 +605,7 @@ test('lab21.A3.restoringItAfterTheFailureIsOkTrueCompletesTheStepAndCallsNoVerif
   assert.match(await stepCard(page).innerText(), /Step complete ✓/);
   await announced(page, /Step complete\./);
   assert.equal(await page.locator('.verify-card').count(), 2, 'the optional signed-in Verify card is still offered');
-  assert.match(await page.locator('.verify-card').nth(1).innerText(), /Optional — check your work on the signed-in bench/);
+  assert.match(await page.locator('.verify-card').nth(1).innerText(), /Optional: check your work in the workspace/);
 
   await page.getByRole('button', { name: 'Reset ↺', exact: true }).click();
   assert.equal((await progress(page))['lab21/bundle'], true, 'Reset never removes progress');
@@ -637,7 +637,7 @@ test('lab21.A3.itSaysWhatTheCheckProvesAndWhatTheBenchChecks', async () => {
   assert.equal(await page.locator('.l21-proves').getAttribute('data-ok'), 'true');
   await page.locator('details.bench-drawer > summary').click();
   const drawer = await page.locator('details.bench-drawer').innerText();
-  assert.match(drawer, /only thing the bench reads from your sandbox/);
+  assert.match(drawer, /only thing it reads from your workspace/);
   assert.match(drawer, /every other\s+entrypoint it lists is fixed example data/);
   assert.match(drawer, /Insert the card again to put the file back/);
   await evidence(page, 'lab21-A3-4-bench-drawer.png');

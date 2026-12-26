@@ -60,7 +60,7 @@ export const lab22: Lab = {
             resolving it, and validating a bundle offline need no admin rights.
             This browser simulation explores resolution and catalog behavior;
             authoring the files and the simulated bundle validation belong to
-            the optional signed-in bench, where the command output is simulated
+            the optional workspace practice, where the command output is simulated
             and tagged SIM. The catalog is the part that needs an admin in
             production: a GitHub organization admin or platform owner publishes
             the central{" "}
@@ -116,12 +116,12 @@ export const lab22: Lab = {
                 not an in-place update.
               </li>
               <li>
-                <strong>Three different questions (optional bench).</strong>{" "}
+                <strong>Three different questions (optional practice).</strong>{" "}
                 File Verify, resolve warnings, and offline manifest validation
                 answer three different questions. Verify checks saved files,
                 strategy strings, and the token; it does not resolve templates.
                 Offline validation “skips reference resolution and checks the
-                manifest&apos;s structure instead”. The optional bench&apos;s
+                manifest&apos;s structure instead”. The simulated
                 bundle success is not proof that the referenced components are
                 available or installed.
               </li>
@@ -163,7 +163,7 @@ export const lab22: Lab = {
           </Drawer>
           <BenchDrawer>
             <p>
-              On the signed-in bench every command prints SIM-tagged output.
+              In your workspace, every command prints SIM-tagged output.
               Author the Contoso preset manifest and its wrapped plan template
               with the two cards, then run the commands. The first two check the
               preset you wrote: they list it and resolve its plan template. The
@@ -360,7 +360,7 @@ export const lab22: Lab = {
               </li>
               <li>
                 The refusal is the pinned Spec Kit release&apos;s own words,
-                which the bench prints too. The figure words it a little
+                which the terminal prints too. The figure words it a little
                 differently. The review note under it is the lab&apos;s, from
                 §22.6 and its figure, not Spec Kit&apos;s.
               </li>

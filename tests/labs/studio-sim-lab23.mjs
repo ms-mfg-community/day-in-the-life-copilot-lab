@@ -711,7 +711,7 @@ test('b1.2.addOverlayThenResolveGrowsTheMapFromSixBaseStepsToTenInOrderAndComple
   assert.deepEqual(await progress(page), { 'lab23/overlay': true }, 'reaching the resolved map completes the step, signed out');
   assert.match(await page.locator('.sim-chip').innerText(), /Step complete/);
   assert.match(await page.locator('.verify-card.pass').innerText(), /Step complete ✓/);
-  assert.match(await page.locator('.verify-card:not(.pass)').innerText(), /Optional — check your work on the signed-in bench/);
+  assert.match(await page.locator('.verify-card:not(.pass)').innerText(), /Optional: check your work in the workspace/);
   bench.assertNoBenchCalls();
   await shot(page, 'lab23-b1-2-six-base-steps-become-ten.png');
 });
@@ -809,7 +809,7 @@ test('b1.4.theBenchIsOneClosedDrawerHoldingTheCardAndTheCmdAndOpeningItCallsNoth
   const drawer = page.locator('.manual details.bench-drawer');
   assert.equal(await drawer.count(), 1, 'one bench drawer');
   assert.equal(await drawer.getAttribute('open'), null, 'closed by default');
-  assert.equal(await drawer.locator('summary').innerText(), 'Optional · practice on the signed-in bench (Insert, Run it, Verify)');
+  assert.equal(await drawer.locator('summary').innerText(), 'Optional: practice in your workspace');
   assert.equal(await button(page, 'Insert for me ▸').isVisible(), false, 'the card is not on screen until the drawer opens');
   assert.equal(await button(page, 'Run it ▸').isVisible(), false);
 

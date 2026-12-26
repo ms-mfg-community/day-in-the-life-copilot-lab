@@ -187,7 +187,7 @@ async function runLab27Verify(id: string, mode: StudioMode): Promise<VerifyResul
     if (!frozen) return fail("Re-grade a frozen variant: pipe one of evals/fixtures/recorded-live/<experiment>/<variant>/results.jsonl into `vally grade`.");
     const regraded = new Map(rows.map((row) => [row.trajectory?.id, row.gradeResult?.passed]));
     const differ = [...frozen].filter(([trajectoryId, passed]) => regraded.get(trajectoryId) !== passed).length;
-    if (differ || regraded.size !== frozen.size) return fail(`The re-grade did not reproduce the frozen verdicts (${differ || Math.abs(regraded.size - frozen.size)} of ${frozen.size} differ). Rerun the exact bench command and do not edit the comparison spec.`);
+    if (differ || regraded.size !== frozen.size) return fail(`The re-grade did not reproduce the frozen verdicts (${differ || Math.abs(regraded.size - frozen.size)} of ${frozen.size} differ). Rerun the exact command from the step and do not edit the comparison spec.`);
     const passed = [...frozen.values()].filter(Boolean).length;
     return pass(`Real static re-grade reproduced ${frozen.size}/${frozen.size} frozen verdicts (${passed} pass, ${frozen.size - passed} fail); the recording itself is read-only.`);
   }

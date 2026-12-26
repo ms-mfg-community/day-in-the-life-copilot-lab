@@ -176,7 +176,7 @@ describe("drawers", () => {
 
   it("benchDrawer.rendered.isADrawerWithTheBenchClassAndTheFixedSummary", () => {
     expect(html(createElement(kit.BenchDrawer, null, createElement("p", null, "cards")))).toBe(
-      '<details class="kit-drawer bench-drawer"><summary>Optional · practice on the signed-in bench (Insert, Run it, Verify)</summary><p class="bench-drawer-hint">Use Insert and Run it here; the optional Verify card sits below this step when offered.</p><p>cards</p></details>',
+      '<details class="kit-drawer bench-drawer"><summary>Optional: practice in your workspace</summary><p class="bench-drawer-hint">On the hosted site, sign in and select Start workspace first. If this step can be checked, Verify is below it.</p><p>cards</p></details>',
     );
   });
 

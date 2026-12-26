@@ -140,7 +140,6 @@ const CAPTIONS: Readonly<Record<string, string>> = {
   waitingForever: "No tool_result.",
   trip: "Forbidden: this fails the trial.",
   completes: "The result lets the call count.",
-  start: "Step forward.",
 };
 
 function chainOfHit(row: RowView, judgement: Judgement, event: TrialEvent, delivered: readonly TrialEvent[], ended: boolean): ChainView {
@@ -174,7 +173,7 @@ function chainOfIgnored(judgement: Judgement, event: TrialEvent, config: IssuedC
       caption: "Not a dispatch: only dispatch fields name agents.",
     };
   }
-  const caption = judgement.reason === REASON_NOT_READ ? "Only tool_call or skill_activation." : judgement.reason;
+  const caption = judgement.reason === REASON_NOT_READ ? "The check skips this line." : judgement.reason;
   return { links: primary ? chain(primary.rule, fieldText(primary.rule, primary.value), "dim") : [], caption };
 }
 
@@ -187,7 +186,7 @@ function chainOf(state: ReplayState, rows: readonly RowView[], judgements: reado
   const delivered = deliveredEvents(trialOf(state).events, variantOf(state)).slice(0, state.delivered);
   const event = delivered[current];
   if (!row || !judgement || !event) {
-    return { links: primary ? chain(primary.rule, fieldText(primary.rule, primary.value), "dim") : [], caption: CAPTIONS.start ?? "" };
+    return { links: primary ? chain(primary.rule, fieldText(primary.rule, primary.value), "dim") : [], caption: "" };
   }
   return judgement.hits.length > 0
     ? chainOfHit(row, judgement, event, delivered, hasEnded(state))
@@ -260,11 +259,10 @@ export interface VerdictView {
 }
 
 export const NOTES = {
-  pending: "Missing rules wait for trial end.",
-  cutPasses: "Issued calls still pass.",
+  cutPasses: "The result never came back, but the agent made the call.",
   requirePasses: "It passes because it finished; cut it to fail.",
-  requireFails: "Completion requires a tool_result.",
-  notADispatch: "Profile reads are not dispatches.",
+  requireFails: "Now the check needs the result too, and it never came.",
+  notADispatch: "Reading the reviewer's instructions is not calling the reviewer.",
 } as const;
 
 function noteOf(state: ReplayState, passed: boolean, judgements: readonly Judgement[]): string {
@@ -276,7 +274,7 @@ function noteOf(state: ReplayState, passed: boolean, judgements: readonly Judgem
 
 function verdictViewOf(state: ReplayState, judgements: readonly Judgement[]): VerdictView {
   const result = verdictOf(state);
-  if (result === null) return { state: "pending", headline: "Not judged yet", score: "", evidence: "", note: NOTES.pending };
+  if (result === null) return { state: "pending", headline: "Not judged yet", score: "", evidence: "", note: "" };
   return {
     state: result.passed ? "pass" : "fail",
     headline: result.passed ? "PASS" : "FAIL",

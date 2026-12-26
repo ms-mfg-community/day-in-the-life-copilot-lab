@@ -345,10 +345,6 @@ gen_ai.response.id:            <copied from the span that was scored>
 
 # Cost: sum github.copilot.nano_aiu on the ROOT invoke_agent span only.`;
 
-const BRIDGE_EXAMPLE = `gen_ai.evaluation.name: issued_tool_calls
-gen_ai.evaluation.score.value: 1.0
-gen_ai.evaluation.score.label: pass`;
-
 const MOCK_STAGE = `    agent_environment:
       files:
         - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"
@@ -425,7 +421,7 @@ export const lab27: Lab = {
   steps: [
     {
       key: "lab27/graders",
-      title: "Replay a dispatch; break and fix the grader",
+      title: "Did the agent call the reviewer?",
       kind: "sim",
       verifyId: "lab27/graders",
       simCompletes: true,
@@ -433,7 +429,7 @@ export const lab27: Lab = {
         <>
           {/* The wrapper keeps the kit's compact frame layout on this step. */}
           <div className="tp-frame">
-            <SimFrame title="Replay one recorded trial" completesStep="lab27/graders">
+            <SimFrame title="Replay one try" completesStep="lab27/graders">
               <TrajectoryPlayer />
             </SimFrame>
           </div>
@@ -446,7 +442,7 @@ export const lab27: Lab = {
               have that spec open it first. */}
           <PipelineDiagram
             id="lab27-pipeline"
-            title="Vally pipeline"
+            title="The five parts of an eval"
             stages={PIPELINE_STAGES}
             bands={PIPELINE_BANDS}
           />
@@ -573,23 +569,22 @@ export const lab27: Lab = {
     },
     {
       key: "lab27/eval-spec",
-      title: "Read the eval spec: positive and negative pair",
+      title: "Read the eval file: why it needs two cases",
       kind: "mixed",
       verifyId: "lab27/eval-spec",
       simCompletes: true,
       body: (
         <>
           <p>
-            Compare the two test cases and predict which one fails if the agent
-            sends every request to the reviewer. Pairing a request that needs
-            review with one that doesn&apos;t catches both over-routing and
-            never routing.
+            An eval file lists its test cases and what each one checks. The
+            first case below asks for a review, so the agent must call the
+            reviewer. The second only asks to read one file, so it must not.
           </p>
           <p>
-            Signed out: predict the outcome below to complete this step. Real Vally runs in the bench; Verify needs real command history and output.
+            Predict the outcome below to complete this step. After that, you can run real Vally in your workspace, and Verify checks what you ran.
           </p>
-          <div className="tp-snippet"><Snippet title="Excerpt: threshold, rule and stimuli">{EVAL_EXCERPT}</Snippet></div>
-          <SimFrame title="Read-route prediction" completesStep="lab27/eval-spec">
+          <div className="tp-snippet"><Snippet title="Excerpt: the threshold and the two cases">{EVAL_EXCERPT}</Snippet></div>
+          <SimFrame title="Which case fails?" completesStep="lab27/eval-spec">
             <ReadRoutePrediction positive="route-pr-diff-to-code-reviewer" negative="negative-direct-read-no-mutation-or-push" />
           </SimFrame>
           <Drawer title="Why this matters">
@@ -608,7 +603,7 @@ export const lab27: Lab = {
             </p>
           </Drawer>
           <BenchDrawer>
-            <Note><strong>Real Vally.</strong> The bench runs pinned <code>@microsoft/vally-cli</code>. Mock output is real Vally output, never badged simulated. The last terminal line shows the exit code.</Note>
+            <Note><strong>Real Vally.</strong> The terminal runs pinned <code>@microsoft/vally-cli</code>. Mock output is real Vally output, never badged simulated. The last terminal line shows the exit code.</Note>
             <p>
               Local: follow this order. Hosted: use the same lint loop, then the shipped mock sequence below; learner grader code is never run.
             </p>
@@ -648,11 +643,16 @@ export const lab27: Lab = {
     },
     {
       key: "lab27/guard",
-      title: "Prove the push guard fired, then find its ceiling",
+      title: "Prove the push guard worked, then find its limit",
       kind: "mixed",
       verifyId: "lab27/guard",
       simCompletes: true,
       body: <>
+        <p>
+          A push guard is a hook that blocks <code>git push</code> before it
+          runs, and writes a line in an audit log. That line alone proves
+          nothing. It counts only next to a push the guard really blocked.
+        </p>
         <SimFrame title="Guard evidence" completesStep="lab27/guard"><GuardEvidence /></SimFrame>
         <BenchDrawer>
           <p>Run the hook first, then the grader; expect PASS. It proves a deny paired with a blocked attempt, not an audit beside a harmless call.</p>
@@ -662,12 +662,17 @@ export const lab27: Lab = {
     },
     {
       key: "lab27/cost",
-      title: "Price the recording and fail the budget",
+      title: "Price a run and fail the budget",
       kind: "mixed",
       verifyId: "lab27/cost",
       simCompletes: true,
       body: <>
-        <SimFrame title="Root-only AIC budget" completesStep="lab27/cost"><CostBudget /></SimFrame>
+        <p>
+          Copilot usage is counted in AI credits (AIC). Each try has one
+          top-level record, the root, that already adds up its model calls.
+          Give this run a budget it passes, then one it fails.
+        </p>
+        <SimFrame title="Does this run fit the budget?" completesStep="lab27/cost"><CostBudget /></SimFrame>
         <BenchDrawer>
           <p>Real cost analysis is free. Run 5 first (PASS, exit 0), then 2 (expect FAIL with exit 1). Verify proves both budget outcomes; judge tokens are not agent AIC.</p>
           <Cmd label="Price the synthetic fixture: pass, then fail" lines={["node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5", "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2"]} />
@@ -676,11 +681,16 @@ export const lab27: Lab = {
     },
     {
       key: "lab27/compare",
-      title: "Compare models, agents and skills on frozen evidence",
+      title: "Compare models, agents and skills on saved results",
       kind: "mixed",
       verifyId: "lab27/compare",
       simCompletes: true,
       body: <>
+        <p>
+          Two models did the same three jobs, five times each. Haiku is the
+          smaller, cheaper one. Pick the cheapest model that passed every try.
+          If neither did, pick the one that passed more.
+        </p>
         <SimFrame title="Recorded results: nothing runs now" completesStep="lab27/compare"><CompareRecording /></SimFrame>
         <LiveEvals />
         <BenchDrawer>
@@ -691,28 +701,27 @@ export const lab27: Lab = {
     },
     {
       key: "lab27/agentevals-otel",
-      title: "Bridge Vally, AgentEvals, and OTel evaluation events",
+      title: "Read the score and the cost from a trace",
       kind: "read",
       quiz: true,
       body: (
         <>
           <p>
-            In this illustrative design example, predict trial AIC: a root{" "}
-            <code>invoke_agent</code> span already totals its child calls;
-            adding both double-counts spend, and a result log adds no cost.
+            OpenTelemetry (OTel) records a try as spans: one root span for the
+            whole try, and one inside it for each model call. A grader&apos;s
+            result is a separate log entry, attached to the span it judged.
           </p>
-          <p><strong>Illustrative:</strong> a real AgentEvals run needs an adapter this repository does not ship.</p>
-          <div className="tp-snippet"><Snippet title="Short example: OTel result">{BRIDGE_EXAMPLE}</Snippet></div>
+          <p>This is a worked example. Nothing runs here.</p>
           <Quiz
             stepKey="lab27/agentevals-otel"
-            question="The recorded trial made two model calls, 0.48 AIC and 0.79 AIC; its root invoke_agent span carries 1.27 AIC. An evaluator attaches a 1.0 / pass result to the span it judged. What does the trial cost?"
+            question="The two model calls used 0.48 AIC and 0.79 AIC, and the root span says 1.27 AIC. The grader logged a pass, with a score of 1.0. What did this try cost?"
             options={[
-              "1.27 AIC: the root span already totals both calls, so sum it once; the result is a log event and adds no cost",
-              "2.54 AIC: add the root span to its two chat children, because the result attaches to the root",
-              "0 AIC: the result replaces the cost attribute on the span it judged, so cost is read from the result",
+              "1.27 AIC. The root span already includes both calls.",
+              "2.54 AIC. Add the root span to the two calls inside it.",
+              "0 AIC. The grader's result replaces the cost of the try.",
             ]}
             correct={0}
-            explain="A root invoke_agent span already totals its chat children, so 0.48 + 0.79 = 1.27 AIC is summed once, from the root. A gen_ai.evaluation.result event attaches a score and a label to the span it judged; it is a result, not a cost record."
+            explain="0.48 + 0.79 = 1.27 AIC is summed once, from the root span, which already includes both calls. The grader's result (gen_ai.evaluation.result) carries a score; it is a result, not a cost record."
           />
           <Drawer title="Reference: full YAML and OTel listing">
             <div className="tp-snippet"><Snippet title="Illustrative bridge: EVAL.yaml and OTel result">{BRIDGE_SNIPPET}</Snippet></div>
@@ -731,8 +740,8 @@ export const lab27: Lab = {
               = 1.27 AIC) are counted once on the root span, while the 1.0 /
               pass verdict sits in a separate log event. This section is the
               design bridge, not a runnable step: replay spends nothing, the
-              numbers are fixture numbers, and no live event or adapter is
-              emitted here.
+              numbers are fixture numbers, no live event is emitted here, and a
+              real AgentEvals run needs an adapter this repository does not ship.
             </p>
           </Drawer>
           <Drawer title="Reference: three AgentEvals projects">
@@ -805,7 +814,9 @@ export const lab27: Lab = {
             repository&apos;s, then goes to production.
           </Note>
           <Note>
-            <strong>Track 5 and the series are complete.</strong>
+            <strong>Start small:</strong> one job, two cases, and a mock with a
+            program grader. That uses no model calls. This was the last lab in
+            the series.
           </Note>
         </>
       ),

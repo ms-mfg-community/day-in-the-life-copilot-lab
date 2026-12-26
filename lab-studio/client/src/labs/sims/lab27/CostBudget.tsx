@@ -23,17 +23,17 @@ export function CostBudget(): JSX.Element {
   };
   return (
     <div className="tp-evidence">
-      <p>Price the synthetic 2.93 AIC fixture. A root already totals its calls; never add both.</p>
+      <p>This made-up run of three tries used 2.93 AIC.</p>
       <p className="tp-evidence-progress">Try all four cases: {remaining} left.</p>
       <div className="tp-evidence-controls" role="group" aria-label="Cost budget cases">
-        <button type="button" aria-pressed={ceiling === 5 && !double && !empty} onClick={() => choose(5)}>5 AIC ceiling</button>
-        <button type="button" aria-pressed={ceiling === 2 && !double && !empty} onClick={() => choose(2)}>2 AIC ceiling</button>
+        <button type="button" aria-pressed={ceiling === 5 && !double && !empty} onClick={() => choose(5)}>5 AIC budget</button>
+        <button type="button" aria-pressed={ceiling === 2 && !double && !empty} onClick={() => choose(2)}>2 AIC budget</button>
         <button type="button" aria-pressed={double} onClick={() => choose(5, true, false, "double")}>Add per-call amounts</button>
         <button type="button" aria-pressed={empty} onClick={() => choose(5, false, true, "empty")}>Empty mock</button>
       </div>
-      <p className="tp-evidence-outcome" role="status"><strong>{value.total === null ? value.status : `${value.total.toFixed(2)} ${value.status}`}</strong>{double ? " — double count (2×)" : ""}</p>
-      {empty ? <p>An empty mock records no usage, so it cannot be priced.</p> : null}
-      <p>Judge usage is outside agent root-only AIC.</p>
+      <p className="tp-evidence-outcome" role="status"><strong>{value.total === null ? value.status : `${value.total.toFixed(2)} ${value.status}`}</strong>{double ? " — double count (2×): the root already includes the calls" : ""}</p>
+      {empty ? <p>An empty mock records no usage, so it cannot be priced. That means unknown, not zero.</p> : null}
+      <p>If a model does the grading, its credits are counted separately.</p>
     </div>
   );
 }

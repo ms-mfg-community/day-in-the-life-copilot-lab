@@ -109,7 +109,7 @@ describe("the sim-done card", () => {
 describe("the optional Verify card", () => {
   const PASS: VerifyResult = { pass: true, message: "Workflow overlay verified." };
   const FAIL: VerifyResult = { pass: false, message: "Insert the card first." };
-  const HEADER = "Optional — check your work on the signed-in bench";
+  const HEADER = "Optional: check your work in the workspace";
 
   it("optionalVerify.beforeItIsRun.readsVerifyAndNamesItselfOptional", () => {
     const html = verifyCard({ optional: true });

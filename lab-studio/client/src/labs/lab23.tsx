@@ -63,7 +63,7 @@ export const lab23: Lab = {
           <Note>
             <strong>Privilege and admin boundary.</strong> Resolving an overlay
             needs no admin rights. Here it runs in a browser simulation, and
-            again on the optional bench, where the output is simulated and
+            again in the optional workspace practice, where the output is simulated and
             tagged SIM. Two parts of the real flow need more.{" "}
             <code>specify workflow run</code> dispatches the epic and QA-review
             commands to an authenticated Copilot CLI coding agent. And a gate is
@@ -124,7 +124,7 @@ export const lab23: Lab = {
           </Drawer>
           <BenchDrawer>
             <p>
-              The same overlay on the signed-in bench, where every command
+              The same overlay in your workspace, where every command
               prints SIM-tagged output. It lives under <code>speckit</code>, not
               its own id:
             </p>
@@ -134,7 +134,7 @@ export const lab23: Lab = {
               label=".specify/workflows/overlays/speckit/contoso-stages.yml"
             />
             <p>
-              Run it in the bench. <code>resolve</code> lists the 10 steps,{" "}
+              Run it in the terminal. <code>resolve</code> lists the 10 steps,{" "}
               <code>run</code> parks on <code>review-qa</code> and writes{" "}
               <code>.specify/workflows/runs/7996baf9/state.json</code>,{" "}
               <code>status</code> reads it back, and <code>resume</code> runs the

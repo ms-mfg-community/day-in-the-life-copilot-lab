@@ -45,7 +45,7 @@ export const lab26: Lab = {
           <Note>
             <strong>Privilege and admin boundary.</strong> This browser board
             needs no sign-in, admin rights or <code>gh</code> calls; the
-            optional bench filter also runs locally against frozen fixtures.
+            optional filter in your workspace also reads only frozen fixtures.
             Loading the extension in a real session needs org or enterprise
             policy allowing project-scoped extensions, and live mode (
             <code>dryRun: false</code> or <code>publish</code>) needs repository
@@ -151,7 +151,7 @@ export const lab26: Lab = {
               label=".github/extensions/sdlc-filter/filter.mjs"
             />
             <p>
-              The bench cannot render a canvas. From the shell,{" "}
+              The workspace cannot render a canvas. From the shell,{" "}
               <code>copilot extensions</code> prints a simulated listing of the
               workbench and its three canvases, and no Copilot session starts.
               The listing does not prove an extension loaded in a real session;

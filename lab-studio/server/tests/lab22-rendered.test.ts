@@ -222,7 +222,7 @@ describe("what the privilege note tells a signed-out learner", () => {
   });
 
   it("note.authoringTheFilesAndTheSimulatedBundleValidation.belongToTheOptionalBenchAndNotTheSimulation", () => {
-    expect(note()).toContain("authoring the files and the simulated bundle validation belong to the optional signed-in bench");
+    expect(note()).toContain("authoring the files and the simulated bundle validation belong to the optional workspace practice");
     expect(note()).not.toContain("Here they run in a browser simulation");
   });
 });
