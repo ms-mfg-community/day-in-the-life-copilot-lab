@@ -212,6 +212,69 @@ describe("Lab 27 Vally child-process boundary", () => {
     expect(readFileSync(join(root, "vally-results/last---version.txt"), "utf8")).toBe(version);
   });
 
+  it("ends a Vally that has ignored the time limit, and then runs the next command", async () => {
+    vi.useFakeTimers();
+    try {
+      const kill = vi.fn();
+      // Vally answers SIGTERM itself, which it cannot do while it is busy, so only SIGKILL ends this one.
+      execFile.mockImplementationOnce((_node, _args, _options, callback: ChildCallback) => {
+        kill.mockImplementation((signal: string) => {
+          if (signal === "SIGKILL") callback(Object.assign(new Error("stopped"), { killed: true }), "", "");
+          return true;
+        });
+        return { stdin: { on: vi.fn(), end: vi.fn() }, on: vi.fn(), kill };
+      });
+      const run = runVallyCommand({ args: ["lint", "-e", spec], root, mode: "local" });
+      await vi.waitFor(() => expect(execFile).toHaveBeenCalled());
+
+      await vi.advanceTimersByTimeAsync(freeTimeout);
+      expect(kill, "the limit itself is a request to stop, which a paid run needs to end its agent").not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
+      expect(await run).toMatchObject({ exitCode: 124 });
+    } finally { vi.useRealTimers(); }
+    execFile.mockImplementationOnce((_node, _args, _options, callback: ChildCallback) => finish(callback, null, version));
+    expect(await runVallyCommand({ args: ["--version"], root, mode: "local" })).toMatchObject({ exitCode: 0 });
+  });
+
+  it("shows the start of a very long line, so that the verdicts after it can be read, and saves all of it", async () => {
+    executable();
+    writeFileSync(join(root, "saved.jsonl"), results);
+    const json = JSON.stringify({ trajectory: "x".repeat(40_000) });
+    execFile.mockImplementationOnce((_node, _args, _options, callback: ChildCallback) => finish(callback, null, `${json}\n1/1 graders passed\n`));
+
+    const run = await runVallyCommand({ args: ["grade", "-e", spec], stdinFile: "saved.jsonl", root, mode: "local" });
+
+    expect(run.blocks[0]?.text).toBe(`${json.slice(0, 120)}… (${(json.length - 120).toLocaleString("en-US")} more characters: see vally-results/last-grade.txt)`);
+    expect(run.blocks[1]?.text).toBe("1/1 graders passed");
+    expect(readFileSync(join(root, "vally-results/last-grade.txt"), "utf8")).toContain(json);
+  });
+
+  it("replaces an output file that is a link, and leaves what it links to alone", async (context) => {
+    const outside = mkdtempSync(join(tmpdir(), "lab27-outside-"));
+    try {
+      const target = join(outside, "notes.txt");
+      writeFileSync(target, "mine");
+      mkdirSync(join(root, "vally-results"));
+      try { for (const name of ["last-eval.txt", "results.jsonl", "last-grade.txt", "grade-results.jsonl"]) symlinkSync(target, join(root, "vally-results", name), "file"); }
+      catch { context.skip(); } // Windows allows file links only with a privilege; Linux CI runs this
+      executable();
+      writeFileSync(join(root, "saved.jsonl"), results);
+      execFile.mockImplementation((_node, args: string[], _options, callback: ChildCallback) => {
+        writeTrial(args);
+        return finish(callback, null, "graded\n");
+      });
+
+      expect(await runVallyCommand({ args: mockEval, root, mode: "local" })).toMatchObject({ exitCode: 0 });
+      expect(await runVallyCommand({ args: ["grade", "-e", spec], stdinFile: "saved.jsonl", root, mode: "local" })).toMatchObject({ exitCode: 0 });
+
+      expect(readFileSync(target, "utf8")).toBe("mine");
+      expect(readFileSync(join(root, "vally-results/results.jsonl"), "utf8")).toBe(results);
+      expect(readFileSync(join(root, "vally-results/grade-results.jsonl"), "utf8")).toBe("graded\n");
+    } finally { rmSync(outside, { recursive: true, force: true }); }
+  });
+
   it("starts an opted-in job only after confirmation and prices its result at the chosen ceiling", async () => {
     const request = { args: ["eval", "-e", spec, "--runs", "2"], root, mode: "local" as const };
 

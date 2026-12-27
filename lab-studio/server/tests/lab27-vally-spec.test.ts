@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSandbox, SANDBOX_DIR, writeWorkspaceFile } from "../src/sandbox.js";
 import { classifyVally, runVallyCommand, SHIPPED_ROOT } from "../src/vally-runner.js";
 import { canonicalPath, cliRoot, savedResults, selectSpecs } from "../src/vally-spec.js";
@@ -42,6 +42,125 @@ stimuli:
           args: ["${dest}"]
 `);
 }
+
+const text = (run: { blocks: { text: string }[] }): string => run.blocks.map((block) => block.text).join("\n");
+
+describe("a learner's own grader on a hosted site where every learner has a sandbox of their own", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("runs, confined, with the mock executor, and only once the deployment says so", async () => {
+    learner("custom.mjs");
+    const args = ["eval", "-e", spec, "--executor", "mock", "--workers", "1"];
+    expect(await runVallyCommand({ args, mode: "hosted", root: SANDBOX_DIR })).toMatchObject({ exitCode: 403, started: false });
+
+    vi.stubEnv("LAB_STUDIO_OWN_GRADERS", "1");
+    const run = await runVallyCommand({ args, mode: "hosted", root: SANDBOX_DIR });
+
+    expect(run.exitCode, text(run)).toBe(0);
+    expect(readFileSync(join(SANDBOX_DIR, "vally-results/results.jsonl"), "utf8")).toContain("process global: undefined");
+    expect(existsSync(proof)).toBe(false);
+  }, 120_000);
+
+  it.each([
+    [["eval", "-e", spec, "--executor", "copilot"]],
+    [["eval", "-e", spec]],
+    [["compare", "--baseline", "vally-results/a", "--treatment", "vally-results/b"]],
+  ])("still refuses a paid run, even one that is confirmed: %j", async (args) => {
+    learner("custom.mjs");
+    vi.stubEnv("LAB_STUDIO_OWN_GRADERS", "1");
+    const run = await runVallyCommand({ args, mode: "hosted", root: SANDBOX_DIR, liveOptIn: { confirmLive: true, maxAic: 5 } });
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(text(run)).toMatch(/Billable Vally commands are disabled in hosted Studio/);
+  });
+});
+
+describe("input that must not hang the Studio or reach outside the project", () => {
+  // Harmless patterns of the shapes that can take very long to match, so that a failure here fails and does not hang.
+  it.each([
+    ["a group in a filter", "hosted", ["experiment", "run", "evals/experiments/t4-models.yaml", "--dry-run", "--eval-filter", "(t4)*"]],
+    ["a row of wildcards in a filter", "hosted", ["experiment", "run", "evals/experiments/t4-models.yaml", "--dry-run", "--eval-filter", "*a*b*c*"]],
+    ["a group in a spec path", "local", ["eval", "-e", "evals/(hermetic)/probe/eval.yaml", "--executor", "mock"]],
+    ["a list in a suite", "local", ["eval", "--suite", "slow", "--executor", "mock"]],
+    ["a list in the file names a suite looks for", "local", ["eval", "--suite", "names", "--executor", "mock"]],
+    ["a list in a plan", "local", ["experiment", "run", "evals/plan.yaml", "--dry-run"]],
+  ] as const)("refuses %s", async (_name, mode, args) => {
+    learner("custom.mjs");
+    const names = args.some((arg) => arg === "names") ? "paths:\n  evalFilenames: ['{eval,other}.yaml']\n" : "";
+    writeWorkspaceFile(".vally.yaml", `${names}suites:\n  slow:\n    evals: ['evals/{hermetic,guards}/probe/eval.yaml']\n  names:\n    filter: { priority: p0 }\n`);
+    writeWorkspaceFile("evals/plan.yaml", "name: plan\nevals: ['{hermetic,guards}/probe/eval.yaml']\nvariants:\n  one: {}\n");
+    const run = await runVallyCommand({ args: [...args], mode, root: SANDBOX_DIR });
+    expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
+    expect(text(run)).toMatch(/pattern with groups or more than 3 wildcards/);
+  });
+
+  it("still finds a spec by a pattern with three wildcards", async () => {
+    learner("custom.mjs");
+    const found = await selectSpecs(["eval", "-e", "evals/**/pro*/eval*.yaml"], SANDBOX_DIR);
+    expect(found.paths).toEqual([canonicalPath(SANDBOX_DIR, spec)]);
+  });
+
+  it("checks the paths of a spec that is not valid YAML in time that grows with its length, not with its square", async () => {
+    writeWorkspaceFile(spec, `a: [${"\n".repeat(60_000)}b: }{\ngrading_environment:\n  files:\n    - src:\n        "../../../../outside.mjs"\n`);
+    vi.stubEnv("LAB_STUDIO_OWN_GRADERS", "1"); // no copy of the lesson's files to time as well
+    const started = performance.now();
+    const run = await runVallyCommand({ args: ["lint", "-e", spec], mode: "hosted", root: SANDBOX_DIR });
+    const took = performance.now() - started;
+    vi.unstubAllEnvs();
+    expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
+    expect(text(run)).toContain("Path escapes the sandbox");
+    expect(took, "about 0.1 s; the check that read the whole file from every line took 1.6 s").toBeLessThan(1_000);
+  });
+
+  it.each([
+    ["a spec, to check its paths", "hosted", spec, ["lint", "-e", spec]],
+    ["a spec", "local", spec, ["eval", "-e", spec, "--executor", "mock"]],
+    ["the parameters beside a spec", "local", "evals/hermetic/probe/eval.params.yaml", ["eval", "-e", spec, "--executor", "mock"]],
+    ["a config", "local", ".vally.yaml", ["lint", "-e", spec]],
+    ["a plan", "local", "evals/plan.yaml", ["experiment", "run", "evals/plan.yaml", "--dry-run"]],
+    ["a spec a plan names", "local", "evals/big.txt", ["experiment", "run", "evals/plan.yaml", "--dry-run"]],
+  ] as const)("refuses %s that is too large to read safely", async (_name, mode, file, args) => {
+    learner("custom.mjs");
+    writeWorkspaceFile("evals/plan.yaml", "name: plan\nevals: [big.txt]\nvariants:\n  one: {}\n");
+    writeWorkspaceFile(file, `# ${"x".repeat(70 * 1024)}\n`);
+    const run = await runVallyCommand({ args: [...args], mode, root: SANDBOX_DIR });
+    expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
+    expect(text(run)).toMatch(/up to 64 KiB/);
+  });
+
+  it("refuses saved results that are too large to grade", async () => {
+    learner("custom.mjs");
+    writeWorkspaceFile("saved.jsonl", `${JSON.stringify({ type: "log", text: "x".repeat(2 * 1024 * 1024) })}\n`);
+    const run = await runVallyCommand({ args: ["grade", "-e", spec], stdinFile: "saved.jsonl", mode: "local", root: SANDBOX_DIR });
+    expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
+    expect(text(run)).toMatch(/up to 2048 KiB/);
+  });
+
+  it.each([" RUN_DIR=/outside", "RUN_DIR = /outside", "RUN_DIR=\t../outside"])("refuses a path parameter however it is spaced: %j", async (param) => {
+    learner("custom.mjs");
+    const run = await runVallyCommand({ args: ["lint", "-e", spec, "--param", param], mode: "local", root: SANDBOX_DIR });
+    expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
+    expect(text(run)).toMatch(/path parameters must stay inside the sandbox/);
+  });
+
+  it("refuses a plugin in a config above the workspace, which Vally also finds", async () => {
+    learner("custom.mjs");
+    const above = join(dirname(SANDBOX_DIR), ".vally.yaml");
+    expect(existsSync(above), "nothing of anyone else's is replaced").toBe(false);
+    writeFileSync(above, "plugins:\n  grader: [./evil.mjs]\n");
+    try {
+      const run = await runVallyCommand({ args: ["lint", "-e", spec], mode: "hosted", root: SANDBOX_DIR });
+      expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
+      expect(text(run)).toMatch(/never loads Vally plugins/);
+    } finally { rmSync(above, { force: true }); }
+  });
+
+  it("reads each saved result as Vally does, which drops a byte-order mark first", () => {
+    const line = (value: unknown): Buffer => Buffer.from(`\uFEFF${JSON.stringify(value)}\n{"type":"run-summary"}\n`);
+    const results = savedResults(SANDBOX_DIR, "saved.jsonl", line({ type: "trial-result", trajectory: { artifactDir: "../outside" } }));
+    expect(results).toHaveLength(2);
+    expect(() => savedResults(SANDBOX_DIR, "saved.jsonl", line({ schema_version: "ATIF-v1.4", session_id: "s", agent: { name: "a", version: "1" }, steps: [] }))).toThrow(/only Vally's own results/);
+  });
+});
 
 describe("local Vally spec confinement", () => {
   it.each([

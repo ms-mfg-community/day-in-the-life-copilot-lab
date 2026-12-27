@@ -27,6 +27,9 @@ export const FREE_GRADER_TYPES: ReadonlySet<string> = new Set([
 const PROGRAM_KEYS = new Set(["program", "args", "env", "timeout"]);
 const PROGRAM_ENV = new Set(["ISSUED_CALL_CONFIG", "OUTCOME_CONFIG", "GUARD_CONFIG", "RUN_DIR"]);
 const ENV_EXECUTION = ["commands", "git", "mcpServers"];
+// Studio reads specs and matches patterns in its own process, where no time limit can stop it, so both are kept small.
+const MAX_YAML_BYTES = 64 * 1024;
+const MAX_WILDCARDS = 3;
 
 let paramsApi: typeof import("@microsoft/vally/params") | undefined;
 let configApi: typeof import("@microsoft/vally/config") | undefined;
@@ -55,8 +58,22 @@ export function canonicalPath(root: string, value: string): string {
   return resolved;
 }
 
+/** Refuses a file that is not a plain file or is too large to read here. One that does not exist is Vally's to report. */
+export function checkFileSize(path: string, bytes: number, kind: string): void {
+  const file = statSync(path, { throwIfNoEntry: false });
+  if (file && (!file.isFile() || file.size > bytes)) throw new Error(`Lab Studio reads ${kind} of up to ${bytes / 1024} KiB: ${basename(path)} is larger, or is not a plain file.`);
+}
+
+export const checkYamlFile = (path: string): void => checkFileSize(path, MAX_YAML_BYTES, "a YAML file");
+
+/** A group becomes a regular expression, and each wildcard multiplies the work, so either can make a match take very long. */
+function checkPattern(pattern: string): void {
+  if (/[()[\]{}]/.test(pattern) || (pattern.match(/\*+/g)?.length ?? 0) > MAX_WILDCARDS) refusal(`a pattern with groups or more than ${MAX_WILDCARDS} wildcards (${pattern})`);
+}
+
 export function readYaml(path: string): Record<string, unknown> {
   if (!existsSync(path)) return {};
+  checkYamlFile(path);
   const value: unknown = yaml.parse(readFileSync(path, "utf8"));
   if (value === null || value === undefined) return {};
   if (typeof value !== "object" || Array.isArray(value)) throw new Error(`Invalid YAML: ${path}`);
@@ -86,6 +103,7 @@ export function expand(root: string, pattern: string): string[] {
   if (existsSync(target)) return statSync(target).isDirectory() ? discover(root, [target], DEFAULT_EVAL_FILENAMES) : [target];
   const scan = picomatch.scan(pattern.replace(/\\/g, "/"));
   if (scan.negated || !scan.isGlob) return [];
+  checkPattern(scan.glob);
   const base = canonicalPath(root, scan.base || ".");
   const matcher = picomatch(scan.glob, { dot: true });
   return walkFiles(root, base, (path) => matcher(relative(base, path).replace(/\\/g, "/")), SUITE_EXCLUDED);
@@ -128,6 +146,7 @@ export async function selectSpecs(args: string[], root: string, resolution?: Val
   const entry = suite ? project.suites[suite] : undefined;
   if (suite && !entry) return { paths: [], filter };
   const patterns = entry?.evals?.length ? entry.evals : undefined;
+  [...(patterns ?? []), ...(project.paths.evalFilenames ?? [])].forEach(checkPattern);
   const dirs = new (vally().ProjectContext)(project).resolveEvalDirs(root);
   // Vally searches wherever a config points. Studio stays in the project, so it checks where each search starts first.
   for (const start of patterns?.map((pattern) => resolve(project.dir, picomatch.scan(pattern.replace(/\\/g, "/")).base)) ?? dirs) canonicalPath(root, start);
@@ -167,6 +186,7 @@ export async function projectConfig(start: string, resolution?: VallyResolution)
 export async function loadSpec(spec: string, args: string[], root: string, resolution?: VallyResolution, project?: ProjectConfig): Promise<RawEvalSchema> {
   const key = resolve(spec);
   if (resolution?.specs.has(key)) return resolution.specs.get(key)!;
+  [spec, getParamsFilePath(spec)].forEach(checkYamlFile);
   try {
     let suiteParams = (project ?? await projectConfig(dirname(spec), resolution)).params;
     if (args[0] === "eval") suiteParams ??= (await projectConfig(root, resolution)).params;
@@ -206,7 +226,7 @@ export function savedResults(root: string, stdinFile: string | undefined, input?
   const frozen = stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/");
   const parse = (text: string): SavedResult[] => {
     try {
-      const value: unknown = JSON.parse(text);
+      const value: unknown = JSON.parse(text.trim()); // Vally trims a line first, and that also drops a byte-order mark
       return value && typeof value === "object" ? [value] : [];
     } catch { return []; }
   };
@@ -459,9 +479,24 @@ function mappedPlan(path: string, root: string, mapSpec?: SpecMapper): { data: R
   return { data, mapped };
 }
 
+/** Vally reads a plan, and each spec it names, in this process. */
+function checkPlan(path: string, args: string[], root: string): void {
+  checkYamlFile(path);
+  flagValues(args, "--eval-filter").forEach(checkPattern);
+  let evals: unknown;
+  try { evals = readYaml(path).evals; } catch { return; } // Vally says what is wrong with it
+  for (const entry of Array.isArray(evals) ? evals : []) {
+    if (typeof entry !== "string") continue;
+    const target = resolve(dirname(path), entry);
+    if (!existsSync(target)) checkPattern(entry);
+    for (const spec of expand(root, target)) [spec, getParamsFilePath(spec)].forEach(checkYamlFile);
+  }
+}
+
 export async function resolvePlan(path: string, args: string[], root: string, resolution?: VallyResolution, mapSpec?: SpecMapper): Promise<ResolvedExperiment> {
   const key = resolve(path);
   if (resolution?.plans.has(key)) return resolution.plans.get(key)!;
+  checkPlan(path, args, root);
   const loaded = (async (): Promise<ResolvedExperiment> => {
     let input = path;
     let temporary: string | undefined;
