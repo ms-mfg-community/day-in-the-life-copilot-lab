@@ -125,9 +125,11 @@ export interface VallyResolution {
   projects: Map<string, Promise<ProjectConfig>>;
   plans: Map<string, Promise<ResolvedExperiment>>;
   yamlBytes: number;
+  /** Every file or folder that the confined specs stage, or give the agent as a skill. */
+  sources: Set<string>;
 }
 export type SpecMapper = (path: string) => string | undefined;
-export const newResolution = (): VallyResolution => ({ specs: new Map(), projects: new Map(), plans: new Map(), yamlBytes: 0 });
+export const newResolution = (): VallyResolution => ({ specs: new Map(), projects: new Map(), plans: new Map(), yamlBytes: 0, sources: new Set() });
 
 export function flagValues(args: string[], ...names: string[]): string[] {
   const values: string[] = [];
@@ -318,7 +320,17 @@ function checkModels(spec: RawEvalSchema, args: string[]): void {
   }
 }
 
-function programConfig(value: unknown): Record<string, unknown> {
+/** The guard grader looks for its evidence where these point, which has to be in the project, as for `--param RUN_DIR`. */
+function checkEvidencePaths(root: string, env: Record<string, unknown>): void {
+  let guard: { runDir?: unknown; eventsPath?: unknown } | null = null;
+  try { guard = JSON.parse(String(env.GUARD_CONFIG ?? "null")); } catch { /* the grader itself reports a config that is not JSON */ }
+  for (const path of [env.RUN_DIR, guard?.runDir, guard?.eventsPath]) {
+    if (typeof path !== "string") continue;
+    try { canonicalPath(root, path); } catch { refusal(`a grader that looks outside the project (${path})`); }
+  }
+}
+
+function programConfig(value: unknown, root: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) refusal("a program grader without a config");
   const item = value as Record<string, unknown>;
   if (item.program !== "node") refusal("a program grader unless program is node");
@@ -330,6 +342,7 @@ function programConfig(value: unknown): Record<string, unknown> {
       if (!PROGRAM_ENV.has(key)) refusal(`program grader env.${key}`);
       if (typeof value !== "string") refusal(`program grader env.${key} with a non-string value`);
     }
+    checkEvidencePaths(root, item.env as Record<string, unknown>);
   }
   return item;
 }
@@ -363,28 +376,31 @@ function walk(value: unknown, visit: (node: Record<string, unknown>) => void): v
   Object.values(item).forEach((child) => walk(child, visit));
 }
 
-/** A spec names files that Vally copies into a run, or reads. All of them have to be in the project. */
-export function checkSpecPaths(root: string, spec: string, data: unknown): void {
+/** Every file or folder that a spec has Vally copy into a run, or read. */
+function specSources(spec: string, data: unknown): string[] {
+  const sources: string[] = [];
   walk(data, (item) => {
-    for (const key of ["src", "dest", "skills", "assets", "artifact_dir", "diff_file"]) {
-      const value = item[key];
-      if (key === "src" && typeof value === "string") canonicalPath(root, resolve(dirname(spec), value));
-      if (key === "dest" && typeof value === "string") {
-        if (isAbsolute(value) || value.split(/[\\/]/).includes("..")) throw new Error(`Path escapes the sandbox: ${value}`);
-        canonicalPath(root, value);
-      }
-      if (key === "skills" && Array.isArray(value)) for (const entry of value) if (typeof entry === "string") canonicalPath(root, resolve(dirname(spec), entry));
-      if (key === "assets" || key === "artifact_dir" || key === "diff_file") {
-        for (const entry of Array.isArray(value) ? value : [value]) if (typeof entry === "string") canonicalPath(root, resolve(dirname(spec), entry));
-      }
+    for (const key of ["src", "skills", "assets", "artifact_dir", "diff_file"]) {
+      for (const value of [item[key]].flat()) if (typeof value === "string") sources.push(resolve(dirname(spec), value));
     }
+  });
+  return sources;
+}
+
+/** All of them have to be in the project, and so has the place a file is copied to. */
+export function checkSpecPaths(root: string, spec: string, data: unknown): void {
+  for (const source of specSources(spec, data)) canonicalPath(root, source);
+  walk(data, ({ dest }) => {
+    if (typeof dest !== "string") return;
+    if (isAbsolute(dest) || dest.split(/[\\/]/).includes("..")) throw new Error(`Path escapes the sandbox: ${dest}`);
+    canonicalPath(root, dest);
   });
 }
 
 function confineProgram(grader: { type: string; config?: Record<string, unknown> }, stimulus: RawStimulus, rootFiles: Staged[], state: Confinement): void {
   if (grader.type === "run-command") refusal("run-command graders");
   if (grader.type !== "program") return;
-  const item = programConfig(grader.config);
+  const item = programConfig(grader.config, state.root);
   const argument = (item.args as string[])[0]!;
   if (argument.startsWith("-") || isAbsolute(argument) || argument.split(/[\\/]/).includes("..")) refusal(`a program grader argument that is not a staged workspace file (${argument})`);
   const files = [...rootFiles, ...(stimulus.grading_environment?.files ?? [])].filter((file) => file.dest === argument);
@@ -423,7 +439,7 @@ function confineProgram(grader: { type: string; config?: Record<string, unknown>
   item.args = [shipped];
 }
 
-export function confineSpec(input: RawEvalSchema, path: string, root: string, cleanup: string[], environments: Record<string, EnvironmentConfig> = {}): RawEvalSchema {
+export function confineSpec(input: RawEvalSchema, path: string, root: string, cleanup: string[], environments: Record<string, EnvironmentConfig> = {}, sources?: Set<string>): RawEvalSchema {
   const spec = JSON.parse(JSON.stringify(input)) as RawEvalSchema; // not structuredClone: a YAML anchor makes two cases share one grader
   checkDefaults(spec);
   spec.environment = checkEnvironment(spec.environment, environments, "agent_environment");
@@ -435,6 +451,8 @@ export function confineSpec(input: RawEvalSchema, path: string, root: string, cl
   }
   if (state.rootExtra.length) spec.grading_environment = { files: [...rootFiles, ...state.rootExtra] };
   checkSpecPaths(root, path, spec);
+  // Not the wrappers that Studio itself has just written: they are new for every run.
+  for (const source of specSources(path, spec)) if (!cleanup.some((own) => source.startsWith(own))) sources?.add(source);
   return spec;
 }
 
@@ -479,7 +497,7 @@ export async function prepareSpecs(args: string[], root: string, cleanup: string
     const project = selected.project ?? await projectConfig(dirname(path), resolution);
     // A suite's copy holds only the cases the suite selects, so the filter does not have to travel with it.
     const stimuli = suite ? vally().filterStimuli(spec.stimuli, spec.tags, selected.filter).matched : spec.stimuli;
-    if (stimuli.length) replacements.set(path, copySpec(confineSpec({ ...spec, stimuli }, path, root, cleanup, project.environments), path, cleanup));
+    if (stimuli.length) replacements.set(path, copySpec(confineSpec({ ...spec, stimuli }, path, root, cleanup, project.environments, resolution?.sources), path, cleanup));
   }
   if (!replacements.size) return args;
   if (explicit.length) {
@@ -614,9 +632,10 @@ export async function prepareExperiment(args: string[], root: string, cleanup: s
     checkDefaults(entry.effectiveSpec);
     checkModels(entry.effectiveSpec, args);
     // No path check here: the lesson's own plans take a variant's files from the repository around the workspace, and a live experiment never runs hosted.
-    checkEnvironment(entry.effectiveSpec.environment, project.environments, `variant ${entry.variant} environment`);
+    const environment = checkEnvironment(entry.effectiveSpec.environment, project.environments, `variant ${entry.variant} environment`);
+    specSources(source, environment).forEach((path) => resolution?.sources.add(path));
     if (copies.has(source)) continue;
-    const spec = confineSpec(entry.originalEvalSpec, source, root, cleanup, project.environments);
+    const spec = confineSpec(entry.originalEvalSpec, source, root, cleanup, project.environments, resolution?.sources);
     copies.set(source, copySpec(spec, source, cleanup));
   }
   if (!copies.size) return args;

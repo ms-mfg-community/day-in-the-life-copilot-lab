@@ -1663,16 +1663,22 @@ export function parseVallyEval(path: string, yaml: string): VallyEval {
   };
 }
 
+/** Takes `< file` or `<file` out of a command, wherever it is on the line. */
+export function takeStdin(tokens: string[]): { args: string[]; stdinFile?: string } {
+  let stdinFile: string | undefined;
+  const args: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i] ?? "";
+    if (token === "<") { stdinFile = tokens[++i]; continue; }
+    if (token.startsWith("<") && token.length > 1) { stdinFile = token.slice(1); continue; }
+    args.push(token);
+  }
+  return { args, stdinFile };
+}
+
 /** The Vally action is handled by routes.ts; this file never starts processes. */
 function vallyCommand(args: string[]): TermResult {
-  let stdinFile: string | undefined;
-  const clean: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] ?? "";
-    if (arg === "<") { stdinFile = args[++i]; continue; }
-    if (arg.startsWith("<") && arg.length > 1) { stdinFile = arg.slice(1); continue; }
-    clean.push(arg);
-  }
+  const { args: clean, stdinFile } = takeStdin(args);
   const opt = clean.indexOf("--confirm-live");
   const ceiling = clean.indexOf("--max-aic");
   const liveOptIn = opt >= 0 && ceiling >= 0 ? { confirmLive: true, maxAic: Number(clean[ceiling + 1]) } : undefined;

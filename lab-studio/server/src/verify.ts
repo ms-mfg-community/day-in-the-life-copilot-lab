@@ -152,6 +152,7 @@ async function runLab27Verify(id: string, mode: StudioMode): Promise<VerifyResul
       return pass("Your eval file failed the check, then passed it. The lesson's own cases ran with exit code 0, and with exit code 1 once every case had to pass.");
     }
     if (evalCommand.exitCode !== 0 || latest.trials.some((r) => r.gradeResult && (r.gradeResult as { passed?: boolean }).passed !== true)) return fail("Your last run failed. Read why in the terminal. If the reviewer call or the skill is missing, check that the pasted lines are in the first case once, lined up as shown above. Save, and run both cases again.");
+    if (latest.trials.some((r) => !r.gradeResult)) return fail("Your last run was not graded, so it shows nothing. Run both cases again, as in the practice above.");
     if (!redBeforeLatestGreen(realLab27Runs(/^vally\s+eval\b/), (entry) => entry.line.includes("--require-pass"), "failed-trial")) return fail("The review case has to fail once before it passes. Remove the lines you pasted (`agent_environment` and what is under it), save, and run both cases: exit code 1. Then put them back, save, and run them again.");
     return pass("Your eval file failed the check, then passed it. The review case failed without the saved events, then passed with them. See every case you write fail first.");
   }

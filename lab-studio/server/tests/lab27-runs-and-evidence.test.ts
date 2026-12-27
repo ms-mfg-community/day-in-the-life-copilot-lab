@@ -2,11 +2,12 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import Fastify from "fastify";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
+import { bridge } from "../src/copilot-bridge.js";
 import { registerRoutes } from "../src/routes.js";
 import { resetSandbox, SANDBOX_DIR, writeWorkspaceFile } from "../src/sandbox.js";
-import { commandHistory } from "../src/sim-terminal.js";
-import { classifyVally, runVallyCommand } from "../src/vally-runner.js";
+import { commandHistory, takeStdin } from "../src/sim-terminal.js";
+import { classifyVally, isVallyBusy, runVallyCommand } from "../src/vally-runner.js";
 
 const require = createRequire(import.meta.url);
 const core = createRequire(require.resolve("@microsoft/vally-cli/package.json"));
@@ -28,6 +29,41 @@ beforeEach(() => {
   resetSandbox();
   commandHistory.length = 0;
 });
+
+it("does not reset the workspace under a Vally command that is still running", async () => {
+  const app = Fastify();
+  registerRoutes(app, "local");
+  const reset = () => app.inject({ method: "POST", url: "/api/sandbox/reset" });
+  const running = app.inject({ method: "POST", url: "/api/terminal", payload: { line: "vally --version", mode: "shell" } }).then((response) => response.json<{ exitCode: number }>());
+  await vi.waitFor(() => expect(isVallyBusy()).toBe(true), { timeout: 10_000, interval: 5 });
+  expect((await reset()).statusCode).toBe(409);
+  expect((await running).exitCode).toBe(0);
+  expect((await reset()).statusCode).toBe(200);
+  await app.close();
+}, 30_000);
+
+it("does not reset the workspace under a Vally command that started while the Copilot session was ending", async () => {
+  const app = Fastify();
+  registerRoutes(app, "local");
+  let running: Promise<unknown> | undefined;
+  const ending = vi.spyOn(bridge, "endSession").mockImplementationOnce(async () => {
+    running = runVallyCommand({ args: ["--version"], mode: "local", root: SANDBOX_DIR });
+  });
+  const reset = await app.inject({ method: "POST", url: "/api/sandbox/reset" });
+  expect(reset.statusCode).toBe(409);
+  await running;
+  ending.mockRestore();
+  await app.close();
+}, 30_000);
+
+it("reads a redirect as a shell does: with or without a space, and wherever it is on the line", async () => {
+  expect(takeStdin(["node", "tool.cjs", "<", "in.json", "--max-aic", "5"])).toEqual({ args: ["node", "tool.cjs", "--max-aic", "5"], stdinFile: "in.json" });
+  const app = Fastify();
+  registerRoutes(app, "local");
+  const guard = await app.inject({ method: "POST", url: "/api/terminal", payload: { line: "node evals/guards/hooks/pre-tool-guard.cjs <evals/fixtures/hook-payload-git-push.json", mode: "shell" } });
+  expect(guard.json<{ blocks: { text: string }[] }>().blocks.map((block) => block.text).join("\n")).toContain('"permissionDecision":"deny"');
+  await app.close();
+}, 30_000);
 
 it("matches persisted mock trials for a matrix suite with CLI params, runs and repeated models", async () => {
   const first = "evals/qa-first.yaml";

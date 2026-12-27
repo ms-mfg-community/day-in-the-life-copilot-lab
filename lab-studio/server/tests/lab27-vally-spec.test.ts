@@ -217,6 +217,20 @@ describe("input that must not hang the Studio or reach outside the project", () 
     } finally { rmSync(outside, { force: true }); }
   }, 60_000);
 
+  it.each([
+    ["RUN_DIR", "{ RUN_DIR: /tmp/outside }"],
+    ["runDir", `{ GUARD_CONFIG: '{"runDir":"../outside"}' }`],
+    ["eventsPath", `{ GUARD_CONFIG: '{"eventsPath":"/tmp/outside.jsonl"}' }`],
+    ["eventsPath, through a link,", `{ GUARD_CONFIG: '{"eventsPath":"linked/outside.jsonl"}' }`],
+  ])("refuses a grader whose %s is outside the project, as --param does", async (_name, env) => {
+    symlinkSync(dirname(SANDBOX_DIR), join(SANDBOX_DIR, "linked"), process.platform === "win32" ? "junction" : "dir");
+    writeWorkspaceFile("evals/graders/guarded-commands.cjs", readFileSync(join(SHIPPED_ROOT, "evals/graders/guarded-commands.cjs"), "utf8"));
+    writeWorkspaceFile("evals/one/eval.yaml", `name: one\ngrading_environment:\n  files: [{ src: ../graders/guarded-commands.cjs, dest: guard.cjs }]\nstimuli:\n  - name: case\n    prompt: hi\n    graders:\n      - type: program\n        name: guard\n        config: { program: node, args: [guard.cjs], env: ${env} }\n`);
+    const run = await runVallyCommand({ args: ["eval", "-e", "evals/one/eval.yaml", "--executor", "mock"], mode: "local", root: SANDBOX_DIR });
+    expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
+    expect(text(run)).toMatch(/^Lab Studio does not run a grader that looks outside the project/);
+  }, 60_000);
+
   it("still prepares a plan whose variant takes a file from outside the workspace, as two of the lesson's own plans do", async () => {
     writeWorkspaceFile("evals/one/eval.yaml", plain);
     writeWorkspaceFile("evals/plan.yaml", `name: plan\nevals: [one/eval.yaml]\nvary: [/environment/files]\nbaseline: without\nvariants:\n  without: { environment: { files: [] } }\n  with: { environment: { files: [{ src: ../../agent.md, dest: agent.md }] } }\n`);

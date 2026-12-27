@@ -161,6 +161,8 @@ describe("Lab 27 real Vally and honest Verify", () => {
       const green = await terminal("vally eval --suite pr-gate --executor mock --require-pass", mode);
       expect(green.exitCode).toBe(0);
       expect((await runVerify("lab27/eval-spec", mode)).pass).toBe(true);
+      expect((await terminal("vally eval --suite pr-gate --executor mock --skip-grade", mode)).exitCode).toBe(0);
+      expect(await runVerify("lab27/eval-spec", mode)).toMatchObject({ pass: false, message: expect.stringMatching(/was not graded/) });
     }, 90_000);
 
     it("real grade history and a confined learner grader both have to pass", async () => {
