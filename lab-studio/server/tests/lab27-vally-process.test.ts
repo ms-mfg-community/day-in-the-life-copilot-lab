@@ -791,6 +791,40 @@ variants:
     expect((await runVallyCommand({ args, root, mode: "local", liveOptIn })).exitCode, "the work just previewed runs").toBe(0);
   });
 
+  const skill = "agent_environment:\n  skills: [skills/probe]\n";
+  const stage = (src: string): string => `{ files: [{ src: ${src}, dest: .github/${src} }] }`;
+  it.each([
+    ["a skill of the agent", "skills/probe/SKILL.md", ["eval", "-e", spec], skill],
+    ["a file deep inside that skill", "skills/probe/references/more/notes.md", ["eval", "-e", spec], skill],
+    ["a file staged for the agent", "reviewer.agent.md", ["eval", "-e", spec], `agent_environment: ${stage("reviewer.agent.md")}\n`],
+    ["a file of an environment named in the config", "shared.agent.md", ["eval", "-e", spec], "agent_environment: shared\n"],
+    ["a file staged for one case only", "case.agent.md", ["eval", "-e", spec], `    agent_environment: ${stage("case.agent.md")}\n`],
+    // Studio wraps this one anew for every run, which must not look like a change.
+    ["the learner's own grader", "custom.mjs", ["eval", "-e", spec], "    graders: [{ type: program, name: probe, config: { program: node, args: [.vally-grading/custom.mjs] } }]\ngrading_environment: { files: [{ src: custom.mjs, dest: .vally-grading/custom.mjs }] }\n"],
+    ["a file that one variant of a plan loads", "variant.agent.md", ["experiment", "run", "plan.yaml"], ""],
+  ])("asks again when %s has changed since the preview, and then runs", async (_name, file, command, environment) => {
+    execFile.mockImplementation((_node, args: string[], _options, callback: ChildCallback) => {
+      if (String(args[0]).endsWith("eval-cost.cjs")) return finish(callback, null, "Budget status: PASS\n");
+      writeTrial(args);
+      return finish(callback, null, "An approved trial completed.\n");
+    });
+    for (const path of ["skills/probe/SKILL.md", "skills/probe/references/more/notes.md", "reviewer.agent.md", "shared.agent.md", "case.agent.md", "variant.agent.md"]) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), "as previewed\n");
+    }
+    writeFileSync(join(root, "custom.mjs"), "export function gradeIssuedToolCalls() { return { passed: true }; }\n");
+    writeFileSync(join(root, ".vally.yaml"), `environments:\n  shared: ${stage("shared.agent.md")}\n`);
+    writeFileSync(join(root, "plan.yaml"), `name: plan\nevals: [${spec}]\nvary: [/environment/files]\nbaseline: without\nvariants:\n  without: { environment: { files: [] } }\n  with: { environment: ${stage("variant.agent.md")} }\n`);
+    writeFileSync(join(root, spec), `name: example\nstimuli:\n  - name: one\n    prompt: Read the example.\n${environment}`);
+    const confirm = { args: command, root, mode: "local" as const, liveOptIn: { confirmLive: true, maxAic: costCeiling } };
+
+    expect(await runVallyCommand({ args: command, root, mode: "local" })).toMatchObject({ exitCode: 403, optIn: true });
+    writeFileSync(join(root, file), `${readFileSync(join(root, file), "utf8")}// changed since\n`);
+    expect(await runVallyCommand(confirm), "the learner never saw this version").toMatchObject({ exitCode: 403, optIn: true, started: false });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(await runVallyCommand(confirm), "what was just previewed runs").toMatchObject({ billable: true, started: true });
+  });
+
   it("prices only this live experiment's own run folder, never older runs beside it", async () => {
     for (const path of ["evals/experiments/t4-models.yaml", "evals/comparisons/t4-models/eval.yaml"]) {
       mkdirSync(dirname(join(root, path)), { recursive: true });

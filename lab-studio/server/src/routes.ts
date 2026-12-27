@@ -18,8 +18,8 @@ import {
   triggerBranchCreate,
 } from "./sim-actions.js";
 import { loadGitHub, mutateGitHub, type SimRuleset } from "./sim-github.js";
-import { commandHistory, recordVallyExit, runTerminalLine, type TermBlock } from "./sim-terminal.js";
-import { runVallyCommand, studioMode, type LiveOptIn, type StudioMode } from "./vally-runner.js";
+import { commandHistory, recordVallyExit, runTerminalLine, takeStdin, type TermBlock } from "./sim-terminal.js";
+import { isVallyBusy, runVallyCommand, studioMode, type LiveOptIn, type StudioMode } from "./vally-runner.js";
 import { runVerify } from "./verify.js";
 import { SANDBOX_DIR } from "./sandbox.js";
 
@@ -95,7 +95,8 @@ export function registerRoutes(app: FastifyInstance, deploymentMode: StudioMode 
     };
   });
 
-  app.post("/api/sandbox/reset", async () => {
+  app.post("/api/sandbox/reset", async (_request, reply) => {
+    if (isVallyBusy()) return reply.code(409).send({ error: "Wait for the running command before resetting the workspace." });
     await bridge.endSession();
     resetSandbox();
     for (let i = commandHistory.length - 1; i >= 0; i--) {
@@ -150,9 +151,7 @@ export function registerRoutes(app: FastifyInstance, deploymentMode: StudioMode 
     const { line, mode, liveOptIn } = req.body;
     if (mode === "shell" && /^node\s+evals\/(?:guards\/hooks\/pre-tool-guard\.cjs|graders\/(?:guarded-commands|eval-cost|self-check)\.cjs)\b/.test(line.trim())) {
       const tokens = line.trim().match(/"([^"]*)"|'([^']*)'|(\S+)/g)?.map((s) => s.replace(/^(['"])(.*)\1$/, "$2")) ?? [];
-      const at = tokens.indexOf("<");
-      const stdinFile = at >= 0 ? tokens[at + 1] : undefined;
-      const args = at >= 0 ? tokens.slice(0, at) : tokens;
+      const { args, stdinFile } = takeStdin(tokens);
       const historyEntry: typeof commandHistory[number] = { line: line.trim(), mode, at: Date.now() };
       commandHistory.push(historyEntry);
       const output = await runVallyCommand({ args, stdinFile, mode: deploymentMode, root: SANDBOX_DIR });

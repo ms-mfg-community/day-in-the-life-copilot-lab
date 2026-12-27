@@ -72,6 +72,11 @@ export function runsOwnGraders(mode: StudioMode, env: NodeJS.ProcessEnv = proces
   return mode === "local" || env.LAB_STUDIO_OWN_GRADERS === "1";
 }
 
+/** A command that is still running reads and writes the workspace, so it must not be replaced under it. */
+export function isVallyBusy(): boolean {
+  return ACTIVE.size > 0;
+}
+
 export function studioMode(env: NodeJS.ProcessEnv = process.env): StudioMode {
   return env.LAB_STUDIO_HOSTED !== "1" && env.LAB_STUDIO_MODE === "local" ? "local" : "hosted";
 }
@@ -211,6 +216,15 @@ function describeEstimate(estimate: VallyEstimate): string {
   return `${size} = ${estimate.trials} trials; judge passes: ${estimate.judgePasses}`;
 }
 
+/** A file, or every file in a folder. A link counts for what it leads to. */
+function filesUnder(path: string, seen = new Set<string>()): string[] {
+  if (!existsSync(path)) return [];
+  const real = realpathSync(path);
+  if (seen.has(real)) return [];
+  seen.add(real);
+  return statSync(real).isDirectory() ? readdirSync(real).flatMap((name) => filesUnder(join(real, name), seen)) : [real];
+}
+
 /** Every file that decides what a billable command will do: consent covers the work, not just the command text. */
 async function workFiles(cmd: string, args: string[], root: string, resolution: VallyResolution, stdinFile?: string): Promise<string[]> {
   const files = new Set<string>();
@@ -251,6 +265,7 @@ async function workFiles(cmd: string, args: string[], root: string, resolution: 
       else add(target);
     }
   }
+  for (const source of resolution.sources) filesUnder(source).forEach(add);
   if (stdinFile) {
     const input = canonicalPath(root, stdinFile);
     add(existsSync(input) || !stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/") ? input : canonicalPath(SHIPPED_ROOT, stdinFile));
