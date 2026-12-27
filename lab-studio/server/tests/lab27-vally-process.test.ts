@@ -248,9 +248,12 @@ describe("Lab 27 Vally child-process boundary", () => {
   it.runIf(process.platform === "linux")("ends the graders of a Vally that has ignored the time limit, and removes what it left in its temporary folder", async () => {
     const real = await vi.importActual<typeof import("node:child_process")>("node:child_process");
     const note = join(root, "note.json");
+    // A grader may give itself any name, also one that reads like the fields that follow it in /proc.
+    const grader = `process.title = "x) S 1"; require("node:fs").writeFileSync(${JSON.stringify(`${note}.named`)}, ""); setInterval(() => {}, 1000);`;
     // Like Vally: a grader gets a process group of its own. Then it stays busy, so it cannot answer a request to stop.
     const busy = `const fs = require("node:fs"), note = ${JSON.stringify(note)};
-      const grader = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });
+      const grader = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(grader)}], { detached: true, stdio: "ignore" });
+      while (!fs.existsSync(note + ".named"));
       const folder = fs.mkdtempSync(require("node:os").tmpdir() + "/trial-");
       fs.writeFileSync(note + ".part", JSON.stringify({ pid: grader.pid, folder }));
       fs.renameSync(note + ".part", note);
@@ -269,6 +272,13 @@ describe("Lab 27 Vally child-process boundary", () => {
       expect(await run).toMatchObject({ exitCode: 124 });
       await vi.waitFor(() => expect([runs(pid), existsSync(folder)]).toEqual([false, false]));
     } finally { vi.useRealTimers(); }
+  });
+
+  it("refuses an input file that is too large before it starts anything", async () => {
+    writeFileSync(join(root, "big.json"), "x".repeat(VALLY_LIMITS.gradeMaxBuffer + 1));
+    const run = await runVallyCommand({ args: ["node", "evals/guards/hooks/pre-tool-guard.cjs"], stdinFile: "big.json", root, mode: "local" });
+    expect(run).toMatchObject({ exitCode: 403, started: false });
+    expect(execFile).not.toHaveBeenCalled();
   });
 
   it("still gives the result, and takes the next command, when its copy of a spec cannot be deleted", async () => {

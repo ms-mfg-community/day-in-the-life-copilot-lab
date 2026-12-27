@@ -200,6 +200,23 @@ describe("input that must not hang the Studio or reach outside the project", () 
     } finally { vi.unstubAllEnvs(); }
   }, 60_000);
 
+  it.each([
+    ["a file for the agent", "agent_environment:\n  files: [{ src: ../../../outside.txt, dest: inside.txt }]\n"],
+    ["a file for the agent, by its full path", `agent_environment:\n  files: [{ src: ${JSON.stringify(join(dirname(SANDBOX_DIR), "outside.txt"))}, dest: inside.txt }]\n`],
+    ["a file for the graders", "grading_environment:\n  files: [{ src: ../../../outside.txt, dest: inside.txt }]\n"],
+    ["a file of a named environment", "agent_environment: shared\n"],
+  ])("refuses to stage %s from outside the project, as lint does", async (_name, environment) => {
+    const outside = join(dirname(SANDBOX_DIR), "outside.txt");
+    writeWorkspaceFile(".vally.yaml", "environments:\n  shared:\n    files: [{ src: ../../../outside.txt, dest: inside.txt }]\n");
+    writeWorkspaceFile("evals/one/eval.yaml", `${plain}${environment}`);
+    writeFileSync(outside, "not the learner's");
+    try {
+      const run = await runVallyCommand({ args: ["eval", "-e", "evals/one/eval.yaml", "--executor", "mock"], mode: "local", root: SANDBOX_DIR });
+      expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
+      expect(text(run)).toMatch(/^Path escapes the sandbox/);
+    } finally { rmSync(outside, { force: true }); }
+  }, 60_000);
+
   it("refuses saved results that are too large to grade", async () => {
     learner("custom.mjs");
     writeWorkspaceFile("saved.jsonl", `${JSON.stringify({ type: "log", text: "x".repeat(2 * 1024 * 1024) })}\n`);

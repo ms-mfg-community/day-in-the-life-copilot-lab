@@ -8,7 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { TermBlock } from "./sim-terminal.js";
 import {
-  canonicalPath, checkFileSize, checkResultFolders, checkYamlFile, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
+  canonicalPath, checkFileSize, checkResultFolders, checkSpecPaths, checkYamlFile, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
   prepareExperiment, prepareSpecs, readYaml, Refusal, resolvePlan, savedResults, selectSpecs, SHIPPED_ROOT, specDetails, specValues, walkFiles, yaml,
   type SavedResult, type SpecDetails, type SpecMapper, type VallyResolution,
 } from "./vally-spec.js";
@@ -74,14 +74,6 @@ export function runsOwnGraders(mode: StudioMode, env: NodeJS.ProcessEnv = proces
 
 export function studioMode(env: NodeJS.ProcessEnv = process.env): StudioMode {
   return env.LAB_STUDIO_HOSTED !== "1" && env.LAB_STUDIO_MODE === "local" ? "local" : "hosted";
-}
-
-function walk(value: unknown, visit: (node: Record<string, unknown>) => void): void {
-  if (Array.isArray(value)) { value.forEach((item) => walk(item, visit)); return; }
-  if (!value || typeof value !== "object") return;
-  const item = value as Record<string, unknown>;
-  visit(item);
-  Object.values(item).forEach((child) => walk(child, visit));
 }
 
 function trialCount(root: string, value: string): number {
@@ -435,20 +427,7 @@ function validateSpecPaths(root: string, spec: string, resolution: VallyResoluti
     }
     return;
   }
-  walk(data, (item) => {
-    for (const key of ["src", "dest", "skills", "assets", "artifact_dir", "diff_file"]) {
-      const value = item[key];
-      if (key === "src" && typeof value === "string") canonicalPath(root, resolve(dirname(spec), value));
-      if (key === "dest" && typeof value === "string") {
-        if (isAbsolute(value) || value.split(/[\\/]/).includes("..")) throw new Error(`Path escapes the sandbox: ${value}`);
-        canonicalPath(root, value);
-      }
-      if (key === "skills" && Array.isArray(value)) for (const entry of value) if (typeof entry === "string") canonicalPath(root, resolve(dirname(spec), entry));
-      if (key === "assets" || key === "artifact_dir" || key === "diff_file") {
-        for (const entry of Array.isArray(value) ? value : [value]) if (typeof entry === "string") canonicalPath(root, resolve(dirname(spec), entry));
-      }
-    }
-  });
+  checkSpecPaths(root, spec, data);
 }
 
 function pathArgs(args: string[], root: string): string[] {
@@ -795,7 +774,7 @@ function processesUnder(pid: number | undefined): number[] {
   if (!pid || process.platform !== "linux") return [];
   return readdirSync("/proc").filter((name) => /^\d+$/.test(name)).flatMap((name) => {
     try {
-      const parent = /\) \S (\d+)/.exec(readFileSync(`/proc/${name}/stat`, "utf8"))?.[1];
+      const parent = /.*\) \S (\d+)/s.exec(readFileSync(`/proc/${name}/stat`, "utf8"))?.[1]; // from the last ")", because a process may have one in its name
       return Number(parent) === pid ? [...processesUnder(Number(name)), Number(name)] : [];
     } catch { return []; } // it has just ended
   });
@@ -818,6 +797,8 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
   mkdirSync(output, { recursive: true });
   // Folders this run creates are its own results; anything already here belongs to earlier runs.
   const before = new Set(readdirSync(output));
+  // Read before anything starts, so that an input that is refused leaves no process behind.
+  const input = request.stdinFile && !tool?.endsWith("guarded-commands.cjs") ? stdin ?? readFileSync(stdinPath(root, request.stdinFile)) : undefined;
   const temporary = mkdtempSync(join(tmpdir(), "lab27-vally-run-")); // a run that is stopped cannot tidy up after itself
   if (!liveDir) Object.assign(env, { TMPDIR: temporary, TEMP: temporary, TMP: temporary }); // a live run already has its own
   const out = await new Promise<{ code: number; stdout: string; stderr: string; started: boolean }>((resolveRun) => {
@@ -842,9 +823,7 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
     // Vally may exit on a bad spec before reading stdin. The pipe can then fail
     // with EOF/EPIPE; preserve Vally's real exit and diagnostics, not a server crash.
     child.stdin?.on("error", (error: NodeJS.ErrnoException) => { stdinError = error; });
-    if (request.stdinFile && !tool?.endsWith("guarded-commands.cjs")) {
-      child.stdin?.end(stdin ?? readFileSync(stdinPath(root, request.stdinFile)));
-    } else child.stdin?.end();
+    child.stdin?.end(input);
   }).finally(() => discard(temporary));
   const folders: [string | undefined, string][] = [[root, "<workspace>"], [cwd === root ? undefined : cwd, "<fixture>"], [SHIPPED_ROOT, "<fixture>"], [REPO_ROOT, "<repo>"], [liveDir, "<live-run>"], [temporary, "<tmp>"], [tmpdir(), "<tmp>"], [homedir(), "~"]];
   const shown = (text: string): string => displayText(text, folders);

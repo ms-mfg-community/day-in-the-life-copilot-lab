@@ -355,6 +355,32 @@ process.stdout.write(value);
 type Staged = { src: string; dest: string };
 interface Confinement { root: string; spec: string; cleanup: string[]; wrapped: WeakMap<Staged, string>; rootExtra: Staged[] }
 
+function walk(value: unknown, visit: (node: Record<string, unknown>) => void): void {
+  if (Array.isArray(value)) { value.forEach((item) => walk(item, visit)); return; }
+  if (!value || typeof value !== "object") return;
+  const item = value as Record<string, unknown>;
+  visit(item);
+  Object.values(item).forEach((child) => walk(child, visit));
+}
+
+/** A spec names files that Vally copies into a run, or reads. All of them have to be in the project. */
+export function checkSpecPaths(root: string, spec: string, data: unknown): void {
+  walk(data, (item) => {
+    for (const key of ["src", "dest", "skills", "assets", "artifact_dir", "diff_file"]) {
+      const value = item[key];
+      if (key === "src" && typeof value === "string") canonicalPath(root, resolve(dirname(spec), value));
+      if (key === "dest" && typeof value === "string") {
+        if (isAbsolute(value) || value.split(/[\\/]/).includes("..")) throw new Error(`Path escapes the sandbox: ${value}`);
+        canonicalPath(root, value);
+      }
+      if (key === "skills" && Array.isArray(value)) for (const entry of value) if (typeof entry === "string") canonicalPath(root, resolve(dirname(spec), entry));
+      if (key === "assets" || key === "artifact_dir" || key === "diff_file") {
+        for (const entry of Array.isArray(value) ? value : [value]) if (typeof entry === "string") canonicalPath(root, resolve(dirname(spec), entry));
+      }
+    }
+  });
+}
+
 function confineProgram(grader: { type: string; config?: Record<string, unknown> }, stimulus: RawStimulus, rootFiles: Staged[], state: Confinement): void {
   if (grader.type === "run-command") refusal("run-command graders");
   if (grader.type !== "program") return;
@@ -408,6 +434,7 @@ export function confineSpec(input: RawEvalSchema, path: string, root: string, cl
     for (const grader of stimulus.graders ?? []) confineProgram(grader, stimulus, rootFiles, state);
   }
   if (state.rootExtra.length) spec.grading_environment = { files: [...rootFiles, ...state.rootExtra] };
+  checkSpecPaths(root, path, spec);
   return spec;
 }
 

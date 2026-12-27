@@ -122,9 +122,11 @@ one long-lived process. Two things to know before exposing it:
   who shares the server. Where every learner has a sandbox of their own, set
   `LAB_STUDIO_OWN_GRADERS=1`: Lab 27's practice then runs their graders,
   confined and with the mock executor only. Paid runs stay refused either way.
-- **One Vally command reads at most 256 KiB of eval files,** in either mode, so
-  that it cannot freeze the Studio. A file counts once for each combination of
-  its parameters, and in an experiment plan once for each variant.
+- **The Studio itself reads at most 256 KiB of eval files for one Vally
+  command,** so that it cannot freeze. A file counts once for each combination
+  of its parameters, and in an experiment plan once for each variant. What only
+  Vally reads, such as the files of a local `vally lint`, is bound by the time
+  limit of its own process.
 
 ### In a container
 
