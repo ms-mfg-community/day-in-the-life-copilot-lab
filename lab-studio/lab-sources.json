@@ -25,7 +25,7 @@
   },
   "lab05": {
     "source": "labs/lab05.md",
-    "sourceHash": "e018deaa6dce0916",
+    "sourceHash": "17102e08936426be",
     "studio": "client/src/labs/lab05.tsx",
     "studioExists": true
   },
@@ -121,7 +121,7 @@
   },
   "lab21": {
     "source": "labs/lab21.md",
-    "sourceHash": "a975536b5f3a22d5",
+    "sourceHash": "d14e1dc74710fc5e",
     "studio": "client/src/labs/lab21.tsx",
     "studioExists": true
   },
@@ -139,13 +139,13 @@
   },
   "lab24": {
     "source": "labs/lab24.md",
-    "sourceHash": "fb294d4c5820eea5",
+    "sourceHash": "47740abdf0d7aa3a",
     "studio": "client/src/labs/lab24.tsx",
     "studioExists": true
   },
   "lab25": {
     "source": "labs/lab25.md",
-    "sourceHash": "9a1aca6bb8196b57",
+    "sourceHash": "af5a2402fd015f06",
     "studio": "client/src/labs/lab25.tsx",
     "studioExists": true
   },

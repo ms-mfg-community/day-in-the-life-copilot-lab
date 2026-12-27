@@ -123,7 +123,7 @@
   <text class="tb" x="598" y="644">Governed Surface Matrix (§21.5)</text>
   <text class="ms" x="598" y="674">Copilot CLI      Mkt: Yes | OTel: Yes | MCP: Yes</text>
   <text class="ms" x="598" y="700">VS Code          Mkt: Yes | OTel: Yes | Sandbox: No</text>
-  <text class="ms" x="598" y="726">Copilot app      Mkt: Yes | OTel:  No | Sandbox: Yes</text>
+  <text class="ms" x="598" y="726">Copilot app      Mkt: Yes | OTel: Yes | Sandbox: Yes</text>
   <text class="ms" x="598" y="752">Cloud agent      Mkt: Yes | OTel:  No | Model: Yes</text>
   <text class="ms" x="598" y="778">JetBrains IDEs   Mkt: Yes | Telemetry: <tspan class="py">Ambiguous</tspan></text>
   <text class="tm" x="598" y="814">Run QA Reviewer in Copilot CLI (agent-scoped mcp-servers)</text>

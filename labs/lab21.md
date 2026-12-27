@@ -351,15 +351,16 @@ these team files.
 | ------------------- | -------------------------------------------------------- | -----------------: | ----------: | -------------: | -------------: | ------: | ---------: | -------------: | --------: | -------------: |
 | Copilot CLI         | Agents and skills                                        |                Yes |         Yes |            Yes |            Yes |     Yes |        Yes |            Yes |       Yes |            Yes |
 | VS Code             | Custom agents and skills                                 |                Yes |         Yes |            Yes |            Yes |     Yes |        Yes |            Yes |        No |            Yes |
-| GitHub Copilot app  | Plugin-provided agents/skills supported by the app       |                Yes |          No |            Yes |            Yes |     Yes |         No |            Yes |       Yes |            Yes |
+| GitHub Copilot app  | Plugin-provided agents/skills supported by the app       |                Yes |         Yes |            Yes |            Yes |     Yes |         No |            Yes |       Yes |            Yes |
 | Copilot cloud agent | Repository/plugin capabilities supported by cloud agent  |                Yes |          No |             No |             No |     Yes |         No |             No |        No |             No |
 | JetBrains IDEs      | Custom agents are preview; verify each bundled primitive |                Yes |   Ambiguous |             No |            Yes |      No |         No |            Yes |        No |             No |
 
 Copilot code review isn't a client in the published matrix. The Copilot app
 supports all four `permissions.*` keys. In VS Code, the `deny`, `ask`, and
 `allow` rules apply to sessions that use Agent Host. Telemetry stays ambiguous
-for JetBrains: the key's description names Copilot CLI and VS Code, while the
-matrix also marks JetBrains, so verify that surface before relying on it.
+for JetBrains: the matrix marks it, but the OpenTelemetry reference names only
+Copilot CLI, the Copilot app, and VS Code sessions that use Agent Host, so
+verify that surface before relying on it.
 
 The QA reviewer's verdict writer comes from its agent-scoped `mcp-servers`
 block. VS Code and other IDE custom agents don't use that block, so run the QA
