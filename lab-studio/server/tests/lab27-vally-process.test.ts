@@ -124,20 +124,49 @@ describe("Lab 27 Vally child-process boundary", () => {
 
   it.each([
     ["a file in the graded workspace, which a judge may be sent", "graded/events.jsonl"],
-    ["the diff that the command names", "changes.diff"],
+    ["the diff that the command names, wherever it is", "node_modules/changes.diff"],
   ])("binds grade consent to %s", async (_name, file) => {
     execFile.mockImplementation((_node, _args, _options, callback: ChildCallback) => finish(callback, null));
     writeFileSync(join(root, spec), "name: example\nstimuli:\n  - name: one\n    prompt: Read the example.\n    graders: [{ type: prompt, name: judge, config: { prompt: Was it read? } }]\n");
-    mkdirSync(join(root, "graded"));
-    for (const path of ["graded/events.jsonl", "changes.diff"]) writeFileSync(join(root, path), "as previewed\n");
+    for (const path of ["graded/events.jsonl", "node_modules/changes.diff"]) {
+      mkdirSync(dirname(join(root, path)));
+      writeFileSync(join(root, path), "as previewed\n");
+    }
     writeFileSync(join(root, "input.jsonl"), results);
-    const request = { args: ["grade", "-e", spec, "--workspace", "graded", "--diff-file", "changes.diff"], stdinFile: "input.jsonl", root, mode: "local" as const };
+    const request = { args: ["grade", "-e", spec, "--workspace", "graded", "--diff-file", "node_modules/changes.diff"], stdinFile: "input.jsonl", root, mode: "local" as const };
     const confirm = { ...request, liveOptIn: { confirmLive: true, maxAic: costCeiling } };
 
     expect(await runVallyCommand(request)).toMatchObject({ exitCode: 403, optIn: true });
     writeFileSync(join(root, file), "changed since\n");
     expect(await runVallyCommand(confirm), "the learner never saw this version").toMatchObject({ exitCode: 403, optIn: true, started: false });
     expect(await runVallyCommand(confirm), "what was just previewed runs").toMatchObject({ billable: true, started: true });
+  });
+
+  it("follows no link in a graded workspace, because Vally sends a judge nothing from behind one", async () => {
+    execFile.mockImplementation((_node, _args, _options, callback: ChildCallback) => finish(callback, null));
+    const elsewhere = mkdtempSync(join(tmpdir(), "lab27-elsewhere-"));
+    try {
+      writeFileSync(join(elsewhere, "notes.txt"), "as previewed\n");
+      symlinkSync(elsewhere, join(root, "elsewhere"), process.platform === "win32" ? "junction" : "dir");
+      writeFileSync(join(root, spec), "name: example\nstimuli:\n  - name: one\n    prompt: Read the example.\n    graders: [{ type: prompt, name: judge, config: { prompt: Was it read? } }]\n");
+      writeFileSync(join(root, "input.jsonl"), results);
+      const request = { args: ["grade", "-e", spec], stdinFile: "input.jsonl", root, mode: "local" as const };
+
+      expect(await runVallyCommand(request)).toMatchObject({ exitCode: 403, optIn: true });
+      writeFileSync(join(elsewhere, "notes.txt"), "changed since\n");
+      expect(await runVallyCommand({ ...request, liveOptIn: { confirmLive: true, maxAic: costCeiling } })).toMatchObject({ billable: true, started: true });
+    } finally { rmSync(elsewhere, { recursive: true, force: true }); }
+  });
+
+  it("reads a staged folder once, however many links lead to it", async () => {
+    const layers = Array.from({ length: 40 }, (_, index) => join(root, `layer-${index}`));
+    for (const layer of layers) mkdirSync(layer);
+    for (const [index, layer] of layers.slice(0, -1).entries()) {
+      for (const name of ["left", "right"]) symlinkSync(layers[index + 1]!, join(layer, name), process.platform === "win32" ? "junction" : "dir");
+    }
+    writeFileSync(join(root, spec), "name: example\nagent_environment: { files: [{ src: layer-0, dest: project }] }\nstimuli:\n  - name: one\n    prompt: Read the example.\n");
+    // Followed by name, these links make 2^39 paths, and the preview would never come.
+    expect(await runVallyCommand({ args: ["eval", "-e", spec], root, mode: "local" })).toMatchObject({ exitCode: 403, optIn: true });
   });
 
   it("only attributes a failed trial from this run's new result folder", async () => {

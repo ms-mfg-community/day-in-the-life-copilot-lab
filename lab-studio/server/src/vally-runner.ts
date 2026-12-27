@@ -9,7 +9,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import type { TermBlock } from "./sim-terminal.js";
 import {
   canonicalPath, checkFileSize, checkResultFolders, checkSpecPaths, checkYamlFile, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
-  prepareExperiment, prepareSpecs, readYaml, Refusal, resolvePlan, savedResults, selectSpecs, SHIPPED_ROOT, specDetails, specValues, walkFiles, yaml,
+  prepareExperiment, prepareSpecs, readYaml, Refusal, resolvePlan, savedResults, selectSpecs, SHIPPED_ROOT, specDetails, specValues, SUITE_EXCLUDED, walkFiles, yaml,
   type SavedResult, type SpecDetails, type SpecMapper, type VallyResolution,
 } from "./vally-spec.js";
 export { canonicalPath, FREE_GRADER_TYPES, SHIPPED_ROOT } from "./vally-spec.js";
@@ -216,19 +216,31 @@ function describeEstimate(estimate: VallyEstimate): string {
   return `${size} = ${estimate.trials} trials; judge passes: ${estimate.judgePasses}`;
 }
 
-/** A file, or every file in a folder, each under the name it is found by: a link that now leads elsewhere is a change too. */
-function filesUnder(path: string, skip: Set<string>, above: string[] = []): string[] {
-  if (!existsSync(path)) return [];
-  if (!statSync(path).isDirectory()) return [path];
-  const real = realpathSync(path);
-  if (above.includes(real)) return []; // a link back to a folder that it is in
-  return readdirSync(path).filter((name) => !skip.has(name)).flatMap((name) => filesUnder(join(path, name), skip, [...above, real]));
+/** The files that a command loads, and where each link among them leads. */
+interface WorkFiles { files: string[]; links: string[] }
+
+/** A folder is read once, however many links lead to it. */
+function walkStaged(path: string, add: (file: string) => void, links: string[], read: Set<string>): void {
+  if (!existsSync(path)) return;
+  const link = lstatSync(path).isSymbolicLink();
+  const real = link ? realpathSync(path) : path;
+  if (link) links.push(`${path} > ${real}`);
+  if (!statSync(real).isDirectory()) { add(real); return; }
+  if (read.has(real)) return;
+  read.add(real);
+  for (const name of readdirSync(real)) walkStaged(join(real, name), add, links, read);
 }
 
-/** Every file that decides what a billable command will do: consent covers the work, not just the command text. */
-async function workFiles(cmd: string, args: string[], root: string, resolution: VallyResolution, confined: string[], stdinFile?: string): Promise<string[]> {
+/** Everything that decides what a billable command will do: consent covers the work, not just the command text. */
+async function workFiles(cmd: string, args: string[], root: string, resolution: VallyResolution, confined: string[], stdinFile?: string): Promise<WorkFiles> {
   const files = new Set<string>();
-  const add = (path: string | undefined): void => { if (path && existsSync(path) && statSync(path).isFile()) files.add(path); };
+  const own = new Set(confined.map((path) => basename(path))); // Studio's own copies are new for every command
+  const add = (path: string | undefined): void => { if (path && !path.split(sep).some((name) => own.has(name)) && existsSync(path) && statSync(path).isFile()) files.add(path); };
+  const addNamed = (value: string, excluded: Set<string>): void => {
+    const target = canonicalPath(root, value);
+    add(target);
+    walkFiles(root, target, () => true, excluded).forEach(add);
+  };
   const addConfig = (dir: string): void => {
     let current = resolve(dir);
     for (;;) {
@@ -259,25 +271,23 @@ async function workFiles(cmd: string, args: string[], root: string, resolution: 
   }
   if (cmd === "compare") {
     for (const value of [flag(args, "--baseline"), flag(args, "--treatment"), args[1]?.startsWith("-") ? undefined : args[1], ...flagValues(args, "-e", "--eval-spec")]) {
-      if (!value) continue;
-      const target = canonicalPath(root, value);
-      if (existsSync(target) && statSync(target).isDirectory()) walkFiles(root, target, () => true, DISCOVERY_EXCLUDED).forEach(add);
-      else add(target);
+      if (value) addNamed(value, DISCOVERY_EXCLUDED);
     }
   }
-  const own = new Set(confined.map((path) => basename(path))); // Studio's own copies are new for every command
-  for (const source of resolution.sources) filesUnder(source, own).forEach(add);
-  // A judge may be sent any file of the workspace, the diff or the folders that a grade names. All of them are in the project.
-  if (cmd === "grade") filesUnder(root, new Set([...own, ".git", "node_modules"])).forEach(add);
+  // What a judge may be sent. Vally follows no link in the workspace that it grades, and neither does this.
+  if (cmd === "grade") for (const value of [".", ...flagValues(args, "--workspace", "--run-dir", "--artifact-dir", "--diff-file", "--assets-dir")]) addNamed(value, SUITE_EXCLUDED);
+  const links: string[] = [];
+  const read = new Set<string>();
+  for (const source of resolution.sources) walkStaged(source, add, links, read);
   if (stdinFile) {
     const input = canonicalPath(root, stdinFile);
     add(existsSync(input) || !stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/") ? input : canonicalPath(SHIPPED_ROOT, stdinFile));
   }
-  return [...files].sort();
+  return { files: [...files].sort(), links: links.sort() };
 }
 
-function previewKey(args: string[], stdinFile: string | undefined, estimate: VallyEstimate, files: string[], stdin?: Buffer): string {
-  const hash = createHash("sha256").update(JSON.stringify([args, stdinFile ?? null, estimate]));
+function previewKey(args: string[], stdinFile: string | undefined, estimate: VallyEstimate, { files, links }: WorkFiles, stdin?: Buffer): string {
+  const hash = createHash("sha256").update(JSON.stringify([args, stdinFile ?? null, estimate, links]));
   for (const file of files) hash.update("\0").update(file).update("\0").update(readFileSync(file));
   if (stdin) hash.update("\0stdin\0").update(stdin);
   return hash.digest("hex");
