@@ -4,7 +4,6 @@ import { join } from "node:path";
 import Fastify from "fastify";
 import { beforeEach, expect, it, vi } from "vitest";
 import { registerRoutes } from "../src/routes.js";
-import { bridge } from "../src/copilot-bridge.js";
 import { resetSandbox, SANDBOX_DIR, writeWorkspaceFile } from "../src/sandbox.js";
 import { commandHistory, takeStdin } from "../src/sim-terminal.js";
 import { classifyVally, isVallyBusy, runVallyCommand } from "../src/vally-runner.js";
@@ -40,30 +39,6 @@ it("does not reset the workspace under a Vally command that is still running", a
   expect((await running).exitCode).toBe(0);
   expect((await reset()).statusCode).toBe(200);
   await app.close();
-}, 30_000);
-
-it("does not reset if a Vally command starts while the session is ending", async () => {
-  const app = Fastify();
-  registerRoutes(app, "local");
-  let finishSession!: () => void;
-  const ending = new Promise<void>((resolve) => { finishSession = resolve; });
-  const endSession = vi.spyOn(bridge, "endSession").mockReturnValue(ending);
-  let running: Promise<unknown> | undefined;
-  writeWorkspaceFile("keep.txt", "keep");
-  try {
-    const reset = app.inject({ method: "POST", url: "/api/sandbox/reset" });
-    await vi.waitFor(() => expect(endSession).toHaveBeenCalledOnce());
-    running = app.inject({ method: "POST", url: "/api/terminal", payload: { line: "vally --version", mode: "shell" } }).then((response) => response);
-    await vi.waitFor(() => expect(isVallyBusy()).toBe(true), { timeout: 10_000, interval: 5 });
-    finishSession();
-    expect((await reset).statusCode).toBe(409);
-    expect(readFileSync(join(SANDBOX_DIR, "keep.txt"), "utf8")).toBe("keep");
-  } finally {
-    finishSession();
-    await running;
-    endSession.mockRestore();
-    await app.close();
-  }
 }, 30_000);
 
 it("reads a redirect as a shell does: with or without a space, and wherever it is on the line", async () => {

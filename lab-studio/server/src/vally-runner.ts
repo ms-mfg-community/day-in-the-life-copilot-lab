@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import {
-  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync,
+  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
   readdirSync, realpathSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
@@ -33,9 +33,6 @@ const LIVE_TIMEOUT_MAX = 15 * 60_000;
 const KILL_GRACE = 5_000;
 const MAX_RUNS = 10;
 const MAX_WORKERS = 16;
-// ghcp-was-here: synchronous preview caps staged entries and bytes; upgrade to an interruptible asynchronous walk for larger trees.
-const MAX_FINGERPRINT_ENTRIES = 10_000;
-const MAX_FINGERPRINT_BYTES = 64 * 1024 * 1024;
 export const VALLY_LIMITS = { freeTimeout: FREE_TIMEOUT, liveTimeout: LIVE_TIMEOUT, maxBuffer: MAX_BUFFER, gradeTimeout: GRADE_TIMEOUT, gradeMaxBuffer: GRADE_MAX_BUFFER, evalTimeout: EVAL_TIMEOUT };
 // Live runs mirror the approved recording (labs/fixtures/lab27/scripts/record-live.ps1): the operator's
 // own login, an empty Copilot config home per trial, and a temp root with no configuration above it.
@@ -219,51 +216,19 @@ function describeEstimate(estimate: VallyEstimate): string {
   return `${size} = ${estimate.trials} trials; judge passes: ${estimate.judgePasses}`;
 }
 
-type CleanupPath = { path: string; real?: string };
-
-function isWithin(base: string, target: string): boolean {
-  const rel = relative(base, target);
-  return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
-}
-
-function cleanupContains(path: string, cleanup: CleanupPath[]): boolean {
-  const absolute = resolve(path);
-  if (cleanup.some((clean) => isWithin(clean.path, absolute))) return true;
-  if (!cleanup.length || !existsSync(path)) return false;
+/** A file, or every file in a folder. A link counts for what it leads to. */
+function filesUnder(path: string, seen = new Set<string>()): string[] {
+  if (!existsSync(path)) return [];
   const real = realpathSync(path);
-  return cleanup.some((clean) => clean.real !== undefined && isWithin(clean.real, real));
-}
-
-/** A file, or every file in a folder. Links keep their logical paths; real paths detect directory cycles. */
-function filesUnder(path: string, seen = new Set<string>(), cleanup: CleanupPath[] = [], budget = { entries: 0 }): string[] {
-  const entry = lstatSync(path, { throwIfNoEntry: false });
-  if (!entry) return [];
-  if (cleanupContains(path, cleanup)) return [];
-  if (++budget.entries > MAX_FINGERPRINT_ENTRIES) throw new Refusal(`Lab Studio cannot preview more than ${MAX_FINGERPRINT_ENTRIES} staged file entries.`);
-  const link = entry.isSymbolicLink() ? [resolve(path)] : [];
-  if (!existsSync(path)) return link;
-  const real = realpathSync(path);
-  if (statSync(real).isDirectory()) {
-    if (seen.has(real)) return link;
-    seen.add(real);
-    try {
-      return [...link, ...readdirSync(path).flatMap((name) => filesUnder(join(path, name), seen, cleanup, budget))];
-    } finally {
-      seen.delete(real);
-    }
-  }
-  return [resolve(path)];
+  if (seen.has(real)) return [];
+  seen.add(real);
+  return statSync(real).isDirectory() ? readdirSync(real).flatMap((name) => filesUnder(join(real, name), seen)) : [real];
 }
 
 /** Every file that decides what a billable command will do: consent covers the work, not just the command text. */
-async function workFiles(cmd: string, args: string[], root: string, resolution: VallyResolution, stdinFile?: string, cleanup: string[] = []): Promise<string[]> {
+async function workFiles(cmd: string, args: string[], root: string, resolution: VallyResolution, stdinFile?: string): Promise<string[]> {
   const files = new Set<string>();
-  const exclusions = cleanup.map((path) => ({ path: resolve(path), real: existsSync(path) ? realpathSync(path) : undefined }));
-  const add = (path: string | undefined): void => {
-    if (!path || cleanupContains(path, exclusions)) return;
-    const entry = lstatSync(path, { throwIfNoEntry: false });
-    if (entry?.isSymbolicLink() || entry?.isFile()) files.add(resolve(path));
-  };
+  const add = (path: string | undefined): void => { if (path && existsSync(path) && statSync(path).isFile()) files.add(path); };
   const addConfig = (dir: string): void => {
     let current = resolve(dir);
     for (;;) {
@@ -300,8 +265,7 @@ async function workFiles(cmd: string, args: string[], root: string, resolution: 
       else add(target);
     }
   }
-  const budget = { entries: 0 };
-  for (const source of resolution.sources) filesUnder(source, new Set<string>(), exclusions, budget).forEach((path) => files.add(path));
+  for (const source of resolution.sources) filesUnder(source).forEach(add);
   if (stdinFile) {
     const input = canonicalPath(root, stdinFile);
     add(existsSync(input) || !stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/") ? input : canonicalPath(SHIPPED_ROOT, stdinFile));
@@ -311,26 +275,7 @@ async function workFiles(cmd: string, args: string[], root: string, resolution: 
 
 function previewKey(args: string[], stdinFile: string | undefined, estimate: VallyEstimate, files: string[], stdin?: Buffer): string {
   const hash = createHash("sha256").update(JSON.stringify([args, stdinFile ?? null, estimate]));
-  const contents = new Map<string, string>();
-  let bytes = 0;
-  for (const file of files) {
-    const link = lstatSync(file).isSymbolicLink() ? readlinkSync(file) : null;
-    let content: string | null = null;
-    if (existsSync(file) && statSync(file).isFile()) {
-      const real = realpathSync(file);
-      content = contents.get(real) ?? null;
-      if (content === null) {
-        const size = statSync(real).size;
-        if (bytes + size > MAX_FINGERPRINT_BYTES) throw new Refusal(`Lab Studio cannot preview more than ${MAX_FINGERPRINT_BYTES / 1024 / 1024} MiB of staged files.`);
-        const data = readFileSync(real);
-        bytes += data.length;
-        if (bytes > MAX_FINGERPRINT_BYTES) throw new Refusal(`Lab Studio cannot preview more than ${MAX_FINGERPRINT_BYTES / 1024 / 1024} MiB of staged files.`);
-        content = createHash("sha256").update(data).digest("hex");
-        contents.set(real, content);
-      }
-    }
-    hash.update(JSON.stringify([file, link, content]));
-  }
+  for (const file of files) hash.update("\0").update(file).update("\0").update(readFileSync(file));
   if (stdin) hash.update("\0stdin\0").update(stdin);
   return hash.digest("hex");
 }
@@ -741,7 +686,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     const classification = await classifyVally(localArgs, ownGraders ? "local" : "hosted", runRoot, request.stdinFile, resolution, stdin);
     if (classification.billable && mode === "hosted") return Promise.resolve(result(403, "Billable Vally commands are disabled in hosted Studio. Read the committed recording or run local Studio."));
     if (classification.billable) {
-      const key = previewKey(args, request.stdinFile, classification.estimate, await workFiles(cmd, args, root, resolution, cmd === "grade" ? undefined : request.stdinFile, confined), stdin);
+      const key = previewKey(args, request.stdinFile, classification.estimate, await workFiles(cmd, args, root, resolution, cmd === "grade" ? undefined : request.stdinFile), stdin);
       const opted = request.liveOptIn?.confirmLive === true && Number.isFinite(request.liveOptIn.maxAic) && request.liveOptIn.maxAic > 0;
       if (!opted || PREVIEWS.get(root) !== key) {
         PREVIEWS.set(root, key);

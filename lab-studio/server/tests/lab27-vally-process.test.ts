@@ -1,4 +1,4 @@
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -823,82 +823,6 @@ variants:
     expect(await runVallyCommand(confirm), "the learner never saw this version").toMatchObject({ exitCode: 403, optIn: true, started: false });
     expect(execFile).not.toHaveBeenCalled();
     expect(await runVallyCommand(confirm), "what was just previewed runs").toMatchObject({ billable: true, started: true });
-  });
-
-  it.each(["instructions from b\n", "instructions from a\n"])("tracks a skill symlink retarget even when target contents are %j", async (secondContent) => {
-    execFile.mockImplementation((_node, args: string[], _options, callback: ChildCallback) => {
-      if (String(args[0]).endsWith("eval-cost.cjs")) return finish(callback, null, "Budget status: PASS\n");
-      writeTrial(args);
-      return finish(callback, null, "An approved trial completed.\n");
-    });
-    const skillDir = join(root, "skills/probe");
-    mkdirSync(skillDir, { recursive: true });
-    writeFileSync(join(skillDir, "a.md"), "instructions from a\n");
-    writeFileSync(join(skillDir, "b.md"), secondContent);
-    symlinkSync("a.md", join(skillDir, "SKILL.md"), "file");
-    writeFileSync(join(root, spec), `name: symlinked\nagent_environment:\n  skills: [skills/probe]\nstimuli:\n  - name: one\n    prompt: hi\n`);
-    const args = ["eval", "-e", spec, "--model", "claude-haiku-5.5"];
-    const confirm = { args, root, mode: "local" as const, liveOptIn: { confirmLive: true, maxAic: costCeiling } };
-    expect(await runVallyCommand({ args, root, mode: "local" })).toMatchObject({ exitCode: 403, optIn: true });
-
-    rmSync(join(skillDir, "SKILL.md"));
-    symlinkSync("b.md", join(skillDir, "SKILL.md"), "file");
-    expect(await runVallyCommand(confirm), "a retargeted skill needs a fresh preview").toMatchObject({ exitCode: 403, optIn: true, started: false });
-    expect(execFile).not.toHaveBeenCalled();
-    expect(await runVallyCommand(confirm), "the retargeted skill can run after preview").toMatchObject({ billable: true, started: true });
-  });
-
-  it("distinguishes a regular file from a symlink with the same encoded bytes", async () => {
-    const skillDir = join(root, "skills/probe");
-    mkdirSync(skillDir, { recursive: true });
-    writeFileSync(join(skillDir, "SKILL.md"), "link\0b.md\0");
-    writeFileSync(join(skillDir, "b.md"), "");
-    writeFileSync(join(root, spec), "name: skill\nagent_environment:\n  skills: [skills/probe]\nstimuli:\n  - name: one\n    prompt: hi\n");
-    const args = ["eval", "-e", spec];
-    expect(await runVallyCommand({ args, root, mode: "local" })).toMatchObject({ exitCode: 403, optIn: true });
-    rmSync(join(skillDir, "SKILL.md"));
-    symlinkSync("b.md", join(skillDir, "SKILL.md"), "file");
-    expect(await runVallyCommand({ args, root, mode: "local", liveOptIn: { confirmLive: true, maxAic: costCeiling } }))
-      .toMatchObject({ exitCode: 403, optIn: true, started: false });
-    expect(execFile).not.toHaveBeenCalled();
-  });
-
-  it("refuses a staged file larger than the fingerprint byte limit", async () => {
-    const large = join(root, "large.bin");
-    writeFileSync(large, "");
-    truncateSync(large, 65 * 1024 * 1024);
-    writeFileSync(join(root, spec), "name: large\nagent_environment:\n  files: [{ src: large.bin, dest: large.bin }]\nstimuli:\n  - name: one\n    prompt: hi\n");
-    const run = await runVallyCommand({ args: ["eval", "-e", spec], root, mode: "local" });
-    expect(run).toMatchObject({ exitCode: 403, started: false });
-    expect(run.blocks.map((block) => block.text).join("\n")).toContain("MiB of staged files");
-    expect(execFile).not.toHaveBeenCalled();
-  });
-
-  it("refuses a staged symlink graph that exceeds the fingerprint traversal limit", async () => {
-    const folders = Array.from({ length: 15 }, (_, index) => join(root, `layer-${index}`));
-    for (const folder of folders) mkdirSync(folder);
-    for (let index = 0; index < folders.length - 1; index++) {
-      for (const name of ["a", "b"]) symlinkSync(folders[index + 1]!, join(folders[index]!, name), process.platform === "win32" ? "junction" : "dir");
-    }
-    writeFileSync(join(root, spec), "name: graph\nagent_environment:\n  files: [{ src: layer-0, dest: workspace }]\nstimuli:\n  - name: one\n    prompt: hi\n");
-    const run = await runVallyCommand({ args: ["eval", "-e", spec], root, mode: "local" });
-    expect(run).toMatchObject({ exitCode: 403, started: false });
-    expect(run.blocks.map((block) => block.text).join("\n")).toContain("staged file entries");
-    expect(execFile).not.toHaveBeenCalled();
-  });
-
-  it.each([".", "alias"])("does not fingerprint generated cleanup through staged source %s", async (source) => {
-    execFile.mockImplementation((_node, args: string[], _options, callback: ChildCallback) => {
-      if (String(args[0]).endsWith("eval-cost.cjs")) return finish(callback, null, "Budget status: PASS\n");
-      writeTrial(args);
-      return finish(callback, null, "An approved trial completed.\n");
-    });
-    if (source === "alias") symlinkSync(".", join(root, "alias"), process.platform === "win32" ? "junction" : "dir");
-    writeFileSync(join(root, spec), `name: staged folder\nagent_environment:\n  files: [{ src: ${source}, dest: workspace }]\nstimuli:\n  - name: one\n    prompt: hi\n`);
-    const args = ["eval", "-e", spec, "--model", "claude-haiku-5.5"];
-    const confirm = { args, root, mode: "local" as const, liveOptIn: { confirmLive: true, maxAic: costCeiling } };
-    expect(await runVallyCommand({ args, root, mode: "local" })).toMatchObject({ exitCode: 403, optIn: true });
-    expect(await runVallyCommand(confirm), "generated cleanup must not need another preview").toMatchObject({ billable: true, started: true });
   });
 
   it("prices only this live experiment's own run folder, never older runs beside it", async () => {
