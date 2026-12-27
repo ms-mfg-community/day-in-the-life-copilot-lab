@@ -14,7 +14,7 @@ const picomatch = coreRequire("picomatch") as { (pattern: string, options?: { do
 export const SHIPPED_ROOT = resolve(here, "../../..", "labs/fixtures/lab27");
 const DEFAULT_EVAL_FILENAMES = ["eval.yaml", "eval.yml"];
 const DISCOVERY_EXCLUDED = new Set([".git", "dist", "node_modules"]);
-const SUITE_EXCLUDED = new Set([".cache", ".git", ".gradle", ".nx", ".pnpm-store", ".tox", ".venv", ".yarn", "dist", "node_modules"]);
+export const SUITE_EXCLUDED = new Set([".cache", ".git", ".gradle", ".nx", ".pnpm-store", ".tox", ".venv", ".yarn", "dist", "node_modules"]);
 // Vally 0.21.0's built-in non-LLM grader types; any unknown or interpolated type is fail-closed in classification.
 export const FREE_GRADER_TYPES: ReadonlySet<string> = new Set([
   "assistant-contains-tool-output", "completed", "custom-metrics", "diff-contains", "diff-empty", "diff-not-contains",
@@ -320,17 +320,19 @@ function checkModels(spec: RawEvalSchema, args: string[]): void {
   }
 }
 
-/** The guard grader looks for its evidence where these point, which has to be in the project, as for `--param RUN_DIR`. */
-function checkEvidencePaths(root: string, env: Record<string, unknown>): void {
+/** The guard grader looks for its evidence where these point, from the project or the graded workspace. It has to stay there, as for `--param RUN_DIR`. */
+function checkEvidencePaths({ root, workspace }: Confinement, env: Record<string, unknown>): void {
   let guard: { runDir?: unknown; eventsPath?: unknown } | null = null;
   try { guard = JSON.parse(String(env.GUARD_CONFIG ?? "null")); } catch { /* the grader itself reports a config that is not JSON */ }
   for (const path of [env.RUN_DIR, guard?.runDir, guard?.eventsPath]) {
     if (typeof path !== "string") continue;
-    try { canonicalPath(root, path); } catch { refusal(`a grader that looks outside the project (${path})`); }
+    let outside = isAbsolute(path) || path.split(/[\\/]/).includes("..");
+    try { for (const base of [root, workspace]) canonicalPath(base, path); } catch { outside = true; }
+    if (outside) refusal(`a grader that looks outside the project (${path})`);
   }
 }
 
-function programConfig(value: unknown, root: string): Record<string, unknown> {
+function programConfig(value: unknown, state: Confinement): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) refusal("a program grader without a config");
   const item = value as Record<string, unknown>;
   if (item.program !== "node") refusal("a program grader unless program is node");
@@ -342,7 +344,7 @@ function programConfig(value: unknown, root: string): Record<string, unknown> {
       if (!PROGRAM_ENV.has(key)) refusal(`program grader env.${key}`);
       if (typeof value !== "string") refusal(`program grader env.${key} with a non-string value`);
     }
-    checkEvidencePaths(root, item.env as Record<string, unknown>);
+    checkEvidencePaths(state, item.env as Record<string, unknown>);
   }
   return item;
 }
@@ -366,7 +368,7 @@ process.stdout.write(value);
 }
 
 type Staged = { src: string; dest: string };
-interface Confinement { root: string; spec: string; cleanup: string[]; wrapped: WeakMap<Staged, string>; rootExtra: Staged[] }
+interface Confinement { root: string; workspace: string; spec: string; cleanup: string[]; wrapped: WeakMap<Staged, string>; rootExtra: Staged[] }
 
 function walk(value: unknown, visit: (node: Record<string, unknown>) => void): void {
   if (Array.isArray(value)) { value.forEach((item) => walk(item, visit)); return; }
@@ -400,7 +402,7 @@ export function checkSpecPaths(root: string, spec: string, data: unknown): void 
 function confineProgram(grader: { type: string; config?: Record<string, unknown> }, stimulus: RawStimulus, rootFiles: Staged[], state: Confinement): void {
   if (grader.type === "run-command") refusal("run-command graders");
   if (grader.type !== "program") return;
-  const item = programConfig(grader.config, state.root);
+  const item = programConfig(grader.config, state);
   const argument = (item.args as string[])[0]!;
   if (argument.startsWith("-") || isAbsolute(argument) || argument.split(/[\\/]/).includes("..")) refusal(`a program grader argument that is not a staged workspace file (${argument})`);
   const files = [...rootFiles, ...(stimulus.grading_environment?.files ?? [])].filter((file) => file.dest === argument);
@@ -439,12 +441,12 @@ function confineProgram(grader: { type: string; config?: Record<string, unknown>
   item.args = [shipped];
 }
 
-export function confineSpec(input: RawEvalSchema, path: string, root: string, cleanup: string[], environments: Record<string, EnvironmentConfig> = {}, sources?: Set<string>): RawEvalSchema {
+export function confineSpec(input: RawEvalSchema, path: string, root: string, cleanup: string[], environments: Record<string, EnvironmentConfig> = {}, sources?: Set<string>, workspace = root): RawEvalSchema {
   const spec = JSON.parse(JSON.stringify(input)) as RawEvalSchema; // not structuredClone: a YAML anchor makes two cases share one grader
   checkDefaults(spec);
   spec.environment = checkEnvironment(spec.environment, environments, "agent_environment");
   const rootFiles = spec.grading_environment?.files ?? [];
-  const state: Confinement = { root, spec: path, cleanup, wrapped: new WeakMap(), rootExtra: [] };
+  const state: Confinement = { root, workspace, spec: path, cleanup, wrapped: new WeakMap(), rootExtra: [] };
   for (const stimulus of spec.stimuli) {
     stimulus.environment = checkEnvironment(stimulus.environment, environments, `stimulus ${stimulus.name} agent_environment`);
     for (const grader of stimulus.graders ?? []) confineProgram(grader, stimulus, rootFiles, state);
@@ -491,13 +493,14 @@ export async function prepareSpecs(args: string[], root: string, cleanup: string
   if (cmd === "grade" && selected.paths.length > 1) refusal("a grade selector that matches more than one spec");
   const suite = flag(args, "--suite");
   const replacements = new Map<string, string>();
+  const workspace = canonicalPath(root, flag(args, "--workspace") ?? ".");
   for (const path of selected.paths) {
     const spec = await loadSpec(path, args, root, resolution, selected.project);
     checkModels(spec, args);
     const project = selected.project ?? await projectConfig(dirname(path), resolution);
     // A suite's copy holds only the cases the suite selects, so the filter does not have to travel with it.
     const stimuli = suite ? vally().filterStimuli(spec.stimuli, spec.tags, selected.filter).matched : spec.stimuli;
-    if (stimuli.length) replacements.set(path, copySpec(confineSpec({ ...spec, stimuli }, path, root, cleanup, project.environments, resolution?.sources), path, cleanup));
+    if (stimuli.length) replacements.set(path, copySpec(confineSpec({ ...spec, stimuli }, path, root, cleanup, project.environments, resolution?.sources, workspace), path, cleanup));
   }
   if (!replacements.size) return args;
   if (explicit.length) {
