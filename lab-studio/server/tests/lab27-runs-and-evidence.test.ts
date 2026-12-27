@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import Fastify from "fastify";
 import { beforeEach, expect, it, vi } from "vitest";
+import { bridge } from "../src/copilot-bridge.js";
 import { registerRoutes } from "../src/routes.js";
 import { resetSandbox, SANDBOX_DIR, writeWorkspaceFile } from "../src/sandbox.js";
 import { commandHistory, takeStdin } from "../src/sim-terminal.js";
@@ -38,6 +39,20 @@ it("does not reset the workspace under a Vally command that is still running", a
   expect((await reset()).statusCode).toBe(409);
   expect((await running).exitCode).toBe(0);
   expect((await reset()).statusCode).toBe(200);
+  await app.close();
+}, 30_000);
+
+it("does not reset the workspace under a Vally command that started while the Copilot session was ending", async () => {
+  const app = Fastify();
+  registerRoutes(app, "local");
+  let running: Promise<unknown> | undefined;
+  const ending = vi.spyOn(bridge, "endSession").mockImplementationOnce(async () => {
+    running = runVallyCommand({ args: ["--version"], mode: "local", root: SANDBOX_DIR });
+  });
+  const reset = await app.inject({ method: "POST", url: "/api/sandbox/reset" });
+  expect(reset.statusCode).toBe(409);
+  await running;
+  ending.mockRestore();
   await app.close();
 }, 30_000);
 

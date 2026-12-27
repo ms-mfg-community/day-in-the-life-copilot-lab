@@ -321,15 +321,16 @@ function checkModels(spec: RawEvalSchema, args: string[]): void {
 }
 
 /** The guard grader looks for its evidence where these point, which has to be in the project, as for `--param RUN_DIR`. */
-function checkEvidencePaths(env: Record<string, unknown>): void {
+function checkEvidencePaths(root: string, env: Record<string, unknown>): void {
   let guard: { runDir?: unknown; eventsPath?: unknown } | null = null;
   try { guard = JSON.parse(String(env.GUARD_CONFIG ?? "null")); } catch { /* the grader itself reports a config that is not JSON */ }
   for (const path of [env.RUN_DIR, guard?.runDir, guard?.eventsPath]) {
-    if (typeof path === "string" && (isAbsolute(path) || path.split(/[\\/]/).includes(".."))) refusal(`a grader that looks outside the project (${path})`);
+    if (typeof path !== "string") continue;
+    try { canonicalPath(root, path); } catch { refusal(`a grader that looks outside the project (${path})`); }
   }
 }
 
-function programConfig(value: unknown): Record<string, unknown> {
+function programConfig(value: unknown, root: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) refusal("a program grader without a config");
   const item = value as Record<string, unknown>;
   if (item.program !== "node") refusal("a program grader unless program is node");
@@ -341,7 +342,7 @@ function programConfig(value: unknown): Record<string, unknown> {
       if (!PROGRAM_ENV.has(key)) refusal(`program grader env.${key}`);
       if (typeof value !== "string") refusal(`program grader env.${key} with a non-string value`);
     }
-    checkEvidencePaths(item.env as Record<string, unknown>);
+    checkEvidencePaths(root, item.env as Record<string, unknown>);
   }
   return item;
 }
@@ -399,7 +400,7 @@ export function checkSpecPaths(root: string, spec: string, data: unknown): void 
 function confineProgram(grader: { type: string; config?: Record<string, unknown> }, stimulus: RawStimulus, rootFiles: Staged[], state: Confinement): void {
   if (grader.type === "run-command") refusal("run-command graders");
   if (grader.type !== "program") return;
-  const item = programConfig(grader.config);
+  const item = programConfig(grader.config, state.root);
   const argument = (item.args as string[])[0]!;
   if (argument.startsWith("-") || isAbsolute(argument) || argument.split(/[\\/]/).includes("..")) refusal(`a program grader argument that is not a staged workspace file (${argument})`);
   const files = [...rootFiles, ...(stimulus.grading_environment?.files ?? [])].filter((file) => file.dest === argument);

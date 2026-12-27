@@ -5,7 +5,7 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { TermBlock } from "./sim-terminal.js";
 import {
   canonicalPath, checkFileSize, checkResultFolders, checkSpecPaths, checkYamlFile, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
@@ -216,17 +216,17 @@ function describeEstimate(estimate: VallyEstimate): string {
   return `${size} = ${estimate.trials} trials; judge passes: ${estimate.judgePasses}`;
 }
 
-/** A file, or every file in a folder. A link counts for what it leads to. */
-function filesUnder(path: string, seen = new Set<string>()): string[] {
+/** A file, or every file in a folder, each under the name it is found by: a link that now leads elsewhere is a change too. */
+function filesUnder(path: string, skip: Set<string>, above: string[] = []): string[] {
   if (!existsSync(path)) return [];
+  if (!statSync(path).isDirectory()) return [path];
   const real = realpathSync(path);
-  if (seen.has(real)) return [];
-  seen.add(real);
-  return statSync(real).isDirectory() ? readdirSync(real).flatMap((name) => filesUnder(join(real, name), seen)) : [real];
+  if (above.includes(real)) return []; // a link back to a folder that it is in
+  return readdirSync(path).filter((name) => !skip.has(name)).flatMap((name) => filesUnder(join(path, name), skip, [...above, real]));
 }
 
 /** Every file that decides what a billable command will do: consent covers the work, not just the command text. */
-async function workFiles(cmd: string, args: string[], root: string, resolution: VallyResolution, stdinFile?: string): Promise<string[]> {
+async function workFiles(cmd: string, args: string[], root: string, resolution: VallyResolution, confined: string[], stdinFile?: string): Promise<string[]> {
   const files = new Set<string>();
   const add = (path: string | undefined): void => { if (path && existsSync(path) && statSync(path).isFile()) files.add(path); };
   const addConfig = (dir: string): void => {
@@ -265,7 +265,10 @@ async function workFiles(cmd: string, args: string[], root: string, resolution: 
       else add(target);
     }
   }
-  for (const source of resolution.sources) filesUnder(source).forEach(add);
+  const own = new Set(confined.map((path) => basename(path))); // Studio's own copies are new for every command
+  for (const source of resolution.sources) filesUnder(source, own).forEach(add);
+  // A judge may be sent any file of the workspace, the diff or the folders that a grade names. All of them are in the project.
+  if (cmd === "grade") filesUnder(root, new Set([...own, ".git", "node_modules"])).forEach(add);
   if (stdinFile) {
     const input = canonicalPath(root, stdinFile);
     add(existsSync(input) || !stdinFile.replace(/\\/g, "/").startsWith("evals/fixtures/recorded-live/") ? input : canonicalPath(SHIPPED_ROOT, stdinFile));
@@ -686,7 +689,7 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     const classification = await classifyVally(localArgs, ownGraders ? "local" : "hosted", runRoot, request.stdinFile, resolution, stdin);
     if (classification.billable && mode === "hosted") return Promise.resolve(result(403, "Billable Vally commands are disabled in hosted Studio. Read the committed recording or run local Studio."));
     if (classification.billable) {
-      const key = previewKey(args, request.stdinFile, classification.estimate, await workFiles(cmd, args, root, resolution, cmd === "grade" ? undefined : request.stdinFile), stdin);
+      const key = previewKey(args, request.stdinFile, classification.estimate, await workFiles(cmd, args, root, resolution, confined, cmd === "grade" ? undefined : request.stdinFile), stdin);
       const opted = request.liveOptIn?.confirmLive === true && Number.isFinite(request.liveOptIn.maxAic) && request.liveOptIn.maxAic > 0;
       if (!opted || PREVIEWS.get(root) !== key) {
         PREVIEWS.set(root, key);
