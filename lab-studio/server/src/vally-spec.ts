@@ -27,9 +27,13 @@ export const FREE_GRADER_TYPES: ReadonlySet<string> = new Set([
 const PROGRAM_KEYS = new Set(["program", "args", "env", "timeout"]);
 const PROGRAM_ENV = new Set(["ISSUED_CALL_CONFIG", "OUTCOME_CONFIG", "GUARD_CONFIG", "RUN_DIR"]);
 const ENV_EXECUTION = ["commands", "git", "mcpServers"];
-// Studio reads specs and matches patterns in its own process, where no time limit can stop it, so both are kept small.
+// Studio reads specs and matches patterns in its own process, where no time limit can stop it, so all of it is kept small.
 const MAX_YAML_BYTES = 64 * 1024;
+const MAX_COMMAND_YAML_BYTES = 256 * 1024;
 const MAX_WILDCARDS = 3;
+
+/** Already says what to do next, so nothing is added to it on the way to the learner. */
+export class Refusal extends Error {}
 
 let paramsApi: typeof import("@microsoft/vally/params") | undefined;
 let configApi: typeof import("@microsoft/vally/config") | undefined;
@@ -61,19 +65,26 @@ export function canonicalPath(root: string, value: string): string {
 /** Refuses a file that is not a plain file or is too large to read here. One that does not exist is Vally's to report. */
 export function checkFileSize(path: string, bytes: number, kind: string): void {
   const file = statSync(path, { throwIfNoEntry: false });
-  if (file && (!file.isFile() || file.size > bytes)) throw new Error(`Lab Studio reads ${kind} of up to ${bytes / 1024} KiB: ${basename(path)} is larger, or is not a plain file.`);
+  const name = `${basename(dirname(path))}/${basename(path)}`; // most of them are called eval.yaml
+  if (file && (!file.isFile() || file.size > bytes)) throw new Refusal(`Lab Studio reads ${kind} of up to ${bytes / 1024} KiB: ${name} is larger, or is not a plain file.`);
 }
 
-export const checkYamlFile = (path: string): void => checkFileSize(path, MAX_YAML_BYTES, "a YAML file");
+/** Everything one command reads counts together, and a file counts once for each time that Vally will parse it. */
+export function checkYamlFile(path: string, resolution?: VallyResolution, times = 1): void {
+  checkFileSize(path, MAX_YAML_BYTES, "a YAML file");
+  if (!resolution) return;
+  resolution.yamlBytes += (statSync(path, { throwIfNoEntry: false })?.size ?? 0) * times;
+  if (resolution.yamlBytes > MAX_COMMAND_YAML_BYTES) refusal(`a command that reads more than ${MAX_COMMAND_YAML_BYTES / 1024} KiB of eval files. A file counts once for each combination of its parameters, and in a plan once for each variant`);
+}
 
 /** A group becomes a regular expression, and each wildcard multiplies the work, so either can make a match take very long. */
 function checkPattern(pattern: string): void {
   if (/[()[\]{}]/.test(pattern) || (pattern.match(/\*+/g)?.length ?? 0) > MAX_WILDCARDS) refusal(`a pattern with groups or more than ${MAX_WILDCARDS} wildcards (${pattern})`);
 }
 
-export function readYaml(path: string): Record<string, unknown> {
+export function readYaml(path: string, resolution?: VallyResolution): Record<string, unknown> {
   if (!existsSync(path)) return {};
-  checkYamlFile(path);
+  checkYamlFile(path, resolution);
   const value: unknown = yaml.parse(readFileSync(path, "utf8"));
   if (value === null || value === undefined) return {};
   if (typeof value !== "object" || Array.isArray(value)) throw new Error(`Invalid YAML: ${path}`);
@@ -113,9 +124,10 @@ export interface VallyResolution {
   specs: Map<string, RawEvalSchema>;
   projects: Map<string, Promise<ProjectConfig>>;
   plans: Map<string, Promise<ResolvedExperiment>>;
+  yamlBytes: number;
 }
 export type SpecMapper = (path: string) => string | undefined;
-export const newResolution = (): VallyResolution => ({ specs: new Map(), projects: new Map(), plans: new Map() });
+export const newResolution = (): VallyResolution => ({ specs: new Map(), projects: new Map(), plans: new Map(), yamlBytes: 0 });
 
 export function flagValues(args: string[], ...names: string[]): string[] {
   const values: string[] = [];
@@ -180,20 +192,44 @@ export async function projectConfig(start: string, resolution?: VallyResolution)
   if (resolution?.projects.has(key)) return resolution.projects.get(key)!;
   const loaded = config().loadProjectConfig(start);
   resolution?.projects.set(key, loaded);
+  checkYamlFile(join((await loaded).dir, ".vally.yaml"), resolution);
   return loaded;
+}
+
+type SpecParams = NonNullable<Parameters<ReturnType<typeof params>["loadEvalWithParams"]>[1]>;
+
+/** Vally parses a spec once for each combination of the parameters that it uses. */
+async function checkSpec(spec: string, { suiteParams, cliParams }: SpecParams, resolution?: VallyResolution, variants = 1): Promise<void> {
+  const file = getParamsFilePath(spec);
+  checkYamlFile(file, resolution);
+  checkYamlFile(spec);
+  const { computeExpansion, findPlaceholders, hasParamPlaceholders, loadParamsFile, mergeParams } = params();
+  const text = readFileSync(spec, "utf8");
+  let combinations = 1;
+  if (hasParamPlaceholders(text)) {
+    const own = await loadParamsFile(file);
+    const used = new Set([...findPlaceholders(text), ...findPlaceholders(own?.name_suffix ?? "")]);
+    const values = Object.entries(mergeParams(suiteParams, own?.params, cliParams)).filter(([name]) => used.has(name));
+    combinations = computeExpansion(Object.fromEntries(values)).combinations.length;
+  }
+  checkYamlFile(spec, resolution, combinations * variants);
 }
 
 export async function loadSpec(spec: string, args: string[], root: string, resolution?: VallyResolution, project?: ProjectConfig): Promise<RawEvalSchema> {
   const key = resolve(spec);
   if (resolution?.specs.has(key)) return resolution.specs.get(key)!;
-  [spec, getParamsFilePath(spec)].forEach(checkYamlFile);
   try {
     let suiteParams = (project ?? await projectConfig(dirname(spec), resolution)).params;
     if (args[0] === "eval") suiteParams ??= (await projectConfig(root, resolution)).params;
-    const data = (await params().loadEvalWithParams(spec, { suiteParams, cliParams: cliParams(args) })).spec;
+    const values = { suiteParams, cliParams: cliParams(args) };
+    await checkSpec(spec, values, resolution);
+    const data = (await params().loadEvalWithParams(spec, values)).spec;
     resolution?.specs.set(key, data);
     return data;
-  } catch (error) { throw new Error(`Lab Studio cannot run this spec: ${error instanceof Error ? error.message : String(error)}. Run it with Vally in your own terminal.`); }
+  } catch (error) {
+    if (error instanceof Refusal) throw error;
+    throw new Error(`Lab Studio cannot run this spec: ${error instanceof Error ? error.message : String(error)}. Run it with Vally in your own terminal.`);
+  }
 }
 
 export interface SpecDetails { judges: number; judgeStimuli: number; stimuli: number; runs: number; models: string[]; byStimulus: Map<string, number> }
@@ -254,7 +290,7 @@ export function checkResultFolders(results: SavedResult[], root: string, args: s
   }
 }
 
-function refusal(reason: string): never { throw new Error(`Lab Studio does not run ${reason}. Run it with Vally in your own terminal.`); }
+function refusal(reason: string): never { throw new Refusal(`Lab Studio does not run ${reason}. Run it with Vally in your own terminal.`); }
 
 /** Returns the environment itself, so that the copy names nothing Vally could look up in another config. */
 function checkEnvironment(value: unknown, environments: Record<string, EnvironmentConfig>, context: string): EnvironmentConfig | undefined {
@@ -479,24 +515,26 @@ function mappedPlan(path: string, root: string, mapSpec?: SpecMapper): { data: R
   return { data, mapped };
 }
 
-/** Vally reads a plan, and each spec it names, in this process. */
-function checkPlan(path: string, args: string[], root: string): void {
-  checkYamlFile(path);
+/** Vally reads a plan, and each spec it names, in this process. Returns those specs, and how many variants use each of them. */
+function checkPlan(path: string, args: string[], root: string, resolution?: VallyResolution): { specs: Set<string>; variants: number } {
+  checkYamlFile(path, resolution);
   flagValues(args, "--eval-filter").forEach(checkPattern);
-  let evals: unknown;
-  try { evals = readYaml(path).evals; } catch { return; } // Vally says what is wrong with it
-  for (const entry of Array.isArray(evals) ? evals : []) {
+  const specs = new Set<string>();
+  let plan: Record<string, unknown>;
+  try { plan = readYaml(path); } catch { return { specs, variants: 1 }; } // Vally says what is wrong with it
+  for (const entry of Array.isArray(plan.evals) ? plan.evals : []) {
     if (typeof entry !== "string") continue;
-    const target = resolve(dirname(path), entry);
-    if (!existsSync(target)) checkPattern(entry);
-    for (const spec of expand(root, target)) [spec, getParamsFilePath(spec)].forEach(checkYamlFile);
+    checkPattern(entry); // to Vally it is a pattern even when a file has exactly this name
+    for (const spec of expand(root, resolve(dirname(path), entry))) specs.add(spec);
   }
+  const cells = Object.values(plan.matrix ?? {}).reduce<number>((product, axis) => product * ((axis as { values?: unknown[] } | null)?.values?.length ?? 1), 1);
+  return { specs, variants: Math.max(1, cells, Object.keys(plan.variants ?? {}).length) };
 }
 
 export async function resolvePlan(path: string, args: string[], root: string, resolution?: VallyResolution, mapSpec?: SpecMapper): Promise<ResolvedExperiment> {
   const key = resolve(path);
   if (resolution?.plans.has(key)) return resolution.plans.get(key)!;
-  checkPlan(path, args, root);
+  const { specs, variants } = checkPlan(path, args, root, resolution);
   const loaded = (async (): Promise<ResolvedExperiment> => {
     let input = path;
     let temporary: string | undefined;
@@ -520,8 +558,14 @@ export async function resolvePlan(path: string, args: string[], root: string, re
         const mapped = matches.map((match) => mapping.mapped.get(match) ?? match);
         return mapped.map((match) => relative(dirname(path), match).replace(/\\/g, "/"));
       }) : flagValues(args, "--eval-filter");
-      return await vally().resolveExperiment(input, { environments: project.environments, suiteParams, cliParams: cliParams(args), evalFilters: filters });
-    } catch (error) { throw new Error(`Lab Studio cannot run this experiment: ${error instanceof Error ? error.message : String(error)}. Run it with Vally in your own terminal.`); }
+      if (mapping.mapped.size) [...filters, ...(mapping.data.evals as string[])].forEach(checkPattern); // now the names of files, which Vally reads as patterns again
+      const values = { suiteParams, cliParams: cliParams(args) };
+      for (const spec of new Set([...specs, ...mapping.mapped.keys()])) await checkSpec(mapping.mapped.get(spec) ?? spec, values, resolution, variants);
+      return await vally().resolveExperiment(input, { environments: project.environments, ...values, evalFilters: filters });
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
+      throw new Error(`Lab Studio cannot run this experiment: ${error instanceof Error ? error.message : String(error)}. Run it with Vally in your own terminal.`);
+    }
     finally { if (temporary && existsSync(temporary)) rmSync(temporary, { force: true }); }
   })();
   resolution?.plans.set(key, loaded);

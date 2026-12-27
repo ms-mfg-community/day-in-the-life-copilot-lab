@@ -75,6 +75,15 @@ describe("a learner's own grader on a hosted site where every learner has a sand
 });
 
 describe("input that must not hang the Studio or reach outside the project", () => {
+  const plain = "name: plain\nstimuli:\n  - name: case\n    prompt: hi\n    graders:\n      - type: completed\n        name: done\n";
+  const long = `# ${"x".repeat(6 * 1024)}\n`; // the lesson's longest eval file is about 6 KiB
+  const plan = (evals: string, variants = 2): string => `name: plan\nevals: ["${evals}"]\nvary: [/defaults/model]\nbaseline: v0\nvariants:\n${
+    Array.from({ length: variants }, (_, n) => `  v${n}: { overrides: { model: model-${n} } }\n`).join("")}`;
+  const parameterized = (values: number): void => {
+    writeWorkspaceFile("evals/many.yaml", `${long}${plain.replace("hi", "'${A}'")}`);
+    writeWorkspaceFile("evals/many.params.yaml", `params:\n  A: [${Array.from({ length: values }, (_, n) => n).join(", ")}]\n`);
+  };
+
   // Harmless patterns of the shapes that can take very long to match, so that a failure here fails and does not hang.
   it.each([
     ["a group in a filter", "hosted", ["experiment", "run", "evals/experiments/t4-models.yaml", "--dry-run", "--eval-filter", "(t4)*"]],
@@ -83,15 +92,22 @@ describe("input that must not hang the Studio or reach outside the project", () 
     ["a list in a suite", "local", ["eval", "--suite", "slow", "--executor", "mock"]],
     ["a list in the file names a suite looks for", "local", ["eval", "--suite", "names", "--executor", "mock"]],
     ["a list in a plan", "local", ["experiment", "run", "evals/plan.yaml", "--dry-run"]],
+    ["a pattern in a plan that is also the name of a file", "local", ["experiment", "run", "evals/named.yaml", "--dry-run"]],
+    ["the name of a file that a plan finds by a plain pattern", "local", ["experiment", "run", "evals/found.yaml", "--dry-run"]],
   ] as const)("refuses %s", async (_name, mode, args) => {
     learner("custom.mjs");
+    writeWorkspaceFile("evals/(a)+.yaml", plain);
+    writeWorkspaceFile("evals/named.yaml", plan("(a)+.yaml"));
+    writeWorkspaceFile("evals/comparisons/(a)+/eval.yaml", plain);
+    writeWorkspaceFile("evals/comparisons/t4-models/eval.yaml", readFileSync(join(SHIPPED_ROOT, "evals/comparisons/t4-models/eval.yaml"), "utf8"));
+    writeWorkspaceFile("evals/found.yaml", plan("comparisons/*/eval.yaml"));
     const names = args.some((arg) => arg === "names") ? "paths:\n  evalFilenames: ['{eval,other}.yaml']\n" : "";
     writeWorkspaceFile(".vally.yaml", `${names}suites:\n  slow:\n    evals: ['evals/{hermetic,guards}/probe/eval.yaml']\n  names:\n    filter: { priority: p0 }\n`);
     writeWorkspaceFile("evals/plan.yaml", "name: plan\nevals: ['{hermetic,guards}/probe/eval.yaml']\nvariants:\n  one: {}\n");
     const run = await runVallyCommand({ args: [...args], mode, root: SANDBOX_DIR });
     expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
     expect(text(run)).toMatch(/pattern with groups or more than 3 wildcards/);
-  });
+  }, 60_000);
 
   it("still finds a spec by a pattern with three wildcards", async () => {
     learner("custom.mjs");
@@ -126,6 +142,63 @@ describe("input that must not hang the Studio or reach outside the project", () 
     expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
     expect(text(run)).toMatch(/up to 64 KiB/);
   });
+
+  it.each([
+    ["an eval file with a hundred combinations of its parameters", ["eval", "-e", "evals/many.yaml", "--executor", "mock"]],
+    ["a plan with many variants", ["experiment", "run", "evals/variants.yaml", "--dry-run"]],
+    ["a plan whose variants come from a matrix", ["experiment", "run", "evals/matrix.yaml", "--dry-run"]],
+    ["one eval file named many times", ["lint", ...Array.from({ length: 60 }, () => ["-e", "evals/plain.yaml"]).flat()]],
+  ])("refuses %s, because all of it together would keep the Studio busy", async (_name, args) => {
+    parameterized(100);
+    writeWorkspaceFile("evals/plain.yaml", `${long}${plain}`);
+    writeWorkspaceFile("evals/variants.yaml", plan("plain.yaml", 60));
+    const values = (axis: string): string => `[${Array.from({ length: 8 }, (_, n) => `${axis}${n}`).join(", ")}]`;
+    writeWorkspaceFile("evals/matrix.yaml", `name: matrix\nevals: [plain.yaml]\nbaseline: { model: m0, judge: j0 }\nmatrix:\n  model: { path: /defaults/model, values: ${values("m")} }\n  judge: { path: /defaults/judge_model, values: ${values("j")} }\n`);
+    vi.stubEnv("LAB_STUDIO_OWN_GRADERS", "1");
+    const run = await runVallyCommand({ args, mode: "hosted", root: SANDBOX_DIR });
+    vi.unstubAllEnvs();
+    expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
+    expect(text(run)).toMatch(/^Lab Studio does not run a command that reads more than 256 KiB of eval files/);
+  }, 60_000);
+
+  it("refuses a workspace with several very long configs, because it reads every one of them", async () => {
+    for (let n = 0; n < 5; n++) writeWorkspaceFile(`evals/part-${n}/.vally.yaml`, `# ${"x".repeat(60 * 1024)}\n`);
+    writeWorkspaceFile("evals/plain.yaml", plain);
+    const run = await runVallyCommand({ args: ["lint", "-e", "evals/plain.yaml"], mode: "local", root: SANDBOX_DIR });
+    expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
+    expect(text(run)).toMatch(/^Lab Studio does not run a command that reads more than 256 KiB of eval files/);
+  }, 60_000);
+
+  it("leaves room for ordinary work: twenty combinations of a file as long as the lesson's longest", async () => {
+    parameterized(20);
+    expect(await classifyVally(["eval", "-e", "evals/many.yaml", "--executor", "mock"], "local", SANDBOX_DIR)).toMatchObject({ billable: false, estimate: { trials: 20 } });
+  });
+
+  it("leaves nothing running when Vally cannot be started, which would stop the whole Studio later", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const run = await runVallyCommand({ args: ["lint", "--param", "A=x\0y"], mode: "local", root: SANDBOX_DIR }); // Node refuses a NUL character
+      expect(run, text(run)).toMatchObject({ exitCode: 403, started: false });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("checks every eval file in a folder, which lint accepts", async () => {
+    writeWorkspaceFile("evals/one/eval.yaml", plain);
+    writeWorkspaceFile("evals/two/eval.yaml", plain);
+    vi.stubEnv("LAB_STUDIO_OWN_GRADERS", "1");
+    try {
+      const args = ["lint", "-e", "evals"];
+      const run = await runVallyCommand({ args, mode: "hosted", root: SANDBOX_DIR });
+      expect(run.exitCode, text(run)).toBe(0);
+      expect(text(run).match(/eval\.yaml is valid/g)).toHaveLength(2);
+
+      writeWorkspaceFile("evals/two/eval.yaml", `${plain}grading_environment:\n  files:\n    - src: ../../../outside.mjs\n      dest: outside.mjs\n`);
+      const outside = await runVallyCommand({ args, mode: "hosted", root: SANDBOX_DIR });
+      expect(outside, text(outside)).toMatchObject({ exitCode: 403, started: false });
+      expect(text(outside)).toMatch(/Path escapes the sandbox/);
+    } finally { vi.unstubAllEnvs(); }
+  }, 60_000);
 
   it("refuses saved results that are too large to grade", async () => {
     learner("custom.mjs");

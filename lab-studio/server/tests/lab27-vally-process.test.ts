@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -160,7 +160,10 @@ describe("Lab 27 Vally child-process boundary", () => {
 
   it("uses the installed entrypoint, rehomes artifacts, and gives the child an isolated environment", async () => {
     vi.stubEnv("LAB27_TEST_PRIVATE", "not-forwarded");
-    execFile.mockImplementationOnce((_node, args: string[], _options, callback: ChildCallback) => {
+    let temporary = "";
+    execFile.mockImplementationOnce((_node, args: string[], options: { env: NodeJS.ProcessEnv }, callback: ChildCallback) => {
+      temporary = options.env.TMPDIR ?? "";
+      expect(existsSync(temporary), "a temporary folder of its own").toBe(true);
       writeTrial(args);
       return finish(callback, null, "A mock trial completed.\n");
     });
@@ -180,6 +183,9 @@ describe("Lab 27 Vally child-process boundary", () => {
           NODE_ENV: "production",
           VALLY_TELEMETRY_OPTOUT: "1",
           DO_NOT_TRACK: "1",
+          TMPDIR: temporary,
+          TEMP: temporary,
+          TMP: temporary,
         },
         timeout: VALLY_LIMITS.evalTimeout,
         maxBuffer,
@@ -189,6 +195,7 @@ describe("Lab 27 Vally child-process boundary", () => {
     const copy = execFile.mock.calls[0]?.[1]?.[3] as string;
     expect(dirname(copy)).toBe(root);
     expect(existsSync(copy)).toBe(false);
+    expect(existsSync(temporary)).toBe(false);
     expect(run).toMatchObject({ exitCode: 0, started: true, blocks: [{ text: "A mock trial completed.", sim: false }, { text: "exit code 0", sim: false }] });
     expect(readFileSync(join(root, "vally-results/results.jsonl"), "utf8")).toBe(results);
   });
@@ -236,6 +243,51 @@ describe("Lab 27 Vally child-process boundary", () => {
     } finally { vi.useRealTimers(); }
     execFile.mockImplementationOnce((_node, _args, _options, callback: ChildCallback) => finish(callback, null, version));
     expect(await runVallyCommand({ args: ["--version"], root, mode: "local" })).toMatchObject({ exitCode: 0 });
+  });
+
+  it.runIf(process.platform === "linux")("ends the graders of a Vally that has ignored the time limit, and removes what it left in its temporary folder", async () => {
+    const real = await vi.importActual<typeof import("node:child_process")>("node:child_process");
+    const note = join(root, "note.json");
+    // Like Vally: a grader gets a process group of its own. Then it stays busy, so it cannot answer a request to stop.
+    const busy = `const fs = require("node:fs"), note = ${JSON.stringify(note)};
+      const grader = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });
+      const folder = fs.mkdtempSync(require("node:os").tmpdir() + "/trial-");
+      fs.writeFileSync(note + ".part", JSON.stringify({ pid: grader.pid, folder }));
+      fs.renameSync(note + ".part", note);
+      for (;;) {}`;
+    execFile.mockImplementationOnce((node: string, _args, options: object, callback: ChildCallback) => real.execFile(node, ["-e", busy], options, callback));
+    const runs = (pid: number): boolean => { try { return !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const run = runVallyCommand({ args: ["lint", "-e", spec], root, mode: "local" });
+      while (!existsSync(note)) await new Promise((next) => setImmediate(next));
+      const { pid, folder } = JSON.parse(readFileSync(note, "utf8")) as { pid: number; folder: string };
+      expect([runs(pid), existsSync(folder)]).toEqual([true, true]);
+
+      await vi.advanceTimersByTimeAsync(freeTimeout + 10_000);
+
+      expect(await run).toMatchObject({ exitCode: 124 });
+      await vi.waitFor(() => expect([runs(pid), existsSync(folder)]).toEqual([false, false]));
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("still gives the result, and takes the next command, when its copy of a spec cannot be deleted", async () => {
+    const remove = fs.rmSync;
+    fs.rmSync = (path, options) => {
+      if (String(path).includes(".vally-confined-")) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+      remove(path, options);
+    };
+    syncBuiltinESMExports();
+    try {
+      execFile.mockImplementation((_node, args: string[], _options, callback: ChildCallback) => {
+        writeTrial(args);
+        return finish(callback, null, "graded\n");
+      });
+      for (const attempt of ["first", "second"]) expect(await runVallyCommand({ args: mockEval, root, mode: "local" }), attempt).toMatchObject({ exitCode: 0, started: true });
+    } finally {
+      fs.rmSync = remove;
+      syncBuiltinESMExports();
+    }
   });
 
   it("shows the start of a very long line, so that the verdicts after it can be read, and saves all of it", async () => {
