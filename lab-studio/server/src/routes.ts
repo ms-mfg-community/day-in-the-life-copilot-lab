@@ -98,6 +98,7 @@ export function registerRoutes(app: FastifyInstance, deploymentMode: StudioMode 
   app.post("/api/sandbox/reset", async (_request, reply) => {
     if (isVallyBusy()) return reply.code(409).send({ error: "Wait for the running command before resetting the workspace." });
     await bridge.endSession();
+    if (isVallyBusy()) return reply.code(409).send({ error: "Wait for the running command before resetting the workspace." });
     resetSandbox();
     for (let i = commandHistory.length - 1; i >= 0; i--) {
       if (/^(vally|node evals\/(?:guards|graders)\/)/.test(commandHistory[i]?.line ?? "")) commandHistory.splice(i, 1);
