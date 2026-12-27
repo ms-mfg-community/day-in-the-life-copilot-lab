@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fileExists,
   readWorkspaceFile,
@@ -9,7 +9,7 @@ import {
   writeWorkspaceFile,
 } from "../src/sandbox.js";
 import { commandHistory, recordVallyExit, runTerminalLine } from "../src/sim-terminal.js";
-import { runVallyCommand } from "../src/vally-runner.js";
+import { runVallyCommand, type StudioMode } from "../src/vally-runner.js";
 import { runIssuedGraderCases, runVerify } from "../src/verify.js";
 import { SANDBOX_DIR } from "../src/sandbox.js";
 
@@ -79,10 +79,10 @@ beforeEach(() => { resetSandbox(); commandHistory.length = 0; });
 
 const caseFor = (toolName = "dispatch_agent", agent = "code-reviewer") => ({ trajectory: { events: [{ type: "tool_call", data: { toolName, toolCallId: "tc", launchedAgentIds: [agent] } }] }, config: { requiredAgents: [agent] } });
 
-async function terminal(line: string) {
+async function terminal(line: string, mode: StudioMode = "local") {
   const action = runTerminalLine(line, "shell");
   if (!("action" in action) || action.action !== "vally-run") throw new Error(`Not a Vally action: ${line}`);
-  const result = await runVallyCommand({ args: action.args, stdinFile: action.stdinFile, liveOptIn: action.liveOptIn, mode: "local", root: SANDBOX_DIR });
+  const result = await runVallyCommand({ args: action.args, stdinFile: action.stdinFile, liveOptIn: action.liveOptIn, mode, root: SANDBOX_DIR });
   recordVallyExit(line, result.exitCode, result.started, result.redEvidence);
   return result;
 }
@@ -105,16 +105,16 @@ function stageMock(): void {
 describe("Lab 27 real Vally and honest Verify", () => {
   it("file presence alone cannot pass any runnable step", async () => {
     writeValidWorkspace();
-    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/Run real.*lint/);
-    expect((await runVerify("lab27/graders", "local")).message).toMatch(/Run real.*grade/);
+    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/Check your eval file with `vally lint`/);
+    expect((await runVerify("lab27/graders", "local")).message).toMatch(/do the practice in step 2/);
     expect((await runVerify("lab27/guard", "local")).message).toMatch(/Run.*pre-tool-guard/);
     expect((await runVerify("lab27/cost", "local")).message).toMatch(/Run.*eval-cost/);
-    expect((await runVerify("lab27/compare", "local")).message).toMatch(/Run real.*grade/);
+    expect((await runVerify("lab27/compare", "local")).message).toMatch(/Run the practice above, and wait for exit code 0/);
   });
 
   it("hosted Verify refuses learner code even when a grader file exists", async () => {
     writeWorkspaceFile(GRADER_PATH, VALID_GRADER);
-    expect(await runVerify("lab27/graders", "hosted")).toMatchObject({ pass: false, message: expect.stringMatching(/Hosted Studio never executes learner grader code/) });
+    expect(await runVerify("lab27/graders", "hosted")).toMatchObject({ pass: false, message: expect.stringMatching(/does not run a grader you wrote/) });
   });
 
   it("static config failures still give the next concrete fix", async () => {
@@ -134,36 +134,44 @@ describe("Lab 27 real Vally and honest Verify", () => {
     expect(result).toEqual({ pass: false, message: "Lab 27 verification failed. Check the workspace files and try again." });
   });
 
-  it("real strict lint is red then green, and a real learner mock is red then green", async () => {
-    writeValidWorkspace();
-    writeWorkspaceFile(EVAL_PATH, VALID_EVAL.replace("threshold: 1.0", "threshold: 1.5"));
-    const bad = await terminal(`vally lint -e ${EVAL_PATH} --strict`);
-    expect(bad.exitCode).toBe(1);
-    expect(bad.redEvidence).toBe("threshold");
-    expect(bad.blocks.every((b) => b.sim !== true)).toBe(true);
-    expect(bad.blocks.map((b) => b.text).join("\n")).toMatch(/scoring-threshold-range|threshold/);
-    writeWorkspaceFile(EVAL_PATH, VALID_EVAL);
-    const lint = await terminal(`vally lint -e ${EVAL_PATH} --strict`);
-    expect(lint.exitCode).toBe(0);
-    const red = await terminal("vally eval --suite pr-gate --executor mock --require-pass");
-    expect(red.exitCode).toBe(1);
-    expect(red.redEvidence).toBe("failed-trial");
-    expect(readWorkspaceFile("vally-results/results.jsonl")).toContain('"type":"trial-result"');
-    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/latest learner mock eval is red/);
-    stageMock();
-    const green = await terminal("vally eval --suite pr-gate --executor mock --require-pass");
-    expect(green.exitCode).toBe(0);
-    expect((await runVerify("lab27/eval-spec", "local")).pass).toBe(true);
-  }, 90_000);
+  describe.each([
+    ["on the learner's own machine", "local", ""],
+    ["on a hosted site where every learner has a sandbox of their own", "hosted", "1"],
+  ] as const)("%s", (_where, mode, ownGraders) => {
+    beforeEach(() => { vi.stubEnv("LAB_STUDIO_OWN_GRADERS", ownGraders); });
+    afterEach(() => vi.unstubAllEnvs());
 
-  it("real grade history and a confined learner grader both have to pass", async () => {
-    writeValidWorkspace();
-    await terminal("vally eval --suite pr-gate --executor mock");
-    await terminal(`vally grade -e ${EVAL_PATH} --workspace . < vally-results/results.jsonl`);
-    expect((await runVerify("lab27/graders", "local")).pass).toBe(true);
-    writeWorkspaceFile(GRADER_PATH, ALWAYS_PASS);
-    expect((await runVerify("lab27/graders", "local")).message).toMatch(/must fail/);
-  }, 90_000);
+    it("real strict lint is red then green, and a real learner mock is red then green", async () => {
+      writeValidWorkspace();
+      writeWorkspaceFile(EVAL_PATH, VALID_EVAL.replace("threshold: 1.0", "threshold: 1.5"));
+      const bad = await terminal(`vally lint -e ${EVAL_PATH} --strict`, mode);
+      expect(bad.exitCode).toBe(1);
+      expect(bad.redEvidence).toBe("threshold");
+      expect(bad.blocks.every((b) => b.sim !== true)).toBe(true);
+      expect(bad.blocks.map((b) => b.text).join("\n")).toMatch(/scoring-threshold-range|threshold/);
+      writeWorkspaceFile(EVAL_PATH, VALID_EVAL);
+      const lint = await terminal(`vally lint -e ${EVAL_PATH} --strict`, mode);
+      expect(lint.exitCode).toBe(0);
+      const red = await terminal("vally eval --suite pr-gate --executor mock --require-pass", mode);
+      expect(red.exitCode).toBe(1);
+      expect(red.redEvidence).toBe("failed-trial");
+      expect(readWorkspaceFile("vally-results/results.jsonl")).toContain('"type":"trial-result"');
+      expect((await runVerify("lab27/eval-spec", mode)).message).toMatch(/Your last run failed/);
+      stageMock();
+      const green = await terminal("vally eval --suite pr-gate --executor mock --require-pass", mode);
+      expect(green.exitCode).toBe(0);
+      expect((await runVerify("lab27/eval-spec", mode)).pass).toBe(true);
+    }, 90_000);
+
+    it("real grade history and a confined learner grader both have to pass", async () => {
+      writeValidWorkspace();
+      await terminal("vally eval --suite pr-gate --executor mock", mode);
+      await terminal(`vally grade -e ${EVAL_PATH} --workspace . < vally-results/results.jsonl`, mode);
+      expect((await runVerify("lab27/graders", mode)).pass).toBe(true);
+      writeWorkspaceFile(GRADER_PATH, ALWAYS_PASS);
+      expect((await runVerify("lab27/graders", mode)).message).toMatch(/must fail/);
+    }, 90_000);
+  });
 
   it("real shipped guard and cost tools leave inspectable output", async () => {
     const hook = await runVallyCommand({ args: ["node", "evals/guards/hooks/pre-tool-guard.cjs"], stdinFile: "evals/fixtures/hook-payload-git-push.json", mode: "local", root: SANDBOX_DIR });

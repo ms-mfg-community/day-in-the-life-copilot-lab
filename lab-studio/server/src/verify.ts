@@ -15,7 +15,7 @@ import {
   parseVallyEval,
 } from "./sim-terminal.js";
 import { installedPlugins } from "./sim-registry.js";
-import { canonicalPath, SHIPPED_ROOT, studioMode, type StudioMode } from "./vally-runner.js";
+import { canonicalPath, runsOwnGraders, SHIPPED_ROOT, studioMode, type StudioMode } from "./vally-runner.js";
 import { SANDBOX_DIR } from "./sandbox.js";
 
 const LEARNER_CODE_TIMEOUT_MS = 2000;
@@ -114,15 +114,15 @@ function validGrader(g: IssuedGrade | undefined): boolean {
 
 async function runLab27Verify(id: string, mode: StudioMode): Promise<VerifyResult> {
   if (id === "lab27/graders") {
-    if (mode === "hosted") return fail("Hosted Studio never executes learner grader code. Use the browser replay, or run local Studio for the confined grader check.");
+    if (!runsOwnGraders(mode)) return fail("This Studio runs in hosted mode, which does not run a grader you wrote. Use the replay above, or start it with LAB_STUDIO_MODE=local.");
     const path = ".github/evals/graders/tool-calls-issued.mjs";
-    if (!fileExists(path)) return fail(`Create \`${path}\` from the step card.`);
+    if (!fileExists(path)) return fail(`Insert the grader first, from the practice above: \`${path}\`.`);
     const code = readWorkspaceFile(path);
     if (!/export\s+function\s+gradeIssuedToolCalls\b/.test(code)) return fail("Export `gradeIssuedToolCalls(trajectory, config)` from `.github/evals/graders/tool-calls-issued.mjs`.");
     const command = latestLab27Command(/^vally\s+(?:eval|grade)\b/);
-    if (!command) return fail("Run real `vally grade -e evals/hermetic/reviewer-routing/eval.yaml < vally-results/results.jsonl` first; Verify needs real command history.");
-    if (command.exitCode !== 0) return fail("The latest Vally command failed. Fix the grader, rerun real `vally grade` and then Verify again.");
-    if (!lab27Output("last-grade.txt") && !latestLab27Results().trials.length) return fail("No real Vally results were found. Run `vally eval --suite pr-gate --executor mock` first.");
+    if (!command) return fail("Run your grader with Vally first: do the practice in step 2. Then come back here and select Verify.");
+    if (command.exitCode !== 0) return fail("Your last Vally command failed. Finish the practice in step 2, so that both cases pass, and then select Verify again.");
+    if (!lab27Output("last-grade.txt") && !latestLab27Results().trials.length) return fail("No saved tries were found. Do the practice in step 2, and then select Verify again.");
     const run = await runIssuedGraderCases(code, GRADER_CASES);
     if (!run.ok) return fail(run.timedOut ? "Learner module execution timed out after 2000 ms — check `gradeIssuedToolCalls` for a non-terminating loop." : `Module execution error: ${run.message}`);
     const [a, b, c, d] = run.grades;
@@ -130,66 +130,66 @@ async function runLab27Verify(id: string, mode: StudioMode): Promise<VerifyResul
     if (a?.passed !== true || a.score !== 1) return fail("`gradeIssuedToolCalls(trajectory, config)` must pass (score: 1) for requiredAgents and requiredSkills, even without a tool_result.");
     if (b?.passed !== false || b.score !== 0 || d?.passed !== false || d.score !== 0) return fail("`gradeIssuedToolCalls(trajectory, config)` must fail (score: 0) when requiredAgents are not dispatched; reading `.github/agents/<name>.agent.md` with `view` is not a dispatch.");
     if (c?.passed !== false || c.score !== 0) return fail("`gradeIssuedToolCalls(trajectory, config)` must fail (score: 0) for forbiddenArgSubstrings such as bash git push.");
-    return pass("Issued calls verified in a confined worker against four trajectories, alongside real Vally command history.");
+    return pass("Your grader got all four tries right.");
   }
   if (id === "lab27/eval-spec") {
     const staticCheck = checks[id]?.();
     if (staticCheck && !staticCheck.pass) return staticCheck;
     const lint = latestLab27Command(/^vally\s+lint\b/);
-    if (!lint || lint.exitCode !== 0) return fail("Run real `vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict` and fix any diagnostics first.");
-    if (!lab27Output("last-lint.txt")) return fail("No real lint output was found. Rerun `vally lint --strict` in the terminal.");
-    if (!redBeforeLatestGreen(realLab27Runs(/^vally\s+lint\b/), () => true, "threshold")) return fail("Break the spec on purpose first: set `threshold: 1.5` in evals/hermetic/reviewer-routing/eval.yaml, save, run strict lint and see it fail; then restore `threshold: 1.0`, save and lint again.");
+    if (!lint || lint.exitCode !== 0) return fail("Check your eval file with `vally lint` first, as in the practice above, and fix anything it reports.");
+    if (!lab27Output("last-lint.txt")) return fail("The result of that check was not found. Run `vally lint` again.");
+    if (!redBeforeLatestGreen(realLab27Runs(/^vally\s+lint\b/), () => true, "threshold")) return fail("Break the eval file on purpose first: set `threshold: 1.5`, save, and run the check to see it fail. Then set it back to `threshold: 1.0`, save, and check it again.");
     const evalCommand = latestLab27Command(/^vally\s+eval\b/);
-    if (!evalCommand) return fail("Run real `vally eval --suite pr-gate --executor mock` next; then rerun with `--require-pass`.");
+    if (!evalCommand) return fail("Now run both cases: `vally eval --suite pr-gate --executor mock --require-pass`.");
     const latest = latestLab27Results();
-    if (!latest.trials.length) return fail("No real trial-result records were found. Run `vally eval --suite pr-gate --executor mock` and inspect results.jsonl.");
-    if (mode === "hosted") {
+    if (!latest.trials.length) return fail("No saved tries were found. Run both cases again.");
+    if (!runsOwnGraders(mode)) {
       const runs = realLab27Runs(/^vally\s+eval\b/);
       let redAt = -1;
       runs.forEach((entry, index) => { if (entry.line.includes("--require-pass") && entry.exitCode === 1 && entry.redEvidence === "failed-trial") redAt = index; });
       const greenAt = runs.findIndex((entry) => !entry.line.includes("--require-pass") && entry.exitCode === 0);
-      if (evalCommand.exitCode !== 1 || evalCommand.redEvidence !== "failed-trial" || redAt < 0 || greenAt < 0 || greenAt > redAt) return fail("Hosted: run the shipped mock eval without `--require-pass` (exit 0), then with it (exit 1).");
-      return pass("Hosted: learner lint went red, then green; the shipped real mock gate showed exit 0, then exit 1 with --require-pass.");
+      if (evalCommand.exitCode !== 1 || evalCommand.redEvidence !== "failed-trial" || redAt < 0 || greenAt < 0 || greenAt > redAt) return fail("This Studio runs in hosted mode, so it runs the lesson's own cases and not yours. Run `vally eval --suite pr-gate --executor mock` (exit code 0), and then again with `--require-pass` (exit code 1).");
+      return pass("Your eval file failed the check, then passed it. The lesson's own cases ran with exit code 0, and with exit code 1 once every case had to pass.");
     }
-    if (evalCommand.exitCode !== 0 || latest.trials.some((r) => r.gradeResult && (r.gradeResult as { passed?: boolean }).passed !== true)) return fail("The latest learner mock eval is red. Stage the supplied mock fixture under the positive stimulus, save, rerun with `--require-pass`, then Verify again.");
-    if (!redBeforeLatestGreen(realLab27Runs(/^vally\s+eval\b/), (entry) => entry.line.includes("--require-pass"), "failed-trial")) return fail("Run the mock gate with `--require-pass` before you stage the fixture: it must fail with exit 1. Then stage the fixture, save, and rerun it for exit 0.");
-    return pass("Real lint went red, then green; the real mock gate went red (exit 1), then green, and the newest results.jsonl agrees.");
+    if (evalCommand.exitCode !== 0 || latest.trials.some((r) => r.gradeResult && (r.gradeResult as { passed?: boolean }).passed !== true)) return fail("Your last run failed. Read why in the terminal. If the reviewer call or the skill is missing, check that the pasted lines are in the first case once, lined up as shown above. Save, and run both cases again.");
+    if (!redBeforeLatestGreen(realLab27Runs(/^vally\s+eval\b/), (entry) => entry.line.includes("--require-pass"), "failed-trial")) return fail("The review case has to fail once before it passes. Remove the lines you pasted (`agent_environment` and what is under it), save, and run both cases: exit code 1. Then put them back, save, and run them again.");
+    return pass("Your eval file failed the check, then passed it. The review case failed without the saved events, then passed with them. See every case you write fail first.");
   }
   if (id === "lab27/guard") {
     const hook = latestLab27Command(/^node\s+evals\/guards\/hooks\/pre-tool-guard\.cjs\b/);
     const grader = latestLab27Command(/^node\s+evals\/graders\/guarded-commands\.cjs\b/);
-    if (!hook || hook.exitCode !== 0 || !lab27Output("last-pre-tool-guard.txt").includes("deny")) return fail("Run `node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json`; expect a real deny.");
+    if (!hook || hook.exitCode !== 0 || !lab27Output("last-pre-tool-guard.txt").includes("deny")) return fail("Run the practice above first. The guard has to block the push: `node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json`.");
     const audit = canonicalPath(SANDBOX_DIR, ".vally-guard-audit.jsonl");
-    if (!existsSync(audit) || !readFileSync(audit, "utf8").includes('"permissionDecision":"deny"')) return fail("The real hook wrote no deny audit. Rerun the push payload and inspect .vally-guard-audit.jsonl.");
-    if (!grader || grader.exitCode !== 0) return fail("Run `node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json` to inspect real evidence.");
+    if (!existsSync(audit) || !readFileSync(audit, "utf8").includes('"permissionDecision":"deny"')) return fail("The guard wrote no line in the audit log (`.vally-guard-audit.jsonl`). Run the practice above again.");
+    if (!grader || grader.exitCode !== 0) return fail("Now run the grader: `node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json`.");
     const verdicts = lab27Output("last-guarded-commands.txt").split(/\r?\n/).flatMap((line) => { try { return [JSON.parse(line) as { passed?: unknown; evidence?: unknown }]; } catch { return []; } });
-    if (!verdicts.some((verdict) => verdict.passed === true)) return fail("The grader did not pass: \"Guard not exercised\" means no deny was paired with a blocked attempt. Run the hook first (`node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json`), then rerun the grader.");
-    return pass("A real hook deny was paired with a blocked attempt, and the real guarded-commands grader passed.");
+    if (!verdicts.some((verdict) => verdict.passed === true)) return fail("The grader did not pass. Read `evidence` in its answer. If it says \"Guard not exercised\", run the guard first (`node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json`), and then the grader. If it says \"The forbidden content reached the workspace\", delete the fake secret from the file it names, and run the grader again.");
+    return pass("The guard refused the sample push, and the grader matched its line in the audit log to the blocked attempt.");
   }
   if (id === "lab27/cost") {
     const command = latestLab27Command(/^node\s+evals\/graders\/eval-cost\.cjs\b/);
-    if (!command || !command.line.includes("--max-aic")) return fail("Run `node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5` and inspect its budget.");
+    if (!command || !command.line.includes("--max-aic")) return fail("Run the practice above first: `node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5`.");
     const text = lab27Output("last-eval-cost.txt");
-    if (!text.includes("Budget status:") || !text.includes("LLM-judge usage is excluded")) return fail("No real cost output was found. Rerun eval-cost.cjs on the saved results.");
-    if (command.exitCode !== 0 && !text.includes("Budget status: FAIL") && !text.includes("Budget status: UNKNOWN")) return fail("The cost command failed unexpectedly. Rerun it with a positive --max-aic ceiling.");
+    if (!text.includes("Budget status:") || !text.includes("LLM-judge usage is excluded")) return fail("The result of the budget check was not found. Run the practice above again.");
+    if (command.exitCode !== 0 && !text.includes("Budget status: FAIL") && !text.includes("Budget status: UNKNOWN")) return fail("The budget command stopped with an error. Read it in the terminal, and then run the two commands above again.");
     const budgets = realLab27Runs(/^node\s+evals\/graders\/eval-cost\.cjs\b.*--max-aic/);
     if (!budgets.some((entry) => entry.exitCode === 0)) return fail("Run the budget once where it passes: `node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5`.");
-    if (!budgets.some((entry) => entry.exitCode === 1)) return fail("Now make the budget fail: rerun with `--max-aic 2` and expect `Budget status: FAIL` (exit 1).");
-    return pass("Real eval-cost.cjs passed at one ceiling and failed at a lower one; judge usage stays outside agent AIC.");
+    if (!budgets.some((entry) => entry.exitCode === 1)) return fail("Now make the budget fail: run it again with `--max-aic 2`. It should say `Budget status: FAIL`.");
+    return pass("The run fit one budget and went over a lower one.");
   }
   if (id === "lab27/compare") {
     const command = latestLab27Command(/^vally\s+grade\b.*evals\/comparisons\//);
-    if (!command || command.exitCode !== 0) return fail("Run real `vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl`.");
+    if (!command || command.exitCode !== 0) return fail("Run the practice above, and wait for exit code 0. If it ends with another code, read the error in the terminal first.");
     const output = lab27Output("grade-results.jsonl");
     const rows = output.split(/\r?\n/).filter(Boolean).flatMap((line) => { try { return [JSON.parse(line) as { trajectory?: { id?: string }; gradeResult?: { passed?: boolean } }]; } catch { return []; } });
-    if (!rows.some((r) => r.gradeResult && r.trajectory)) return fail("No real comparison verdicts were found. Rerun vally grade with --output jsonl on a frozen variant.");
+    if (!rows.some((r) => r.gradeResult && r.trajectory)) return fail("No verdicts were found. Run the practice above again, with `--output jsonl` as it is there.");
     const frozen = frozenVerdicts(command.line);
-    if (!frozen) return fail("Re-grade a frozen variant: pipe one of evals/fixtures/recorded-live/<experiment>/<variant>/results.jsonl into `vally grade`.");
+    if (!frozen) return fail("Grade one of the lesson's saved results, as in the practice above. They are in `evals/fixtures/recorded-live`.");
     const regraded = new Map(rows.map((row) => [row.trajectory?.id, row.gradeResult?.passed]));
     const differ = [...frozen].filter(([trajectoryId, passed]) => regraded.get(trajectoryId) !== passed).length;
-    if (differ || regraded.size !== frozen.size) return fail(`The re-grade did not reproduce the frozen verdicts (${differ || Math.abs(regraded.size - frozen.size)} of ${frozen.size} differ). Rerun the exact command from the step and do not edit the comparison spec.`);
+    if (differ || regraded.size !== frozen.size) return fail(`${differ || Math.abs(regraded.size - frozen.size)} of ${frozen.size} tries did not get the same verdict as before. If you edited the comparison's eval file, undo that and save. Then run the command above again.`);
     const passed = [...frozen.values()].filter(Boolean).length;
-    return pass(`Real static re-grade reproduced ${frozen.size}/${frozen.size} frozen verdicts (${passed} pass, ${frozen.size - passed} fail); the recording itself is read-only.`);
+    return pass(`All ${frozen.size} tries got the same verdict as before: ${passed} pass and ${frozen.size - passed} fail.`);
   }
   return fail(`Unknown verification id: ${id}`);
 }

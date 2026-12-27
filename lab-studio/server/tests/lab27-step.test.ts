@@ -175,9 +175,9 @@ describe("lab27/graders is a simulation that completes the step", () => {
   it("bench.theVerifyParagraph.countsTheFourTrajectoriesTheServerChecksAndNeverClaimsTheReplayRunsTypedCode", () => {
     const drawer = /<details class="kit-drawer bench-drawer">([\s\S]*?)<\/details>/.exec(html(step(GRADERS).body))?.[1] ?? "";
 
-    expect(textOf(drawer)).toContain("Insert now; Verify after Step 2's eval");
-    expect(textOf(drawer)).toContain("against four trajectories");
-    expect(textOf(drawer)).toContain("the replay above never runs code you type.");
+    expect(textOf(drawer)).toContain("When both cases pass there, come back here and select Verify.");
+    expect(textOf(drawer)).toContain("four short tries");
+    expect(textOf(drawer)).toContain("The replay above never runs code you type.");
   });
 
   it("reference.theRuleTable.saysOnlyStructuredDispatchFieldsNameAnAgentAndNeverASubstring", () => {
@@ -465,26 +465,25 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     expect(markup.match(/class="kit-drawer bench-drawer"/g)).toHaveLength(1);
     expect(cards.map((card) => card.props.path)).toEqual([".vally.yaml", "evals/hermetic/reviewer-routing/eval.yaml"]);
     expect(all.findIndex((element) => element.props.path === "evals/hermetic/reviewer-routing/eval.yaml")).toBeGreaterThan(cmdAt);
-    expect(markup.indexOf("<summary>Files to insert</summary>")).toBeGreaterThan(markup.indexOf("Rerun the mock gate"));
+    expect(markup.indexOf("<summary>Files to insert</summary>")).toBeGreaterThan(markup.indexOf("Run both cases: both should pass"));
     expect(all.filter((element) => Array.isArray(element.props.lines)).every((element) => element.props.lines?.length === 1)).toBe(true);
     expect(benchOf(markup)).toContain("Run it ▸");
     expect(markup.indexOf("Run it ▸")).toBeGreaterThan(markup.indexOf('class="kit-drawer bench-drawer"'));
   });
 
-  it("bench.ordersSeparateLocalCommandsAndTheHostedShippedMockSequence", () => {
+  it("bench.givesOneOrderThatIsTheSameOnTheLearnersMachineAndOnAHostedSite", () => {
     const cmds = elements(step(EVAL_SPEC).body).filter((element) => Array.isArray(element.props.lines));
     const lint = "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict";
-    const mock = "vally eval --suite pr-gate --executor mock";
-    const gate = `${mock} --require-pass`;
+    const gate = "vally eval --suite pr-gate --executor mock --require-pass";
 
     expect(cmds.map((cmd) => cmd.props.lines)).toEqual([
-      [lint], [lint], [gate], [gate], [mock], [gate],
-      ["vally --version"], ["vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl"],
+      [lint], [lint], [gate], [gate],
+      ["vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl"], ["vally --version"],
     ]);
-    expect(textOf(html(step(EVAL_SPEC).body))).toContain("Hosted: shipped mock sequence");
-    expect(textOf(html(step(EVAL_SPEC).body))).toContain("The last terminal line shows the exit code");
-    expect(textOf(html(step(EVAL_SPEC).body))).toContain("four spaces");
-    expect(textOf(html(step(EVAL_SPEC).body))).toContain("before tags");
+    const text = textOf(html(step(EVAL_SPEC).body));
+    expect(text).not.toMatch(/\b(Local|Hosted):/);
+    expect(text).toContain("Each command ends with an exit code");
+    expect(text).toMatch(/paste these lines below prompt ?\. Line up agent_environment: with prompt: ?, keep tags: on its own line after them/);
   });
 
   it("cards.keepTheActiveDefaultModelInBothTheConfigAndEval", () => {
@@ -510,11 +509,8 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     expect(createHash("sha256").update(cardOf(path).replace(/\r\n/g, "\n")).digest("hex")).toBe(digest);
   });
 
-  it("bench.theRealNote.namesThePackageAsItIsInstalled", () => {
-    const note = /<div class="note">[\s\S]*?<\/div>/.exec(benchOf(html(step(EVAL_SPEC).body)))?.[0] ?? "";
-
-    expect(textOf(note)).toContain("@microsoft/vally-cli");
-    expect(textOf(note)).toContain("never badged simulated");
+  it("bench.saysTheToolIsRealAndNamesThePackageAsItIsInstalled", () => {
+    expect(textOf(benchOf(html(step(EVAL_SPEC).body)))).toMatch(/This is the real Vally \( ?@microsoft\/vally-cli ?\)/);
   });
 
   it("body.visibleWords.stayWithinTheBudgetWithRoomForTheManualsOwnWords", () => {
@@ -631,8 +627,8 @@ describe("Lab 27 bench copy matches what Verify proves", () => {
       "node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json",
       "node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json",
     ]);
-    expect(textOf(html(guard.body))).toContain("Run the hook first, then the grader; expect PASS");
-    expect(textOf(html(guard.body))).toContain("a deny paired with a blocked attempt");
+    expect(textOf(html(guard.body))).toContain("These are the real tools, but no push happens.");
+    expect(textOf(html(guard.body))).toMatch(/It checks that line against a sample try in which the push was blocked, so it should print "passed":true/);
   });
 
   it("cost offers 5 then 2 as separate command lines and names the failed budget", () => {
@@ -642,13 +638,14 @@ describe("Lab 27 bench copy matches what Verify proves", () => {
       "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5",
       "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2",
     ]);
-    expect(textOf(html(cost.body))).toContain("expect FAIL with exit 1");
+    expect(textOf(html(cost.body))).toContain("That second command ends with exit code 1 on purpose.");
   });
 
-  it("compare names the trajectory-id re-grade contract, not a new recording", () => {
+  it("compare says that Verify checks every verdict, and that nothing is recorded again", () => {
     const text = textOf(html(step("lab27/compare").body));
-    expect(text).toContain("Verify checks that the re-grade reproduces the frozen verdicts by trajectory id");
-    expect(text).toContain("recording is read-only");
+    expect(text).toContain("expect 12 passes, 3 failures and exit code 0. The same three tries failed in the saved results");
+    expect(text).toContain("Verify checks that every verdict matches.");
+    expect(text).toContain("No agent and no model runs");
   });
 
   it("evidence shows the remaining finish criteria and the optional sentinel", () => {

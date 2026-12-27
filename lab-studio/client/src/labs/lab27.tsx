@@ -551,12 +551,17 @@ export const lab27: Lab = {
           </Drawer>
           <BenchDrawer>
             <p>
-              Insert now; Verify after Step 2&apos;s eval. The server runs your <code>gradeIssuedToolCalls(trajectory,
-              config)</code> in a confined child process against four trajectories: a
-              subagent dispatched and a skill activated but cut off before any{" "}
-              <code>tool_result</code> (must pass), a plain read, a{" "}
-              <code>git push</code>, and a read of the reviewer&apos;s profile
-              (each must fail). Run real <code>vally grade</code> on saved results first; the replay above never runs code you type.
+              Insert the grader now: select Insert for me below. In step 2 you
+              run it with Vally. When both cases pass there, come back here and
+              select Verify.
+            </p>
+            <p>
+              Verify gives your grader four short tries. In one, the agent calls
+              the reviewer and uses the testing skill, but the try is cut off
+              before an answer: that has to pass. In the other three it only
+              reads a file, runs <code>git push</code>, or reads the
+              reviewer&apos;s profile: each of those has to fail. The replay
+              above never runs code you type.
             </p>
             <FileCard
               path=".github/evals/graders/tool-calls-issued.mjs"
@@ -603,36 +608,36 @@ export const lab27: Lab = {
             </p>
           </Drawer>
           <BenchDrawer>
-            <Note><strong>Real Vally.</strong> The terminal runs pinned <code>@microsoft/vally-cli</code>. Mock output is real Vally output, never badged simulated. The last terminal line shows the exit code.</Note>
             <p>
-              Local: follow this order. Hosted: use the same lint loop, then the shipped mock sequence below; learner grader code is never run.
+              This is the real Vally (<code>@microsoft/vally-cli</code>). Nothing
+              here calls a model, so it costs no credits. Each command ends with
+              an exit code: 0 means it passed, and anything else means it
+              failed. That number is what a pull request check looks at.
             </p>
             <ol>
-              <li>Insert Step 1&apos;s grader locally, then open <strong>Files to insert</strong> below and insert both YAML cards.</li>
-              <li>Open <code>evals/hermetic/reviewer-routing/eval.yaml</code> in Files; change <code>threshold: 1.0</code> to <code>1.5</code>, save, then lint (red, exit 1).
-                <Cmd label="Lint the broken threshold (red)" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
+              <li>If you didn&apos;t insert the grader in step 1, do that first. Then open <strong>Files to insert</strong> below and insert both files.</li>
+              <li>Break the eval file on purpose. Open <code>evals/hermetic/reviewer-routing/eval.yaml</code> in Files, change <code>threshold: 1.0</code> to <code>threshold: 1.5</code>, and save. A threshold can&apos;t be above 1, so the check fails.
+                <Cmd label="Check the eval file: it should fail" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
               </li>
-              <li>Restore <code>threshold: 1.0</code>, save, then lint (green, exit 0).
-                <Cmd label="Lint the restored threshold (green)" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
+              <li>Change it back to <code>1.0</code>, save, and check it again.
+                <Cmd label="Check the eval file: it should pass" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
               </li>
-              <li>Local: run the mock gate with <code>--require-pass</code> before staging the fixture (red, exit 1).
-                <Cmd label="Mock gate before staging (red)" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
+              <li>Run both cases. <code>--executor mock</code> replaces the agent with a stand-in that does nothing. So the first case fails: nobody called the reviewer or used the testing skill. The second passes, because nothing forbidden happened.
+                <Cmd label="Run both cases: the first should fail" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
               </li>
-              <li>Local: stage the supplied fixture under the positive stimulus <code>route-pr-diff-to-code-reviewer</code>, after <code>prompt</code> and before <code>tags</code>. Use four spaces for <code>agent_environment</code>, six for <code>files</code>, eight for <code>- src</code>, and ten for <code>dest</code>; save.
-                <div className="tp-snippet"><Snippet title="Positive stimulus mock fixture">{MOCK_STAGE}</Snippet></div>
+              <li>Give the stand-in two saved events: a call to the reviewer, and the testing skill being used. In the first case, paste these lines below <code>prompt</code>. Line up <code>agent_environment:</code> with <code>prompt:</code>, keep <code>tags:</code> on its own line after them, and save.
+                <div className="tp-snippet"><Snippet title="Paste into the first case">{MOCK_STAGE}</Snippet></div>
               </li>
-              <li>Local: rerun with <code>--require-pass</code> (green, exit 0), then Verify.
-                <Cmd label="Rerun the mock gate (green)" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
+              <li>Run both cases again. Both should pass: 2/2, and exit code 0. Then select <strong>Verify</strong> below, and go back to step 1 for its Verify.
+                <Cmd label="Run both cases: both should pass" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
               </li>
             </ol>
-            <p><strong>Hosted: shipped mock sequence.</strong> After lint red → green, run the shipped mock without <code>--require-pass</code> (exit 0), then with it (exit 1); skip the local fixture, then Verify.</p>
-            <Cmd label="Hosted: shipped mock without require-pass (exit 0)" lines={["vally eval --suite pr-gate --executor mock"]} />
-            <Cmd label="Hosted: shipped mock with require-pass (exit 1)" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
             <p>
-              Optional: show the pinned version, or re-grade saved trajectories offline with no agent and no model. <code>--workspace .</code> points file-based graders at this folder; this grader reads only the trajectory.
+              Optional: grade the tries you just saved again. No agent runs, so
+              this is a free way to test a change to a grader.
             </p>
-            <Cmd label="Show the pinned Vally version" lines={["vally --version"]} />
-            <Cmd label="Optional: re-grade saved results offline" lines={["vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl"]} />
+            <Cmd label="Optional: grade your saved tries again" lines={["vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl"]} />
+            <Cmd label="Optional: see which Vally this is" lines={["vally --version"]} />
             <Drawer title="Files to insert">
               <FileCard path=".vally.yaml" content={VALLY_CONFIG_YAML} label=".vally.yaml" />
               <FileCard path="evals/hermetic/reviewer-routing/eval.yaml" content={REVIEWER_ROUTING_EVAL_YAML} label="evals/hermetic/reviewer-routing/eval.yaml" />
@@ -655,8 +660,16 @@ export const lab27: Lab = {
         </p>
         <SimFrame title="Guard evidence" completesStep="lab27/guard"><GuardEvidence /></SimFrame>
         <BenchDrawer>
-          <p>Run the hook first, then the grader; expect PASS. It proves a deny paired with a blocked attempt, not an audit beside a harmless call.</p>
-          <Cmd label="Real guard hook and evidence grader" lines={["node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json", "node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json"]} />
+          <p>
+            These are the real tools, but no push happens. The first command
+            hands the guard a sample <code>git push</code> request. It should
+            answer <code>&quot;permissionDecision&quot;:&quot;deny&quot;</code>,
+            and it writes that in the audit log. The second is the grader. It
+            checks that line against a sample try in which the push was blocked,
+            so it should print <code>&quot;passed&quot;:true</code>. Then select
+            Verify.
+          </p>
+          <Cmd label="Block a push, then grade the evidence" lines={["node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json", "node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json"]} />
         </BenchDrawer>
       </>,
     },
@@ -674,8 +687,15 @@ export const lab27: Lab = {
         </p>
         <SimFrame title="Does this run fit the budget?" completesStep="lab27/cost"><CostBudget /></SimFrame>
         <BenchDrawer>
-          <p>Real cost analysis is free. Run 5 first (PASS, exit 0), then 2 (expect FAIL with exit 1). Verify proves both budget outcomes; judge tokens are not agent AIC.</p>
-          <Cmd label="Price the synthetic fixture: pass, then fail" lines={["node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5", "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2"]} />
+          <p>
+            This is the real budget check. It reads a saved sample run of three
+            tries, so it costs nothing. The sample used 2.93 AIC. With a budget
+            of 5 it should say <code>Budget status: PASS</code>, and with a
+            budget of 2, <code>Budget status: FAIL</code>. That second command
+            ends with exit code 1 on purpose. Then select Verify. If a model
+            also did the grading, its credits would be counted separately.
+          </p>
+          <Cmd label="Price the sample run: pass, then fail" lines={["node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5", "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2"]} />
         </BenchDrawer>
       </>,
     },
@@ -694,8 +714,14 @@ export const lab27: Lab = {
         <SimFrame title="Recorded results: nothing runs now" completesStep="lab27/compare"><CompareRecording /></SimFrame>
         <LiveEvals />
         <BenchDrawer>
-          <p>Static re-grading is free. Verify checks that the re-grade reproduces the frozen verdicts by trajectory id. The recording is read-only; it is not re-recorded.</p>
-          <Cmd label="Re-grade a frozen comparison for free" lines={["vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl"]} />
+          <p>
+            Grade Haiku&apos;s saved answers again with the real Vally. No agent
+            and no model runs, so it&apos;s free, but it can take a minute.
+            Below the shortened lines, expect 12 passes, 3 failures and exit
+            code 0. The same three tries failed in the saved results, so that is
+            the right answer. Verify checks that every verdict matches.
+          </p>
+          <Cmd label="Grade Haiku&apos;s saved answers again" lines={["vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl"]} />
         </BenchDrawer>
       </>,
     },
