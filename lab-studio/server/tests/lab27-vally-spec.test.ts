@@ -217,29 +217,14 @@ describe("input that must not hang the Studio or reach outside the project", () 
     } finally { rmSync(outside, { force: true }); }
   }, 60_000);
 
-  it("refuses an outside staging source supplied by an experiment variant", async () => {
-    const outside = join(dirname(SANDBOX_DIR), "outside.txt");
-    writeWorkspaceFile(spec, "name: staged\nstimuli:\n  - name: case\n    prompt: hi\n");
-    writeWorkspaceFile("evals/plan.yaml", `name: plan
-evals: [hermetic/probe/eval.yaml]
-vary: [/environment/files]
-baseline: safe
-variants:
-  safe:
-    environment:
-      files: []
-  unsafe:
-    environment:
-      files:
-        - src: ${outside}
-          dest: staged.txt
-`);
-    await expect(prepareExperiment(
-      ["experiment", "run", "evals/plan.yaml", "--variant", "unsafe", "--executor", "mock"],
-      SANDBOX_DIR,
-      [],
-      newResolution(),
-    )).rejects.toThrow(/Path escapes the sandbox/);
+  it("still prepares a plan whose variant takes a file from outside the workspace, as two of the lesson's own plans do", async () => {
+    writeWorkspaceFile("evals/one/eval.yaml", plain);
+    writeWorkspaceFile("evals/plan.yaml", `name: plan\nevals: [one/eval.yaml]\nvary: [/environment/files]\nbaseline: without\nvariants:\n  without: { environment: { files: [] } }\n  with: { environment: { files: [{ src: ../../agent.md, dest: agent.md }] } }\n`);
+    const cleanup: string[] = [];
+    try {
+      const args = await prepareExperiment(["experiment", "run", "evals/plan.yaml"], SANDBOX_DIR, cleanup, newResolution());
+      expect(args[2]).toMatch(/\.vally-plan-[\w-]+\.yaml$/);
+    } finally { for (const path of cleanup) rmSync(path, { recursive: true, force: true }); }
   });
 
   it("refuses saved results that are too large to grade", async () => {

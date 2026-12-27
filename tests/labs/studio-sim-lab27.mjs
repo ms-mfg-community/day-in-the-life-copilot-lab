@@ -1254,7 +1254,7 @@ test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', as
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 1 });
   await insertEvalCards(page);
   const commands = page.locator('.manual .snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
-  assert.equal(await commands.count(), 8);
+  assert.equal(await commands.count(), 6);
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   const run = async (label, expected) => {
     const response = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.startsWith('vally '), { timeout: 150_000 });
@@ -1276,13 +1276,13 @@ test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', as
   assert.ok(redLint.blocks.some((block) => /threshold/i.test(block.text)));
   await write(original);
   await run('Check the eval file: it should pass', 0);
-  const redGate = await run('Run both learner cases: the first should fail', 1);
+  const redGate = await run('Run both cases: the first should fail', 1);
   assert.ok(redGate.blocks.some((block) => /Missing required agent dispatch: code-reviewer/.test(block.text)));
   assert.equal(redGate.blocks.some((block) => block.sim === true), false);
   const staged = original.replace(/    tags:\r?\n/, '    agent_environment:\n      files:\n        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"\n          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"\n    tags:\n');
   assert.notEqual(staged, original, 'the positive stimulus was edited');
   await write(staged);
-  await run('Run both learner cases: both should pass', 0);
+  await run('Run both cases: both should pass', 0);
   const terminal = squash(await page.locator('.terminal .term-scroll').innerText());
   assert.doesNotMatch(terminal, /simulated — @microsoft\/vally-cli/i);
   assert.equal(await page.locator('.terminal .sim-tag').count(), 0, 'real Vally output is never badged SIM');

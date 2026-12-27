@@ -622,29 +622,14 @@ export const lab27: Lab = {
               <li>Change it back to <code>1.0</code>, save, and check it again.
                 <Cmd label="Check the eval file: it should pass" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
               </li>
-              <li>
-                <strong>Local mode or hosted mode with <code>LAB_STUDIO_OWN_GRADERS=1</code>:</strong>{" "}
-                run both cases. <code>--executor mock</code> replaces the agent with a stand-in that does nothing.
-                The first case fails before saved events are staged: nobody called the reviewer or used the testing skill.
-                The second passes, because nothing forbidden happened.
-                <Cmd label="Run both learner cases: the first should fail" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
-                <strong>Default hosted mode:</strong> that configuration runs the shipped cases instead of learner-staged events.
-                Run it once without <code>--require-pass</code>. The first shipped case should fail its verdict,
-                the second should pass, and the command should still exit 0 because failed verdicts do not fail the process without <code>--require-pass</code>.
-                <Cmd label="Run the shipped hosted cases" lines={["vally eval --suite pr-gate --executor mock"]} />
+              <li>Run both cases. <code>--executor mock</code> replaces the agent with a stand-in that does nothing. So the first case fails: nobody called the reviewer or used the testing skill. The second passes, because nothing forbidden happened.
+                <Cmd label="Run both cases: the first should fail" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
               </li>
-              <li>In local mode or a hosted sandbox with <code>LAB_STUDIO_OWN_GRADERS=1</code>, give the stand-in two saved events: a call to the reviewer, and the testing skill being used. In the first case, paste these lines below <code>prompt</code>. Line up <code>agent_environment:</code> with <code>prompt:</code>, keep <code>tags:</code> on its own line after them, and save.
-                Default hosted mode should skip this staging step: it cannot use learner-staged events.
+              <li>Give the stand-in two saved events: a call to the reviewer, and the testing skill being used. In the first case, paste these lines below <code>prompt</code>. Line up <code>agent_environment:</code> with <code>prompt:</code>, keep <code>tags:</code> on its own line after them, and save.
                 <div className="tp-snippet"><Snippet title="Paste into the first case">{MOCK_STAGE}</Snippet></div>
               </li>
-              <li>
-                <strong>Local mode or hosted mode with <code>LAB_STUDIO_OWN_GRADERS=1</code>:</strong>{" "}
-                run both cases again. They should pass 2/2 and exit 0.
-                <Cmd label="Run both learner cases: both should pass" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
-                <strong>Default hosted mode:</strong> run the shipped cases with <code>--require-pass</code>.
-                Every case is then required to pass, so this is a red check and should exit 1.
-                <Cmd label="Run the shipped hosted cases strictly" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
-                Then select <strong>Verify</strong> below, and go back to step 1 for its Verify.
+              <li>Run both cases again. Both should pass: 2/2, and exit code 0. Then select <strong>Verify</strong> below, and go back to step 1 for its Verify.
+                <Cmd label="Run both cases: both should pass" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
               </li>
             </ol>
             <p>
