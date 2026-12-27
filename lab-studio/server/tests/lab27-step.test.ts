@@ -465,24 +465,32 @@ describe("lab27/eval-spec leads with a short explanation and an excerpt, and kee
     expect(markup.match(/class="kit-drawer bench-drawer"/g)).toHaveLength(1);
     expect(cards.map((card) => card.props.path)).toEqual([".vally.yaml", "evals/hermetic/reviewer-routing/eval.yaml"]);
     expect(all.findIndex((element) => element.props.path === "evals/hermetic/reviewer-routing/eval.yaml")).toBeGreaterThan(cmdAt);
-    expect(markup.indexOf("<summary>Files to insert</summary>")).toBeGreaterThan(markup.indexOf("Run both cases: both should pass"));
+    expect(markup.indexOf("<summary>Files to insert</summary>")).toBeGreaterThan(markup.indexOf("Run both learner cases: both should pass"));
     expect(all.filter((element) => Array.isArray(element.props.lines)).every((element) => element.props.lines?.length === 1)).toBe(true);
     expect(benchOf(markup)).toContain("Run it ▸");
     expect(markup.indexOf("Run it ▸")).toBeGreaterThan(markup.indexOf('class="kit-drawer bench-drawer"'));
   });
 
-  it("bench.givesOneOrderThatIsTheSameOnTheLearnersMachineAndOnAHostedSite", () => {
+  it("bench.separatesTheLearnerSandboxSequenceFromTheDefaultHostedSequence", () => {
     const cmds = elements(step(EVAL_SPEC).body).filter((element) => Array.isArray(element.props.lines));
     const lint = "vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict";
-    const gate = "vally eval --suite pr-gate --executor mock --require-pass";
+    const hostedGate = "vally eval --suite pr-gate --executor mock";
+    const strictGate = "vally eval --suite pr-gate --executor mock --require-pass";
 
     expect(cmds.map((cmd) => cmd.props.lines)).toEqual([
-      [lint], [lint], [gate], [gate],
+      [lint], [lint], [strictGate], [hostedGate], [strictGate], [strictGate],
       ["vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl"], ["vally --version"],
     ]);
     const text = textOf(html(step(EVAL_SPEC).body));
-    expect(text).not.toMatch(/\b(Local|Hosted):/);
     expect(text).toContain("Each command ends with an exit code");
+    expect(text).toContain("Local mode or hosted mode with LAB_STUDIO_OWN_GRADERS=1");
+    expect(text).toContain("Default hosted mode");
+    expect(text).toContain("The first shipped case should fail its verdict");
+    expect(text).toContain("the second should pass");
+    expect(text).toContain("the command should still exit 0");
+    expect(text).toContain("Every case is then required to pass, so this is a red check and should exit 1");
+    expect(text).not.toContain("Both should pass: 2/2");
+    expect(text).not.toContain("lesson cases should pass");
     expect(text).toMatch(/paste these lines below prompt ?\. Line up agent_environment: with prompt: ?, keep tags: on its own line after them/);
   });
 

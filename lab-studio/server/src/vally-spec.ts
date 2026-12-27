@@ -613,7 +613,8 @@ export async function prepareExperiment(args: string[], root: string, cleanup: s
     const source = canonicalPath(root, entry.evalFile);
     checkDefaults(entry.effectiveSpec);
     checkModels(entry.effectiveSpec, args);
-    checkEnvironment(entry.effectiveSpec.environment, project.environments, `variant ${entry.variant} environment`);
+    const environment = checkEnvironment(entry.effectiveSpec.environment, project.environments, `variant ${entry.variant} environment`);
+    checkSpecPaths(root, source, { ...entry.effectiveSpec, environment });
     if (copies.has(source)) continue;
     const spec = confineSpec(entry.originalEvalSpec, source, root, cleanup, project.environments);
     copies.set(source, copySpec(spec, source, cleanup));

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSandbox, SANDBOX_DIR, writeWorkspaceFile } from "../src/sandbox.js";
 import { classifyVally, runVallyCommand, SHIPPED_ROOT } from "../src/vally-runner.js";
-import { canonicalPath, cliRoot, savedResults, selectSpecs } from "../src/vally-spec.js";
+import { canonicalPath, cliRoot, newResolution, prepareExperiment, savedResults, selectSpecs } from "../src/vally-spec.js";
 
 const spec = "evals/hermetic/probe/eval.yaml";
 const proof = join(SANDBOX_DIR, "learner-write.txt");
@@ -216,6 +216,31 @@ describe("input that must not hang the Studio or reach outside the project", () 
       expect(text(run)).toMatch(/^Path escapes the sandbox/);
     } finally { rmSync(outside, { force: true }); }
   }, 60_000);
+
+  it("refuses an outside staging source supplied by an experiment variant", async () => {
+    const outside = join(dirname(SANDBOX_DIR), "outside.txt");
+    writeWorkspaceFile(spec, "name: staged\nstimuli:\n  - name: case\n    prompt: hi\n");
+    writeWorkspaceFile("evals/plan.yaml", `name: plan
+evals: [hermetic/probe/eval.yaml]
+vary: [/environment/files]
+baseline: safe
+variants:
+  safe:
+    environment:
+      files: []
+  unsafe:
+    environment:
+      files:
+        - src: ${outside}
+          dest: staged.txt
+`);
+    await expect(prepareExperiment(
+      ["experiment", "run", "evals/plan.yaml", "--variant", "unsafe", "--executor", "mock"],
+      SANDBOX_DIR,
+      [],
+      newResolution(),
+    )).rejects.toThrow(/Path escapes the sandbox/);
+  });
 
   it("refuses saved results that are too large to grade", async () => {
     learner("custom.mjs");
