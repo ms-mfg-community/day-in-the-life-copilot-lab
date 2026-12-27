@@ -315,7 +315,7 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
     record("vally eval --suite pr-gate --executor mock --require-pass", 1, true, "failed-trial");
     const redOnly = await runVerify("lab27/eval-spec", "hosted");
     expect(redOnly.pass).toBe(false);
-    expect(redOnly.message).toMatch(/exit 0/);
+    expect(redOnly.message).toMatch(/exit code 0/);
     record("vally eval --suite pr-gate --executor mock --require-pass", 0);
     record("vally eval --suite pr-gate --executor mock --require-pass", 1, true, "failed-trial");
     expect((await runVerify("lab27/eval-spec", "hosted")).pass, "a green run with --require-pass is not the free exit-0 run").toBe(false);
@@ -345,10 +345,10 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
     record(lint, 0);
     const noRedGate = await runVerify("lab27/eval-spec", "local");
     expect(noRedGate.pass).toBe(false);
-    expect(noRedGate.message).toMatch(/exit 1/);
+    expect(noRedGate.message).toMatch(/exit code 1/);
     record(gate, 1);
     record(gate, 0);
-    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/exit 1/);
+    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/exit code 1/);
     record(gate, 1, true, "failed-trial");
     record(gate, 0);
     expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: true });
@@ -385,7 +385,7 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
     const rows = frozen.map((row) => ({ runId: "re-grade", status: "success", trajectory: { id: row.trajectory.id }, gradeResult: { passed: row.gradeResult.passed } }));
     writeWorkspaceFile("vally-results/grade-results.jsonl", `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`);
     record(line, 0);
-    expect(await runVerify("lab27/compare", "local")).toMatchObject({ pass: true, message: expect.stringMatching(/15\/15/) });
+    expect(await runVerify("lab27/compare", "local")).toMatchObject({ pass: true, message: expect.stringMatching(/All 15 tries got the same verdict/) });
     rows[0] = { ...rows[0]!, gradeResult: { passed: !rows[0]!.gradeResult.passed } };
     writeWorkspaceFile("vally-results/grade-results.jsonl", `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`);
     expect((await runVerify("lab27/compare", "local")).pass).toBe(false);

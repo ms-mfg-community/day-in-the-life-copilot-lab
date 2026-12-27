@@ -118,6 +118,15 @@ one long-lived process. Two things to know before exposing it:
   a single-user local or trusted Docker instance. Use `LAB_STUDIO_MODE=hosted`
   for any public or reverse-proxy deployment; omitted or invalid values fail
   closed to hosted mode.
+- **Hosted mode does not run a grader a learner wrote,** because it cannot know
+  who shares the server. Where every learner has a sandbox of their own, set
+  `LAB_STUDIO_OWN_GRADERS=1`: Lab 27's practice then runs their graders,
+  confined and with the mock executor only. Paid runs stay refused either way.
+- **The Studio itself reads at most 256 KiB of eval files for one Vally
+  command,** so that it cannot freeze. A file counts once for each combination
+  of its parameters, and in an experiment plan once for each variant. What only
+  Vally reads, such as the files of a local `vally lint`, is bound by the time
+  limit of its own process.
 
 ### In a container
 
@@ -163,6 +172,7 @@ been through CI yet, so treat the first build on your engine as a smoke test.
 | `LAB_STUDIO_HOST`                   | `127.0.0.1` | Bind address; set `0.0.0.0` to serve the network (see warning above)          |
 | `LAB_STUDIO_MODE`                   | `hosted`    | Security boundary: `local` enables live opt-in runs; `hosted` refuses billable commands; invalid or omitted values fail closed |
 | `LAB_STUDIO_HOSTED`                 | —           | Legacy hosted switch; `1` forces hosted mode |
+| `LAB_STUDIO_OWN_GRADERS`            | —           | `1` lets hosted mode run a learner's own grader; only for a deployment that gives every learner a sandbox of their own. Never allows a paid run |
 | `LAB_STUDIO_ORIGINS`                | —           | Comma-separated extra browser origins (e.g. `http://lab-host:5180`). Loopback origins on the API and Vite ports are always allowed; `/api` mutations from any other origin, and any other `Host`, get 403 |
 | `LAB_STUDIO_SANDBOX`                | `.sandbox`  | Directory holding the learner workspace; `npm test` points it at a temp dir   |
 | `COPILOT_GITHUB_TOKEN` / `GH_TOKEN` | —           | Fine-grained PAT with **Copilot Requests**; overrides the logged-in-user auth |
@@ -302,7 +312,7 @@ reordering a lab's steps can reopen a returning learner on a neighbouring step.
 | 24 Notification Funnel & Tasks      | funnel step-through & guard · break and repair T014's task prompt; task-prompt bench optional · approvals timeline & the real QA decision · supersede T014 with T016 | funnel, task editor, approvals timeline and rework simulated in the browser; bench optional; quiz |
 | 25 Telemetry, Log Analytics & KQL   | governed OTel capture settings + 2× AIC root-span rule · run KQL presets & prove a QA rejection            | browser simulation + quiz; file verification (step 1)                |
 | 26 Copilot App Canvases             | SDLC board filters & escaped text (fixture board); filter bench optional · capability-token & dry-run trust boundary | board simulated in the browser; bench optional; quiz                 |
-| 27 Evaluating Agents with Vally     | replay a trial · real lint/mock red → fix → green · guard evidence · root-only cost · frozen model/agent/skill comparisons · AgentEvals / OTel bridge | browser simulations + quiz; real pinned Vally on the optional bench; hosted runs shipped static specs only, local learner graders are confined |
+| 27 Evaluating Agents with Vally     | replay a trial · real lint/mock red → fix → green · guard evidence · root-only cost · frozen model/agent/skill comparisons · AgentEvals / OTel bridge | browser simulations + quiz; real pinned Vally on the optional bench; a learner's own grader runs confined, in local mode or where `LAB_STUDIO_OWN_GRADERS=1`; otherwise hosted mode runs the shipped specs only |
 
 The **GitHub tab** on the bench is the simulated platform surface (issues,
 pull requests, Actions runs, repo settings) that labs 08, 09 and 18 drive.

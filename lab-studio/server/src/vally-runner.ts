@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import {
-  cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
+  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
   readdirSync, realpathSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
@@ -8,8 +8,8 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { TermBlock } from "./sim-terminal.js";
 import {
-  canonicalPath, checkResultFolders, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
-  prepareExperiment, prepareSpecs, readYaml, resolvePlan, savedResults, selectSpecs, SHIPPED_ROOT, specDetails, specValues, walkFiles, yaml,
+  canonicalPath, checkFileSize, checkResultFolders, checkSpecPaths, checkYamlFile, cliRoot, expand, flag, flagValues, getParamsFilePath, loadSpec, newResolution,
+  prepareExperiment, prepareSpecs, readYaml, Refusal, resolvePlan, savedResults, selectSpecs, SHIPPED_ROOT, specDetails, specValues, walkFiles, yaml,
   type SavedResult, type SpecDetails, type SpecMapper, type VallyResolution,
 } from "./vally-spec.js";
 export { canonicalPath, FREE_GRADER_TYPES, SHIPPED_ROOT } from "./vally-spec.js";
@@ -29,6 +29,8 @@ const GRADE_TIMEOUT = 120_000;
 const EVAL_TIMEOUT = 120_000;
 // A live run's process cap scales with its trials (one minute each), from LIVE_TIMEOUT up to this ceiling.
 const LIVE_TIMEOUT_MAX = 15 * 60_000;
+// The time limit asks Vally to stop, and a paid run needs that to end its agent. A Vally that is busy cannot answer, so it is then ended.
+const KILL_GRACE = 5_000;
 const MAX_RUNS = 10;
 const MAX_WORKERS = 16;
 export const VALLY_LIMITS = { freeTimeout: FREE_TIMEOUT, liveTimeout: LIVE_TIMEOUT, maxBuffer: MAX_BUFFER, gradeTimeout: GRADE_TIMEOUT, gradeMaxBuffer: GRADE_MAX_BUFFER, evalTimeout: EVAL_TIMEOUT };
@@ -62,16 +64,16 @@ export interface VallyRequest { args: string[]; stdinFile?: string; liveOptIn?: 
 export interface VallyResult { blocks: TermBlock[]; exitCode: number; billable?: boolean; optIn?: boolean; estimate?: VallyEstimate; started: boolean; redEvidence?: "threshold" | "failed-trial" }
 export interface VallyEstimate { stimuli: number; runs: number; models: number; trials: number; judgePasses: number; variants?: number }
 
-export function studioMode(env: NodeJS.ProcessEnv = process.env): StudioMode {
-  return env.LAB_STUDIO_HOSTED !== "1" && env.LAB_STUDIO_MODE === "local" ? "local" : "hosted";
+/**
+ * May a learner's own grader run here? In local mode it is the learner's machine. In hosted mode only where every learner has a sandbox of
+ * their own, and the deployment says so. This never allows a paid run: `mode` alone decides that.
+ */
+export function runsOwnGraders(mode: StudioMode, env: NodeJS.ProcessEnv = process.env): boolean {
+  return mode === "local" || env.LAB_STUDIO_OWN_GRADERS === "1";
 }
 
-function walk(value: unknown, visit: (node: Record<string, unknown>) => void): void {
-  if (Array.isArray(value)) { value.forEach((item) => walk(item, visit)); return; }
-  if (!value || typeof value !== "object") return;
-  const item = value as Record<string, unknown>;
-  visit(item);
-  Object.values(item).forEach((child) => walk(child, visit));
+export function studioMode(env: NodeJS.ProcessEnv = process.env): StudioMode {
+  return env.LAB_STUDIO_HOSTED !== "1" && env.LAB_STUDIO_MODE === "local" ? "local" : "hosted";
 }
 
 function trialCount(root: string, value: string): number {
@@ -273,36 +275,41 @@ function registryModels(): Set<string> {
   return ids;
 }
 
-/** Vally loads the nearest config, even for lint. Scan the whole learner tree without following links. */
-function workspaceConfigIssue(root: string): string | undefined {
+/** What a `.vally.yaml` asks for that Studio does not run. */
+function configIssue(root: string, path: string, resolution: VallyResolution): string | undefined {
+  const label = relative(root, path).replace(/\\/g, "/");
+  if (lstatSync(path).isSymbolicLink()) return `Lab Studio does not follow a linked config. Replace ${label} with a regular file and run again.`;
+  let config: Record<string, unknown>;
+  try { config = readYaml(path, resolution); } catch (error) {
+    if (error instanceof Refusal) throw error;
+    return `Lab Studio cannot read ${label}: ${error instanceof Error ? error.message : String(error)}.`;
+  }
+  if (Object.hasOwn(config, "plugins")) return `Lab Studio never loads Vally plugins. Remove \`plugins\` from ${label} and run again.`;
+  const defaults = config.defaults;
+  if (defaults && typeof defaults === "object" && !Array.isArray(defaults)) {
+    for (const key of ["backend", "eval_provider"]) {
+      if (Object.hasOwn(defaults, key)) return `Lab Studio does not run Vally defaults.${key} from ${label}. Remove it and run again.`;
+    }
+  }
+  return undefined;
+}
+
+/** Vally loads the nearest config, even for lint: one in the learner's tree, or one in a folder above it. Links to folders are not followed. */
+function workspaceConfigIssue(root: string, resolution: VallyResolution): string | undefined {
   const visit = (dir: string): string | undefined => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
-      if (entry.isSymbolicLink()) {
-        if (entry.name.toLowerCase() === ".vally.yaml") return `Lab Studio does not follow a linked config. Replace ${relative(root, path).replace(/\\/g, "/")} with a regular file and run again.`;
-        continue;
-      }
-      if (entry.isDirectory()) {
-        const issue = visit(path);
-        if (issue) return issue;
-      } else if (entry.isFile() && entry.name.toLowerCase() === ".vally.yaml") {
-        const label = relative(root, path).replace(/\\/g, "/");
-        let config: Record<string, unknown>;
-        try { config = readYaml(path); } catch (error) {
-          return `Lab Studio cannot read ${label}: ${error instanceof Error ? error.message : String(error)}.`;
-        }
-        if (Object.hasOwn(config, "plugins")) return `Lab Studio never loads Vally plugins. Remove \`plugins\` from ${label} and run again.`;
-        const defaults = config.defaults;
-        if (defaults && typeof defaults === "object" && !Array.isArray(defaults)) {
-          for (const key of ["backend", "eval_provider"]) {
-            if (Object.hasOwn(defaults, key)) return `Lab Studio does not run Vally defaults.${key} from ${label}. Remove it and run again.`;
-          }
-        }
-      }
+      const issue = entry.isDirectory() ? visit(path) : entry.name.toLowerCase() === ".vally.yaml" ? configIssue(root, path, resolution) : undefined;
+      if (issue) return issue;
     }
     return undefined;
   };
-  return visit(root);
+  for (let dir = dirname(root); ; dir = dirname(dir)) {
+    const path = join(dir, ".vally.yaml");
+    const issue = existsSync(path) ? configIssue(root, path, resolution) : undefined;
+    if (issue) return issue;
+    if (dirname(dir) === dir) return visit(root);
+  }
 }
 
 function liveRunRoot(): string {
@@ -331,6 +338,15 @@ function liveEnv(runDir: string): NodeJS.ProcessEnv {
   const temp = join(local, "Temp");
   mkdirSync(temp, { recursive: true });
   return { ...env, LOCALAPPDATA: local, TEMP: temp, TMP: temp, TMPDIR: temp, VALLY_TELEMETRY_OPTOUT: "1", DO_NOT_TRACK: "1" };
+}
+
+const LONG_LINE = 1_000;
+const LONG_LINE_SHOWN = 120;
+
+/** A result as JSON is one line of tens of thousands of characters, which would bury the verdicts printed after it. */
+function shortened(text: string, file: string): string {
+  if (text.length <= LONG_LINE) return text;
+  return `${text.slice(0, LONG_LINE_SHOWN)}… (${(text.length - LONG_LINE_SHOWN).toLocaleString("en-US")} more characters: see ${file})`;
 }
 
 const ANSI = /\u001b\[[0-?]*[ -/]*[@-~]/g;
@@ -386,42 +402,32 @@ function validate(args: string[]): string | undefined {
     if (key === "--executor" || key === "--agent") {
       if (!["mock", "copilot-sdk", "copilot"].includes(value)) return "Unsupported Vally executor; use mock or copilot-sdk.";
     }
-    if (key === "--param" && /^(RUN_DIR|EVALS_DIR|AGENTS_DIR)=/.test(value)) {
-      const path = value.slice(value.indexOf("=") + 1);
+    if (key === "--param" && /^\s*(RUN_DIR|EVALS_DIR|AGENTS_DIR)\s*=/.test(value)) { // Vally trims the name
+      const path = value.slice(value.indexOf("=") + 1).trim();
       if (isAbsolute(path) || path.split(/[\\/]/).some((part) => part === "..")) return "Vally path parameters must stay inside the sandbox.";
     }
   }
   return undefined;
 }
 
-function validateSpecPaths(root: string, spec: string): void {
+function validateSpecPaths(root: string, spec: string, resolution: VallyResolution): void {
+  checkYamlFile(spec, resolution);
   let data: Record<string, unknown>;
   try { data = readYaml(spec); }
   catch {
-    const raw = readFileSync(spec, "utf8");
-    for (const match of raw.matchAll(/(?:^|\n)\s*(?:-\s*)?(src|dest|skills|assets|artifact_dir|diff_file):\s*["']?([^"'\s#]+)/g)) {
+    const lines = readFileSync(spec, "utf8").split(/\r?\n/).filter((line) => line.trim());
+    for (const [index, line] of lines.entries()) {
+      const match = /^[ \t]*(?:-[ \t]*)?(src|dest|skills|assets|artifact_dir|diff_file):(.*)$/.exec(line);
+      if (!match) continue;
       const key = match[1] ?? "";
-      const value = match[2] ?? "";
+      const value = /[^"'\s#]+/.exec(match[2]?.trim() ? match[2] : lines[index + 1] ?? "")?.[0] ?? "";
       if (key === "src" || key === "skills" || key === "assets" || key === "artifact_dir" || key === "diff_file") canonicalPath(root, resolve(dirname(spec), value));
       else if (isAbsolute(value) || value.split(/[\\/]/).includes("..")) throw new Error("Path escapes the sandbox.");
       else canonicalPath(root, value);
     }
     return;
   }
-  walk(data, (item) => {
-    for (const key of ["src", "dest", "skills", "assets", "artifact_dir", "diff_file"]) {
-      const value = item[key];
-      if (key === "src" && typeof value === "string") canonicalPath(root, resolve(dirname(spec), value));
-      if (key === "dest" && typeof value === "string") {
-        if (isAbsolute(value) || value.split(/[\\/]/).includes("..")) throw new Error(`Path escapes the sandbox: ${value}`);
-        canonicalPath(root, value);
-      }
-      if (key === "skills" && Array.isArray(value)) for (const entry of value) if (typeof entry === "string") canonicalPath(root, resolve(dirname(spec), entry));
-      if (key === "assets" || key === "artifact_dir" || key === "diff_file") {
-        for (const entry of Array.isArray(value) ? value : [value]) if (typeof entry === "string") canonicalPath(root, resolve(dirname(spec), entry));
-      }
-    }
-  });
+  checkSpecPaths(root, spec, data);
 }
 
 function pathArgs(args: string[], root: string): string[] {
@@ -553,6 +559,11 @@ function envFor(root: string): NodeJS.ProcessEnv {
   return { PATH: dirname(process.execPath), HOME: home, USERPROFILE: home, NODE_ENV: "production", VALLY_TELEMETRY_OPTOUT: "1", DO_NOT_TRACK: "1" };
 }
 
+/** Best effort: a folder that a closing process still holds, or that the learner made read-only, must not fail a finished run or keep its lock. */
+function discard(path: string): void {
+  try { rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* it holds only disposable copies */ }
+}
+
 function latestResults(dir: string): string | undefined {
   if (!existsSync(dir)) return undefined;
   const found: string[] = [];
@@ -565,6 +576,13 @@ function latestResults(dir: string): string | undefined {
   };
   visit(dir);
   return found.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+}
+
+/** The file a command reads from standard input. Vally repeats saved results in its answer, so one over the output limit could never be shown. */
+function stdinPath(root: string, path: string): string {
+  const input = canonicalPath(root, path);
+  checkFileSize(input, GRADE_MAX_BUFFER, "an input file");
+  return input;
 }
 
 function copyRecording(root: string, path: string): string | undefined {
@@ -584,6 +602,7 @@ function copyRecording(root: string, path: string): string | undefined {
 
 export async function runVallyCommand(request: VallyRequest): Promise<VallyResult> {
   const mode = request.mode ?? studioMode();
+  const ownGraders = runsOwnGraders(mode);
   const root = resolve(request.root);
   const args = [...request.args];
   const cmd = args[0] ?? "";
@@ -598,14 +617,14 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
   let liveDir: string | undefined;
   try {
     if (cmd !== "--version" && cmd !== "-V") {
-      const issue = workspaceConfigIssue(root);
+      const issue = workspaceConfigIssue(root, resolution);
       if (issue) return result(403, issue);
     }
     if (cmd === "node") {
       const tool = args[1] ?? "";
-      if (mode === "hosted") ({ cwd: runRoot, copy: temp } = copyHostedFixture());
-      if (mode === "hosted" && tool.endsWith("self-check.cjs")) copyRecording(runRoot, "evals/fixtures/recorded-live");
-      const script = join(mode === "hosted" ? runRoot : SHIPPED_ROOT, tool);
+      if (!ownGraders) ({ cwd: runRoot, copy: temp } = copyHostedFixture());
+      if (!ownGraders && tool.endsWith("self-check.cjs")) copyRecording(runRoot, "evals/fixtures/recorded-live");
+      const script = join(ownGraders ? SHIPPED_ROOT : runRoot, tool);
       if (tool.endsWith("eval-cost.cjs")) {
         const input = args[2] ?? "";
         if (input) copyRecording(root, input);
@@ -623,33 +642,33 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
     let stdin: Buffer | undefined;
     if (cmd === "grade" && request.stdinFile) {
       copyRecording(root, request.stdinFile);
-      const input = canonicalPath(root, request.stdinFile);
+      const input = stdinPath(root, request.stdinFile);
       if (!existsSync(input)) return result(1, `Input not found: ${request.stdinFile}. Run vally eval first or choose a committed recording.`);
       stdin = readFileSync(input);
       checkResultFolders(savedResults(root, request.stdinFile, stdin) ?? [], root, args);
     }
-    if (mode === "hosted") ({ cwd: runRoot, copy: temp } = copyHostedFixture());
+    if (!ownGraders) ({ cwd: runRoot, copy: temp } = copyHostedFixture());
     const specs = specValues(args);
     const localComparisons = new Map<string, string>();
     for (const spec of specs) {
       const own = existsSync(canonicalPath(root, spec));
-      if (mode === "local" && (cmd === "grade" || cmd === "eval") && resolve(root) !== resolve(SHIPPED_ROOT)) {
+      if (ownGraders && (cmd === "grade" || cmd === "eval") && resolve(root) !== resolve(SHIPPED_ROOT)) {
         const comparison = prepareComparisonSpec(root, spec);
         if (comparison) localComparisons.set(spec, comparison);
       }
-      if (mode === "hosted" && cmd === "lint" && own) validateSpecPaths(root, canonicalPath(root, spec));
-      if (mode === "hosted" && cmd !== "lint" && own && !existsSync(join(runRoot, spec))) return Promise.resolve(result(403, "Hosted mode runs only shipped static-grader specs. Use local Studio for learner graders."));
-      if (mode === "hosted" && cmd !== "lint" && !existsSync(join(runRoot, spec))) return Promise.resolve(result(403, "Hosted mode runs only shipped static-grader specs."));
+      if (mode === "hosted" && cmd === "lint" && own) for (const path of expand(root, spec)) validateSpecPaths(root, path, resolution); // lint also takes a folder
+      if (!ownGraders && cmd !== "lint" && own && !existsSync(join(runRoot, spec))) return Promise.resolve(result(403, "This Studio runs in hosted mode, which does not run an eval file or a grader you wrote. Start it with LAB_STUDIO_MODE=local to use your own."));
+      if (!ownGraders && cmd !== "lint" && !existsSync(join(runRoot, spec))) return Promise.resolve(result(403, "Hosted mode runs only shipped static-grader specs."));
     }
-    const localArgs = mode === "local" ? replaceSpecArgs(args, localComparisons) : args;
-    const prepared = mode === "local" ? await prepareExperiment(await prepareSpecs(localArgs, root, confined, resolution), root, confined, resolution, comparisonMapper(root)) : args;
-    if (mode === "hosted" && ["eval", "grade"].includes(cmd)) {
+    const localArgs = ownGraders ? replaceSpecArgs(args, localComparisons) : args;
+    const prepared = ownGraders ? await prepareExperiment(await prepareSpecs(localArgs, root, confined, resolution), root, confined, resolution, comparisonMapper(root)) : args;
+    if (!ownGraders && ["eval", "grade"].includes(cmd)) {
       const selected = (await selectSpecs(args, runRoot, resolution)).paths;
       if (cmd === "eval" && !flag(args, "--suite") && !specs.length) return Promise.resolve(result(403, "Hosted mode requires a shipped spec or suite."));
       if (cmd === "grade" && !specs.length) return Promise.resolve(result(403, "Hosted mode requires a shipped static-grader spec."));
       if (selected.some((p) => !p.startsWith(runRoot + sep) || !existsSync(p))) return Promise.resolve(result(403, "Hosted mode runs only shipped static-grader specs."));
     }
-    const classification = await classifyVally(localArgs, mode, mode === "hosted" ? runRoot : root, request.stdinFile, resolution, stdin);
+    const classification = await classifyVally(localArgs, ownGraders ? "local" : "hosted", runRoot, request.stdinFile, resolution, stdin);
     if (classification.billable && mode === "hosted") return Promise.resolve(result(403, "Billable Vally commands are disabled in hosted Studio. Read the committed recording or run local Studio."));
     if (classification.billable) {
       const key = previewKey(args, request.stdinFile, classification.estimate, await workFiles(cmd, args, root, resolution, cmd === "grade" ? undefined : request.stdinFile), stdin);
@@ -677,13 +696,13 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
       liveDir = mkdtempSync(join(liveRoot, "studio-"));
     }
     let mapped = pathArgs(prepared, root);
-    if (mode === "hosted") {
+    if (!ownGraders) {
       const positional = cmd === "experiment" ? 2 : cmd === "lint" ? 1 : -1;
       const value = positional >= 0 ? args[positional] : undefined;
       if (value && !value.startsWith("-") && !existsSync(canonicalPath(root, value)) && existsSync(join(runRoot, value))) mapped[positional] = join(runRoot, value);
       if (cmd === "experiment" && value && existsSync(canonicalPath(root, value)) && !existsSync(join(runRoot, value))) return result(403, "Hosted mode runs only shipped experiment plans. Use local Studio for learner plans.");
     }
-    if (mode === "hosted") {
+    if (!ownGraders) {
       for (let index = 0; index < args.length; index++) {
         const token = args[index] ?? "";
         const inline = token.startsWith("-e=") || token.startsWith("--eval-spec=");
@@ -724,14 +743,15 @@ export async function runVallyCommand(request: VallyRequest): Promise<VallyResul
   } catch (error) {
     return Promise.resolve(result(403, error instanceof Error ? error.message : String(error)));
   } finally {
-    if (temp) rmSync(temp, { recursive: true, force: true });
-    for (const path of confined) if (existsSync(path)) rmSync(path, { recursive: true, force: true });
-    // Trial workspaces live under the isolated live folder; a still-closing runtime may hold a file briefly.
-    if (liveDir) {
-      try { rmSync(liveDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* best effort: the folder holds only disposable trial copies */ }
-    }
+    for (const path of [temp, liveDir, ...confined]) if (path) discard(path);
     ACTIVE.delete(root);
   }
+}
+
+/** A learner can put a link where an output file goes: replace it, and never write to what it links to. */
+function writeOutput(path: string, text: string): void {
+  rmSync(path, { force: true });
+  writeFileSync(path, text, "utf8");
 }
 
 interface ExecuteOptions { billable?: boolean; opt?: LiveOptIn; tool?: string; liveDir?: string; trials?: number; stdin?: Buffer }
@@ -746,6 +766,18 @@ function hasFailedTrial(file: string | undefined): boolean {
       } catch { return false; }
     });
   } catch { return false; }
+}
+
+/** Every process under this one. Vally gives each grader a process group of its own, so ending Vally alone would leave a busy grader running. */
+function processesUnder(pid: number | undefined): number[] {
+  // ghcp-was-here: only Linux, where the hosted Studio runs, lists processes in /proc. Elsewhere such a grader runs until it is done; `taskkill /t` or `pgrep -P` would find it.
+  if (!pid || process.platform !== "linux") return [];
+  return readdirSync("/proc").filter((name) => /^\d+$/.test(name)).flatMap((name) => {
+    try {
+      const parent = /.*\) \S (\d+)/s.exec(readFileSync(`/proc/${name}/stat`, "utf8"))?.[1]; // from the last ")", because a process may have one in its name
+      return Number(parent) === pid ? [...processesUnder(Number(name)), Number(name)] : [];
+    } catch { return []; } // it has just ended
+  });
 }
 
 async function execute(args: string[], cwd: string, root: string, request: VallyRequest, options: ExecuteOptions = {}): Promise<VallyResult> {
@@ -765,38 +797,46 @@ async function execute(args: string[], cwd: string, root: string, request: Vally
   mkdirSync(output, { recursive: true });
   // Folders this run creates are its own results; anything already here belongs to earlier runs.
   const before = new Set(readdirSync(output));
+  // Read before anything starts, so that an input that is refused leaves no process behind.
+  const input = request.stdinFile && !tool?.endsWith("guarded-commands.cjs") ? stdin ?? readFileSync(stdinPath(root, request.stdinFile)) : undefined;
+  const temporary = mkdtempSync(join(tmpdir(), "lab27-vally-run-")); // a run that is stopped cannot tidy up after itself
+  if (!liveDir) Object.assign(env, { TMPDIR: temporary, TEMP: temporary, TMP: temporary }); // a live run already has its own
   const out = await new Promise<{ code: number; stdout: string; stderr: string; started: boolean }>((resolveRun) => {
     let started = false;
     let stdinError: NodeJS.ErrnoException | undefined;
     const child = execFile(process.execPath, [entry, ...command], {
       cwd, env, timeout, maxBuffer: cap,
     }, (error, stdout, stderr) => {
+      clearTimeout(ended);
       const e = error as (Error & { code?: number | string; killed?: boolean }) | null;
       if (e?.killed || e?.code === "ETIMEDOUT") return resolveRun({ code: 124, stdout, stderr: `Vally timed out after ${timeout / 1000} s; retry with a smaller run.`, started });
       if (e?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return resolveRun({ code: 125, stdout, stderr: `Vally output exceeded the ${cap / 1024} KiB cap.`, started });
       if (!e && stdinError) return resolveRun({ code: 1, stdout, stderr: `Could not send Vally stdin: ${stdinError.code ?? stdinError.message}.`, started });
       resolveRun({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, stdout, stderr, started });
     });
+    // Set only now: with an argument that the system refuses, execFile throws, and there is no process to end.
+    const ended = setTimeout(() => {
+      for (const pid of processesUnder(child.pid)) try { process.kill(pid, "SIGKILL"); } catch { /* it has just ended */ }
+      child.kill("SIGKILL");
+    }, timeout + KILL_GRACE);
     child.on("spawn", () => { started = true; });
     // Vally may exit on a bad spec before reading stdin. The pipe can then fail
     // with EOF/EPIPE; preserve Vally's real exit and diagnostics, not a server crash.
     child.stdin?.on("error", (error: NodeJS.ErrnoException) => { stdinError = error; });
-    if (request.stdinFile && !tool?.endsWith("guarded-commands.cjs")) {
-      child.stdin?.end(stdin ?? readFileSync(canonicalPath(root, request.stdinFile)));
-    } else child.stdin?.end();
-  });
-  const folders: [string | undefined, string][] = [[root, "<workspace>"], [cwd === root ? undefined : cwd, "<fixture>"], [SHIPPED_ROOT, "<fixture>"], [REPO_ROOT, "<repo>"], [liveDir, "<live-run>"], [tmpdir(), "<tmp>"], [homedir(), "~"]];
+    child.stdin?.end(input);
+  }).finally(() => discard(temporary));
+  const folders: [string | undefined, string][] = [[root, "<workspace>"], [cwd === root ? undefined : cwd, "<fixture>"], [SHIPPED_ROOT, "<fixture>"], [REPO_ROOT, "<repo>"], [liveDir, "<live-run>"], [temporary, "<tmp>"], [tmpdir(), "<tmp>"], [homedir(), "~"]];
   const shown = (text: string): string => displayText(text, folders);
   const stdout = shown(out.stdout);
   const stderr = shown(out.stderr);
+  const label = tool?.split("/").at(-1)?.replace(".cjs", "") ?? args[0] ?? "command";
   const blocks = `${stdout}${stderr ? `${stdout && !stdout.endsWith("\n") ? "\n" : ""}${stderr}` : ""}`
-    .split(/\r?\n/).filter((line) => line !== "").map((text): TermBlock => ({ text, sim: false, tone: out.code && /error|fail|timed out|exceeded/i.test(text) ? "error" : undefined }));
+    .split(/\r?\n/).filter((line) => line !== "").map((text): TermBlock => ({ text: shortened(text, `vally-results/last-${label}.txt`), sim: false, tone: out.code && /error|fail|timed out|exceeded/i.test(text) ? "error" : undefined }));
   const fresh = readdirSync(output).filter((name) => !before.has(name)).map((name) => join(output, name)).filter((path) => statSync(path).isDirectory()).sort();
   const ownResults = fresh.map((dir) => join(dir, "results.jsonl")).find((file) => existsSync(file));
-  const label = tool?.split("/").at(-1)?.replace(".cjs", "") ?? args[0] ?? "command";
-  writeFileSync(join(output, `last-${label}.txt`), `${stdout}${stderr}`, "utf8");
+  writeOutput(join(output, `last-${label}.txt`), `${stdout}${stderr}`);
   if (args[0] === "eval" && ownResults) cpSync(ownResults, join(output, "results.jsonl"));
-  if (args[0] === "grade" && stdout.trim()) writeFileSync(join(output, "grade-results.jsonl"), stdout, "utf8");
+  if (args[0] === "grade" && stdout.trim()) writeOutput(join(output, "grade-results.jsonl"), stdout);
   let exitCode = out.code;
   if (billable && opt) {
     // The agent AIC budget prices agent trials only: a live eval or a live experiment. Mock evals with

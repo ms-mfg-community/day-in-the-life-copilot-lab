@@ -1019,17 +1019,16 @@ test('lab27.a2.theEvalSpecStepShowsAFiveLineExcerptAndKeepsActionsAboveBothCards
   const drawer = page.locator('details.bench-drawer');
   assert.equal(await drawer.count(), 1);
   assert.equal(await drawer.getAttribute('open'), null, 'closed until the learner opens it');
-  assert.equal(await drawer.locator('.snippet').count(), 11, 'two file cards, eight single-command cards and the mock-fix excerpt');
+  assert.equal(await drawer.locator('.snippet').count(), 9, 'two file cards, six single-command cards and the lines to paste');
   assert.equal(await page.locator('.manual .snippet:visible').count(), 1, 'only the excerpt is on screen');
   assert.match(await page.locator('.verify-card').first().innerText(), /Finish the simulation/);
   await drawer.locator(':scope > summary').click();
-  assert.equal(await page.getByRole('button', { name: 'Run it ▸', exact: true }).count(), 8);
+  assert.equal(await page.getByRole('button', { name: 'Run it ▸', exact: true }).count(), 6);
   const commands = await drawer.locator('.snippet').filter({ has: drawer.getByRole('button', { name: 'Run it ▸', exact: true }) }).locator('pre').allTextContents();
   assert.ok(commands.every((line) => line.split('\n').length === 1), 'each Run it runs exactly one command');
-  assert.match(await drawer.innerText(), /Hosted: shipped mock sequence/);
-  assert.match(await drawer.innerText(), /learner grader code is never run/);
-  assert.match(await drawer.innerText(), /Insert Step 1's grader locally/);
-  assert.match(await drawer.innerText(), /The last terminal line shows the exit code/);
+  assert.match(await drawer.innerText(), /Nothing here calls a model, so it costs no credits/);
+  assert.match(await drawer.innerText(), /If you didn't insert the grader in step 1, do that first/);
+  assert.doesNotMatch(await drawer.innerText(), /^\s*(Local|Hosted):/m, 'one list of instructions, wherever the studio runs');
   assert.equal(await drawer.locator('details', { hasText: 'Files to insert' }).getAttribute('open'), null);
   await drawer.locator('details', { hasText: 'Files to insert' }).locator(':scope > summary').click();
   assert.deepEqual(await drawer.locator('details', { hasText: 'Files to insert' }).locator('.snippet-head span').allTextContents(), [VALLY_PATH, 'new file', EVAL_PATH, 'new file']);
@@ -1139,7 +1138,7 @@ test('lab27.bench.theBenchDrawerKeepsTheGraderCardAndTheOptionalVerifyStillPasse
   assert.equal(gradeResult.exitCode, 0, gradeResult.blocks.map((block) => block.text).join('\n'));
   await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
   await page.locator('.verify-msg.pass').waitFor();
-  assert.match(await page.locator('.verify-msg.pass').innerText(), /confined worker.*real Vally/);
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /Your grader got all four tries right\./);
   assert.equal((await progress(page))[GRADERS], true);
   await shot(page, 'lab27-bench-verify-of-the-grader-passes.png');
 });
@@ -1255,7 +1254,7 @@ test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', as
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 1 });
   await insertEvalCards(page);
   const commands = page.locator('.manual .snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
-  assert.equal(await commands.count(), 8);
+  assert.equal(await commands.count(), 6);
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   const run = async (label, expected) => {
     const response = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.startsWith('vally '), { timeout: 150_000 });
@@ -1265,7 +1264,7 @@ test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', as
     assert.ok(result.blocks.some((block) => block.text === `exit code ${expected}`), 'last terminal block reports the exit');
     return result;
   };
-  const version = await run('Show the pinned Vally version', 0);
+  const version = await run('Optional: see which Vally this is', 0);
   assert.ok(version.blocks.some((block) => block.text.includes('0.21.0')));
   const original = (await (await page.request.get(`${studio.base}/api/sandbox/file?path=${encodeURIComponent(EVAL_PATH)}`)).json()).content;
   const write = async (content) => {
@@ -1273,23 +1272,23 @@ test('lab27.bench.theEvalSpecBenchRunsRealVallyRedThenGreenOnTheLearnerSpec', as
     assert.equal(saved.status(), 200);
   };
   await write(original.replace('threshold: 1.0', 'threshold: 1.5'));
-  const redLint = await run('Lint the broken threshold (red)', 1);
+  const redLint = await run('Check the eval file: it should fail', 1);
   assert.ok(redLint.blocks.some((block) => /threshold/i.test(block.text)));
   await write(original);
-  await run('Lint the restored threshold (green)', 0);
-  const redGate = await run('Mock gate before staging (red)', 1);
+  await run('Check the eval file: it should pass', 0);
+  const redGate = await run('Run both cases: the first should fail', 1);
   assert.ok(redGate.blocks.some((block) => /Missing required agent dispatch: code-reviewer/.test(block.text)));
   assert.equal(redGate.blocks.some((block) => block.sim === true), false);
   const staged = original.replace(/    tags:\r?\n/, '    agent_environment:\n      files:\n        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"\n          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"\n    tags:\n');
   assert.notEqual(staged, original, 'the positive stimulus was edited');
   await write(staged);
-  await run('Rerun the mock gate (green)', 0);
+  await run('Run both cases: both should pass', 0);
   const terminal = squash(await page.locator('.terminal .term-scroll').innerText());
   assert.doesNotMatch(terminal, /simulated — @microsoft\/vally-cli/i);
   assert.equal(await page.locator('.terminal .sim-tag').count(), 0, 'real Vally output is never badged SIM');
   await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
   await page.locator('.verify-msg.pass').waitFor();
-  assert.match(await page.locator('.verify-msg.pass').innerText(), /Real lint went red, then green; the real mock gate went red \(exit 1\), then green/);
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /Your eval file failed the check, then passed it\. The review case failed without the saved events, then passed with them\./);
   assert.equal((await progress(page))[EVAL_SPEC], true);
   await shot(page, 'lab27-bench-vally-runs-and-the-eval-spec-verifies.png');
 });
@@ -1326,8 +1325,7 @@ test('lab27.guard.benchRunsHookThenGraderAndVerifyRequiresAPass', async (t) => {
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 2 });
   await page.locator('details.bench-drawer > summary').click();
   const drawer = page.locator('details.bench-drawer');
-  assert.match(await drawer.innerText(), /Run the hook first, then the grader; expect PASS/);
-  assert.match(await drawer.innerText(), /a deny paired with a blocked attempt/);
+  assert.match(await drawer.innerText(), /checks that line against a sample try in which the push was blocked, so it should print "passed":true/);
   const cmd = drawer.locator('.snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
   await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   const hook = page.waitForResponse((res) => res.url().endsWith('/api/terminal') && res.request().postDataJSON()?.line?.includes('pre-tool-guard.cjs'), { timeout: 60_000 });
@@ -1341,7 +1339,7 @@ test('lab27.guard.benchRunsHookThenGraderAndVerifyRequiresAPass', async (t) => {
   assert.ok(graderResult.blocks.some((block) => /"passed":true/.test(block.text)));
   await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
   await page.locator('.verify-msg.pass').waitFor();
-  assert.match(await page.locator('.verify-msg.pass').innerText(), /real hook deny was paired with a blocked attempt.*grader passed/);
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /The guard refused the sample push, and the grader matched its line in the audit log to the blocked attempt\./);
   await shot(page, 'lab27-guard-bench.png');
 });
 
@@ -1372,7 +1370,7 @@ test('lab27.cost.benchRunsBudgetFiveThenTwoAndVerifyRequiresBoth', async (t) => 
   const page = await openStep(context, studio.base, { lab: 27, stepIdx: 3 });
   await page.locator('details.bench-drawer > summary').click();
   const drawer = page.locator('details.bench-drawer');
-  assert.match(await drawer.innerText(), /expect FAIL with exit 1/);
+  assert.match(await drawer.innerText(), /That second command ends with exit code 1 on purpose/);
   const cmd = drawer.locator('.snippet').filter({ has: page.getByRole('button', { name: 'Run it ▸', exact: true }) });
   assert.deepEqual((await cmd.locator('pre').innerText()).split('\n'), [
     '$ node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5',
@@ -1390,7 +1388,7 @@ test('lab27.cost.benchRunsBudgetFiveThenTwoAndVerifyRequiresBoth', async (t) => 
   assert.ok(fail.blocks.some((block) => /Budget status: FAIL/.test(block.text)));
   await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
   await page.locator('.verify-msg.pass').waitFor();
-  assert.match(await page.locator('.verify-msg.pass').innerText(), /passed at one ceiling and failed at a lower one/);
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /The run fit one budget and went over a lower one\./);
   await shot(page, 'lab27-cost-bench.png');
 });
 
@@ -1634,11 +1632,15 @@ test('lab27.compare.benchRegradesTheFrozenVariantAndVerifyPasses', async (t) => 
   await cmd.getByRole('button', { name: 'Run it ▸', exact: true }).click();
   const graded = await (await response).json();
   assert.equal(graded.exitCode, 0, graded.blocks.map((block) => block.text).join('\n'));
-  assert.equal(graded.blocks.filter((block) => { try { return JSON.parse(block.text).status === 'success'; } catch { return false; } }).length, 15);
+  // The terminal shows the start of each result, so that the verdicts can be read; the file has all of it.
+  assert.equal(graded.blocks.filter((block) => /^\{"runId".*more characters: see vally-results\/last-grade\.txt\)$/.test(block.text)).length, 15);
+  assert.ok(graded.blocks.map((block) => block.text).join('\n').length < 10_000, 'an answer a learner can read');
+  const saved = (await (await page.request.get(`${studio.base}/api/sandbox/file?path=vally-results/grade-results.jsonl`)).json()).content;
+  assert.equal(saved.split('\n').filter((line) => { try { return JSON.parse(line).status === 'success'; } catch { return false; } }).length, 15);
   assert.equal(graded.blocks.some((block) => block.sim === true), false);
   await page.locator('.verify-card').getByRole('button', { name: 'Verify ▸', exact: true }).click();
   await page.locator('.verify-msg.pass').waitFor();
-  assert.match(await page.locator('.verify-msg.pass').innerText(), /Real static re-grade reproduced 15\/15 frozen verdicts/);
+  assert.match(await page.locator('.verify-msg.pass').innerText(), /All 15 tries got the same verdict as before: 12 pass and 3 fail\./);
   assert.equal((await progress(page))[COMPARE], true);
   await shot(page, 'lab27-compare-bench.png');
 });
