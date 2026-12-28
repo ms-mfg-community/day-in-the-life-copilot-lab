@@ -137,7 +137,7 @@ export function SimDoneCardView({ done, recorded }: { done: boolean; recorded?: 
           {done
             ? "Step complete ✓"
             : recorded
-              ? "Play the recording to the end to complete this step."
+              ? "Finish the exercise above to complete this step."
               : "Finish the simulation above to complete this step."}
         </strong>
       </div>

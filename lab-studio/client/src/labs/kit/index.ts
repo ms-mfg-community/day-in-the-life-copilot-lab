@@ -5,7 +5,7 @@
 export { SimFrame, useSim } from "./SimFrame";
 export type { SimApi, SimFrameProps } from "./SimFrame";
 export { BenchDrawer, Drawer } from "./Drawer";
-export { RunOrReplay } from "./RunOrReplay";
+export { RunOrReplay, WithWorkspace } from "./RunOrReplay";
 export type { RecordedRun, RunOrReplayProps } from "./RunOrReplay";
 export { useWorkspaceRunning } from "./workspace";
 export { Figure } from "./Figure";

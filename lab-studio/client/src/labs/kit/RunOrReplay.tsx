@@ -102,6 +102,11 @@ function Replay({ runs, onStart }: { runs: readonly RecordedRun[]; onStart: () =
   return <ReplayView runs={runs} answers={answers} seen={seen} onAnswer={answer} onNext={() => setSeen(seen + 1)} panelRef={panel} />;
 }
 
+/** Something that only works in a workspace, and what to say without one. */
+export function WithWorkspace({ otherwise, children }: { otherwise: ReactNode; children: ReactNode }): JSX.Element {
+  return <>{useWorkspaceRunning() ? children : otherwise}</>;
+}
+
 export interface RunOrReplayProps {
   title: string;
   /** Where the recording comes from, as a sentence. */
@@ -131,7 +136,8 @@ export function RunOrReplay({ title, recorded, completesStep, runs, children }: 
           <Replay runs={runs} onStart={() => setChosen("replay")} />
           {running ? null : (
             <p className="replay-hint">
-              To run it yourself, sign in with a GitHub account that has Copilot and select Start workspace.
+              You can finish this step without a workspace. To run it yourself, sign in with a GitHub account that has Copilot and
+              select Start workspace.
             </p>
           )}
         </SimFrame>

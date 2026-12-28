@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, utimesSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +20,6 @@ const studio = resolve(here, "../..");
 const GRADER_PATH = ".github/evals/graders/tool-calls-issued.mjs";
 const VALLY_PATH = ".vally.yaml";
 const EVAL_PATH = "evals/hermetic/reviewer-routing/eval.yaml";
-const RESULTS_PATH = "vally-results/2026-11-24T15-00-00Z/results.jsonl";
 
 /** How long a runaway grader runs if nothing stops it: far above the 2,000 ms learner timeout. */
 const RUNAWAY_CAP_MS = 12_000;
@@ -150,7 +149,10 @@ describe("Lab 27 real Vally and honest Verify", () => {
   it("step 2 still checks the learner's own files: a grader that always passes, a bad threshold and a renamed setting", async () => {
     writeValidWorkspace();
     const passed = JSON.stringify({ type: "trial-result", gradeResult: { passed: true } });
-    writeWorkspaceFile(RESULTS_PATH, `${passed}\n${passed}\n`);
+    for (const [run, results] of [[1, `${passed}\n`], [2, `${passed}\n${passed}\n`]] as const) {
+      writeWorkspaceFile(`vally-results/run-${run}/results.jsonl`, results);
+      utimesSync(resolve(SANDBOX_DIR, `vally-results/run-${run}/results.jsonl`), run, run);
+    }
     for (const [exitCode, redEvidence] of [[0, undefined], [1, "failed-trial"], [0, undefined]] as const) commandHistory.push({ line: GATE, mode: "shell", at: Date.now(), exitCode, real: true, redEvidence });
     expect((await runVerify("lab27/eval-spec", "local")).pass).toBe(true);
 

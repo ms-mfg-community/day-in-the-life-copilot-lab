@@ -97,10 +97,10 @@ describe("a step that leads with the real tool", () => {
     expect(cards.completionCards(step)).toEqual(["sim-done"]);
   });
 
-  it("simDone.forARecording.asksToPlayItAndNeverSaysSimulation", () => {
+  it("simDone.forARecording.asksToFinishItAndNeverSaysSimulation", () => {
     const html = renderToStaticMarkup(createElement(cards.SimDoneCardView, { done: false, recorded: true }));
 
-    expect(html).toContain("Play the recording to the end to complete this step.");
+    expect(html).toContain("Finish the exercise above to complete this step.");
     expect(html).not.toMatch(/simulation/i);
   });
 

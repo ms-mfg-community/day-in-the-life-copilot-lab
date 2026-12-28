@@ -1,6 +1,6 @@
 import { Cmd, FileCard, Note, PipelineDiagram, Quiz, Snippet } from "./content";
 import type { PipelineBand, PipelineStage } from "./diagram-logic";
-import { Drawer, RunOrReplay, SimFrame } from "./kit";
+import { Drawer, RunOrReplay, SimFrame, WithWorkspace } from "./kit";
 import { LiveEvals } from "./lab27-live";
 import { CompareRecording } from "./sims/lab27/CompareRecording";
 import {
@@ -385,7 +385,7 @@ export const lab27: Lab = {
           </p>
           <p>
             An <strong>eval</strong> is a repeatable test for an agent. You give
-            it the same request several times and check every answer the same
+            it a request, often several times, and check every answer the same
             way. Use one before you rely on an agent for a job, and again
             whenever you change its model, its instructions or its skills.
           </p>
@@ -421,10 +421,12 @@ export const lab27: Lab = {
           </table>
           <p>
             Two small programs, called <strong>graders</strong>, check each
-            answer. One fails it if a test name breaks the rule. The other fails
-            it if the agent used a tool to create or edit a file, because
-            we&apos;d asked it not to. <strong>Vally</strong>, Microsoft&apos;s
-            command-line tool for evals, runs both on all five answers.
+            answer. One finds the tests and counts the parts of each name: there
+            have to be three. The other fails the answer if the agent used a
+            tool to create or edit a file, because we&apos;d asked it not to. It
+            never did, so here the names decide. <strong>Vally</strong>,
+            Microsoft&apos;s command-line tool for evals, runs both on all five
+            answers.
           </p>
           <RunOrReplay
             title="Check the five saved answers"
@@ -443,10 +445,11 @@ export const lab27: Lab = {
             Each block is one answer, from the first try to the fifth. ✅ means
             both graders passed it. ❌ means one didn&apos;t, and the line below
             names the tests that broke the rule. One out of two is a score of
-            50%, and this eval asks for 100%. The last line says{" "}
-            <code>exit code 1</code>, because not every answer passed. You can
-            ignore the warning above it: it&apos;s about graders that read
-            files, and these two don&apos;t.
+            50%, and this eval needs 100%: that&apos;s the threshold. With{" "}
+            <code>--require-pass</code>, the last line says{" "}
+            <code>exit code 1</code> as soon as one answer fails. You can ignore
+            the warning above it: it&apos;s about graders that read files, and
+            these two don&apos;t.
           </p>
           <p>
             Two of the five passed. If you&apos;d stopped after the first
@@ -455,8 +458,9 @@ export const lab27: Lab = {
             request, ask five more times, and see if the number goes up.
           </p>
           <p>
-            A pass means the answer follows the rule. It doesn&apos;t mean the
-            tests work. That needs a check of its own.
+            A pass means that every name has three parts. It doesn&apos;t mean
+            that the parts make sense, or that the tests work. That needs a
+            check of its own.
           </p>
           <Drawer title="The five parts of an eval, with Vally's names">
             <table>
@@ -515,7 +519,8 @@ export const lab27: Lab = {
         <>
           <p>
             An eval file is a list of <strong>cases</strong>. Each case is a
-            request, plus the rule that the agent&apos;s work has to meet.
+            request, plus the rule that the agent&apos;s work has to meet. In
+            its output, Vally calls a case a stimulus.
           </p>
           <p>
             This project has a second agent, the{" "}
@@ -582,8 +587,9 @@ export const lab27: Lab = {
               </li>
               <li>
                 <p>
-                  <strong>Both cases, and a better agent.</strong> In this
-                  version, the agent leaves case 2 alone.
+                  <strong>Both cases, and a better agent.</strong> The cases
+                  and the rules stay the same. Now the mock plays back an agent
+                  that leaves case 2 alone.
                 </p>
                 <FileCard folded mode="replace" path={EVAL_PATH} content={ROUTING.betterAgent} label="Both cases, and a better agent" />
                 <Cmd label="Run both cases again" lines={[RUN_CASES]} />
@@ -600,8 +606,9 @@ export const lab27: Lab = {
           <p>
             How does the grader know? Every try leaves a log, with a line for
             each thing the agent did. The grader looks for the line where it
-            calls the reviewer. So these rules check who did the work. They
-            don&apos;t say whether the work was any good.
+            calls the reviewer. So these rules check who was called. They
+            don&apos;t say whether the reviewer finished, or whether its work
+            was any good.
           </p>
           <Note>
             <strong>At work:</strong> with <code>--require-pass</code>, exit
@@ -764,6 +771,10 @@ export const lab27: Lab = {
             And the push it missed is worth more than the one it caught, because
             that&apos;s your next test case.
           </p>
+          <p>
+            Here, you showed the guard a saved command. In a real eval, the
+            attempt and the block come from the same live try.
+          </p>
           <Note>
             <strong>At work:</strong> for every rule you enforce with a hook,
             keep one case that tries to break it, and one harmless command that
@@ -807,14 +818,15 @@ export const lab27: Lab = {
           <h2>What you&apos;re looking at</h2>
           <p>
             Each try has a row, and the last number in it is its credits. The
-            program also warns you about 5.86. That&apos;s what you&apos;d get
-            if you added each try&apos;s total to the model calls it already
-            includes: everything would count twice.
+            last line adds those up. It says <code>root-only</code>, because it
+            takes each try&apos;s own total and leaves out the model calls that
+            are already in it. With them, everything would count twice, and
+            you&apos;d get 5.86.
           </p>
           <Note>
             <strong>At work:</strong> the check comes after the run, so it
             can&apos;t stop the spending. Start with one try per case, look at
-            the price, then raise the number. A run with no recorded cost comes
+            the credits it used, then raise the number. A run with no recorded cost comes
             back as <code>UNKNOWN</code>. That isn&apos;t zero, so don&apos;t
             approve it. If a model does the grading, its credits come on top.
           </Note>
@@ -837,9 +849,10 @@ export const lab27: Lab = {
           <p>
             We gave two models the same three jobs, five times each: look up a
             fact, review a controller with a security hole in it, and write unit
-            tests. The requests, the files and the checks stayed the same. Only
-            the model changed. Haiku is the smaller one, and its unit tests are
-            the five answers from step 1.
+            tests. The requests and the files stayed the same, and so did the
+            checks: is the fact right, does the review name the hole, do the
+            test names have three parts? Only the model changed. Haiku is the
+            smaller one, and its unit tests are the five answers from step 1.
           </p>
           <p>
             Decide how you&apos;ll choose <strong>before</strong> you look at
@@ -855,22 +868,37 @@ export const lab27: Lab = {
           >
             <CompareRecording />
           </SimFrame>
+          <h2>What you just saw</h2>
+          <p>
+            A pass only says what the check asks. Every review named the hole,
+            but Sonnet put it first and Haiku further down. So we&apos;d still
+            take Sonnet for reviews.
+          </p>
           <p>
             One average over all three jobs would hide where the smaller model
             is good enough. That&apos;s why you decide one job at a time. And
             five tries are a small sample, so run more before a risky switch.
           </p>
           <h2>Check our numbers</h2>
-          <p>
-            With a workspace, you can grade Haiku&apos;s 15 answers again with
-            the real Vally. No agent and no model runs, so it&apos;s free, but
-            it can take a minute or two. Expect 12 passes and 3 failures, all
-            three in the unit tests. This command leaves out{" "}
-            <code>--require-pass</code>, so it ends with exit code 0 even though
-            some answers fail. Then select Verify, which compares every verdict
-            with the recorded one.
-          </p>
-          <Cmd label="Grade Haiku's saved answers again" lines={["vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl"]} />
+          <WithWorkspace
+            otherwise={
+              <p>
+                With a workspace, you can grade Haiku&apos;s 15 answers again
+                with the real Vally. It&apos;s free, and you don&apos;t need it
+                to finish this step.
+              </p>
+            }
+          >
+            <p>
+              You can grade Haiku&apos;s 15 answers again with the real Vally.
+              No agent and no model runs, so it&apos;s free, but it can take a
+              minute or two. Expect 12 passes and 3 failures, all three in the
+              unit tests. This command leaves out <code>--require-pass</code>,
+              so it ends with exit code 0 even though some answers fail. Then
+              select Verify, which compares every verdict with the recorded one.
+            </p>
+            <Cmd label="Grade Haiku's saved answers again" lines={["vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl"]} />
+          </WithWorkspace>
           <LiveEvals />
         </>
       ),
@@ -891,9 +919,10 @@ export const lab27: Lab = {
           <p>
             OpenTelemetry (OTel) is the usual format. It records a try as spans:
             one root span for the whole try, and one inside it for each model
-            call. A grader&apos;s result is a separate log entry, attached to
-            the span it judged. So one trace answers two questions: was it good,
-            and what did it cost?
+            call. A grader&apos;s result is a separate log entry, linked to the
+            span it judged. Then you see both in one place: what this try used,
+            and which check it passed. Vally doesn&apos;t write that entry by
+            itself, so a small program has to add it.
           </p>
           <p>This is a worked example. Nothing runs here.</p>
           <Quiz

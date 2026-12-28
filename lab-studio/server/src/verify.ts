@@ -88,9 +88,12 @@ function lab27Output(name: string): string {
   return existsSync(path) ? readFileSync(path, "utf8") : "";
 }
 
-function latestLab27Results(): { trials: Record<string, unknown>[]; summary?: Record<string, unknown> } {
+interface SavedTry { type?: unknown; gradeResult?: { passed?: boolean } }
+
+/** The tries that every eval run saved, the latest run first. */
+function lab27Runs(): SavedTry[][] {
   const base = canonicalPath(SANDBOX_DIR, "vally-results");
-  if (!existsSync(base)) return { trials: [] };
+  if (!existsSync(base)) return [];
   const paths: string[] = [];
   const visit = (dir: string): void => {
     for (const item of readdirSync(dir, { withFileTypes: true })) {
@@ -100,12 +103,11 @@ function latestLab27Results(): { trials: Record<string, unknown>[]; summary?: Re
     }
   };
   visit(base);
-  const latest = paths.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? join(base, "results.jsonl");
-  if (!existsSync(latest)) return { trials: [] };
-  const rows = readFileSync(latest, "utf8").split(/\r?\n/).filter(Boolean).flatMap((line) => {
-    try { return [JSON.parse(line) as Record<string, unknown>]; } catch { return []; }
-  });
-  return { trials: rows.filter((r) => r.type === "trial-result"), summary: rows.find((r) => r.type === "run-summary") };
+  if (!paths.length) paths.push(...[join(base, "results.jsonl")].filter((path) => existsSync(path)));
+  return paths.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)
+    .map((path) => readFileSync(path, "utf8").split(/\r?\n/).filter(Boolean).flatMap((line) => {
+      try { return [JSON.parse(line) as SavedTry]; } catch { return []; }
+    }).filter((row) => row.type === "trial-result"));
 }
 
 function validGrader(g: IssuedGrade | undefined): boolean {
@@ -118,13 +120,12 @@ function recordedVerdicts(): boolean[] {
     .map((line) => (JSON.parse(line) as { gradeResult: { passed: boolean } }).gradeResult.passed);
 }
 
-/** Step 2 ran: passed with one case, caught the bad agent with two, passed with the better agent. What is missing, or nothing. */
+/** Step 2 needs three runs: case 1 alone passes, two cases catch the bad agent, and the last run is the better one. What is missing, or nothing. */
 function missingRoutingRun(): VerifyResult | undefined {
   const runs = realLab27Runs(/^vally\s+eval\b/).filter((entry) => entry.line.includes("--require-pass"));
-  const caught = runs.map((entry) => entry.exitCode === 1 && entry.redEvidence === "failed-trial").lastIndexOf(true);
-  const firstPass = runs.findIndex((entry) => entry.exitCode === 0);
-  if (firstPass < 0 || (caught >= 0 && firstPass > caught)) return fail("Insert the three files above, and run the eval with case 1 only. It should end with exit code 0.");
-  if (caught < 0) return fail("Now insert the eval file with both cases, and run it. Case 2 should catch the bad agent: exit code 1.");
+  const passedAlone = lab27Runs().some((trials) => trials.length === 1 && trials[0]?.gradeResult?.passed === true);
+  if (!passedAlone || !runs.some((entry) => entry.exitCode === 0)) return fail("Insert the three files above, and run the eval with case 1 only. It should end with exit code 0.");
+  if (!runs.some((entry) => entry.exitCode === 1 && entry.redEvidence === "failed-trial")) return fail("Now insert the eval file with both cases, and run it. Case 2 should catch the bad agent: exit code 1.");
   if (runs.at(-1)?.exitCode !== 0) return fail("Your last run failed. That's right for the bad agent. Now insert the eval file with the better agent, and run it again.");
   return undefined;
 }
@@ -158,12 +159,12 @@ async function runLab27Verify(id: string, mode: StudioMode): Promise<VerifyResul
     if (!runsOwnGraders(mode)) return fail("This Studio doesn't run files that you insert. Select Play back a recording above instead.");
     const missing = missingRoutingRun();
     if (missing) return missing;
-    const { trials } = latestLab27Results();
+    const trials = lab27Runs()[0] ?? [];
     if (trials.some((r) => !r.gradeResult)) return fail("Your last run was not graded, so it shows nothing. Run both cases again, with the command above.");
     if (trials.length < 2) return fail("Your last run held one case. Insert the last version of the eval file, which has both, and run it again.");
     const problem = checks[id]?.();
     if (problem && !problem.pass) return problem;
-    return await graderProblem() ?? pass("Passed, failed, passed. With one case, the bad agent got through. With two, it was caught.");
+    return await graderProblem() ?? pass("With one case, the bad agent got through. With two, it was caught, and the better agent passed.");
   }
   if (id === "lab27/guard") {
     const guarded = realLab27Runs(/^node\s+evals\/guards\/hooks\/pre-tool-guard\.cjs\b/).filter((entry) => entry.exitCode === 0);

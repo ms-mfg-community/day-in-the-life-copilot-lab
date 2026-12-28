@@ -143,7 +143,7 @@ describe("lab27/graders: five saved answers", () => {
 
     expect(text).toContain("one good answer only tells you about that one");
     expect(text).toContain("Use one before you rely on an agent for a job, and again whenever you change its model, its instructions or its skills.");
-    expect(text).toContain("It doesn't mean the tests work.");
+    expect(text).toContain("A pass means that every name has three parts. It doesn't mean that the parts make sense, or that the tests work.");
   });
 
   it("real.isOneCommandWithNothingToInsertAndItFailsWhenAnAnswerFails", () => {
@@ -341,7 +341,7 @@ describe("lab27/eval-spec: one case, two cases, a better agent", () => {
     const text = onScreen(html(step(EVAL_SPEC).body));
 
     expect(text).toContain("It can't tell you how good your agent is, only whether your cases catch a bad one.");
-    expect(text).toContain("They don't say whether the work was any good.");
+    expect(text).toContain("They don't say whether the reviewer finished, or whether its work was any good.");
     expect(text).toContain("with --require-pass , exit code 0 means every case passed");
   });
 
@@ -489,10 +489,12 @@ describe("steps 3 to 5 run what they say, in the order they say it", () => {
 
   it("compare.saysTheResultsAreRealWhereTheyComeFromAndWhatTheRegradeShouldShow", () => {
     const text = onScreen(html(step("lab27/compare").body));
+    const inAWorkspace = elements(step("lab27/compare").body).find((element) => element.props.otherwise !== undefined);
 
     expect(text).toContain("These are real results, recorded on 17 December 2026.");
     expect(text).toContain("its unit tests are the five answers from step 1");
-    expect(text).toContain("Expect 12 passes and 3 failures, all three in the unit tests.");
+    expect(textOf(html(inAWorkspace?.props.children as ReactNode))).toContain("Expect 12 passes and 3 failures, all three in the unit tests.");
+    expect(text).toContain("It's free, and you don't need it to finish this step.");
     expect(text).toContain("choose a model for each job and visit all tabs: 3 left");
   });
 });

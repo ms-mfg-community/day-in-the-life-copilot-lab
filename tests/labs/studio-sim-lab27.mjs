@@ -1183,7 +1183,7 @@ for (const [stepIdx, { key, answers, shows }] of RECORDINGS.entries()) {
     assert.match(await recording(page).locator('.badge').innerText(), /recorded/i);
     assert.equal(await page.locator('.manual').getByRole('button', { name: 'Run it ▸' }).count(), 0, 'no button that would only fail');
     assert.equal(await page.getByRole('button', { name: 'Verify ▸' }).count(), 0);
-    assert.match(await page.locator('.verify-card').innerText(), /Play the recording to the end to complete this step\./);
+    assert.match(await page.locator('.verify-card').innerText(), /Finish the exercise above to complete this step\./);
 
     for (const [index, answer] of answers.entries()) {
       assert.equal(await terminalOf(page).count(), 0, 'nothing is shown before the learner has answered');
@@ -1333,7 +1333,7 @@ test('lab27.real.step2CatchesTheBadAgentOnlyOnceTheFileHasBothCases', async (t) 
   await insert('Both cases, and a better agent');
   assert.match(await runCard(page, 'Run both cases again', 0), /✓ 2\/2/);
 
-  await verified(page, EVAL_SPEC, /Passed, failed, passed\./);
+  await verified(page, EVAL_SPEC, /With one case, the bad agent got through\./);
   await shot(page, 'lab27-real-step-2.png');
 });
 

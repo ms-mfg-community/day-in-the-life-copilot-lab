@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -293,56 +293,52 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
   }, 120_000);
 
   const GATE = "vally eval --suite pr-gate --executor mock --require-pass";
-  /** The workspace after the third run of step 2: the better agent's eval file, and two passed cases in the last results. */
-  function afterTheBetterAgent(): void {
+  const VERDICTS = { "case 1 alone": [true], "the bad agent, caught": [true, false], "the better agent": [true, true] };
+  let saved = 0;
+  /** The learner's files at the end of step 2. The runs are added with `ran`. */
+  function withTheBetterAgent(): void {
     writeWorkspaceFile(LEARNER_GRADER, shipped("ISSUED_GRADER_MJS"));
     writeWorkspaceFile(".vally.yaml", shipped("VALLY_CONFIG_YAML"));
     writeWorkspaceFile(LEARNER_SPEC, routingFiles(shipped("REVIEWER_ROUTING_EVAL_YAML")).betterAgent);
-    const passed = JSON.stringify({ type: "trial-result", gradeResult: { passed: true } });
-    writeWorkspaceFile("vally-results/run-1/results.jsonl", `${passed}\n${passed}\n`);
+  }
+  /** One of step 2's three runs: what the terminal remembers of it, and the results it saves in a folder of its own. */
+  function ran(which: keyof typeof VERDICTS): void {
+    const file = `vally-results/run-${(saved += 1)}/results.jsonl`;
+    const failed = VERDICTS[which].includes(false);
+    writeWorkspaceFile(file, VERDICTS[which].map((passed) => `${JSON.stringify({ type: "trial-result", gradeResult: { passed } })}\n`).join(""));
+    utimesSync(join(SANDBOX_DIR, file), saved, saved);
+    record(GATE, failed ? 1 : 0, true, failed ? "failed-trial" : undefined);
   }
 
-  it("eval-spec Verify wants a pass, then a failed case, then a pass", async () => {
-    afterTheBetterAgent();
-    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/case 1 only/);
-    record(GATE, 1, true, "failed-trial");
-    record(GATE, 0);
-    expect((await runVerify("lab27/eval-spec", "local")).message, "the run with case 1 only is missing").toMatch(/case 1 only/);
-    commandHistory.length = 0;
-    record(GATE, 0);
-    record(GATE, 0);
-    expect((await runVerify("lab27/eval-spec", "local")).message, "no run caught the bad agent").toMatch(/exit code 1/);
-    record(GATE, 1, true, "failed-trial");
-    expect((await runVerify("lab27/eval-spec", "local")).message, "the last run failed").toMatch(/better agent/);
-    record(GATE, 0);
-    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: true });
+  it.each([
+    ["in the order of the page", ["case 1 alone", "the bad agent, caught", "the better agent"], [/both cases, and run it/, /with the better agent/]],
+    ["with the failing run first", ["the bad agent, caught", "case 1 alone", "the better agent"], [/with case 1 only/, /held one case/]],
+    ["with case 1 forgotten until the end", ["the bad agent, caught", "the better agent", "case 1 alone", "the better agent"], [/with case 1 only/, /with case 1 only/, /held one case/]],
+  ] as const)("eval-spec Verify takes the three runs %s, and each time asks for the one that is missing", async (_order, runs, asks) => {
+    withTheBetterAgent();
+    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/with case 1 only/);
+    for (const [index, which] of runs.entries()) {
+      ran(which);
+      const ask = asks[index];
+      expect(await runVerify("lab27/eval-spec", "local"), `after ${which}`).toMatchObject(ask ? { pass: false, message: expect.stringMatching(ask) } : { pass: true });
+    }
   });
 
   it("eval-spec Verify does not take a refused run, or one without a failed case, for the run that caught the bad agent", async () => {
-    afterTheBetterAgent();
-    record(GATE, 0);
+    withTheBetterAgent();
+    ran("case 1 alone");
     record(GATE, 403, false);
     record(GATE, 1);
-    record(GATE, 0);
+    ran("the better agent");
     expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/exit code 1/) });
   });
 
-  it("eval-spec Verify refuses a last run that held one case only", async () => {
-    afterTheBetterAgent();
-    writeWorkspaceFile("vally-results/run-1/results.jsonl", `${JSON.stringify({ type: "trial-result", gradeResult: { passed: true } })}\n`);
-    record(GATE, 0);
-    record(GATE, 1, true, "failed-trial");
-    record(GATE, 0);
-    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/one case/) });
-  });
-
   it("eval-spec Verify sends a Studio that does not run inserted files to the recording", async () => {
-    afterTheBetterAgent();
-    record(GATE, 0);
-    record(GATE, 1, true, "failed-trial");
-    record(GATE, 0);
+    withTheBetterAgent();
+    for (const which of ["case 1 alone", "the bad agent, caught", "the better agent"] as const) ran(which);
     expect(await runVerify("lab27/eval-spec", "hosted")).toMatchObject({ pass: false, message: expect.stringMatching(/recording/) });
   });
+
   it("guard Verify needs the grader's PASS verdict, not 'Guard not exercised'", async () => {
     writeWorkspaceFile("vally-results/last-pre-tool-guard.txt", '{"permissionDecision":"deny","permissionDecisionReason":"Blocked"}\n');
     writeWorkspaceFile(".vally-guard-audit.jsonl", '{"permissionDecision":"deny"}\n');
