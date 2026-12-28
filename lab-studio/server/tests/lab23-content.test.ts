@@ -9,8 +9,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
  * What Lab 23's two steps are after Loop B, read from the lab file as text and from the steps as rendered markup: the step
  * keys the learner's progress hangs on, that step 1 is a simulation step its frame completes (with the bench in one closed
  * drawer and the copy that says what the replay assumes), that step 2 holds the two tabs and a quiz that completes the step,
- * where the figure and the frames sit, and the visible-word budget the common spec sets (about 250 words a step outside
- * drawers and the privilege note). The simulations' own behaviour is in lab23-declare, lab23-drill and lab23-runner*.test.ts.
+ * and where the figure and the frames sit. What the pages explain, and how long they are, are in track5-explains.test.ts. The
+ * simulations' own behaviour is in lab23-declare, lab23-drill and lab23-runner*.test.ts.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -48,22 +48,13 @@ function plain(markup: string): string {
     .trim();
 }
 
-/** Visible words the way the spec counts them: outside every drawer (<details>) and outside the privilege note. */
-function visibleWords(markup: string): number {
-  const text = plain(markup.replace(/<details[\s\S]*?<\/details>/g, " ").replace(/^<div class="note">[\s\S]*?<\/div>/, " "));
-  return text === "" ? 0 : text.split(" ").length;
-}
-
 describe("Lab 23's steps keep their identity and say what they are now", () => {
   it("steps.keys.areTheTwoThatShippedInTheSameOrder", () => {
     expect(steps.map((step) => step.key)).toEqual(["lab23/overlay", "lab23/caveats"]);
   });
 
-  it("steps.titles.sayDeclareAndResolveThenRejectFixResume", () => {
-    expect(steps.map((step) => step.title)).toEqual([
-      "Declare the stages and resolve the overlay",
-      "Reject, fix and resume the same gate",
-    ]);
+  it("steps.titles.sayAddYourStagesThenRejectFixAskAgain", () => {
+    expect(steps.map((step) => step.title)).toEqual(["Add your own stages to the workflow", "Reject it, fix it, ask again"]);
   });
 
   it("step1.completion.isASimStepThatItsSimulationCompletesAndItKeepsItsOptionalVerifyId", () => {
@@ -94,33 +85,15 @@ describe("Lab 23's steps keep their identity and say what they are now", () => {
 });
 
 describe("step 1: the figure, then the simulation, then the reference, then the optional bench", () => {
-  it("step1.order.isThePrivilegeNoteThenTheLeadThenTheFigureThenTheSimulationThenTheDrawers", () => {
+  it("step1.order.isTheSimulationThenTheReferenceThenTheBench", () => {
     const markup = html(steps[0]?.body);
-
-    expect(markup.startsWith('<div class="note"><strong>Privilege and admin boundary.</strong>')).toBe(true);
-    const lead = markup.indexOf("<p><strong>What:</strong>");
-    const figure = markup.indexOf('<figure class="kit-figure">');
     const frame = markup.indexOf('class="sim-frame"');
     const reference = markup.indexOf("<summary>Why this matters</summary>");
-    const bench = markup.indexOf("bench-drawer");
-    const afterNote = markup.slice(markup.indexOf("</div>") + "</div>".length);
-    expect(afterNote.startsWith("<p><strong>What:</strong>")).toBe(true);
-    expect(afterNote.slice(afterNote.indexOf("</p>") + "</p>".length).startsWith('<figure class="kit-figure">')).toBe(true);
-    expect(lead).toBeLessThan(figure);
-    expect(figure).toBeLessThan(frame);
+
+    expect(frame).toBeGreaterThan(-1);
     expect(frame).toBeLessThan(reference);
-    expect(reference).toBeLessThan(bench);
+    expect(reference).toBeLessThan(markup.indexOf("bench-drawer"));
     expect(markup).not.toContain("Reference: why declare, then place");
-  });
-
-  it("step1.lead.isTheWhatWhyLineRightAfterThePrivilegeNote", () => {
-    const markup = html(steps[0]?.body);
-    const afterNote = markup.slice(markup.indexOf("</div>") + "</div>".length);
-    const lead = /^<p>([\s\S]*?)<\/p>/.exec(afterNote)?.[1] ?? "";
-
-    expect(plain(lead)).toBe(
-      "What: Register two commands and resolve where they and their review stops fit. Why: Review proposed scope before writing a spec and finished work before closing, without changing the base workflow.",
-    );
   });
 
   it("step1.cards.sayWhatDeclareAndAddAndResolveEachDoBeforeAnyControlIsPressed", () => {
@@ -137,7 +110,7 @@ describe("step 1: the figure, then the simulation, then the reference, then the 
 
     expect(markup).toContain("Lab 23 live execution capture");
     expect(plain(markup)).toContain(
-      "The 10-step overlaid workflow, the gate pause in state.json, and the reject–fix–resume loop.",
+      "The whole lab in one picture: the ten steps, a paused gate with its file, and the way back after a no.",
     );
     expect(markup).toContain("Enlarge ⤢");
     expect(markup).toContain("Text description");
@@ -240,15 +213,6 @@ describe("step 2: the rehearsals, then the quiz that completes the step", () => 
     expect(plain(markup)).toContain("No QA evidence or run position recorded yet; epic is next. Compare again at review-qa.");
   });
 
-  it("step2.lead.isTheWhatWhyLineFirstInTheBodyAndOutsideTheFrame", () => {
-    const markup = html(steps[1]?.body);
-    const lead = /^<p>([\s\S]*?)<\/p>/.exec(markup)?.[1] ?? "";
-
-    expect(plain(lead)).toBe(
-      "What: Approve three gates, reject review-qa, fix the work outside the run, Refresh QA, then resume. Why: Before your first click, compare QA evidence and run position; fresh evidence is not approval. Afterward, open the drill: can Resolve pass while Run refuses?",
-    );
-  });
-
   it("step2.quiz.asksWhatStaysUnchangedWhenARejectedRunResumes", () => {
     const text = plain(html(steps[1]?.body));
 
@@ -263,16 +227,5 @@ describe("step 2: the rehearsals, then the quiz that completes the step", () => 
     expect(explain).toContain("leave state.json unchanged");
     expect(explain).toContain("Resume changes status from paused to running");
     expect(explain).toContain("7996baf9, review-qa and step index 9");
-  });
-
-  it("step2.visibleWords.stayWithinTheSpecsBudgetOfAbout250", () => {
-    // Measured at 255 with the tab strip. The ceiling leaves room for a word or two, not for a paragraph: copy added here is copy to cut elsewhere.
-    expect(visibleWords(html(steps[1]?.body))).toBeLessThanOrEqual(260);
-  });
-
-  it("step1.visibleWords.stayWithinTheSpecsBudgetOfAbout250NowThatTheBenchIsInItsDrawer", () => {
-    // Measured at 198 (the audit measured 414 for the step as it first shipped, and Loop A 347). The card and the Cmd are inside
-    // the closed bench drawer now, so the step leads with the simulation and the figure.
-    expect(visibleWords(html(steps[0]?.body))).toBeLessThanOrEqual(250);
   });
 });

@@ -49,48 +49,90 @@ export const lab21: Lab = {
   steps: [
     {
       key: "lab21/bundle",
-      title: "Load the right role; prove the QA boundary",
+      title: "A reviewer that only reviews",
       kind: "sim",
       verifyId: "lab21/bundle",
       simCompletes: true,
       body: (
         <>
-          <Note>
-            <strong>Privilege and admin boundary.</strong> Nothing on this step
-            needs special rights: the walk, the QA rehearsal and the preflight
-            run in your browser, and the optional workspace practice runs a
-            simulated dry-run (its output is tagged SIM). In production, the
-            lockdown on the next step needs a GitHub Enterprise or organization
-            admin, because managed settings live in the source org&apos;s{" "}
-            <code>.github-private</code> repository. Testing{" "}
-            <code>
-              permissions.disable
-              <wbr />
-              Bypass
-              <wbr />
-              Permissions
-              <wbr />
-              Mode
-            </code>{" "}
-            against <code>--yolo</code> needs OS admin or MDM, because it writes
-            the machine-level managed-settings file.
-          </Note>
           <p>
-            Assumes custom agents. One role specifies, one implements, an
-            independent reviewer checks without fixing. File presence
-            isn&apos;t behavior.
+            If the agent that writes the code also reviews it, it grades
+            its own work. So give each job to an agent of its own. This
+            team has three: the <strong>spec author</strong> writes down
+            what&apos;s wanted, the <strong>task executor</strong> builds
+            it, and the <strong>QA reviewer</strong> checks the result and
+            reports. The reviewer never fixes what it finds.
           </p>
-          <Figure
-            figure={TRACK5_FIGURES.lab21}
-            caption="source org and policy files; marketplace and telemetry gate; local dry-run and QA boundary."
-          />
-          <SimFrame
-            title="Bundle"
-            completesStep="lab21/bundle"
-            intro="Walk one turn, compare verdict-only vs extra-write QA, then Delete/Restore."
-          >
+          <p>
+            The three come as a <strong>plugin</strong>, one package that
+            everyone installs the same way (Lab 11). In it, each agent has
+            a list of the tools it can use. The reviewer&apos;s list has
+            no <code>edit</code>.
+          </p>
+          <p>
+            Does that stop it from changing files? No. It has to run the
+            tests, so it can run commands, and a command can write a file
+            too. The list narrows what an agent can do. To find out
+            whether it stays in its role, look at what it changed.
+          </p>
+          <h2>Try it</h2>
+          <p>
+            There are three parts:
+          </p>
+          <ol>
+            <li>
+              <strong>Load order.</strong> Instructions load every time. A
+              skill loads only when its description matches what you asked
+              for. Select <strong>Matches no skill</strong>: a rule that
+              you keep only in the skill is now skipped.
+            </li>
+            <li>
+              <strong>QA boundary.</strong> Select <strong>Try
+              Edit</strong>, <strong>Run evidence</strong> and{" "}
+              <strong>Write verdict</strong>, and read the two grades.
+              Then select <strong>Replay the recorded evidence.log
+              write</strong>, and read them again.
+            </li>
+            <li>
+              <strong>Preflight.</strong> Delete the QA agent file, see
+              the check fail, and restore it. That completes the step.
+            </li>
+          </ol>
+          <SimFrame title="Bundle" completesStep="lab21/bundle">
             <BundleSim />
           </SimFrame>
+          <h2>What you just saw</h2>
+          <p>
+            <code>edit</code> was refused, and the verdict went where it
+            belongs. Then an ordinary command,{" "}
+            <code>node test.mjs &gt; evidence.log</code>, left a second
+            file behind. The verdict itself was fine, but now both grades
+            failed, because the reviewer had written something it
+            shouldn&apos;t. You only notice that if you compare the files
+            before and after.
+          </p>
+          <p>
+            The preflight asks much less: are all the files there?{" "}
+            <code>ok=true</code> says nothing about how the agent behaves.
+          </p>
+          <Note>
+            <strong>At work:</strong> this plugin comes with a test that
+            compares the files before and after a review. Run it before
+            you release a new version. It finds a problem; it doesn&apos;t
+            prevent one. Lab 27 is about tests like this.
+          </Note>
+          <Figure
+            figure={TRACK5_FIGURES.lab21}
+            caption="The whole lab in one picture: the policy files, the list of allowed marketplaces, and the local checks. Select Enlarge to read it."
+          />
+          <Note>
+            <strong>Privilege and admin boundary.</strong> Nothing in this step
+            needs special rights. For real, the rules of the next step need a
+            GitHub Enterprise or organization admin, because they live in the
+            source org&apos;s <code>.github-private</code> repository. Whether
+            they can also block <code>--yolo</code> takes a test by an OS admin
+            or MDM.
+          </Note>
           <Drawer title="Why this matters">
             <div style={WRAP}>
               <p>The caption&apos;s three zones are a recorded overview.</p>
@@ -262,15 +304,91 @@ export const lab21: Lab = {
     },
     {
       key: "lab21/lockdown",
-      title: "Apply the policy; try the install",
+      title: "Decide where plugins may come from",
       kind: "sim",
       quiz: true,
       body: (
         <>
-          <SimFrame
-            title="AI Controls: managed settings"
-            intro="Install reads only the published allowlist. Publish, try an unreviewed source. Remove a listed one, reselect it, retry before and after publishing. Publish [] and retry internal. Flip the Spec Kit launch toggle."
-          >
+          <p>
+            When you install a plugin, Copilot loads what&apos;s in it:
+            agents, skills, hooks and tool servers. Someone else&apos;s
+            files then work in your session. So a company wants a say in
+            where they come from.
+          </p>
+          <p>
+            Plugins are listed in <strong>marketplaces</strong>. Here,
+            those are GitHub repositories. An admin writes the rules for
+            them in one file, <code>managed-settings.json</code>, and
+            Copilot applies it on everyone&apos;s machine. Three of its
+            settings sound alike:
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>
+                  Setting
+                </th>
+                <th>
+                  What it does
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <code>extraKnownMarketplaces</code>
+                </td>
+                <td>
+                  adds a marketplace to the ones people see
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <code>enabledPlugins</code>
+                </td>
+                <td>
+                  turns a plugin on
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <code>strictKnownMarketplaces</code>
+                </td>
+                <td>
+                  lists the only sources that are allowed
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            Only the last one is a limit.
+          </p>
+          <h2>Try it</h2>
+          <ol>
+            <li>
+              Select <strong>Publish and apply</strong>. A draft changes
+              nothing until you publish it.
+            </li>
+            <li>
+              As the marketplace source, choose{" "}
+              <code>random-org/unreviewed-plugins</code>. Then select{" "}
+              <strong>Try install</strong>. It&apos;s refused, because it
+              isn&apos;t on the list.
+            </li>
+            <li>
+              Answer the question below the simulation. Then check
+              yourself: select <strong>Total lockdown []</strong>,
+              publish, and try the company&apos;s own marketplace,{" "}
+              <code>contoso-internal/enterprise-copilot-harness</code>.
+            </li>
+          </ol>
+          <p>
+            The last button is about something else. Spec Kit (Lab 18)
+            starts Copilot for every stage, and by default it approves
+            every tool in advance, with <code>--yolo</code>. Select the
+            button, and see what&apos;s gone.
+          </p>
+          <SimFrame title="AI Controls: managed settings">
             <PolicyConsole />
             <LaunchPreview />
           </SimFrame>
@@ -285,6 +403,22 @@ export const lab21: Lab = {
             correct={0}
             explain="Registration and enablement are not permission. Exit check: what did each comparison establish? What's untested?"
           />
+          <h2>What you just saw</h2>
+          <p>
+            With an empty list, even the company&apos;s own marketplace
+            was refused. It was still registered, and its plugin was still
+            turned on, but neither of those is permission. The same goes
+            for GitHub&apos;s own marketplaces: if you want them, put them
+            on the list.
+          </p>
+          <p>
+            And permission to install isn&apos;t permission to act. What a
+            running agent may do is decided separately, tool by tool.
+          </p>
+          <Note>
+            <strong>At work:</strong> find out which marketplaces people
+            use today, and try the list with one or two teams first.
+          </Note>
           <Drawer title="Why this matters">
             <div style={WRAP}>
               <p>

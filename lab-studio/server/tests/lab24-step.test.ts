@@ -63,17 +63,6 @@ function elements(node: ReactNode): ReactElement<Props>[] {
   });
 }
 
-/** What a reader sees: the text of the markup with every drawer closed down to its summary, less the privilege note. */
-function visibleWords(markup: string): number {
-  const entities: Record<string, string> = { amp: "&", quot: '"', lt: "<", gt: ">", "#x27": "'" };
-  const text = markup
-    .replace(/<details[^>]*>\s*<summary>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 ")
-    .replace(/^<div class="note">[\s\S]*?<\/div>/, " ")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&(amp|quot|lt|gt|#x27);/g, (_match, name: string) => entities[name] ?? " ");
-  return text.split(/\s+/).filter(Boolean).length;
-}
-
 const TASK_PROMPT = "lab24/task-prompt";
 
 describe("lab24/task-prompt is a simulation that completes the step", () => {
@@ -82,13 +71,7 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
 
     expect(first).toMatchObject({ kind: "sim", verifyId: TASK_PROMPT, simCompletes: true });
     expect(first.quiz).toBeFalsy();
-    expect(first.title).toBe("Push a signal, guard the hand-off, repair T014");
-  });
-
-  it("body.startsWithThePrivilegeNoteSoThePinnedBoundaryContractHolds", () => {
-    expect(html(step(TASK_PROMPT).body).startsWith('<div class="note"><strong>Privilege and admin boundary.</strong>')).toBe(
-      true,
-    );
+    expect(first.title).toBe("Hand over work that's ready");
   });
 
   it("body.hasExactlyOneSimFrameBoundToTheStepsOwnKey", () => {
@@ -99,18 +82,15 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
     expect(frames[0]?.props.title).toBe("Push a stage event, guard the hand-off");
   });
 
-  it("body.isTheNoteThenTheFigureThenTheFunnelThenTheEditorThenTheReferenceThenTheBench", () => {
+  it("body.isTheFunnelThenTheEditorThenTheReferenceThenTheBench", () => {
     const markup = html(step(TASK_PROMPT).body);
     const at = (needle: string): number => markup.indexOf(needle);
     const frames = [...markup.matchAll(/<section class="sim-frame"/g)].map((match) => match.index ?? -1);
 
-    expect(at('<figure class="kit-figure">')).toBeGreaterThan(at("Privilege and admin boundary."));
     expect(frames).toHaveLength(2);
-    expect(frames[0]).toBeGreaterThan(at('<figure class="kit-figure">'));
-    expect(at("Push a stage event, guard the hand-off")).toBeGreaterThan(at('<figure class="kit-figure">'));
-    expect(at("Break and repair T014&#x27;s task prompt")).toBeGreaterThan(at("Push a stage event, guard the hand-off"));
-    expect(at("Break and repair T014&#x27;s task prompt")).toBeLessThan(at("Reference: the task-as-prompt contract"));
-    expect(at("Reference: the task-as-prompt contract")).toBeGreaterThan(frames[1] ?? Infinity);
+    expect(at("Push a stage event, guard the hand-off")).toBeGreaterThan(frames[0] ?? Infinity);
+    expect(at("Break and repair T014&#x27;s task prompt")).toBeGreaterThan(frames[1] ?? Infinity);
+    expect(at("Reference: the task-as-prompt contract")).toBeGreaterThan(at("Break and repair T014&#x27;s task prompt"));
     expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Reference: the task-as-prompt contract"));
   });
 
@@ -135,12 +115,10 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
     expect(figure).toContain("Column 1 shows a committed stage event");
   });
 
-  it("figure.theCaption.saysTheFiguresImplementT016IsReworkT016InTheFixtures", () => {
+  it("figure.theCaption.saysTheFiguresImplementT016IsReworkT016InTheLab", () => {
     const caption = /<span class="kit-figure-cap">([\s\S]*?)<\/span>/.exec(html(step(TASK_PROMPT).body))?.[1] ?? "";
 
-    expect(caption).toContain("<code>implement/T016</code>");
-    expect(caption).toContain("<code>rework/T016</code>");
-    expect(caption).toContain("the fixtures");
+    expect(caption).toContain("It says <code>implement/T016</code> where the lab has <code>rework/T016</code>.");
   });
 
   it("body.theTwoSimulations.areAmberBadgedAndSaySoAndOnlyTheFunnelsFrameCompletesTheStep", () => {
@@ -227,11 +205,6 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
     expect(frame).not.toContain("Reviewers");
   });
 
-  it("body.visibleWordsOutsideDrawersAndThePrivilegeNote.stayUnderTheBudgetWithRoomForTheCompletionCards", () => {
-    // The Manual adds a completion card and the optional Verify card (about 17 words) under the body; the target is about 250.
-    expect(visibleWords(html(step(TASK_PROMPT).body))).toBeLessThanOrEqual(230);
-  });
-
   const editorFrame = (): string => (html(step(TASK_PROMPT).body).match(/<section class="sim-frame"[\s\S]*?<\/section>/g) ?? [])[1] ?? "";
 
   it("body.theEditorFrame.isAnAmberSimulatedSubsetOfTheValidatorAfterTheFunnelsFrame", () => {
@@ -239,7 +212,6 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
 
     expect(frames).toHaveLength(2);
     expect(editorFrame()).toContain("Break and repair T014&#x27;s task prompt");
-    expect(editorFrame()).toContain("Simulated subset of <code>validate-tasks.mjs</code>");
     expect(editorFrame()).toContain('<div class="l24 ted">');
     expect(editorFrame()).toContain("Registry-resolved dispatch preview");
     expect(frames[0]).not.toContain("l24 ted");
@@ -267,13 +239,14 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
     }
   });
 
-  it("body.theEditorFrame.explainsT014AndHandsOffToFourthFileRepairWithinItsWordShare", () => {
-    // Two simulations share one step, so the editor explains what T014 does and what fault to try first while the whole step stays <= 230 words.
-    const frame = editorFrame();
-    expect(frame).toContain("<code>canEnroll</code>");
-    expect(frame).toContain("add a 4th owned file");
-    expect(frame).toContain("repair before Step 2");
-    expect(visibleWords(frame)).toBeLessThanOrEqual(95);
+  it("body.theThreeFaultsToTry.areNamedAboveTheEditorWithTheFilesItOffers", () => {
+    const markup = html(step(TASK_PROMPT).body);
+    const above = markup.slice(markup.indexOf("</section>"), markup.lastIndexOf('<section class="sim-frame"'));
+
+    expect(above).toContain("Add the three files that aren&#x27;t protected.");
+    expect(above).toContain("Add <code>src/entities/course.ts</code>");
+    expect(above).toContain("Type the name of a model as the <code>tier</code>.");
+    expect(editorFrame()).toContain("src/entities/course.ts");
   });
 
   it("body.theFunnelHandsOffToTheEditorOnceCompleted", async () => {
@@ -337,7 +310,7 @@ describe("lab24/funnel counts the real QA decision, then supersedes T014, before
   const quizOf = (): Props | undefined => elements(step(FUNNEL).body).find((element) => element.props.stepKey === FUNNEL)?.props;
 
   it("step.isASimulationStepStillCompletedByItsQuizAndNotByTheSimulation", () => {
-    expect(step(FUNNEL)).toMatchObject({ kind: "sim", quiz: true, title: "Count the real QA decision, then supersede T014" });
+    expect(step(FUNNEL)).toMatchObject({ kind: "sim", quiz: true, title: "Count only the approvals that are real" });
     expect(step(FUNNEL).verifyId).toBeUndefined();
     expect(step(FUNNEL).simCompletes).toBeFalsy();
     expect(elements(step(FUNNEL).body).filter((element) => element.props.completesStep !== undefined)).toEqual([]);
@@ -357,18 +330,20 @@ describe("lab24/funnel counts the real QA decision, then supersedes T014, before
     expect(markup.indexOf("Why this matters")).toBeGreaterThan(quizAt);
   });
 
-  it("body.theSimulationOpensWithTheQuestionThenTheRuleThenTheAttemptsAndTheCount", () => {
+  it("body.theSimulationOpensWithTheRuleThenTheAttemptsThenTheCountThenTheTasks", () => {
     const frame = frameOf();
-    const at = (needle: string): number => frame.indexOf(needle);
+    const order = [
+      "GitHub sets author, state and time.",
+      "Try Dana&#x27;s marker",
+      "Try Casey&#x27;s APPROVED review",
+      "Count the complete seed",
+      "Count the timeline above first to establish Casey&#x27;s valid QA rejection.",
+      "Project T014 again",
+      "Add and validate T016",
+    ].map((needle) => frame.indexOf(needle));
 
-    expect(at("Whose rejection counts, and what happens to T014?")).toBeGreaterThan(-1);
-    expect(at("GitHub sets author, state and time.")).toBeGreaterThan(at("Whose rejection counts"));
-    expect(at("Try Dana&#x27;s marker")).toBeGreaterThan(at("GitHub sets author, state and time."));
-    expect(at("Try Casey&#x27;s APPROVED review")).toBeGreaterThan(at("Try Dana&#x27;s marker"));
-    expect(at("Count the complete seed")).toBeGreaterThan(at("Try Casey&#x27;s APPROVED review"));
-    expect(at("Count the timeline above first to establish Casey&#x27;s valid QA rejection.")).toBeGreaterThan(at("Count the complete seed"));
-    expect(at("Project T014 again")).toBeGreaterThan(at("Count the timeline above first"));
-    expect(at("Add and validate T016")).toBeGreaterThan(at("Project T014 again"));
+    expect(order.every((at) => at >= 0), JSON.stringify(order)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
   it("body.theSimulationAtTheStart.showsNothingThatOnlyAFollowUpMoveEarnsAndGatesReworkUntilCount", () => {
@@ -420,10 +395,6 @@ describe("lab24/funnel counts the real QA decision, then supersedes T014, before
     expect(markup.match(/<details class="kit-drawer"/g)).toHaveLength(1);
   });
 
-  it("body.visibleWordsOutsideDrawers.stayWithinAboutTwoHundredFiftyAtTheStart", () => {
-    expect(visibleWords(html(step(FUNNEL).body))).toBeLessThanOrEqual(250);
-  });
-
   it("quiz.predictsWhatTheTimelineShowsAfterARepeatedRejectAndItsAnswerIsWhatTheCounterSays", async () => {
     // The quiz makes claims about the counter's output. Take them from the counter itself, so the quiz cannot drift from the simulation.
     const rework = await vi.importActual<{
@@ -449,7 +420,8 @@ describe("lab24/funnel counts the real QA decision, then supersedes T014, before
 
   it("body.s2Regressions.keepsPrerequisitesOutOfThePrivilegeNoteAndScopesCaseyQaToQaGates", () => {
     const step1 = html(step("lab24/task-prompt").body);
-    const note = /<div class="note">([\s\S]*?)<\/div>/.exec(step1)?.[1] ?? "";
+    const note = /<div class="note">(<strong>Privilege and admin boundary\.[\s\S]*?)<\/div>/.exec(step1)?.[1] ?? "";
+    expect(note).not.toBe("");
     expect(note).not.toContain("What you need");
     expect(step1).toContain("What you need.");
 

@@ -708,13 +708,9 @@ describe("Phase 6 Track 5 labs that run in the bench terminal", () => {
       expect(step(c.quizKey).verifyId, c.quizKey).toBeUndefined();
 
       const html = htmlOf(bundle.body);
-      expect(
-        html.startsWith(
-          '<div class="note"><strong>Privilege and admin boundary.</strong>',
-        ),
-        `${c.bundleKey}: the privilege note comes first`,
-      ).toBe(true);
-      const text = plain(html);
+      const text = plain(
+        /<div class="note">(<strong>Privilege and admin boundary\.[\s\S]*?)<\/div>/.exec(html)?.[1] ?? "",
+      );
       for (const phrase of c.boundary) {
         expect(text, `${c.bundleKey}: ${phrase}`).toContain(phrase);
       }

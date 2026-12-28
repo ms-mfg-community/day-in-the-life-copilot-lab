@@ -51,12 +51,75 @@ export const lab23: Lab = {
   steps: [
     {
       key: "lab23/overlay",
-      title: "Declare the stages and resolve the overlay",
+      title: "Add your own stages to the workflow",
       kind: "sim",
       verifyId: "lab23/overlay",
       simCompletes: true,
       body: (
         <>
+          <p>
+            Spec Kit comes with a <strong>workflow</strong>: the stages
+            that a piece of work goes through, from the spec to the code.
+            At two points it stops until a person approves. A stop like
+            that is called a <strong>gate</strong>.
+          </p>
+          <p>
+            This company wants two more. Before anyone writes a spec,
+            somebody should agree to the bigger idea behind it, the{" "}
+            <strong>epic</strong>. And somebody should check the finished
+            work, because the standard workflow ends when the code is
+            written.
+          </p>
+          <p>
+            You don&apos;t edit the standard workflow for that. You add
+            two things of your own. An <strong>extension</strong> says
+            which new commands there are. An <strong>overlay</strong> says
+            where in the workflow they go.
+          </p>
+          <h2>Try it</h2>
+          <ol>
+            <li>
+              Select <strong>Shorten the epic name</strong>, and try to
+              add the extension. It&apos;s refused: every command has to
+              carry the name of its extension.
+            </li>
+            <li>
+              Restore the name, and try again.
+            </li>
+            <li>
+              Select <strong>Add overlay</strong> and then{" "}
+              <strong>Resolve</strong>. That completes the step. Look at
+              the list of steps again.
+            </li>
+          </ol>
+          <SimFrame
+            title="Declare the stages, then place them"
+            completesStep="lab23/overlay"
+          >
+            <DeclareAndPlace />
+          </SimFrame>
+          <h2>What you just saw</h2>
+          <p>
+            Six steps became ten, and each one says where it comes from.
+            The standard ones didn&apos;t change. The extension alone
+            added nothing to the workflow: it only made the commands
+            available. The overlay put them in their places, each with its
+            gate.
+          </p>
+          <p>
+            <strong>Resolve</strong> shows the workflow as it would run.
+            It doesn&apos;t run anything.
+          </p>
+          <Note>
+            <strong>At work:</strong> <strong>Resolve</strong>{" "}
+            doesn&apos;t catch every mistake. A wrong setting in a gate
+            shows up only when you run the workflow. You can try that in
+            the next step, under <strong>Try a broken overlay</strong>.
+          </Note>
+          <Figure
+            figure={TRACK5_FIGURES.lab23}
+            caption="The whole lab in one picture: the ten steps, a paused gate with its file, and the way back after a no. Select Enlarge to read it."
+          />
           {/* The Lab 24 sentence is the one correction to this note: Lab 24 routes review requests with a CODEOWNERS fixture
               and records decisions in PR reviews or comments, and sets up neither branch protection nor required code-owner
               approval. Everything else in the note is as it shipped. */}
@@ -74,22 +137,6 @@ export const lab23: Lab = {
             <code>CODEOWNERS</code> fixture to route review requests and records
             gate decisions in PR reviews or comments.
           </Note>
-          <p>
-            <strong>What:</strong> Register two commands and resolve where they
-            and their review stops fit. <strong>Why:</strong> Review proposed
-            scope before writing a spec and finished work before closing,
-            without changing the base workflow.
-          </p>
-          <Figure
-            figure={TRACK5_FIGURES.lab23}
-            caption="The 10-step overlaid workflow, the gate pause in state.json, and the reject–fix–resume loop."
-          />
-          <SimFrame
-            title="Declare the stages, then place them"
-            completesStep="lab23/overlay"
-          >
-            <DeclareAndPlace />
-          </SimFrame>
           <Drawer title="Why this matters">
             <p>
               Where would you stop to review an epic and the implementation?
@@ -174,21 +221,80 @@ export const lab23: Lab = {
     },
     {
       key: "lab23/caveats",
-      title: "Reject, fix and resume the same gate",
+      title: "Reject it, fix it, ask again",
       kind: "sim",
       quiz: true,
       body: (
         <>
           <p>
-            <strong>What:</strong> Approve three gates, reject review-qa, fix
-            the work outside the run, Refresh QA, then resume.{" "}
-            <strong>Why:</strong> Before your first click, compare QA evidence
-            and run position; fresh evidence is not approval. Afterward, open
-            the drill: can Resolve pass while Run refuses?
+            What should happen when a reviewer says no? If the run ended
+            there, you&apos;d start again at the first stage. The last
+            gate in this workflow is set to <code>retry</code> instead:
+            the run <strong>pauses</strong>, someone fixes the work, and
+            the gate asks again.
           </p>
+          <p>
+            A gate can&apos;t send the work back to an earlier stage. The
+            fix happens outside the run, and the run doesn&apos;t notice
+            it. It just waits for an answer.
+          </p>
+          <p>
+            In this run, an agent builds a limit for course enrollments,
+            and it makes a mistake.
+          </p>
+          <h2>Try it</h2>
+          <ol>
+            <li>
+              Select <strong>Run next step</strong>, and approve the first
+              three gates. Stop at <code>review-qa</code>, and read the QA
+              report.
+            </li>
+            <li>
+              Reject it. Which lines of <code>state.json</code> changed,
+              and which didn&apos;t?
+            </li>
+            <li>
+              Select <strong>Apply the sample fix</strong> and then{" "}
+              <strong>Refresh QA</strong>. The report now says approve. Is
+              the run finished?
+            </li>
+            <li>
+              Select <strong>Resume</strong>, and approve.
+            </li>
+          </ol>
           <SimFrame title="Run the workflow, then break the overlay">
             <Rehearsal />
           </SimFrame>
+          <Quiz
+            stepKey="lab23/caveats"
+            question="You reject review-qa, apply the sample fix, refresh QA and press Resume. What stays unchanged?"
+            options={[
+              "The old QA verdict and its unmet evidence",
+              "The paused status of this run in state.json",
+              "The run ID, step index and review-qa gate",
+            ]}
+            correct={2}
+            explain="Fixing and refreshing QA update qa-review.md outside the run and leave state.json unchanged. Resume changes status from paused to running, keeps run 7996baf9, review-qa and step index 9, and asks you to answer the gate again."
+          />
+          <h2>What you just saw</h2>
+          <p>
+            A good report didn&apos;t finish the run. The report is
+            advice, and the gate waits for a person&apos;s decision. All
+            that time, the run stayed at the same step and kept its state
+            in a file. So you could close the terminal and resume
+            tomorrow.
+          </p>
+          <p>
+            The file holds the answer, but not who gave it. If you need to
+            know who approved, use a review on the pull request.
+            That&apos;s Lab 24.
+          </p>
+          <Note>
+            <strong>At work:</strong> a fix outside the run doesn&apos;t
+            go back through the earlier gates. For a small fix in the
+            code, that&apos;s fine. If the spec changes, get that change
+            reviewed before you resume.
+          </Note>
           <Drawer title="Why this matters">
             <p>Compare the run before and after each action:</p>
             <ul>
@@ -226,17 +332,6 @@ export const lab23: Lab = {
               all three, in that order, before you believe an overlay works.
             </p>
           </Drawer>
-          <Quiz
-            stepKey="lab23/caveats"
-            question="You reject review-qa, apply the sample fix, refresh QA and press Resume. What stays unchanged?"
-            options={[
-              "The old QA verdict and its unmet evidence",
-              "The paused status of this run in state.json",
-              "The run ID, step index and review-qa gate",
-            ]}
-            correct={2}
-            explain="Fixing and refreshing QA update qa-review.md outside the run and leave state.json unchanged. Resume changes status from paused to running, keeps run 7996baf9, review-qa and step index 9, and asks you to answer the gate again."
-          />
         </>
       ),
     },

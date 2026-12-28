@@ -437,14 +437,9 @@ describe("the green-exit drill's markup", () => {
   });
 });
 
-describe("the step leads with the interaction", () => {
-  const words = (): number => wordCount(visibleText(htmlOf(step.body)));
+describe("the two simulations never grow into a wall of text", () => {
   const catalogWords = (scene: CatalogScene): number => wordCount(visibleText(catalogHtml(scene)));
   const greenWords = (stage: 0 | 1 | 2 | 3): number => wordCount(visibleText(greenHtml(stage)));
-
-  it("words.theFirstView.staysWithinTheBudget", () => {
-    expect(words(), `the step shows ${words()} words before anything is opened`).toBeLessThanOrEqual(250);
-  });
 
   it("words.theBusiestStateOfBothSimulationsAndTheRightAnswerExplained.staysWithinTheBudget", () => {
     const busiestCatalog = Math.max(
@@ -458,17 +453,17 @@ describe("the step leads with the interaction", () => {
     const explain = elements(step.body).find((element) => typeof element.props.stepKey === "string")?.props.explain;
     const explained = wordCount(`✓ Right. ${String(explain)}`);
 
-    const worst = words() - catalogWords(initialCatalog) - greenWords(0) + busiestCatalog + greenWords(3) + explained;
+    const worst = busiestCatalog + greenWords(3) + explained;
 
-    expect(worst, `the busiest state of the step shows ${worst} words`).toBeLessThanOrEqual(250);
+    expect(worst, `the busiest state of the simulations shows ${worst} words`).toBeLessThanOrEqual(250);
   });
 
   it("words.theBuiltInsRerunOfTheInstallWithTheRightAnswerExplained.staysWithinTheBudget", () => {
     // The state the estimator above does not reach: the install read on the org-only file, then again once the built-ins are back,
-    // where their listing is on screen. It is the busiest the step gets, and it sits on the cap.
+    // where their listing is on screen. It is the busiest the simulations get.
     const rerun = catalogWords(play(config("org"), run("install"), config("builtin")));
     const explain = elements(step.body).find((element) => typeof element.props.stepKey === "string")?.props.explain;
-    const worst = words() - catalogWords(initialCatalog) - greenWords(0) + rerun + greenWords(3) + wordCount(`✓ Right. ${String(explain)}`);
+    const worst = rerun + greenWords(3) + wordCount(`✓ Right. ${String(explain)}`);
 
     expect(worst, `the built-ins rerun shows ${worst} words`).toBeLessThanOrEqual(250);
   });

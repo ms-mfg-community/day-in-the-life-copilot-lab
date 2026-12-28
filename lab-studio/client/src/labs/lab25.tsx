@@ -83,21 +83,90 @@ export const lab25: Lab = {
   steps: [
     {
       key: "lab25/telemetry",
-      title: "Governed telemetry settings and the span hierarchy",
+      title: "See what a turn did, and what it used",
       kind: "mixed",
       verifyId: "lab25/telemetry",
       body: (
         <>
           <p>
-            <strong>What you&apos;ll do:</strong> Pick a span (a recorded
-            operation), switch Root only to All spans, then inspect the sample
-            settings. <strong>Why it matters:</strong> Adding child spans
-            double-counts AI Credits (AIC) already totaled by the root; the
-            settings keep sensitive content out.
+            You&apos;ve set up agents, gates and approvals. Do they help?
+            Does QA reject less since your last change? How much does a
+            task use? Only records can answer that.
           </p>
-          {/* The two paragraphs that used to open the step, the exporter and the policy block, live in this closed drawer with their
-              deeper explanation, which keeps the step inside its 250-word budget (A2.4). It never names the doubled total: the
-              toggle in the diagram is where a learner meets that number. */}
+          <p>
+            Copilot can write them, in a common format called
+            OpenTelemetry. For every turn (a request, and everything that
+            Copilot does to answer it) there&apos;s a{" "}
+            <strong>trace</strong>, a small tree of what happened. Each
+            entry in it is a <strong>span</strong>. The one at the top
+            stands for the whole turn. Below it, there&apos;s one for each
+            model call and one for each tool. The records go to a server
+            that your company runs, not to GitHub.
+          </p>
+          <p>
+            A model call says how many AI credits (AIC) it used. The span
+            at the top says how many all of them used together.
+          </p>
+          <h2>Try it</h2>
+          <p>
+            Select a span to see what it is. Then switch the sum from{" "}
+            <strong>Root only</strong> to <strong>All spans</strong>, and
+            watch the total. The tree has the shape of one turn. Its
+            numbers are sums over many turns, from sample data.
+          </p>
+          <SpanTreeDiagram
+            id="lab25-span-tree"
+            title="span tree and the 2× AIC double-count trap"
+            spans={SPAN_TREE}
+            unit={AIC_UNIT}
+            rule={
+              <>
+                <strong>CRITICAL:</strong> Always filter{" "}
+                <code>
+                  SpanName == &quot;invoke_agent&quot; and
+                  isempty(ParentSpanId)
+                </code>{" "}
+                when summing AIC. Summing all spans double-counts every chat
+                span (2×).
+              </>
+            }
+          />
+          <h2>What you just saw</h2>
+          <p>
+            The total doubled, although nothing more was used. Every model
+            call was counted twice: once on its own, and once in the total
+            at the top. So add up only the spans at the top.
+          </p>
+          <h2>What may be recorded?</h2>
+          <p>
+            Prompts and answers can hold source code and customer data.
+            The settings below keep all of that off, and lock it, so that
+            nobody can turn it on alone. You still see which model ran,
+            for how long, and how many credits it used.
+          </p>
+          <p>
+            <code>contoso.bundle.version</code> stamps every record with
+            the version of your plugin. Without it, you couldn&apos;t tell
+            whether a new version helped.
+          </p>
+          {/* The path is where Lab Studio creates the file in the learner's sandbox, and where Verify reads it. It is a creation
+              destination, not a file in the checkout: the tracked template is labs/fixtures/lab25/managed-settings.telemetry.json.
+              The drawer above says so in the learner's words. */}
+          <FileCard
+            path="enterprise/managed-settings.telemetry.json"
+            content={TELEMETRY_SETTINGS}
+            label="enterprise/managed-settings.telemetry.json"
+          />
+          <Note>
+            On the hosted site, sign in and select Start workspace to
+            insert the file and verify this step. Without a workspace,
+            read it and go on.
+          </Note>
+          <Note>
+            <strong>At work:</strong> recording prompts isn&apos;t a
+            setting to try out. Someone who&apos;s responsible for privacy
+            or security decides it, in writing.
+          </Note>
           <Drawer title="Why this matters">
             <p>
               Copilot CLI exports OpenTelemetry traces when{" "}
@@ -182,62 +251,73 @@ export const lab25: Lab = {
               <code>labs/fixtures/lab25/managed-settings.telemetry.json</code>.
             </p>
           </Drawer>
-          <p>
-            <strong>Schematic, not a single trace:</strong> one turn&apos;s
-            shape; fixture baseline-window totals, rounded, before the bundle
-            change.
-          </p>
-          <SpanTreeDiagram
-            id="lab25-span-tree"
-            title="span tree and the 2× AIC double-count trap"
-            spans={SPAN_TREE}
-            unit={AIC_UNIT}
-            rule={
-              <>
-                <strong>CRITICAL:</strong> Always filter{" "}
-                <code>
-                  SpanName == &quot;invoke_agent&quot; and
-                  isempty(ParentSpanId)
-                </code>{" "}
-                when summing AIC. Summing all spans double-counts every chat
-                span (2×).
-              </>
-            }
-          />
-          <Note>Hosted: sign in for Insert and Verify; otherwise continue.</Note>
-          {/* The path is where Lab Studio creates the file in the learner's sandbox, and where Verify reads it. It is a creation
-              destination, not a file in the checkout: the tracked template is labs/fixtures/lab25/managed-settings.telemetry.json.
-              The drawer above says so in the learner's words. */}
-          <FileCard
-            path="enterprise/managed-settings.telemetry.json"
-            content={TELEMETRY_SETTINGS}
-            label="enterprise/managed-settings.telemetry.json"
-          />
         </>
       ),
     },
     {
       key: "lab25/kql",
-      title: "Run KQL presets and prove a QA rejection",
+      title: "Ask the records a question",
       kind: "sim",
       quiz: true,
       body: (
         <>
-          <SimFrame
-            title="KQL preset console"
-            intro={
-              <>
-                <strong>What you&apos;ll do:</strong> run provenance, select
-                qa-review, compare file revision IDs, hide the span key before
-                answering. <strong>Why it matters:</strong> Usage cannot prove
-                rejection.
-              </>
-            }
-          >
+          <p>
+            In Azure, you ask with <strong>KQL</strong>, a query language:
+            you choose a table, filter it and add things up. You
+            don&apos;t have to write any here. Each preset is a finished
+            query, and you see what it returns.
+          </p>
+          <p>
+            Some questions need more than spans. A span says that an agent
+            worked, and what it used. It doesn&apos;t say whether QA
+            accepted the result. That&apos;s in the approvals from Lab 24.
+            To bring the two together, they carry the same key: the
+            feature, the stage, the task and the run.
+          </p>
+          <h2>Try it</h2>
+          <ol>
+            <li>
+              Select <strong>provenance</strong> and then <strong>Run
+              preset</strong>. This is the history of one feature, from
+              all the records.
+            </li>
+            <li>
+              Under <strong>Highlight a key</strong>, select{" "}
+              <strong>qa-review</strong>. Find the rejection, and the
+              approval that came later.
+            </li>
+            <li>
+              Select <strong>Hide the span key</strong>. What can you
+              still prove?
+            </li>
+          </ol>
+          <SimFrame title="KQL preset console">
             <QueryConsole />
           </SimFrame>
-          {/* Outside the frame and above the quiz, closed. It holds what the quiz used to say after a right answer, so a right answer
-              adds eleven words to the step, not thirty-nine, and the worst console state plus a right answer stays at 250. */}
+          <Quiz
+            stepKey="lab25/kql"
+            question="With the span key hidden, which record still proves Casey rejected QA?"
+            options={[
+              "A sessions row: 2 sessions and 3.595 AIC",
+              "The run log: review-qa finished with status paused",
+              "An approval row: review-qa reject on a recorded SHA",
+            ]}
+            correct={2}
+            explain="The approval of record proves it: verdict plus revision."
+          />
+          <h2>What you just saw</h2>
+          <p>
+            Without the key, you can&apos;t tell which feature a session
+            belongs to. The rejection is still there, because it comes
+            from the approvals. So the spans tell you what was used, and
+            the approvals tell you what was decided.
+          </p>
+          <Note>
+            <strong>At work:</strong> choose one finding, change one thing
+            in your plugin, and look at the same number again after the
+            next version. Fewer than five cases are too few to call it
+            better.
+          </Note>
           <Drawer title="Why this matters">
             <p>
               <strong>Provenance</strong> traces one feature end to end from the
@@ -281,17 +361,6 @@ export const lab25: Lab = {
               &ldquo;closes only when that re-measurement says it worked.&rdquo;
             </p>
           </Drawer>
-          <Quiz
-            stepKey="lab25/kql"
-            question="With the span key hidden, which record still proves Casey rejected QA?"
-            options={[
-              "A sessions row: 2 sessions and 3.595 AIC",
-              "The run log: review-qa finished with status paused",
-              "An approval row: review-qa reject on a recorded SHA",
-            ]}
-            correct={2}
-            explain="The approval of record proves it: verdict plus revision."
-          />
           <Drawer title="Reference: record sources and guards">
             <RecordSources>
               <Note tone="warn">

@@ -126,10 +126,10 @@ describe("step 1 is what it was, with one added line", () => {
     });
   });
 
-  it("step1.theSchematicLine.saysTheShapeIsOneTurnAndTheFiguresAreRoundedBaselineTotalsBeforeTheBundleChange", () => {
+  it("step1.theTree.isSaidToHaveTheShapeOfOneTurnAndTheNumbersOfMany", () => {
     const text = plain(htmlOf(telemetry.body));
 
-    expect(text).toContain("Schematic, not a single trace: one turn's shape; fixture baseline-window totals, rounded, before the bundle change.");
+    expect(text).toContain("The tree has the shape of one turn. Its numbers are sums over many turns, from sample data.");
   });
 
   it("step1.theSchematicLine.sitsRightBeforeTheSpanTree", () => {
@@ -160,10 +160,6 @@ describe("step 1 is what it was, with one added line", () => {
 
     expect([html.includes('class="sim-frame"'), cards.length]).toEqual([false, 1]);
   });
-
-  it("step1.theStep.staysWithinTheWordBudget", () => {
-    expect(wordCount(visibleText(htmlOf(telemetry.body)))).toBeLessThanOrEqual(250);
-  });
 });
 
 describe("step 2 is the console, then the quiz", () => {
@@ -180,8 +176,8 @@ describe("step 2 is the console, then the quiz", () => {
     });
   });
 
-  it("step2.theTitle.namesTheTwoThingsALearnerDoes", () => {
-    expect(kql.title).toBe("Run KQL presets and prove a QA rejection");
+  it("step2.theTitle.saysWhatTheStepIsAbout", () => {
+    expect(kql.title).toBe("Ask the records a question");
   });
 
   it("step2.theFrame.isTheOnlyOneAndSaysNothingIsSavedBecauseItCompletesNothing", () => {
@@ -198,16 +194,12 @@ describe("step 2 is the console, then the quiz", () => {
     expect(at('<section class="sim-frame"') < at('<div class="quiz">') && at('<div class="quiz">') < reference).toBe(true);
   });
 
-  it("step2.theStep.leadsWithTheInteractionNotWithProse", () => {
-    expect(html().startsWith('<section class="sim-frame"')).toBe(true);
-  });
+  it("step2.theInstructions.leadThroughTheQaProofBeforeTheConsole", () => {
+    const before = plain(html().slice(0, html().indexOf('data-qc="console"')));
+    const order = ["Select provenance and then Run preset", "select qa-review", "Select Hide the span key"].map((needle) => before.indexOf(needle));
 
-  it("step2.theIntro.guidesTheLearnerThroughTheQaProofBeforeTheQuiz", () => {
-    const rendered = html();
-    const intro = rendered.indexOf("run provenance, select qa-review, compare file revision IDs, hide the span key before answering");
-
-    expect(intro).toBeGreaterThan(-1);
-    expect(intro).toBeLessThan(rendered.indexOf('data-qc="console"'));
+    expect(order.every((at) => at >= 0), JSON.stringify(order)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
   it("step2.theQuiz.isBoundToItsOwnStepAndNotTheOldCostQuestion", () => {
@@ -250,10 +242,6 @@ describe("step 2 is the console, then the quiz", () => {
 
     expect(text).toContain("the step log carries only its RunId");
     expect(text).toContain("The provenance query is a union grouped by that key, not a four-way join.");
-  });
-
-  it("step2.theStep.staysWithinAbout250VisibleWordsBeforeAnythingIsRun", () => {
-    expect(wordCount(visibleText(html()))).toBeLessThanOrEqual(250);
   });
 
   it("step2.theStep.holdsNoBenchCardAndNoFileCard", () => {
@@ -667,9 +655,11 @@ describe("hiding the span key", () => {
 });
 
 describe("the words a learner reads in each state", () => {
-  const stepWords = (extra: string): number => {
-    const base = visibleText(htmlOf(kql.body)).replace("Run the preset to see its rows.", "");
-    return wordCount(`${base} ${extra}`.replace(/\s+/g, " ").trim());
+  /** The console in one state: its controls and the result. What the page says around it does not count. */
+  const consoleWords = (result: string): number => {
+    const page = htmlOf(kql.body);
+    const frame = visibleText(page.slice(page.indexOf('<section class="sim-frame"'), page.indexOf("</section>"))).replace("Run the preset to see its rows.", "");
+    return wordCount(`${frame} ${result}`.replace(/\s+/g, " ").trim());
   };
   const render = (node: ReactNode): string => visibleText(renderToStaticMarkup(createElement(Fragment, null, node)));
   const provenance = (state: ConsoleState, selected: string | null): string =>
@@ -688,7 +678,7 @@ describe("the words a learner reads in each state", () => {
     ["provenance, span key hidden", (): string => provenance(play({ type: "hide-key" }), null)],
     ["provenance, span key hidden, QA key highlighted", (): string => provenance(play({ type: "hide-key" }), QA_KEY)],
   ])("budget.%s.staysWithinAbout250VisibleWords", (_state, text) => {
-    expect(stepWords(text())).toBeLessThanOrEqual(250);
+    expect(consoleWords(text())).toBeLessThanOrEqual(250);
   });
 });
 

@@ -49,12 +49,75 @@ export const lab22: Lab = {
   steps: [
     {
       key: "lab22/preset",
-      title: "Resolve, break and repair a preset",
+      title: "One template for every team, without copies",
       kind: "sim",
       verifyId: "lab22/preset",
       simCompletes: true,
       body: (
         <>
+          <p>
+            Your platform team writes a good template for specs. The other
+            teams copy it into their repositories. Six months later there
+            are fourteen versions, and nobody knows which one is current.
+          </p>
+          <p>
+            <strong>Spec Kit</strong> (Lab 18) solves that with layers.
+            Its own templates are at the bottom, and you leave them alone.
+            Your company&apos;s go on top, as a <strong>preset</strong>: a
+            package of templates that a project installs. For each
+            template, Spec Kit starts at the highest layer that has one.
+          </p>
+          <p>
+            A layer can replace what&apos;s below it or add to it. This
+            preset wraps Spec Kit&apos;s plan: a review gate before it,
+            and a sign-off after it. The placeholder{" "}
+            <code>{"{CORE_TEMPLATE}"}</code> marks the place where the
+            original plan goes.
+          </p>
+          <h2>Try it</h2>
+          <ol>
+            <li>
+              Select <strong>Project override</strong>. The project&apos;s
+              own file now wins, but only for this template: look at{" "}
+              <strong>spec-template</strong>, which hasn&apos;t changed.
+              Go back to <strong>plan-template</strong>, and turn the
+              override off.
+            </li>
+            <li>
+              Under <strong>Wrapper drill</strong>, select <strong>Edit
+              source wrapper</strong>, which takes the placeholder out,
+              and then <strong>Reinstall</strong>. Look at the warnings
+              and at the preview.
+            </li>
+            <li>
+              Select <strong>Restore source wrapper</strong> and{" "}
+              <strong>Reinstall</strong>. That completes the step.
+            </li>
+          </ol>
+          <SimFrame title="Composition explorer" completesStep="lab22/preset">
+            <Composition />
+          </SimFrame>
+          <h2>What you just saw</h2>
+          <p>
+            Without the placeholder, the list of layers looked the same as
+            before. But the plan was empty, and only two warnings said so.
+            So read the warnings, not the list.
+          </p>
+          <p>
+            Nothing happened until you reinstalled. A project works with
+            its own installed copy, so a fix in the preset reaches it only
+            when it installs the preset again.
+          </p>
+          <Note>
+            <strong>At work:</strong> a preset is a default, not a rule.
+            Any project can override it, and nobody has to approve that.
+            If a template has to stay as it is, let your pipeline check
+            which layer it comes from.
+          </Note>
+          <Figure
+            figure={TRACK5_FIGURES.lab22}
+            caption="The whole lab in one picture: the layers, the catalogs, and a bundle that keeps the versions together. Select Enlarge to read it."
+          />
           <Note>
             <strong>Privilege and admin boundary.</strong> Authoring a preset,
             resolving it, and validating a bundle offline need no admin rights.
@@ -70,23 +133,6 @@ export const lab22: Lab = {
             org-wide <code>SPECKIT_PRESET_CATALOG_URL</code> policy on managed
             runners and developer workstations.
           </Note>
-          <p className="step-lead">
-            <strong>What you&apos;ll do:</strong> Switch one template&apos;s
-            layers, then remove and restore <code>{"{CORE_TEMPLATE}"}</code>,
-            the slot for inserting the base plan, reinstalling each time.{" "}
-            <strong>Why it matters:</strong> Shared presets change defaults
-            without editing built-ins, but the chain alone doesn&apos;t prove
-            there&apos;s usable text.
-          </p>
-          {/* A space, not a word: it keeps the lead's last word apart from the caption's first in the step's word counter. */}
-          {" "}
-          <Figure
-            figure={TRACK5_FIGURES.lab22}
-            caption="Capture: four-layer resolution stack, catalog governance, bundle validation."
-          />
-          <SimFrame title="Composition explorer" completesStep="lab22/preset">
-            <Composition />
-          </SimFrame>
           <Drawer title="Why this matters">
             <ul>
               <li>
@@ -214,20 +260,58 @@ export const lab22: Lab = {
     },
     {
       key: "lab22/catalog",
-      title: "Catch the green exit and govern discovery",
+      title: "Check what was really installed",
       kind: "sim",
       quiz: true,
       body: (
         <>
-          <p className="step-lead">
-            <strong>What you&apos;ll do:</strong> Check what init installed,
-            then switch catalogs and try installing by ID.{" "}
-            <strong>Why it matters:</strong> Exit 0 can hide a skipped preset;
-            discovery isn&apos;t permission.
+          <p>
+            A command can end well and still not do what you wanted. In a
+            pipeline that&apos;s easy to miss, because nobody reads the
+            output.
+          </p>
+          <p>
+            Here, someone creates a project and gives Spec Kit the
+            company&apos;s preset as a web address. Spec Kit doesn&apos;t
+            accept one there. Select the three buttons in order, and
+            compare what the command said with what was installed.
           </p>
           <SimFrame title="Green exit, nothing installed">
             <GreenExit />
           </SimFrame>
+          <p>
+            Spec Kit printed a warning, went on, and ended with exit code
+            0. A pipeline would be green, and the project has none of the
+            company&apos;s templates. So don&apos;t stop at the exit code:{" "}
+            <code>specify preset list</code> tells you what&apos;s there.
+          </p>
+          <h2>Who decides what can be installed?</h2>
+          <p>
+            You can also install a preset by its ID. Spec Kit then looks
+            in a <strong>catalog</strong>, a list of presets. A catalog
+            can allow installing, or only searching. That way people can
+            find what the community offers, and it still goes through a
+            review before anyone installs it.
+          </p>
+          <p>
+            Spec Kit uses the first catalog setting that it finds, and
+            ignores the others. So as soon as your project has a file of
+            its own, the built-in catalogs are gone.
+          </p>
+          <ol>
+            <li>
+              Select <strong>Search governance</strong>. The built-in
+              catalogs know a community preset on that topic.
+            </li>
+            <li>
+              Select <strong>Apply org-only config</strong> and then{" "}
+              <strong>Install by ID</strong>.
+            </li>
+            <li>
+              Select <strong>Re-declare community</strong>, and compare
+              the answer to the same install.
+            </li>
+          </ol>
           <SimFrame title="Search, lose, restore, refuse">
             <Catalog />
           </SimFrame>
@@ -242,6 +326,20 @@ export const lab22: Lab = {
             correct={0}
             explain="File replaces the built-ins: community is gone, not found."
           />
+          <h2>What you just saw</h2>
+          <p>
+            Neither install worked, for two different reasons. <strong>Not
+            found:</strong> no catalog in use lists that ID, because your
+            file replaced the community catalog.{" "}
+            <strong>Discovery-only:</strong> the catalog lists it, but
+            doesn&apos;t let you install it. The first can be a slip in
+            your setup. The second is your rule at work.
+          </p>
+          <Note>
+            <strong>At work:</strong> this sends people to a review, but
+            it doesn&apos;t lock the door. Someone can still install an
+            archive by its address, with <code>--from</code>.
+          </Note>
           <Drawer title="Why this matters">
             <ul>
               <li>
