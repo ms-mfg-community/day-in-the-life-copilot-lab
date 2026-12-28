@@ -909,7 +909,7 @@ test('lab27.compare.signedOutDecidesEachJobAndKeepsTheHostedBoundary', async () 
   assert.match(await text(), /Look up a fact\s+5\/5, 1\.19 AIC\s+5\/5, 3\.81 AIC/);
   assert.match(await text(), /Review a controller\s+5\/5, 2\.55 AIC\s+5\/5, 9\.94 AIC/);
   assert.match(await text(), /Write unit tests\s+2\/5, 6\.08 AIC\s+4\/5, 10\.95 AIC/);
-  assert.match(await left(), /choose a model for each job and visit all tabs: 3 left/);
+  assert.match(await left(), /select Show what we would do, and open the other two tabs\. 3 left\./);
   assert.doesNotMatch(await text(), /first finding/, 'the better question waits for a decision');
 
   await frame.getByRole('button', { name: 'Agents', exact: true }).click();
@@ -984,7 +984,7 @@ test('lab27.compare.keyboard picks and reveal do not finish until the other tabs
 
 /** The paid run is offered on the learner's own machine only, and in a closed section. */
 async function openLivePanel(page) {
-  await page.locator('details.kit-drawer > summary', { hasText: 'Extra: run the cases from step 2 live (uses credits)' }).click();
+  await page.locator('details.kit-drawer > summary', { hasText: 'Extra: run the three jobs live (uses credits)' }).click();
 }
 
 test('lab27.compare.previews trial and judge counts before sending explicit consent', async (t) => {
@@ -1042,11 +1042,11 @@ test('lab27.compare.previews trial and judge counts before sending explicit cons
   await page.getByText('Budget status: PASS', { exact: true }).waitFor();
   assert.equal(await confirm.isDisabled(), true, 'a second confirmation needs another preview');
   assert.deepEqual(requests, [
-    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
-    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
-    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
-    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell' },
-    { line: 'vally eval --suite pr-gate --runs 3 --model claude-sonnet-5', mode: 'shell', liveOptIn: approval },
+    { line: 'vally eval -e evals/comparisons/t4-models/eval.yaml --runs 3 --model claude-sonnet-5', mode: 'shell' },
+    { line: 'vally eval -e evals/comparisons/t4-models/eval.yaml --runs 3 --model claude-sonnet-5', mode: 'shell' },
+    { line: 'vally eval -e evals/comparisons/t4-models/eval.yaml --runs 3 --model claude-sonnet-5', mode: 'shell' },
+    { line: 'vally eval -e evals/comparisons/t4-models/eval.yaml --runs 3 --model claude-sonnet-5', mode: 'shell' },
+    { line: 'vally eval -e evals/comparisons/t4-models/eval.yaml --runs 3 --model claude-sonnet-5', mode: 'shell', liveOptIn: approval },
   ]);
 });
 
@@ -1074,7 +1074,7 @@ test('lab27.compare.aStalePreviewCannotEnableConfirmationForNewInputs', async (t
   await answered;
   assert.equal(await confirm.isDisabled(), true);
   assert.equal(await page.getByText(/2 stimuli × 1 runs/).count(), 0);
-  assert.deepEqual(requests, [{ line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-5.5', mode: 'shell' }]);
+  assert.deepEqual(requests, [{ line: 'vally eval -e evals/comparisons/t4-models/eval.yaml --runs 1 --model claude-haiku-5.5', mode: 'shell' }]);
 });
 
 test('lab27.compare.formatsOptionalVariantEstimatesLikeTheServer', async (t) => {
@@ -1086,7 +1086,7 @@ test('lab27.compare.formatsOptionalVariantEstimatesLikeTheServer', async (t) => 
   await openLivePanel(page);
   await page.getByRole('spinbutton', { name: 'Runs' }).fill('3');
   await page.getByRole('button', { name: 'Preview live cost' }).click();
-  await page.getByText('2 stimuli × 3 runs × 2 variants (3 model runs) = 18 trials; judge passes: 0. Agent AIC budget: 5. Judge usage is separate.', { exact: true }).waitFor();
+  await page.getByText('2 stimuli × 3 runs × 2 variants (3 model runs) = 18 trials; judge passes: 0. Agent AIC budget: 15. Judge usage is separate.', { exact: true }).waitFor();
 });
 
 test('lab27.compare.aConfirmedRunKeepsItsResultWhenInputsChange', async (t) => {
@@ -1123,15 +1123,15 @@ test('lab27.compare.aConfirmedRunKeepsItsResultWhenInputsChange', async (t) => {
   release();
   await answered;
   await page.getByText('Budget status: FAIL', { exact: true }).waitFor();
-  assert.equal(await page.getByText('vally eval --suite pr-gate --runs 1 --model claude-haiku-5.5', { exact: true }).count(), 1);
+  assert.equal(await page.getByText('vally eval -e evals/comparisons/t4-models/eval.yaml --runs 1 --model claude-haiku-5.5', { exact: true }).count(), 1);
   assert.equal(await preview.isEnabled(), true);
   assert.equal(await confirm.isDisabled(), true);
   await page.getByRole('spinbutton', { name: 'Runs' }).fill('3');
   assert.equal(await page.getByText('Budget status: FAIL', { exact: true }).count(), 1, 'editing after completion also keeps the labelled result');
-  assert.equal(await page.getByText('vally eval --suite pr-gate --runs 1 --model claude-haiku-5.5', { exact: true }).count(), 1);
+  assert.equal(await page.getByText('vally eval -e evals/comparisons/t4-models/eval.yaml --runs 1 --model claude-haiku-5.5', { exact: true }).count(), 1);
   assert.deepEqual(requests, [
-    { line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-5.5', mode: 'shell' },
-    { line: 'vally eval --suite pr-gate --runs 1 --model claude-haiku-5.5', mode: 'shell', liveOptIn: { confirmLive: true, maxAic: 5 } },
+    { line: 'vally eval -e evals/comparisons/t4-models/eval.yaml --runs 1 --model claude-haiku-5.5', mode: 'shell' },
+    { line: 'vally eval -e evals/comparisons/t4-models/eval.yaml --runs 1 --model claude-haiku-5.5', mode: 'shell', liveOptIn: { confirmLive: true, maxAic: 15 } },
   ]);
 });
 
@@ -1280,6 +1280,49 @@ test('lab27.recorded.fitsTheColumnAndAPhoneWithNoAxeViolationsInAnyState', async
       }
     } finally {
       await wide.close();
+    }
+  }
+});
+
+// ── The whole page ───────────────────────────────────────────────────────────
+
+test('lab27.page.hasNoAxeViolationsAndFitsItsColumnInEveryStepAndState', async () => {
+  const axe = require.resolve('axe-core');
+  for (const viewport of [TALL, PHONE]) {
+    for (const workspace of studio.hosted ? [false] : [true, false]) {
+      const wide = await browser.newContext({ viewport, bypassCSP: true });
+      try {
+        let verdict;
+        if (!workspace) await withoutWorkspace(wide);
+        await wide.route('**/api/verify*', (route) => route.fulfill({ json: verdict }));
+        for (let stepIdx = 0; stepIdx < 6; stepIdx += 1) {
+          const page = await openStep(wide, studio.base, { lab: 27, stepIdx });
+          await page.addScriptTag({ path: axe });
+          const check = async (state) => {
+            const found = await page.locator('.manual').evaluate(async (manual) => {
+              const result = await window.axe.run(manual, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } });
+              return {
+                sideways: manual.scrollWidth - manual.clientWidth,
+                violations: result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`),
+              };
+            });
+            assert.deepEqual(found, { sideways: 0, violations: [] }, `${viewport.width}px, ${workspace ? 'a' : 'no'} workspace, step ${stepIdx + 1}, ${state}`);
+          };
+          await check('as it opens');
+          const verify = page.locator('.verify-card').getByRole('button', { name: /^Verify/ });
+          for (const [pass, state] of (await verify.count()) ? [[false, 'Verify failed'], [true, 'Verify passed'], [false, 'Verify failed after it had passed']] : []) {
+            verdict = { pass, message: 'This is what Verify found, and what to do next.' };
+            await verify.click();
+            await page.locator(`.verify-msg.${pass ? 'pass' : 'fail'}`).waitFor();
+            await check(state);
+          }
+          await page.locator('.manual').evaluate((manual) => { for (const section of manual.querySelectorAll('details')) section.open = true; });
+          await check('every section open');
+          await page.close();
+        }
+      } finally {
+        await wide.close();
+      }
     }
   }
 });

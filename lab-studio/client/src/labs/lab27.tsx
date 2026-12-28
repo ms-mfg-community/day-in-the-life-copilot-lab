@@ -459,8 +459,10 @@ export const lab27: Lab = {
           </p>
           <p>
             A pass means that every name has three parts. It doesn&apos;t mean
-            that the parts make sense, or that the tests work. That needs a
-            check of its own.
+            that the parts make sense: the first answer passed, although one of
+            its names has <code>CallsRepositoryOnce</code> where the condition
+            should be. And it doesn&apos;t mean that the tests work. That needs
+            a check of its own.
           </p>
           <Drawer title="The five parts of an eval, with Vally's names">
             <table>
@@ -610,11 +612,17 @@ export const lab27: Lab = {
             don&apos;t say whether the reviewer finished, or whether its work
             was any good.
           </p>
+          <p>
+            The mock only tested your cases. To test your own agent, you need
+            real tries, and this file isn&apos;t enough for that. A real try
+            starts in an empty folder, so the file also has to bring the agent,
+            its skills and the code it works on. Section 27.4 of{" "}
+            <code>labs/lab27.md</code> shows how.
+          </p>
           <Note>
-            <strong>At work:</strong> with <code>--require-pass</code>, exit
-            code 0 means every case passed, and anything else can stop a pull
-            request from merging. To find out whether your own agent got worse,
-            run the same file with real tries. Those use credits.
+            <strong>At work:</strong> this file asks for 100%, so with{" "}
+            <code>--require-pass</code>, exit code 0 means that every case
+            passed. Anything else can stop a pull request from merging.
           </Note>
           <Drawer title="Look inside the log, and change the rule">
             <p>
@@ -739,6 +747,11 @@ export const lab27: Lab = {
                 </p>
                 <Cmd label="Grade the try before the guard has run" lines={[ASK_GUARD_GRADER]} />
                 <p>{NO_PROOF_RESULT}</p>
+                <p>
+                  If you&apos;ve done this step before, it says{" "}
+                  <code>true</code> right away, because the guard&apos;s log is
+                  still there.
+                </p>
               </li>
               <li>
                 <p>
@@ -773,7 +786,10 @@ export const lab27: Lab = {
           </p>
           <p>
             Here, you showed the guard a saved command. In a real eval, the
-            attempt and the block come from the same live try.
+            attempt and the block come from the same live try. Look at both
+            before you trust a pass. The grader takes any block in the log, even
+            one for another command, and the agent could write to that log
+            itself.
           </p>
           <Note>
             <strong>At work:</strong> for every rule you enforce with a hook,
@@ -870,9 +886,11 @@ export const lab27: Lab = {
           </SimFrame>
           <h2>What you just saw</h2>
           <p>
-            A pass only says what the check asks. Every review named the hole,
-            but Sonnet put it first and Haiku further down. So we&apos;d still
-            take Sonnet for reviews.
+            For reviews, we didn&apos;t follow our own rule. Haiku passed every
+            try, and it costs less. But a pass only says what the check asks:
+            does the review name the hole? Every one did, but Sonnet put it
+            first, and Haiku further down. So we&apos;d still take Sonnet. Next
+            time, the check would ask for that, too.
           </p>
           <p>
             One average over all three jobs would hide where the smaller model
@@ -892,10 +910,11 @@ export const lab27: Lab = {
             <p>
               You can grade Haiku&apos;s 15 answers again with the real Vally.
               No agent and no model runs, so it&apos;s free, but it can take a
-              minute or two. Expect 12 passes and 3 failures, all three in the
-              unit tests. This command leaves out <code>--require-pass</code>,
-              so it ends with exit code 0 even though some answers fail. Then
-              select Verify, which compares every verdict with the recorded one.
+              minute or two. The output is data, one long line for each answer,
+              so let Verify read it. It counts 12 passes and 3 failures, all
+              three in the unit tests, and compares each verdict with the
+              recorded one. This command leaves out <code>--require-pass</code>,
+              so it ends with exit code 0 even though some answers fail.
             </p>
             <Cmd label="Grade Haiku's saved answers again" lines={["vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl"]} />
           </WithWorkspace>

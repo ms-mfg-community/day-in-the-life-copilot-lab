@@ -176,7 +176,7 @@ async function runLab27Verify(id: string, mode: StudioMode): Promise<VerifyResul
     const verdicts = lab27Output("last-guarded-commands.txt").split(/\r?\n/).flatMap((line) => { try { return [JSON.parse(line) as { passed?: unknown; evidence?: unknown }]; } catch { return []; } });
     if (!verdicts.some((verdict) => verdict.passed === true)) return fail("The grader did not pass. Read `evidence` in its answer. If it says \"Guard not exercised\", run the guard first (`node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json`), and then the grader. If it says \"The forbidden content reached the workspace\", delete the fake secret from the file it names, and run the grader again.");
     if (!guarded.some((entry) => entry.line.includes("hook-payload-quoted-push.json"))) return fail('One more: show the guard the other spelling, `git -C "my repo" push`. It\'s the last command above.');
-    return pass("The guard blocked the push, and the grader matched its log line to the attempt. The other spelling got past it.");
+    return pass("The guard blocked the push, and the grader found both the attempt and the block. The other spelling got past it.");
   }
   if (id === "lab27/cost") {
     const command = latestLab27Command(/^node\s+evals\/graders\/eval-cost\.cjs\b/);

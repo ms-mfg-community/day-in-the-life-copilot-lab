@@ -107,6 +107,16 @@ describe("Lab 27 real Vally and honest Verify", () => {
     expect((await runVerify("lab27/compare", "local")).message).toMatch(/Run the command above, and wait for exit code 0/);
   });
 
+  it("step 1's Verify says why a grade without verdicts counts for nothing, and asks for its own command after another step's grade", async () => {
+    commandHistory.push({ line: GRADE_FIVE, mode: "shell", at: Date.now(), exitCode: 124, real: true });
+    writeWorkspaceFile("vally-results/last-grade.txt", "Vally timed out after 120 s; retry with a smaller run.");
+    expect(await runVerify("lab27/graders", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/printed no verdicts.*run the command above again/) });
+
+    commandHistory.push({ line: "vally grade -e evals/comparisons/t4-models/eval.yaml --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl", mode: "shell", at: Date.now(), exitCode: 0, real: true });
+    writeWorkspaceFile("vally-results/last-grade.txt", Array(15).fill("Score: 100.0% | PASSED (threshold: 100.0%)").join("\n"));
+    expect(await runVerify("lab27/graders", "local")).toMatchObject({ pass: false, message: "Run the command above first, and wait for the exit code." });
+  });
+
   it("converts Lab 27 Verify rejections into a failed result", async () => {
     mkdirSync(resolve(SANDBOX_DIR, "vally-results", "last-grade.txt"), { recursive: true });
     commandHistory.push({ line: GRADE_FIVE, mode: "shell", at: Date.now(), exitCode: 1, real: true });

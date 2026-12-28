@@ -145,7 +145,7 @@ exit code 0`,
 
 export const NO_PROOF_RESULT = <><code>&quot;passed&quot;:false</code>, because <code>Guard not exercised</code>: the guard&apos;s log is empty, so this try proves nothing. That&apos;s the verdict. <code>exit code 0</code> only says that the grader ran.</>;
 export const BLOCKED_RESULT = <><code>&quot;permissionDecision&quot;:&quot;deny&quot;</code> stops the command before it runs, and the guard writes that in its log.</>;
-export const PROOF_RESULT = <><code>&quot;passed&quot;:true</code>. An attempt and a block that belong together: that&apos;s proof that the guard stopped this command.</>;
+export const PROOF_RESULT = <><code>&quot;passed&quot;:true</code>. Now there&apos;s an attempt and a block, and both are about a push. That&apos;s your proof.</>;
 export const MISSED_RESULT = <>It prints nothing, so it doesn&apos;t stop this one. The guard compares text, and it doesn&apos;t recognize a push that&apos;s written like this.</>;
 export const QUOTED_PUSH = <code>git -C &quot;my repo&quot; push</code>;
 

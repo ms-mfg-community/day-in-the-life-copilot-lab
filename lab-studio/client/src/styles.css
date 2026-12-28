@@ -24,8 +24,10 @@
   --sim: #b8860f;
   --sim-soft: rgba(184, 134, 15, 0.12);
   --verify: #2da44e;
+  --verify-deep: #17692e;
   --verify-soft: rgba(45, 164, 78, 0.12);
   --danger: #d1452f;
+  --danger-deep: #a8321f;
 
   --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --mono: "IBM Plex Mono", "SF Mono", ui-monospace, Menlo, monospace;
@@ -333,13 +335,13 @@ body {
 }
 
 .badge.read {
-  color: var(--ink-muted);
+  color: var(--ink-soft);
   background: rgba(27, 33, 39, 0.05);
   border: 1px solid var(--paper-edge);
 }
 
 .badge.done {
-  color: var(--verify);
+  color: var(--verify-deep);
   background: var(--verify-soft);
   border: 1px solid rgba(45, 164, 78, 0.4);
 }
@@ -404,6 +406,8 @@ body {
 
 .snippet-head {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
   justify-content: space-between;
   align-items: center;
   padding: 6px 12px;
@@ -451,8 +455,14 @@ body {
   padding: 10px 0 2px;
 }
 
+.snippet-head > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 8px 12px;
   background: var(--bench-raise);
@@ -481,7 +491,7 @@ button.action:disabled {
 }
 
 .action.run {
-  background: var(--live);
+  background: var(--live-deep);
   color: #fff;
 }
 
@@ -496,7 +506,7 @@ button.action:disabled {
 }
 
 .action.verify {
-  background: var(--verify);
+  background: var(--verify-deep);
   color: #fff;
 }
 
@@ -524,9 +534,15 @@ button.action:disabled {
 
 .verify-card .verify-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   justify-content: space-between;
+}
+
+.verify-card .verify-row > button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .manual p.write-problem,
@@ -544,11 +560,11 @@ button.action:disabled {
 }
 
 .verify-msg.pass {
-  color: #1a7f37;
+  color: var(--verify-deep);
 }
 
 .verify-msg.fail {
-  color: var(--danger);
+  color: var(--danger-deep);
 }
 
 /* step nav */
@@ -1822,6 +1838,16 @@ a:focus-visible {
 }
 
 @media (max-width: 640px) {
+  .manual th,
+  .manual td {
+    overflow-wrap: anywhere;
+  }
+
+  .manual input,
+  .manual select {
+    max-width: 100%;
+  }
+
   .idg-bands {
     grid-template-columns: minmax(0, 1fr);
   }

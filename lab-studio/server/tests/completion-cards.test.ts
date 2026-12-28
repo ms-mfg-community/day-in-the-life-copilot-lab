@@ -186,12 +186,10 @@ describe("the optional Verify card", () => {
     expect(html).not.toContain(' disabled=""');
   });
 
-  it("optionalVerify.alwaysMountsAPoliteStatusRegionAndWrapsAtNarrowWidths", () => {
+  it("optionalVerify.alwaysMountsAPoliteStatusRegion", () => {
     const html = verifyCard({ optional: true });
 
     expect(html).toContain('role="status" aria-live="polite" aria-atomic="true"');
-    expect(html).toContain("flex-wrap:wrap");
-    expect(html).toContain("background-color:#17692e");
   });
 });
 
