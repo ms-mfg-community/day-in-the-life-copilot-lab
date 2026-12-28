@@ -99,9 +99,9 @@ const chain = (page) =>
     items.map((item) => ({ text: (item.textContent ?? '').trim(), state: item.querySelector('[role="img"]')?.getAttribute('aria-label') })),
   );
 
-/** Wait for the frame's polite live region to say `text`: it is cleared, then set a moment later, so it is read again. */
+/** Wait for a polite live region to say `text`: it is cleared, then set a moment later, so it is read again. Without a workspace the recording has one too. */
 const liveSays = (page, text) =>
-  page.waitForFunction((expected) => document.querySelector('.sim-live')?.textContent.includes(expected), text);
+  page.waitForFunction((expected) => [...document.querySelectorAll('.sim-live')].some((region) => region.textContent.includes(expected)), text);
 
 /** Press Tab (or `key`) from where focus is until it lands on `target`: the keyboard path, with no click and no focus() call. */
 async function tabTo(page, target, { key = 'Tab', limit = 40 } = {}) {
@@ -824,7 +824,8 @@ test('lab27.bench.anInsertOrASaveThatIsRefusedSaysWhyBesideTheButton', async (t)
   assert.deepEqual(unhandled, []);
 });
 
-test('lab27.bench.aDelayedSaveFailureDoesNotAppearForAnotherFile', async () => {
+test('lab27.bench.aDelayedSaveFailureDoesNotAppearForAnotherFile', async (t) => {
+  if (benchOnly(t)) return;
   const files = ['first.txt', 'second.txt'];
   let release;
   const held = new Promise((resolve) => { release = resolve; });
