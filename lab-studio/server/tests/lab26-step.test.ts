@@ -229,7 +229,7 @@ describe("a board with no rows says so instead of drawing an empty list", () => 
   });
 });
 
-describe("the lab's animated figure follows the privilege note", () => {
+describe("the lab's animated figure is on the first step", () => {
   it("body.holdsTheFigureOnce", () => {
     expect(html(step(CANVAS).body).match(/<figure class="kit-figure">/g)).toHaveLength(1);
   });
@@ -598,17 +598,15 @@ describe("lab26/trust hands the learner on only once the quiz is answered", () =
   it("explain.theSuccessFeedback.carriesTheHandOffToLab27AndKeepsTheReasonWhy", () => {
     const explain = String(quiz()?.explain ?? "");
 
-    expect(explain).toContain("Separating save_draft from publish keeps local iteration safe");
-    expect(explain).toContain("Lab 26 complete!");
-    expect(explain).toContain("Continue to Lab 27 — Evaluating Agents, Skills, and Models with Vally and AgentEvals");
-    expect(explain).toContain("Track 5 (Labs 21–27) enterprise agentic SDLC harness");
-    expect(explain).toContain("deterministic Vally program graders, hook guard evaluations, AgentEvals specs, and OpenTelemetry evaluation events");
+    expect(explain).toContain("you can look at the draft before others see it");
+    expect(explain).toContain("stops working when you close it");
+    expect(explain).toContain("Next comes Lab 27");
   });
 
-  it("quiz.theRightAnswerIsNotTheSecondOption_andItIsTheOneAboutAReversibleSaveAndAnExternalPublish", () => {
+  it("quiz.theRightAnswerIsNotTheSecondOption_andItIsTheOneAboutALocalDraftAndAPostThatOthersSee", () => {
     expect(quiz()?.correct).toBe(0);
-    expect(options()[0]).toMatch(/^Saving a draft is a reversible local write/);
-    expect(options()[0]).toContain("per-instance capability token");
+    expect(options()[0]).toMatch(/^A draft stays on your machine, and publishing shows it to others/);
+    expect(options()[0]).toContain("this open panel");
     expect(options()).toHaveLength(3);
   });
 
@@ -624,9 +622,8 @@ describe("lab26/trust hands the learner on only once the quiz is answered", () =
   it("quiz.everyWrongOption.isAClaimTheLabContradicts", () => {
     const wrong = options().filter((_option, at) => at !== Number(quiz()?.correct));
 
-    expect(wrong.map((option) => option.split(" ")[0])).toEqual(["Because", "Capability"]);
-    expect(wrong[0]).toContain("Copilot SDK only allows one filesystem call per action");
-    expect(wrong[1]).toContain("encrypt the release notes in transit");
+    expect(wrong[0]).toContain("can make only one call");
+    expect(wrong[1]).toContain("encrypts the text on its way");
   });
 
   it("lab26.tsx.isEnrolledInTheQuizLintWithTheMarkerOnALineOfItsOwn", () => {

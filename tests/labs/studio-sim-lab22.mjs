@@ -1378,7 +1378,7 @@ test('B3.1 the quiz predicts what the simulation shows, and a right answer compl
   await page.locator('.quiz-result.ok').waitFor();
 
   assert.equal((await progress(page))[CATALOG_STEP], true);
-  assert.match(await page.locator('.quiz-result.ok').innerText(), /File replaces the built-ins: community is gone, not found\./);
+  assert.match(await page.locator('.quiz-result.ok').innerText(), /Your project's file replaces the built-in catalogs, so the one that lists this preset is gone\./);
   assert.equal(await page.locator('.sim-frame .sim-chip').count(), 0, 'a quiz step completes by its quiz: no simulation frame carries a completion chip');
   assert.deepEqual(bench.calls.filter((call) => call.path.endsWith('/api/verify')), []);
   bench.assertNoBenchCalls();

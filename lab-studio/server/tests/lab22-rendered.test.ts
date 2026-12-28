@@ -80,7 +80,7 @@ describe("lab22/preset is a simulation step with an optional bench", () => {
   });
 
   it("step.title.saysWhatThePresetIsFor", () => {
-    expect(preset.title).toBe("One template for every team, without copies");
+    expect(preset.title).toBe("One source for every team's templates");
   });
 
   it("step.catalogStep.isASimulationStepThatStillCompletesByItsQuizAlone", () => {

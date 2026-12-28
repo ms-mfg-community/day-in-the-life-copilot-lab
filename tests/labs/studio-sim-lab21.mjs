@@ -305,7 +305,7 @@ test('lab21.A1.quiz.predictingTheConsoleOutcomeCompletesTheStep', async () => {
   const options = page.locator('.quiz input[type=radio]');
   assert.equal(await options.count(), 3);
   assert.match(await page.locator('.quiz-q').innerText(), /^Predict:/);
-  await options.nth(1).check(); // "Allowed: it is registered and its plugin is enabled": registration is not permission
+  await options.nth(1).check(); // "Allowed: it's registered and turned on": registration is not permission
   await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
   await page.locator('.quiz-result.no').waitFor();
   assert.equal((await progress(page))['lab21/lockdown'], undefined);
@@ -315,7 +315,7 @@ test('lab21.A1.quiz.predictingTheConsoleOutcomeCompletesTheStep', async () => {
   await options.nth(0).check();
   await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
   await page.locator('.quiz-result.ok').waitFor();
-  assert.match(await page.locator('.quiz-result.ok').innerText(), /not permission/);
+  assert.match(await page.locator('.quiz-result.ok').innerText(), /isn't permission/);
   assert.equal((await progress(page))['lab21/lockdown'], true);
   await evidence(page, 'lab21-A1-quiz.png');
   bench.assertNoBenchCalls();

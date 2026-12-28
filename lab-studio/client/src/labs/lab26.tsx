@@ -52,10 +52,11 @@ export const lab26: Lab = {
             change.
           </p>
           <p>
-            This one shows the issues of a project, the one that built
-            these labs. It works out which of them are{" "}
-            <strong>ready</strong>: still open, with everything they
-            depend on closed. That&apos;s what someone can start next.
+            Lab 25 looked back at what had happened. This canvas helps you
+            decide what to start next. It shows the issues of a project,
+            the one that built these labs, as a saved copy. And it works
+            out which of them are <strong>ready</strong>: still open, with
+            everything they depend on closed.
           </p>
           <p>
             A canvas is a small web page, and it shows text that other
@@ -70,7 +71,8 @@ export const lab26: Lab = {
               what is #59 waiting for?
             </li>
             <li>
-              Select <strong>Closed</strong>.
+              Select <strong>Closed</strong>, and find #52. #53 was
+              waiting for it.
             </li>
             <li>
               Select <strong>Adversarial board</strong>, and inspect #999.
@@ -88,10 +90,12 @@ export const lab26: Lab = {
           </p>
           <p>
             The title of #999 is a script. You could read it, and it
-            didn&apos;t run. Before the page shows a title, it replaces
-            the characters that mean something to a browser:{" "}
-            <code>&lt;</code> becomes <code>&amp;lt;</code>. That&apos;s
-            called <strong>escaping</strong>.
+            didn&apos;t run. The real canvas makes sure of that before it
+            shows a title: it replaces the characters that mean something
+            to a browser, so <code>&lt;</code> becomes{" "}
+            <code>&amp;lt;</code>. That&apos;s called{" "}
+            <strong>escaping</strong>, and the inspector shows you the
+            result.
           </p>
           <Note>
             <strong>At work:</strong> do the same with all text that comes
@@ -162,8 +166,9 @@ export const lab26: Lab = {
               <strong>Modes.</strong> <code>sdlc-board</code> opens on a frozen
               fixture and needs no <code>gh</code> call. In Lab Studio there is
               no Live control; switching to live mode is real-lab only, where
-              live <code>dispatch</code> and <code>publish</code> are explicit
-              opt-ins (<code>dryRun: false</code>) that post to GitHub.{" "}
+              live <code>dispatch</code> (<code>dryRun: false</code>) and{" "}
+              <code>publish</code> are explicit opt-ins that post to
+              GitHub.{" "}
               <strong>Policy.</strong> The extension loads only where
               organization or enterprise policy allows project-scoped
               extensions; an administrator resolves a denial.
@@ -221,39 +226,42 @@ export const lab26: Lab = {
           <ul>
             <li>
               <strong>Every open panel has a key.</strong> It&apos;s
-              called a capability token, and it&apos;s shown below the
-              title. The agent has to send it along with every change, and
-              the extension refuses a change without it. When you close
-              the panel, its key stops working.
+              called a capability token, and in the real app it&apos;s
+              shown below the canvas&apos;s title. The agent has to send
+              it along with every change, and the extension refuses a
+              change without it. When you close the panel, its key stops
+              working. The key says which panel is meant. It doesn&apos;t
+              say that anyone agreed.
             </li>
             <li>
-              <strong>First show, then do.</strong> An action tells you
-              what it would post. It posts only when you turn this dry run
-              off.
+              <strong>The board shows you first.</strong> Its action{" "}
+              <code>dispatch</code> posts a comment on an issue that says
+              which agent takes the work. At first, it only tells you what
+              it would post. It posts when you turn this dry run off.
             </li>
             <li>
-              <strong>Saving isn&apos;t publishing.</strong> A draft is a
-              file on your machine, and you can change it as often as you
-              like. Publishing puts it on GitHub, where others see it. So
-              they&apos;re two actions, like <code>git commit</code> and{" "}
-              <code>git push</code>.
+              <strong>Saving isn&apos;t publishing.</strong> Another
+              canvas, <code>release-composer</code>, writes a handoff from
+              finished issues. <code>save_draft</code> saves it as a file
+              on your machine, and you can change it as often as you like.{" "}
+              <code>publish</code> posts it on GitHub right away, without
+              a dry run. So they&apos;re two actions, like{" "}
+              <code>git commit</code> and <code>git push</code>.
             </li>
           </ul>
           <p>
-            The question is about <code>release-composer</code>, a canvas
-            that writes a handoff from finished issues. Its two actions
-            are called <code>save_draft</code> and <code>publish</code>.
+            The question is about those last two.
           </p>
           <Quiz
             stepKey="lab26/trust"
-            question="Why does the release-composer canvas expose save_draft and publish as two separate actions, and require a capability token on both?"
+            question="Why are save_draft and publish two actions, and why do both need the panel's key?"
             options={[
-              "Saving a draft is a reversible local write, while publishing is an irreversible external GitHub action, and requiring the per-instance capability token stops an agent with stale or unapproved context from mutating or publishing a canvas it did not open",
-              "Because the Copilot SDK only allows one filesystem call per action, so a draft save and a publish can never share a handler, and the capability token is how the host orders the two calls so they never overlap on one canvas instance",
-              "Capability tokens encrypt the release notes in transit between the sandboxed iframe and the extension host, so both actions need one, while saving and publishing are the same kind of write to the same place and could safely be one action",
+              "A draft stays on your machine, and publishing shows it to others. The key makes sure that a change is meant for this open panel.",
+              "An action can make only one call, so saving and publishing have to be separate. The key makes sure that they run in the right order.",
+              "The key encrypts the text on its way to the extension. Saving and publishing do the same thing, so they could just as well be one action.",
             ]}
             correct={0}
-            explain="Separating save_draft from publish keeps local iteration safe (just like git commit vs git push), and the per-instance capability token binds mutating actions to the open canvas instance. Lab 26 complete! Continue to Lab 27 — Evaluating Agents, Skills, and Models with Vally and AgentEvals — to close the Track 5 (Labs 21–27) enterprise agentic SDLC harness with deterministic Vally program graders, hook guard evaluations, AgentEvals specs, and OpenTelemetry evaluation events."
+            explain="It's like git commit and git push: you can look at the draft before others see it. The key belongs to one open panel, and stops working when you close it. Next comes Lab 27: how to test whether an agent does what you want."
           />
           <Note>
             <strong>At work:</strong> before you install an extension, ask

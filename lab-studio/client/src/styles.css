@@ -259,6 +259,7 @@ body {
 .manual li {
   color: var(--ink-soft);
   font-size: 15px;
+  overflow-wrap: break-word;
 }
 
 .manual p {

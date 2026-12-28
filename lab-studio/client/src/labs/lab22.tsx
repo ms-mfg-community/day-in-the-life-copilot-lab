@@ -49,7 +49,7 @@ export const lab22: Lab = {
   steps: [
     {
       key: "lab22/preset",
-      title: "One template for every team, without copies",
+      title: "One source for every team's templates",
       kind: "sim",
       verifyId: "lab22/preset",
       simCompletes: true,
@@ -69,8 +69,9 @@ export const lab22: Lab = {
           </p>
           <p>
             A layer can replace what&apos;s below it or add to it. This
-            preset wraps Spec Kit&apos;s plan: a review gate before it,
-            and a sign-off after it. The placeholder{" "}
+            preset puts review instructions before Spec Kit&apos;s plan,
+            and a sign-off after it. That&apos;s text in the template; the
+            stops in the workflow come in Lab 23. The placeholder{" "}
             <code>{"{CORE_TEMPLATE}"}</code> marks the place where the
             original plan goes.
           </p>
@@ -78,16 +79,17 @@ export const lab22: Lab = {
           <ol>
             <li>
               Select <strong>Project override</strong>. The project&apos;s
-              own file now wins, but only for this template: look at{" "}
-              <strong>spec-template</strong>, which hasn&apos;t changed.
-              Go back to <strong>plan-template</strong>, and turn the
-              override off.
+              own file now wins, but only for this template: under{" "}
+              <strong>spec-template</strong>, the top layer is still the
+              preset. Go back to <strong>plan-template</strong>, and turn
+              the override off.
             </li>
             <li>
               Under <strong>Wrapper drill</strong>, select <strong>Edit
-              source wrapper</strong>, which takes the placeholder out,
-              and then <strong>Reinstall</strong>. Look at the warnings
-              and at the preview.
+              source wrapper</strong>, which takes the placeholder out.
+              Nothing changes yet, because the project uses its installed
+              copy. Now select <strong>Reinstall</strong>, and look at the
+              warnings and at the preview.
             </li>
             <li>
               Select <strong>Restore source wrapper</strong> and{" "}
@@ -100,13 +102,12 @@ export const lab22: Lab = {
           <h2>What you just saw</h2>
           <p>
             Without the placeholder, the list of layers looked the same as
-            before. But the plan was empty, and only two warnings said so.
-            So read the warnings, not the list.
+            before, but the plan was empty. In a terminal, only the two
+            warnings tell you that. So read the warnings, not the list.
           </p>
           <p>
-            Nothing happened until you reinstalled. A project works with
-            its own installed copy, so a fix in the preset reaches it only
-            when it installs the preset again.
+            A fix in the preset works the same way: it reaches a project
+            only when the project installs the preset again.
           </p>
           <Note>
             <strong>At work:</strong> a preset is a default, not a rule.
@@ -284,19 +285,23 @@ export const lab22: Lab = {
             0. A pipeline would be green, and the project has none of the
             company&apos;s templates. So don&apos;t stop at the exit code:{" "}
             <code>specify preset list</code> tells you what&apos;s there.
+            The third button only shows the right command; it doesn&apos;t
+            run it.
           </p>
           <h2>Who decides what can be installed?</h2>
           <p>
             You can also install a preset by its ID. Spec Kit then looks
             in a <strong>catalog</strong>, a list of presets. A catalog
             can allow installing, or only searching. That way people can
-            find what the community offers, and it still goes through a
-            review before anyone installs it.
+            find what the community offers, but they can&apos;t install it
+            by its ID. They&apos;re sent to a review first.
           </p>
           <p>
-            Spec Kit uses the first catalog setting that it finds, and
-            ignores the others. So as soon as your project has a file of
-            its own, the built-in catalogs are gone.
+            The catalogs can be set in several places, for example in the
+            project or in your own settings. Spec Kit takes the first
+            place that lists any, and ignores the others. So as soon as
+            your project lists one, the built-in catalogs are gone. Try
+            it, in another sample project:
           </p>
           <ol>
             <li>
@@ -308,8 +313,8 @@ export const lab22: Lab = {
               <strong>Install by ID</strong>.
             </li>
             <li>
-              Select <strong>Re-declare community</strong>, and compare
-              the answer to the same install.
+              Select <strong>Re-declare community</strong>. The simulation
+              tries the same install again. Compare the two answers.
             </li>
           </ol>
           <SimFrame title="Search, lose, restore, refuse">
@@ -324,7 +329,7 @@ export const lab22: Lab = {
               "Installed: contoso-approved allows installs",
             ]}
             correct={0}
-            explain="File replaces the built-ins: community is gone, not found."
+            explain="Your project's file replaces the built-in catalogs, so the one that lists this preset is gone."
           />
           <h2>What you just saw</h2>
           <p>

@@ -245,7 +245,7 @@ describe("lab24/task-prompt is a simulation that completes the step", () => {
 
     expect(above).toContain("Add the three files that aren&#x27;t protected.");
     expect(above).toContain("Add <code>src/entities/course.ts</code>");
-    expect(above).toContain("Type the name of a model as the <code>tier</code>.");
+    expect(above).toContain("Under <code>tier</code>, replace <code>standard</code>");
     expect(editorFrame()).toContain("src/entities/course.ts");
   });
 

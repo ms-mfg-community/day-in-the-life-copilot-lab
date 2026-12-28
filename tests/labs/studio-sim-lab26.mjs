@@ -765,9 +765,8 @@ test('lab26.a4.beforeACorrectAnswerNoCompletionTextIsVisible_afterOneTheHandOffT
   await check.click();
   await page.locator('.quiz-result.ok').waitFor();
   const feedback = squash(await page.locator('.quiz-result.ok').innerText());
-  assert.match(feedback, /^✓ Right\. Separating save_draft from publish keeps local iteration safe/);
-  assert.match(feedback, /Lab 26 complete! Continue to Lab 27 — Evaluating Agents, Skills, and Models with Vally and AgentEvals/);
-  assert.match(feedback, /close the Track 5 \(Labs 21–27\) enterprise agentic SDLC harness/);
+  assert.match(feedback, /^✓ Right\. It's like git commit and git push: you can look at the draft before others see it\./);
+  assert.match(feedback, /Next comes Lab 27/);
   assert.deepEqual(await progress(page), { [TRUST]: true });
   bench.assertNoBenchCalls();
   await snap(page, 'lab26-a4-quiz-success-carries-the-hand-off.png');

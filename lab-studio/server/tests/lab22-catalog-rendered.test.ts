@@ -166,7 +166,7 @@ describe("the quiz predicts what the simulation shows", () => {
   });
 
   it("quiz.theExplanation.saysTheFileReplacesTheBuiltInsSoCommunityIsGone", () => {
-    expect(String(quiz().props.explain)).toMatch(/replaces the built-ins.*community is gone.*not found/);
+    expect(String(quiz().props.explain)).toMatch(/replaces the built-in catalogs.*the one that lists this preset is gone/);
   });
 });
 

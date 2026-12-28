@@ -60,8 +60,8 @@ export const lab23: Lab = {
           <p>
             Spec Kit comes with a <strong>workflow</strong>: the stages
             that a piece of work goes through, from the spec to the code.
-            At two points it stops until a person approves. A stop like
-            that is called a <strong>gate</strong>.
+            At two points it stops and asks a person to decide. A stop
+            like that is called a <strong>gate</strong>.
           </p>
           <p>
             This company wants two more. Before anyone writes a spec,
@@ -79,12 +79,15 @@ export const lab23: Lab = {
           <h2>Try it</h2>
           <ol>
             <li>
-              Select <strong>Shorten the epic name</strong>, and try to
-              add the extension. It&apos;s refused: every command has to
+              Select <strong>Shorten the epic name</strong>, which takes{" "}
+              <code>contoso-review</code> out of a command&apos;s name.
+              Then select <strong>Try specify extension add
+              --dev</strong>. It&apos;s refused: every command has to
               carry the name of its extension.
             </li>
             <li>
-              Restore the name, and try again.
+              Select <strong>Restore the epic name</strong>, and try
+              again.
             </li>
             <li>
               Select <strong>Add overlay</strong> and then{" "}
@@ -112,9 +115,10 @@ export const lab23: Lab = {
           </p>
           <Note>
             <strong>At work:</strong> <strong>Resolve</strong>{" "}
-            doesn&apos;t catch every mistake. A wrong setting in a gate
-            shows up only when you run the workflow. You can try that in
-            the next step, under <strong>Try a broken overlay</strong>.
+            doesn&apos;t catch every mistake. For example, it accepts a
+            wrong value in a gate&apos;s settings, and only the run
+            refuses it. You can try that in the next step, under{" "}
+            <strong>Try a broken overlay</strong>.
           </Note>
           <Figure
             figure={TRACK5_FIGURES.lab23}
@@ -245,12 +249,13 @@ export const lab23: Lab = {
           <h2>Try it</h2>
           <ol>
             <li>
-              Select <strong>Run next step</strong>, and approve the first
-              three gates. Stop at <code>review-qa</code>, and read the QA
-              report.
+              Keep selecting <strong>Run next step</strong>, and select{" "}
+              <strong>Approve</strong> at each of the first three gates.
+              Stop at <code>review-qa</code>, and read the QA report.
             </li>
             <li>
-              Reject it. Which lines of <code>state.json</code> changed,
+              Select <strong>Reject</strong>. The run keeps its place in a
+              file, <code>state.json</code>. Which of its lines changed,
               and which didn&apos;t?
             </li>
             <li>
@@ -260,6 +265,12 @@ export const lab23: Lab = {
             </li>
             <li>
               Select <strong>Resume</strong>, and approve.
+            </li>
+            <li>
+              If you like, open <strong>Try a broken overlay</strong>.
+              Select <strong>on_reject: rework</strong>, and then{" "}
+              <strong>Add</strong>, <strong>Resolve</strong> and{" "}
+              <strong>Run</strong>. Which of them refuses it?
             </li>
           </ol>
           <SimFrame title="Run the workflow, then break the overlay">
@@ -280,9 +291,9 @@ export const lab23: Lab = {
           <p>
             A good report didn&apos;t finish the run. The report is
             advice, and the gate waits for a person&apos;s decision. All
-            that time, the run stayed at the same step and kept its state
-            in a file. So you could close the terminal and resume
-            tomorrow.
+            that time, the run stayed at the same step. With the real
+            tool, its state is a file on your disk, so you could close the
+            terminal and resume tomorrow.
           </p>
           <p>
             The file holds the answer, but not who gave it. If you need to

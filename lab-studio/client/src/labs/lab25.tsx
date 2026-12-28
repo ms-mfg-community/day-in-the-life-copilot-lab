@@ -94,7 +94,7 @@ export const lab25: Lab = {
             task use? Only records can answer that.
           </p>
           <p>
-            Copilot can write them, in a common format called
+            Copilot CLI can write them, in a common format called
             OpenTelemetry. For every turn (a request, and everything that
             Copilot does to answer it) there&apos;s a{" "}
             <strong>trace</strong>, a small tree of what happened. Each
@@ -109,10 +109,11 @@ export const lab25: Lab = {
           </p>
           <h2>Try it</h2>
           <p>
-            Select a span to see what it is. Then switch the sum from{" "}
-            <strong>Root only</strong> to <strong>All spans</strong>, and
-            watch the total. The tree has the shape of one turn. Its
-            numbers are sums over many turns, from sample data.
+            This exercise needs no workspace. Select a span to see what it
+            is. Then switch the sum from <strong>Root only</strong> to{" "}
+            <strong>All spans</strong>, and watch the total. The tree has
+            the shape of one turn. Its numbers are sums over many turns,
+            from sample data.
           </p>
           <SpanTreeDiagram
             id="lab25-span-tree"
@@ -135,32 +136,37 @@ export const lab25: Lab = {
           <p>
             The total doubled, although nothing more was used. Every model
             call was counted twice: once on its own, and once in the total
-            at the top. So add up only the spans at the top.
+            at the top. So add up only the spans at the top, the ones
+            called <code>invoke_agent</code>. The result tells you what
+            was used, not what it costs. For that, look at your bill.
           </p>
           <h2>What may be recorded?</h2>
           <p>
             Prompts and answers can hold source code and customer data.
             The settings below keep all of that off, and lock it, so that
-            nobody can turn it on alone. You still see which model ran,
-            for how long, and how many credits it used.
+            users can&apos;t turn it back on. You still see which model
+            ran, for how long, and how many credits it used.
           </p>
           <p>
-            <code>contoso.bundle.version</code> stamps every record with
-            the version of your plugin. Without it, you couldn&apos;t tell
-            whether a new version helped.
+            <code>contoso.bundle.version</code> puts the version of your
+            plugin on every span. So you can compare what happened before
+            and after a new version.
           </p>
           {/* The path is where Lab Studio creates the file in the learner's sandbox, and where Verify reads it. It is a creation
               destination, not a file in the checkout: the tracked template is labs/fixtures/lab25/managed-settings.telemetry.json.
-              The drawer above says so in the learner's words. */}
+              The drawer below says so in the learner's words. */}
           <FileCard
             path="enterprise/managed-settings.telemetry.json"
             content={TELEMETRY_SETTINGS}
             label="enterprise/managed-settings.telemetry.json"
           />
           <Note>
-            On the hosted site, sign in and select Start workspace to
-            insert the file and verify this step. Without a workspace,
-            read it and go on.
+            To mark this step complete, select <strong>Insert for
+            me</strong> and then <strong>Verify</strong>. On the hosted
+            site, that needs a workspace: sign in with a GitHub account
+            that has Copilot, and select <strong>Start workspace</strong>.
+            Without one, go on to the next step. This one then stays
+            unchecked.
           </Note>
           <Note>
             <strong>At work:</strong> recording prompts isn&apos;t a
@@ -284,7 +290,8 @@ export const lab25: Lab = {
             <li>
               Under <strong>Highlight a key</strong>, select{" "}
               <strong>qa-review</strong>. Find the rejection, and the
-              approval that came later.
+              approval that came later. The code beside each of them, the
+              SHA, is a fingerprint of the report it&apos;s about.
             </li>
             <li>
               Select <strong>Hide the span key</strong>. What can you
@@ -315,8 +322,9 @@ export const lab25: Lab = {
           <Note>
             <strong>At work:</strong> choose one finding, change one thing
             in your plugin, and look at the same number again after the
-            next version. Fewer than five cases are too few to call it
-            better.
+            next version. With fewer than five cases, don&apos;t call it
+            better yet. Even with more, a better number is a clue, not
+            proof.
           </Note>
           <Drawer title="Why this matters">
             <p>

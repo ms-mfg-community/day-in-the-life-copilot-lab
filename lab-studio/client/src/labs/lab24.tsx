@@ -85,8 +85,10 @@ export const lab24: Lab = {
               <strong>Run the guard</strong>.
             </li>
             <li>
-              Select <strong>Restore the computed proposal</strong>. That
-              completes the step.
+              Select <strong>Restore the computed proposal</strong>. The
+              guard accepts it, and shows what it would send. That
+              completes the step, but there&apos;s one more exercise
+              below.
             </li>
           </ol>
           {/* ghcp-was-here: kit bug. SimFrame's completion chip is white-space: nowrap, so on a 390 px phone "✓ Step complete" is
@@ -112,7 +114,8 @@ export const lab24: Lab = {
           <p>
             When an agent does the next task, the task has to say
             everything: the goal, the files the agent may change, how to
-            check the result, and when to stop and ask. A{" "}
+            check the result, and when to stop and ask. The one below is
+            T014, which builds the limit for course enrollments. A{" "}
             <strong>validator</strong> refuses a task that breaks a rule,
             before any agent starts. Try to get past it, and select{" "}
             <strong>Repair</strong> after each try:
@@ -127,8 +130,9 @@ export const lab24: Lab = {
               list of files not to touch.
             </li>
             <li>
-              Type the name of a model as the <code>tier</code>. A task
-              names a level (<code>cheap</code>, <code>standard</code> or{" "}
+              Under <code>tier</code>, replace <code>standard</code> with
+              the name of the model in the green box. A task names a level
+              (<code>cheap</code>, <code>standard</code> or{" "}
               <code>premium</code>), and a central list says which model
               that is today.
             </li>
@@ -140,13 +144,14 @@ export const lab24: Lab = {
           <p>
             Each time, the task was refused, and nothing started. No model
             was asked to repair it. A green preview means that the task
-            passed these checks. It doesn&apos;t mean that the work is
-            done, or that its test passed.
+            passed these checks; the real validator has more of them. It
+            doesn&apos;t mean that the work is done, or that its test
+            passed.
           </p>
           <Note>
             <strong>At work:</strong> if you have to steer an agent
-            halfway through, the task was too big or too vague. Improve
-            the task, not the conversation.
+            halfway through, first ask whether the task was too big or too
+            vague. Improve the task, not the conversation.
           </Note>
           <Figure
             figure={TRACK5_FIGURES.lab24}
@@ -316,11 +321,12 @@ export const lab24: Lab = {
             itself records who wrote it and when, and whether it approves.
           </p>
           <p>
-            The reviewer adds a <strong>marker</strong> to it: a bit of
-            text that says which gate it&apos;s for and what the answer
-            is. But anyone can type text. So a program counts a marker
-            only if GitHub&apos;s own record agrees with it: the right
-            person wrote it, and the review says the same as the marker.
+            The reviewer adds a <strong>marker</strong> to a review or a
+            comment: a bit of text that says which gate it&apos;s for and
+            what the answer is. But anyone can type text. So a program
+            counts a marker only if the right person posted it: the one it
+            names, who also owns that gate. If it&apos;s in a review, the
+            review has to say the same as the marker, too.
           </p>
           <h2>Try it</h2>
           <ol>
@@ -331,13 +337,16 @@ export const lab24: Lab = {
               reject.
             </li>
             <li>
-              Select <strong>Count the complete seed</strong>. That counts
-              every marker on the issue and the pull request.
+              Select <strong>Count the complete seed</strong>. That checks
+              every marker on the issue and the pull request, and counts
+              the real ones.
             </li>
             <li>
-              Casey&apos;s rejection is about task T014. Select{" "}
-              <strong>Project T014 again</strong>, and then <strong>Add
-              and validate T016</strong>.
+              Casey rejected the work on T014: its code lets one student
+              too many into a full course. Select <strong>Project T014
+              again</strong>, which tries to create a GitHub issue for the
+              same task once more. Then select <strong>Add and validate
+              T016</strong>, a new task for the fix.
             </li>
             <li>
               Compare <strong>Resume only</strong> with <strong>Start
@@ -364,16 +373,17 @@ export const lab24: Lab = {
             approvals and one rejection.
           </p>
           <p>
-            T014 wasn&apos;t opened again. The correction is a new task,
-            T016, which says that it replaces T014. So the history still
-            shows that the first try failed. And resuming only asks the
-            gate again. It doesn&apos;t look at the new code, so QA has to
+            T014 already had an issue, so projecting it again created
+            nothing. The fix is a new task, T016, which says that it
+            replaces T014 and closes its issue. So the history still shows
+            that the first try failed. And resuming only asks the gate
+            again. It doesn&apos;t look at the new code, so QA has to
             start afresh first.
           </p>
           <Note>
-            <strong>At work:</strong> this team stops after two rounds. By
-            then the problem is the spec or the task, not the code, and a
-            person takes over.
+            <strong>At work:</strong> this team stops after two
+            rejections. Then the problem is probably in the spec or the
+            task, and a person decides what has to change.
           </Note>
           <Drawer title="Why this matters">
             <ul>

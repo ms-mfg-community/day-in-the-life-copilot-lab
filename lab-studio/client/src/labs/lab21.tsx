@@ -76,26 +76,27 @@ export const lab21: Lab = {
             whether it stays in its role, look at what it changed.
           </p>
           <h2>Try it</h2>
-          <p>
-            There are three parts:
-          </p>
           <ol>
             <li>
               <strong>Load order.</strong> Instructions load every time. A
-              skill loads only when its description matches what you asked
-              for. Select <strong>Matches no skill</strong>: a rule that
-              you keep only in the skill is now skipped.
+              skill loads by itself only when its description matches what
+              you asked for. Select <strong>Matches no skill</strong>: a
+              rule that you keep only in the skill is now skipped. (An
+              agent can still call it, as the reviewer does.)
             </li>
             <li>
               <strong>QA boundary.</strong> Select <strong>Try
               Edit</strong>, <strong>Run evidence</strong> and{" "}
-              <strong>Write verdict</strong>, and read the two grades.
-              Then select <strong>Replay the recorded evidence.log
+              <strong>Write verdict</strong>, and read the two grades: did
+              the reviewer write only its report, and is its verdict
+              valid? Then select <strong>Replay the recorded evidence.log
               write</strong>, and read them again.
             </li>
             <li>
-              <strong>Preflight.</strong> Delete the QA agent file, see
-              the check fail, and restore it. That completes the step.
+              <strong>Preflight.</strong> Select <strong>Delete the QA
+              agent file</strong>, see the check fail, and select{" "}
+              <strong>Restore the QA agent file</strong>. That completes
+              the step.
             </li>
           </ol>
           <SimFrame title="Bundle" completesStep="lab21/bundle">
@@ -106,10 +107,10 @@ export const lab21: Lab = {
             <code>edit</code> was refused, and the verdict went where it
             belongs. Then an ordinary command,{" "}
             <code>node test.mjs &gt; evidence.log</code>, left a second
-            file behind. The verdict itself was fine, but now both grades
-            failed, because the reviewer had written something it
-            shouldn&apos;t. You only notice that if you compare the files
-            before and after.
+            file behind. The verdict itself was fine, but it only counts
+            if the reviewer kept to its role. So now both grades failed.
+            You only notice that if you compare the files before and
+            after.
           </p>
           <p>
             The preflight asks much less: are all the files there?{" "}
@@ -319,8 +320,8 @@ export const lab21: Lab = {
             Plugins are listed in <strong>marketplaces</strong>. Here,
             those are GitHub repositories. An admin writes the rules for
             them in one file, <code>managed-settings.json</code>, and
-            Copilot applies it on everyone&apos;s machine. Three of its
-            settings sound alike:
+            Copilot follows it in the terminal, in VS Code and in the app.
+            Three of its settings sound alike:
           </p>
           <table>
             <thead>
@@ -370,24 +371,27 @@ export const lab21: Lab = {
               nothing until you publish it.
             </li>
             <li>
-              As the marketplace source, choose{" "}
-              <code>random-org/unreviewed-plugins</code>. Then select{" "}
+              Under <strong>Marketplace source</strong>, choose{" "}
+              <code>random-org/unreviewed-plugins</code>, and select{" "}
               <strong>Try install</strong>. It&apos;s refused, because it
               isn&apos;t on the list.
             </li>
             <li>
               Answer the question below the simulation. Then check
-              yourself: select <strong>Total lockdown []</strong>,
-              publish, and try the company&apos;s own marketplace,{" "}
-              <code>contoso-internal/enterprise-copilot-harness</code>.
+              yourself: select <strong>Total lockdown []</strong>, and
+              publish again. Choose the company&apos;s own marketplace,{" "}
+              <code>contoso-internal/enterprise-copilot-harness</code>,
+              and select <strong>Try install</strong>.
+            </li>
+            <li>
+              The part under <strong>Tool approval</strong> is about
+              something else. Spec Kit (Lab 18) starts Copilot for the
+              stages that an agent does, and by default it adds{" "}
+              <code>--yolo</code>, which approves every tool in advance.
+              Select <strong>SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0</strong>,
+              and <code>--yolo</code> is gone.
             </li>
           </ol>
-          <p>
-            The last button is about something else. Spec Kit (Lab 18)
-            starts Copilot for every stage, and by default it approves
-            every tool in advance, with <code>--yolo</code>. Select the
-            button, and see what&apos;s gone.
-          </p>
           <SimFrame title="AI Controls: managed settings">
             <PolicyConsole />
             <LaunchPreview />
@@ -396,12 +400,12 @@ export const lab21: Lab = {
             stepKey="lab21/lockdown"
             question="Predict: after publishing Total lockdown [], what does Try install say for contoso-internal/enterprise-copilot-harness?"
             options={[
-              "Refused: [] admits no source; both maps stay unchanged",
-              "Allowed: registered and enabled, so [] does not apply",
-              "Refused, and both maps clear because [] resets keys",
+              "Refused: [] allows no source, whether it's registered or not",
+              "Allowed: it's registered and turned on, so [] doesn't apply",
+              "Refused, and [] also clears the other two settings",
             ]}
             correct={0}
-            explain="Registration and enablement are not permission. Exit check: what did each comparison establish? What's untested?"
+            explain="Being registered and turned on isn't permission. Only the list of allowed sources decides, and an empty list allows none."
           />
           <h2>What you just saw</h2>
           <p>
