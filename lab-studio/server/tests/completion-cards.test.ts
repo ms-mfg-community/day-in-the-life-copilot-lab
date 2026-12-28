@@ -18,6 +18,7 @@ interface StepShape {
   verifyId?: string;
   quiz?: boolean;
   simCompletes?: boolean;
+  runsForReal?: boolean;
 }
 
 interface VerifyResult {
@@ -26,11 +27,12 @@ interface VerifyResult {
 }
 
 interface CardsModule {
-  completionCards: (step: StepShape) => string[];
-  SimDoneCardView: ComponentType<{ done: boolean }>;
+  completionCards: (step: StepShape, workspaceRunning?: boolean) => string[];
+  SimDoneCardView: ComponentType<{ done: boolean; recorded?: boolean }>;
   VerifyCardView: ComponentType<{
     done: boolean;
     optional?: boolean;
+    recorded?: boolean;
     result: VerifyResult | null;
     checking: boolean;
     onCheck: () => void;
@@ -80,6 +82,35 @@ describe("completionCards: the cards a step shows, in order", () => {
   it("completionCards.aStepThatIsNotSimCompleted.ignoresSimCompletesFalse", () => {
     expect(cards.completionCards({ simCompletes: false, verifyId: "lab99/x" })).toEqual(["verify"]);
     expect(cards.completionCards({ simCompletes: false })).toEqual(["mark-read"]);
+  });
+});
+
+describe("a step that leads with the real tool", () => {
+  const step: StepShape = { simCompletes: true, runsForReal: true, verifyId: "lab99/x" };
+
+  it("completionCards.withAWorkspace.asksToCheckTheRealRunAndNothingElse", () => {
+    expect(cards.completionCards(step, true)).toEqual(["verify"]);
+  });
+
+  it("completionCards.withoutAWorkspace.completesByTheRecordingAndOffersNoVerifyThatWouldFail", () => {
+    expect(cards.completionCards(step, false)).toEqual(["sim-done"]);
+    expect(cards.completionCards(step)).toEqual(["sim-done"]);
+  });
+
+  it("simDone.forARecording.asksToPlayItAndNeverSaysSimulation", () => {
+    const html = renderToStaticMarkup(createElement(cards.SimDoneCardView, { done: false, recorded: true }));
+
+    expect(html).toContain("Play the recording to the end to complete this step.");
+    expect(html).not.toMatch(/simulation/i);
+  });
+
+  it("verify.whenTheRecordingCompletedTheStep.saysCompleteAndDoesNotClaimItWasVerified", () => {
+    const html = renderToStaticMarkup(createElement(cards.VerifyCardView, { done: true, recorded: true, result: null, checking: false, onCheck: never }));
+
+    expect(html).toContain("Step complete ✓");
+    expect(html).not.toContain("Step verified");
+    expect(html).toContain(">Verify ▸</button>");
+    expect(html).not.toContain("Verify again");
   });
 });
 

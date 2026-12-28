@@ -104,6 +104,8 @@ export interface SimFrameProps {
   completesStep?: string;
   /** A line or two under the title: what to try. */
   intro?: ReactNode;
+  /** For a frame that shows real, saved results: where they come from, as a sentence. The badge then says "recorded". */
+  recorded?: string;
   /** Called by Reset after the simulation has restarted, for state its children do not own. */
   onReset?: () => void;
   children: ReactNode;
@@ -113,6 +115,7 @@ export function SimFrame({
   title,
   completesStep,
   intro,
+  recorded,
   onReset,
   children,
 }: SimFrameProps): JSX.Element {
@@ -120,15 +123,15 @@ export function SimFrame({
   const { api, message, epoch, reset } = useSimFrame(completesStep, onReset);
   return (
     <SimContext.Provider value={api}>
-      <section className="sim-frame" aria-labelledby={titleId}>
+      <section className={recorded ? "sim-frame is-recorded" : "sim-frame"} aria-labelledby={titleId}>
         <div className="sim-head">
-          <Badge kind="sim" />
+          <Badge kind={recorded ? "recorded" : "sim"} />
           <h2 className="sim-title" id={titleId}>
             {title}
           </h2>
           {api.completed ? (
             <span className="sim-chip">
-              {completesStep ? "✓ Step complete" : "✓ Simulation complete"}
+              {completesStep ? "✓ Step complete" : recorded ? "✓ Complete" : "✓ Simulation complete"}
             </span>
           ) : null}
           <button type="button" className="sim-reset" onClick={reset}>
@@ -143,7 +146,9 @@ export function SimFrame({
           {message}
         </div>
         <p className="sim-foot">
-          {completesStep
+          {recorded
+            ? `${recorded} Nothing runs here; only step progress is saved in this browser.`
+            : completesStep
             ? "Simulated in your browser — nothing is installed or sent to GitHub; only step progress is saved in this browser."
             : "Simulated in your browser — nothing is installed, sent to GitHub or saved."}
         </p>

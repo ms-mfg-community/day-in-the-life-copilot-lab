@@ -30,14 +30,16 @@ export function Note({
 export function Badge({
   kind,
 }: {
-  kind: "live" | "sim" | "read";
+  kind: "live" | "sim" | "read" | "recorded";
 }): JSX.Element {
   const label =
     kind === "live"
       ? "live · real Copilot"
       : kind === "sim"
         ? "simulated"
-        : "reading";
+        : kind === "recorded"
+          ? "recorded"
+          : "reading";
   return <span className={`badge ${kind}`}>{label}</span>;
 }
 
@@ -195,11 +197,14 @@ export function FileCard({
   content,
   label,
   mode = "create",
+  folded,
 }: {
   path: string;
   content: string;
   label?: string;
   mode?: "create" | "replace";
+  /** Show the path and keep the file's text folded, for a step that uses the file more than it teaches it. */
+  folded?: boolean;
 }): JSX.Element {
   const [inserted, setInserted] = useState(false);
   const [problem, setProblem] = useState("");
@@ -217,7 +222,14 @@ export function FileCard({
         <span>{label ?? path}</span>
         <span>{mode === "create" ? "new file" : "full file contents"}</span>
       </div>
-      <pre>{content}</pre>
+      {folded ? (
+        <details className="file-fold">
+          <summary>{path}</summary>
+          <pre>{content}</pre>
+        </details>
+      ) : (
+        <pre>{content}</pre>
+      )}
       <div className="card-actions">
         <button className="action run" onClick={insert}>
           {inserted ? "Written ✓" : "Insert for me ▸"}

@@ -1,0 +1,107 @@
+/* ── RunOrReplay ──────────────────────────────────────────────────────────────
+   A recording is real output, so it is blue and says "recorded". Amber stays with "simulated". */
+
+.sim-frame.is-recorded {
+  border-top-color: var(--live-deep);
+}
+
+.run-or-replay .run-modes,
+.replay .replay-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.run-or-replay .run-modes {
+  margin: 18px 0 4px;
+}
+
+.run-or-replay .run-modes button,
+.replay .replay-choices button,
+.replay .replay-next {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 14px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-raise);
+  border: 1.5px solid #8794a1;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.run-or-replay .run-modes button:hover,
+.replay .replay-choices button:hover,
+.replay .replay-next:hover {
+  border-color: var(--live-deep);
+}
+
+.run-or-replay .run-modes button:focus-visible,
+.replay .replay-choices button:focus-visible,
+.replay .replay-next:focus-visible,
+.replay .replay-term:focus-visible {
+  outline: 3px solid var(--live-deep);
+  outline-offset: 2px;
+}
+
+/* The chosen way has a dot in front of its label: a shape as well as a colour. */
+.run-or-replay .run-modes button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.run-or-replay .run-modes button[aria-pressed="true"]::before {
+  content: "● ";
+  content: "● " / "";
+}
+
+.replay {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  outline: none;
+}
+
+/* Two classes, so that this wins over the manual's own margins for paragraphs and lists. */
+.manual .replay > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.replay .replay-next {
+  justify-self: start;
+}
+
+.replay .replay-count,
+.sim-frame .replay-hint {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.manual .sim-frame .replay-hint {
+  margin: 12px 0 0;
+}
+
+.replay .replay-term {
+  max-height: 420px;
+  padding: 12px 14px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--phos);
+  background: var(--bench);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.replay .replay-names {
+  padding-left: 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

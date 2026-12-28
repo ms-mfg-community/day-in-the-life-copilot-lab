@@ -5,6 +5,7 @@ import type { LabStep } from "../labs/types";
 import { useStudio } from "../store";
 import type { VerifyState } from "../types";
 import { Badge } from "../labs/content";
+import { useWorkspaceRunning } from "../labs/kit/workspace";
 import { Home } from "./Home";
 
 /**
@@ -15,17 +16,21 @@ import { Home } from "./Home";
 export function VerifyCardView({
   done,
   optional,
+  recorded,
   result,
   checking,
   onCheck,
 }: {
   done: boolean;
   optional?: boolean;
+  /** The step may also have been completed by its recording, so "done" does not mean "verified". */
+  recorded?: boolean;
   result: VerifyState | null;
   checking: boolean;
   onCheck: () => void;
 }): JSX.Element {
-  const verified = optional ? result?.pass === true : done;
+  const complete = optional ? result?.pass === true : done;
+  const byRecording = complete && recorded === true && result?.pass !== true;
   const handleClick = (): void => {
     if (!checking) onCheck();
   };
@@ -35,7 +40,7 @@ export function VerifyCardView({
     </div>
   ) : null;
   return (
-    <div className={`verify-card${verified ? " pass" : ""}`}>
+    <div className={`verify-card${complete ? " pass" : ""}`}>
       <div
         className="verify-row"
         style={optional ? { flexWrap: "wrap", rowGap: 8 } : undefined}
@@ -43,8 +48,8 @@ export function VerifyCardView({
         <strong style={optional ? { fontSize: 14, minWidth: 0 } : { fontSize: 14 }}>
           {optional
             ? "Optional: check your work in the workspace"
-            : verified
-              ? "Step verified ✓"
+            : complete
+              ? byRecording ? "Step complete ✓" : "Step verified ✓"
               : "Check your work"}
         </strong>
         <button
@@ -63,7 +68,7 @@ export function VerifyCardView({
               : undefined
           }
         >
-          {checking ? "Checking…" : verified ? "Verify again" : "Verify ▸"}
+          {checking ? "Checking…" : complete && !byRecording ? "Verify again" : "Verify ▸"}
         </button>
       </div>
       {optional ? (
@@ -81,10 +86,12 @@ export function VerifyCard({
   verifyId,
   stepKey,
   optional,
+  recorded,
 }: {
   verifyId: string;
   stepKey: string;
   optional?: boolean;
+  recorded?: boolean;
 }): JSX.Element {
   const [state, setState] = useState<VerifyState | null>(null);
   const [checking, setChecking] = useState(false);
@@ -113,6 +120,7 @@ export function VerifyCard({
     <VerifyCardView
       done={done}
       optional={optional}
+      recorded={recorded}
       result={state}
       checking={checking}
       onCheck={check}
@@ -121,23 +129,25 @@ export function VerifyCard({
 }
 
 /** The card for a step a simulation completes: no button, only where the learner stands. */
-export function SimDoneCardView({ done }: { done: boolean }): JSX.Element {
+export function SimDoneCardView({ done, recorded }: { done: boolean; recorded?: boolean }): JSX.Element {
   return (
     <div className={`verify-card${done ? " pass" : ""}`}>
       <div className="verify-row">
         <strong style={{ fontSize: 14 }}>
           {done
             ? "Step complete ✓"
-            : "Finish the simulation above to complete this step."}
+            : recorded
+              ? "Play the recording to the end to complete this step."
+              : "Finish the simulation above to complete this step."}
         </strong>
       </div>
     </div>
   );
 }
 
-export function SimDoneCard({ stepKey }: { stepKey: string }): JSX.Element {
+export function SimDoneCard({ stepKey, recorded }: { stepKey: string; recorded?: boolean }): JSX.Element {
   const done = useStudio((s) => Boolean(s.progress[stepKey]));
-  return <SimDoneCardView done={done} />;
+  return <SimDoneCardView done={done} recorded={recorded} />;
 }
 
 function MarkReadCard({ stepKey }: { stepKey: string }): JSX.Element {
@@ -169,11 +179,14 @@ export type CompletionCardKind =
 
 /**
  * The completion cards a step shows, in order. A step whose core is a simulation completes in the
- * browser, so a verifyId there is only an optional signed-in bench check beside it.
+ * browser, so a verifyId there is only an optional signed-in bench check beside it. A step that leads with the
+ * real tool shows one card: Verify with a running workspace, and the recording's without one.
  */
 export function completionCards(
-  step: Pick<LabStep, "verifyId" | "quiz" | "simCompletes">,
+  step: Pick<LabStep, "verifyId" | "quiz" | "simCompletes" | "runsForReal">,
+  workspaceRunning = false,
 ): CompletionCardKind[] {
+  if (step.runsForReal) return workspaceRunning ? ["verify"] : ["sim-done"];
   if (step.simCompletes) {
     return step.verifyId ? ["sim-done", "verify-optional"] : ["sim-done"];
   }
@@ -190,7 +203,7 @@ function CompletionCardOf({
 }): JSX.Element | null {
   switch (kind) {
     case "sim-done":
-      return <SimDoneCard stepKey={step.key} />;
+      return <SimDoneCard stepKey={step.key} recorded={step.runsForReal} />;
     case "verify-optional":
     case "verify":
       return step.verifyId ? (
@@ -198,6 +211,7 @@ function CompletionCardOf({
           verifyId={step.verifyId}
           stepKey={step.key}
           optional={kind === "verify-optional"}
+          recorded={step.runsForReal}
         />
       ) : null;
     case "mark-read":
@@ -208,6 +222,7 @@ function CompletionCardOf({
 export function Manual(): JSX.Element {
   const location = useStudio((s) => s.location);
   const navigate = useStudio((s) => s.navigate);
+  const workspaceRunning = useWorkspaceRunning();
   const scrollRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -274,7 +289,7 @@ export function Manual(): JSX.Element {
         </div>
         <h1>{step.title}</h1>
         <div key={`body-${step.key}`}>{step.body}</div>
-        {completionCards(step).map((kind) => (
+        {completionCards(step, workspaceRunning).map((kind) => (
           <CompletionCardOf key={`${kind}-${step.key}`} kind={kind} step={step} />
         ))}
         <div className="step-nav">

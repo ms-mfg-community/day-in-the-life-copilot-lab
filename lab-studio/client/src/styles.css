@@ -325,6 +325,12 @@ body {
   border: 1px solid rgba(184, 134, 15, 0.4);
 }
 
+.badge.recorded {
+  color: var(--live-deep);
+  background: var(--live-soft);
+  border: 1px solid rgba(47, 127, 237, 0.35);
+}
+
 .badge.read {
   color: var(--ink-muted);
   background: rgba(27, 33, 39, 0.05);
@@ -416,6 +422,32 @@ body {
   overflow-x: auto;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* A file card whose text is folded away: the path is the summary, in the card's own colours. */
+.manual .snippet .file-fold {
+  margin: 0;
+  padding: 8px 12px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.manual .snippet .file-fold > summary {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--phos);
+  overflow-wrap: anywhere;
+}
+
+.manual .snippet .file-fold > summary:focus-visible {
+  outline: 3px solid var(--live);
+  outline-offset: 2px;
+}
+
+.manual .snippet .file-fold pre {
+  padding: 10px 0 2px;
 }
 
 .card-actions {
