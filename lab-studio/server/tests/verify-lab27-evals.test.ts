@@ -151,6 +151,13 @@ describe("Lab 27 real Vally and honest Verify", () => {
       }
       expect(readWorkspaceFile("vally-results/results.jsonl")).toContain('"type":"trial-result"');
       expect((await runVerify("lab27/eval-spec", mode)).pass).toBe(true);
+
+      writeWorkspaceFile(EVAL_PATH, ROUTING.bothCases);
+      expect((await terminal("vally eval --suite pr-gate --executor mock", mode)).exitCode).toBe(0);
+      writeWorkspaceFile(EVAL_PATH, ROUTING.betterAgent);
+      expect(await runVerify("lab27/eval-spec", mode)).toMatchObject({ pass: false, message: expect.stringMatching(/last run.*did not pass/i) });
+
+      expect((await terminal(GATE, mode)).exitCode).toBe(0);
       expect((await terminal("vally eval --suite pr-gate --executor mock --skip-grade", mode)).exitCode).toBe(0);
       expect(await runVerify("lab27/eval-spec", mode)).toMatchObject({ pass: false, message: expect.stringMatching(/was not graded/) });
     }, 240_000);
@@ -165,6 +172,16 @@ describe("Lab 27 real Vally and honest Verify", () => {
     }
     for (const [exitCode, redEvidence] of [[0, undefined], [1, "failed-trial"], [0, undefined]] as const) commandHistory.push({ line: GATE, mode: "shell", at: Date.now(), exitCode, real: true, redEvidence });
     expect((await runVerify("lab27/eval-spec", "local")).pass).toBe(true);
+
+    commandHistory.push({ line: "vally eval --suite pr-gate --executor mock", mode: "shell", at: Date.now(), exitCode: 1, real: true });
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/last run failed/i) });
+    commandHistory.pop();
+
+    writeWorkspaceFile("vally-results/run-2/results.jsonl", `${passed}\n${JSON.stringify({ type: "trial-result", gradeResult: {} })}\n`);
+    utimesSync(resolve(SANDBOX_DIR, "vally-results/run-2/results.jsonl"), 2, 2);
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/last run.*did not pass/i) });
+    writeWorkspaceFile("vally-results/run-2/results.jsonl", `${passed}\n${passed}\n`);
+    utimesSync(resolve(SANDBOX_DIR, "vally-results/run-2/results.jsonl"), 2, 2);
 
     for (const [path, broken, reason] of [
       [GRADER_PATH, ALWAYS_PASS, /must fail/],

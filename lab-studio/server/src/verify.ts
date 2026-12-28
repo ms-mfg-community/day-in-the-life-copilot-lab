@@ -126,7 +126,7 @@ function missingRoutingRun(): VerifyResult | undefined {
   const passedAlone = lab27Runs().some((trials) => trials.length === 1 && trials[0]?.gradeResult?.passed === true);
   if (!passedAlone || !runs.some((entry) => entry.exitCode === 0)) return fail("Insert the three files above, and run the eval with case 1 only. It should end with exit code 0.");
   if (!runs.some((entry) => entry.exitCode === 1 && entry.redEvidence === "failed-trial")) return fail("Now insert the eval file with both cases, and run it. Case 2 should catch the bad agent: exit code 1.");
-  if (runs.at(-1)?.exitCode !== 0) return fail("Your last run failed. That's right for the bad agent. Now insert the eval file with the better agent, and run it again.");
+  if (latestLab27Command(/^vally\s+eval\b/)?.exitCode !== 0) return fail("Your last run failed. That's right for the bad agent. Now insert the eval file with the better agent, and run it again.");
   return undefined;
 }
 
@@ -162,6 +162,7 @@ async function runLab27Verify(id: string, mode: StudioMode): Promise<VerifyResul
     const trials = lab27Runs()[0] ?? [];
     if (trials.some((r) => !r.gradeResult)) return fail("Your last run was not graded, so it shows nothing. Run both cases again, with the command above.");
     if (trials.length < 2) return fail("Your last run held one case. Insert the last version of the eval file, which has both, and run it again.");
+    if (trials.some((r) => r.gradeResult?.passed !== true)) return fail("Your last run did not pass every case. Insert the eval file with the better agent, and run it again.");
     const problem = checks[id]?.();
     if (problem && !problem.pass) return problem;
     return await graderProblem() ?? pass("With one case, the bad agent got through. With two, it was caught, and the better agent passed.");
