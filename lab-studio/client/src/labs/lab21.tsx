@@ -82,7 +82,7 @@ export const lab21: Lab = {
               skill loads by itself only when its description matches what
               you asked for. Select <strong>Matches no skill</strong>: a
               rule that you keep only in the skill is now skipped. (An
-              agent can still call it, as the reviewer does.)
+              agent can still call the skill, as the reviewer does.)
             </li>
             <li>
               <strong>QA boundary.</strong> Select <strong>Try

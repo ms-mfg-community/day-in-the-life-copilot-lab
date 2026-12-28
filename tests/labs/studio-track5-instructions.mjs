@@ -300,7 +300,7 @@ test('lab24.step1.theGuardStopsAnAllowedNameAndTheValidatorStopsThreeFaults', as
   assert.ok(model, 'the green box names a model');
   await editor.locator('input[type=text], input:not([type])').first().fill(model);
   assert.match(await textOf(editor), new RegExp(`tier ${model} is not a registry tier \\(cheap, standard, premium\\)`));
-  await says(page, 'Under tier, replace standard with the name of the model in the green box.');
+  await says(page, 'Under tier, replace standard with the name of a model from the green box.');
   await repair();
   on.done();
   bench.assertNoBenchCalls();

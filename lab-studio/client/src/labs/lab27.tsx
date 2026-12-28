@@ -890,7 +890,7 @@ export const lab27: Lab = {
             try, and it costs less. But a pass only says what the check asks:
             does the review name the hole? Every one did, but Sonnet put it
             first, and Haiku further down. So we&apos;d still take Sonnet. Next
-            time, the check would ask for that, too.
+            time, our check should ask for that, too.
           </p>
           <p>
             One average over all three jobs would hide where the smaller model

@@ -131,7 +131,7 @@ export const lab24: Lab = {
             </li>
             <li>
               Under <code>tier</code>, replace <code>standard</code> with
-              the name of the model in the green box. A task names a level
+              the name of a model from the green box. A task names a level
               (<code>cheap</code>, <code>standard</code> or{" "}
               <code>premium</code>), and a central list says which model
               that is today.
