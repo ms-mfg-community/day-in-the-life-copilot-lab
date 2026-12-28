@@ -42,11 +42,18 @@ Drift detection: `cd lab-studio && npm run drift` (hash baseline in
    rulesets) is SIMULATED and must be visibly badged (`kind: "sim"`, amber
    notes, `sim: true` terminal blocks). Never present simulated output as
    live, and keep the AI inside simulated workflows real (bridge.runWorker).
+   Where the workspace has the real tool (Lab 27's Vally), lead with it. A
+   learner without a workspace plays back its **recorded** output, never a
+   simulation of it.
 3. **Keep the teaching inflections.** Restart-required-after-config-edits,
    "narration is not delegation", "a clean review is a real result",
    dry-run-before-live, deny-by-default — these are the labs' load-bearing
    lessons; preserve them when rewording.
-4. **Compress, don't dilute.** A lab becomes 2–5 steps. Reference tables and
+4. **Explain first.** Before a step asks for a click, it says what the thing
+   is and why someone would use it. After it, the step says what the learner
+   just saw. There is no word limit, but a step of 1,000 words is a wall:
+   put reference material in a `<Drawer>`.
+5. **Compress, don't dilute.** A lab becomes 2–5 steps. Reference tables and
    key insights survive; platform-specific shell variants (PowerShell/WSL
    duplicates), cleanup checklists, and presenter pacing do not.
 
@@ -66,7 +73,9 @@ hookFirings/subagentRuns`, `bridge.getMeta()`), or simulated GitHub state
   `<Cmd lines restart?>` (restart swaps a leading `copilot` for `/new` when a
   session runs), `<PromptCard prompt agent?>`, `<FileCard path content
 mode?>`, `<Snippet>`, `<Quiz>`, `<Note tone?>`, `<OpenFileButton>`,
-  `<GitHubTabButton>`, and the interactive diagrams `<SpanTreeDiagram id title
+  `<GitHubTabButton>`, the kit's `<RunOrReplay>` (the real tool, or its
+  recording without a workspace; set `runsForReal` on the step), and the
+  interactive diagrams `<SpanTreeDiagram id title
   spans unit rule>` (Lab 25's span tree and its 2× AIC double-count trap) and
   `<PipelineDiagram id title stages bands note?>` (Lab 27's five stages and cost
   bands), re-exported from `client/src/labs/interactive-diagram.tsx`. File
