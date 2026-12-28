@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, utimesSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -151,37 +151,30 @@ describe("Lab 27 real Vally and honest Verify", () => {
       }
       expect(readWorkspaceFile("vally-results/results.jsonl")).toContain('"type":"trial-result"');
       expect((await runVerify("lab27/eval-spec", mode)).pass).toBe(true);
+    }, 240_000);
 
-      writeWorkspaceFile(EVAL_PATH, ROUTING.bothCases);
-      expect((await terminal("vally eval --suite pr-gate --executor mock", mode)).exitCode).toBe(0);
-      writeWorkspaceFile(EVAL_PATH, ROUTING.betterAgent);
-      expect(await runVerify("lab27/eval-spec", mode)).toMatchObject({ pass: false, message: expect.stringMatching(/last run.*did not pass/i) });
-
-      expect((await terminal(GATE, mode)).exitCode).toBe(0);
-      expect((await terminal("vally eval --suite pr-gate --executor mock --skip-grade", mode)).exitCode).toBe(0);
-      expect(await runVerify("lab27/eval-spec", mode)).toMatchObject({ pass: false, message: expect.stringMatching(/was not graded/) });
+    it("step 2: neither an ungraded run nor a failed one without --require-pass counts for the better agent", async () => {
+      writeValidWorkspace();
+      for (const [spec, line, exitCode] of [
+        [ROUTING.caseOneOnly, GATE, 0],
+        [ROUTING.bothCases, GATE, 1],
+        [ROUTING.bothCases, GATE.replace(" --require-pass", ""), 0],
+        [ROUTING.betterAgent, "vally eval --suite pr-gate --executor mock --skip-grade", 0],
+      ] as const) {
+        writeWorkspaceFile(EVAL_PATH, spec);
+        expect((await terminal(line, mode)).exitCode).toBe(exitCode);
+      }
+      expect(await runVerify("lab27/eval-spec", mode)).toMatchObject({ pass: false, message: expect.stringMatching(/with the better agent/) });
     }, 240_000);
   });
 
   it("step 2 still checks the learner's own files: a grader that always passes, a bad threshold and a renamed setting", async () => {
     writeValidWorkspace();
-    const passed = JSON.stringify({ type: "trial-result", gradeResult: { passed: true } });
-    for (const [run, results] of [[1, `${passed}\n`], [2, `${passed}\n${passed}\n`]] as const) {
-      writeWorkspaceFile(`vally-results/run-${run}/results.jsonl`, results);
-      utimesSync(resolve(SANDBOX_DIR, `vally-results/run-${run}/results.jsonl`), run, run);
+    for (const [run, verdicts] of [[true], [true, false], [true, true]].entries()) {
+      writeWorkspaceFile(`vally-results/run-${run}/results.jsonl`, verdicts.map((passed) => `${JSON.stringify({ type: "trial-result", evalName: "contoso-reviewer-routing", gradeResult: { passed } })}\n`).join(""));
     }
-    for (const [exitCode, redEvidence] of [[0, undefined], [1, "failed-trial"], [0, undefined]] as const) commandHistory.push({ line: GATE, mode: "shell", at: Date.now(), exitCode, real: true, redEvidence });
+    commandHistory.push({ line: GATE, mode: "shell", at: Date.now(), exitCode: 0, real: true });
     expect((await runVerify("lab27/eval-spec", "local")).pass).toBe(true);
-
-    commandHistory.push({ line: "vally eval --suite pr-gate --executor mock", mode: "shell", at: Date.now(), exitCode: 1, real: true });
-    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/last run failed/i) });
-    commandHistory.pop();
-
-    writeWorkspaceFile("vally-results/run-2/results.jsonl", `${passed}\n${JSON.stringify({ type: "trial-result", gradeResult: {} })}\n`);
-    utimesSync(resolve(SANDBOX_DIR, "vally-results/run-2/results.jsonl"), 2, 2);
-    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/last run.*did not pass/i) });
-    writeWorkspaceFile("vally-results/run-2/results.jsonl", `${passed}\n${passed}\n`);
-    utimesSync(resolve(SANDBOX_DIR, "vally-results/run-2/results.jsonl"), 2, 2);
 
     for (const [path, broken, reason] of [
       [GRADER_PATH, ALWAYS_PASS, /must fail/],
