@@ -120,20 +120,20 @@ export interface RunOrReplayProps {
 
 export function RunOrReplay({ title, recorded, completesStep, runs, children }: RunOrReplayProps): JSX.Element {
   const running = useWorkspaceRunning();
-  // Until the learner chooses, the workspace decides. A recording that has been started stays, even if a workspace comes up.
-  const [chosen, setChosen] = useState<"run" | "replay" | null>(null);
-  const replaying = chosen === null ? !running : chosen === "replay";
+  // Without a workspace there is only the recording. One that has been started, or chosen, stays even if a workspace comes up.
+  const [recordingChosen, setRecordingChosen] = useState(false);
+  const replaying = !running || recordingChosen;
   return (
     <div className="run-or-replay">
-      {running || chosen === "run" ? (
+      {running ? (
         <div className="run-modes" role="group" aria-label="How to do this exercise">
-          <button type="button" aria-pressed={!replaying} onClick={() => setChosen("run")}>Run it yourself</button>
-          <button type="button" aria-pressed={replaying} onClick={() => setChosen("replay")}>Play back a recording</button>
+          <button type="button" aria-pressed={!replaying} onClick={() => setRecordingChosen(false)}>Run it yourself</button>
+          <button type="button" aria-pressed={replaying} onClick={() => setRecordingChosen(true)}>Play back a recording</button>
         </div>
       ) : null}
       {replaying ? (
         <SimFrame title={title} recorded={recorded} completesStep={completesStep}>
-          <Replay runs={runs} onStart={() => setChosen("replay")} />
+          <Replay runs={runs} onStart={() => setRecordingChosen(true)} />
           {running ? null : (
             <p className="replay-hint">
               You can finish this step without a workspace. To run it yourself, sign in with a GitHub account that has Copilot and

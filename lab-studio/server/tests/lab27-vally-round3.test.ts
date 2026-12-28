@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -301,19 +301,18 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
     writeWorkspaceFile(".vally.yaml", shipped("VALLY_CONFIG_YAML"));
     writeWorkspaceFile(LEARNER_SPEC, routingFiles(shipped("REVIEWER_ROUTING_EVAL_YAML")).betterAgent);
   }
-  /** One of step 2's three runs: what the terminal remembers of it, and the results it saves in a folder of its own. */
-  function ran(which: keyof typeof VERDICTS): void {
-    const file = `vally-results/run-${(saved += 1)}/results.jsonl`;
-    const failed = VERDICTS[which].includes(false);
-    writeWorkspaceFile(file, VERDICTS[which].map((passed) => `${JSON.stringify({ type: "trial-result", gradeResult: { passed } })}\n`).join(""));
-    utimesSync(join(SANDBOX_DIR, file), saved, saved);
-    record(GATE, failed ? 1 : 0, true, failed ? "failed-trial" : undefined);
+  /** One of step 2's three runs: what the terminal remembers of it, and the results it saves in a folder of its own. Only --require-pass makes Vally's exit code say that a case failed. */
+  function ran(which: keyof typeof VERDICTS, { line = GATE, evalName = "contoso-reviewer-routing" } = {}): void {
+    const failed = VERDICTS[which].includes(false) && line.includes("--require-pass");
+    writeWorkspaceFile(`vally-results/run-${(saved += 1)}/results.jsonl`, VERDICTS[which].map((passed) => `${JSON.stringify({ type: "trial-result", evalName, gradeResult: { passed } })}\n`).join(""));
+    record(line, failed ? 1 : 0, true, failed ? "failed-trial" : undefined);
   }
 
   it.each([
     ["in the order of the page", ["case 1 alone", "the bad agent, caught", "the better agent"], [/both cases, and run it/, /with the better agent/]],
-    ["with the failing run first", ["the bad agent, caught", "case 1 alone", "the better agent"], [/with case 1 only/, /held one case/]],
-    ["with case 1 forgotten until the end", ["the bad agent, caught", "the better agent", "case 1 alone", "the better agent"], [/with case 1 only/, /with case 1 only/, /held one case/]],
+    ["with the failing run first", ["the bad agent, caught", "case 1 alone", "the better agent"], [/with case 1 only/, /with the better agent/]],
+    ["with case 1 forgotten until the end", ["the bad agent, caught", "the better agent", "case 1 alone"], [/with case 1 only/, /with case 1 only/]],
+    ["with the failing run last", ["case 1 alone", "the better agent", "the bad agent, caught"], [/both cases, and run it/, /both cases, and run it/]],
   ] as const)("eval-spec Verify takes the three runs %s, and each time asks for the one that is missing", async (_order, runs, asks) => {
     withTheBetterAgent();
     expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/with case 1 only/);
@@ -331,6 +330,20 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
     record(GATE, 1);
     ran("the better agent");
     expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/exit code 1/) });
+  });
+
+  it("eval-spec Verify takes no failed run for the better agent's, whether or not the command had --require-pass", async () => {
+    withTheBetterAgent();
+    ran("the bad agent, caught");
+    ran("case 1 alone");
+    ran("the bad agent, caught", { line: GATE.replace(" --require-pass", "") });
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/with the better agent/) });
+  });
+
+  it("eval-spec Verify counts only runs of the eval that step 2 builds", async () => {
+    withTheBetterAgent();
+    for (const which of ["case 1 alone", "the bad agent, caught", "the better agent"] as const) ran(which, { evalName: "contoso-t4-model-comparison" });
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/with case 1 only/) });
   });
 
   it("eval-spec Verify sends a Studio that does not run inserted files to the recording", async () => {
