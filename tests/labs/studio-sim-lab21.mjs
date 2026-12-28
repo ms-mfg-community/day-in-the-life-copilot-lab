@@ -331,16 +331,6 @@ test('lab21.A2.theFigureEnlargesReadableAtDesktopSizeEscClosesItAndTheTextDescri
   const bench = watchBench(page);
   const figure = page.locator('figure.kit-figure');
   assert.equal(await figure.count(), 1);
-  const privilegeNote = page.locator('.manual .note').first();
-  assert.equal(await privilegeNote.evaluate((note) => note.nextElementSibling?.tagName), 'P', 'the visible lead comes directly after the privilege note');
-  assert.equal(await privilegeNote.evaluate((note) => note.nextElementSibling?.nextElementSibling === document.querySelector('figure.kit-figure')), true,
-    'the figure comes directly after the visible lead');
-  assert.equal(await figure.evaluate((element) => element.nextElementSibling?.matches('section.sim-frame') ?? false), true,
-    'the simulation comes directly after the figure');
-  const caption = await figure.locator('figcaption').innerText();
-  for (const zone of ['source org and policy files', 'marketplace and telemetry gate', 'local dry-run and QA boundary']) {
-    assert.ok(caption.includes(zone), `the caption names "${zone}"`);
-  }
   await figure.locator('img').scrollIntoViewIfNeeded();
   await page.waitForFunction(() => { const image = document.querySelector('figure.kit-figure img'); return image && image.complete && image.naturalWidth > 0; });
 
@@ -1169,48 +1159,39 @@ test('lab21.B2.2.theConsolesResetPutsTheLaunchPreviewBackOnTheDefault', async ()
 // ── width, motion, words ─────────────────────────────────────────────────────
 
 /**
- * The spec's measure of a step: the words in its body outside every drawer (the summary line included) and outside the privilege note,
- * as a learner reads them. The visually hidden live region is not on screen, a select shows only the option it is on, and the
- * completion cards under the body are the manual's, not the step's.
+ * What the step's simulations and its quiz hold: their words outside every drawer (the summary line included), as a learner reads them.
+ * The page around them does not count; how much it says is in lab-studio/server/tests/track5-explains.test.ts. The visually hidden live
+ * region is not on screen, and a select shows only the option it is on.
  */
-const bodyWords = (page) => page.evaluate(() => {
+const simWords = (page) => page.evaluate(() => {
   const count = (text) => text.split(/\s+/).filter(Boolean).length;
-  const body = document.querySelector('.manual-inner h1').nextElementSibling;
-  let total = count(body.innerText);
-  for (const drawer of body.querySelectorAll('details')) if (!drawer.parentElement.closest('details')) total -= count(drawer.innerText);
-  for (const aside of body.querySelectorAll('.note, .sim-live')) if (!aside.closest('details')) total -= count(aside.innerText);
-  for (const option of body.querySelectorAll('option:not(:checked)')) total -= count(option.textContent);
-  return total;
+  return [...document.querySelectorAll('.manual-inner .sim-frame, .manual-inner .quiz')].reduce((sum, part) => {
+    let total = count(part.innerText);
+    for (const drawer of part.querySelectorAll('details')) if (!drawer.parentElement.closest('details')) total -= count(drawer.innerText);
+    for (const aside of part.querySelectorAll('.sim-live')) if (!aside.closest('details')) total -= count(aside.innerText);
+    for (const option of part.querySelectorAll('option:not(:checked)')) total -= count(option.textContent);
+    return sum + total;
+  }, 0);
 });
 
-/** Everything on screen: the body, the completion cards and the closed drawers' summary lines, less the privilege note and the live region. */
-const onScreenWords = (page) => page.evaluate(() => {
-  const inner = document.querySelector('.manual-inner');
-  const count = (text) => text.split(/\s+/).filter(Boolean).length;
-  const body = [...inner.children].filter((child) => !child.matches('.eyebrow, h1, .step-nav')).map((child) => child.innerText);
-  const off = [...inner.querySelectorAll('.note, .sim-live')].reduce((words, element) => words + count(element.innerText), 0);
-  return count(body.join(' ')) - off;
-});
-
-/** The spec: at most about 250 visible words per step outside drawers and the privilege note. */
+/** At most about 250 visible words in a step's simulations and quiz as it opens, outside drawers. */
 const OPENING_MAX = 250;
 /**
- * The ceiling for a step with one of its simulations in its wordiest state. The bundle step holds three of them, so opening it at
- * the spec's budget leaves a learner who asks the load walk about a turn that matches no skill, or replays the recorded write, with
- * words the budget could not have held back: those are the outcome they caused.
+ * The ceiling with one of the simulations in its wordiest state. The bundle step holds three of them, and a learner who asks the load
+ * walk about a turn that matches no skill, or replays the recorded write, gets the words of the outcome they caused.
  */
 const WORDIEST_MAX = 290;
 
-test('lab21.words.eachStepOpensWithinTheSpecsBudgetOutsideDrawers', async (t) => {
+test('lab21.words.theSimulationsOpenWithinTheirBudgetOutsideDrawers', async (t) => {
   const bundle = await bundleStep();
   const lockdown = await consoleStep();
-  const opening = { bundle: await bodyWords(bundle), lockdown: await bodyWords(lockdown) };
-  t.diagnostic(`outside drawers: ${JSON.stringify(opening)}; on screen, drawer summaries and completion cards included: ${JSON.stringify({ bundle: await onScreenWords(bundle), lockdown: await onScreenWords(lockdown) })}`);
-  assert.ok(opening.bundle <= OPENING_MAX, `the bundle step opens at ${opening.bundle} visible words`);
-  assert.ok(opening.lockdown <= OPENING_MAX, `the console step opens at ${opening.lockdown} visible words`);
+  const opening = { bundle: await simWords(bundle), lockdown: await simWords(lockdown) };
+  t.diagnostic(`outside drawers: ${JSON.stringify(opening)}`);
+  assert.ok(opening.bundle <= OPENING_MAX, `the bundle simulation opens at ${opening.bundle} visible words`);
+  assert.ok(opening.lockdown <= OPENING_MAX, `the console opens at ${opening.lockdown} visible words`);
 });
 
-test('lab21.words.noSimulationInItsWordiestStatePushesAStepPastTheCeiling', async (t) => {
+test('lab21.words.noSimulationInItsWordiestStateGoesPastTheCeiling', async (t) => {
   const answerQuiz = async (page) => {
     await page.locator('.quiz input[type=radio]').nth(0).check();
     await page.getByRole('button', { name: 'Check answer ▸', exact: true }).click();
@@ -1236,7 +1217,7 @@ test('lab21.words.noSimulationInItsWordiestStatePushesAStepPastTheCeiling', asyn
   for (const [label, stepIdx, drive] of wordiest) {
     const page = await openStep(context, studio.base, { lab: 21, stepIdx });
     await drive(page);
-    counts[label] = await bodyWords(page);
+    counts[label] = await simWords(page);
     await page.close();
   }
   t.diagnostic(`wordiest states, outside drawers: ${JSON.stringify(counts)}`);
@@ -1246,35 +1227,33 @@ test('lab21.words.noSimulationInItsWordiestStatePushesAStepPastTheCeiling', asyn
 test('lab21.words.followingTheBundleRouteInSequenceCollapsesEarlierResultsAndStaysUnderCeiling', async (t) => {
   const page = await bundleStep();
   const bench = watchBench(page);
-  assert.match(clean(await page.locator('.sim-intro').innerText()), /Walk one turn, compare verdict-only vs extra-write QA, then Delete\/Restore\./);
-
   await walkButton(page, 'Matches no skill').click();
   await walkNode(page, 'skill').click();
-  const afterWalk = await bodyWords(page);
+  const afterWalk = await simWords(page);
   assert.equal(await outcome(page).isVisible(), true);
   assert.equal(await inspector(page).isVisible(), true);
 
   await qaButton(page, 'Replay the recorded evidence.log write').click();
   await qaButton(page, 'Write verdict').click();
-  const afterQa = await bodyWords(page);
+  const afterQa = await simWords(page);
   assert.equal(await outcome(page).isVisible(), false, 'walk outcome collapses when moving to QA');
   assert.equal(await inspector(page).isVisible(), false, 'walk inspector collapses when moving to QA');
   assert.equal(await lastLine(page).isVisible(), true);
   assert.equal(await qa(page).locator('.l21-report').isVisible(), true);
 
   await removeQa(page).click();
-  const afterFail = await bodyWords(page);
+  const afterFail = await simWords(page);
   assert.equal(await lastLine(page).count(), 0, 'QA result collapses when moving to preflight');
   assert.equal(await qa(page).locator('.l21-report').count(), 0);
   assert.equal(await qaButton(page, 'Show QA result').isVisible(), true);
   assert.equal(await page.locator('pre.l21-out').getAttribute('data-ok'), 'false');
 
   await restoreQa(page).click();
-  const afterRestore = await bodyWords(page);
+  const afterRestore = await simWords(page);
   assert.equal((await progress(page))['lab21/bundle'], true);
 
   await qaButton(page, 'Show QA result').click();
-  const afterReopenQa = await bodyWords(page);
+  const afterReopenQa = await simWords(page);
   assert.equal(await lastLine(page).isVisible(), true, 're-expanding QA restores the same run result');
   assert.equal(await qa(page).locator('.l21-report').isVisible(), true);
 

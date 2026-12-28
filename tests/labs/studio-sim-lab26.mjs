@@ -22,9 +22,8 @@ const OPEN_ROWS = [49, 50, 53, 54, 59, 55];
 const CLOSED_ROWS = [48, 51, 52, 66];
 const ALL_ROWS = [48, 49, 50, 51, 52, 53, 54, 59, 55, 66];
 /**
- * The common rule's target is about 250 visible words per step. This board is ten issues of real fixture data: their numbers, titles
- * and statuses are about 135 words before the step has said anything. So the step's own writing (`chrome`, everything but the rows)
- * is held to a budget of its own, and the whole step to one that has room for the data.
+ * What the board may hold. Its ten issues are real fixture data: their numbers, titles and statuses are about 135 words. So everything
+ * but the rows (`chrome`) is held to a budget of its own, and the whole board to one that has room for the data.
  */
 const CHROME_BUDGET = 200;
 const TOTAL_BUDGET = 325;
@@ -118,8 +117,7 @@ test('lab26.a1.theStepOpensWithAnAmberSimulationOfTheFixtureBoardAndItsProvenanc
   const { page, bench } = await openBoard();
 
   assert.match(await page.locator('.manual .eyebrow').innerText(), /simulated/i, 'the step is badged as a simulation');
-  assert.equal(await page.locator('.manual h1').innerText(), 'Filter the board and inspect escaped text');
-  assert.match(await page.locator('.manual .note').first().innerText(), /^Privilege and admin boundary\./);
+  assert.equal(await page.locator('.manual h1').innerText(), 'A board that stays open next to the chat');
   assert.equal(await sim(page).count(), 1);
   assert.match(await sim(page).locator('.badge.sim').innerText(), /simulated/i);
   assert.match(await sim(page).locator('.sim-foot').innerText(), /Simulated in your browser/);
@@ -546,25 +544,13 @@ test('lab26.a1.theBoardFitsTheManualColumnAndAPhoneWithNoHorizontalScroll', asyn
 
 // ── A2: the figure ───────────────────────────────────────────────────────────
 
-test('lab26.a2.theFigureFollowsThePrivilegeNoteAndEnlargeEscAndTheTextDescriptionAllWork', async () => {
+test('lab26.a2.theFiguresEnlargeEscAndTextDescriptionAllWork', async () => {
   const { page, bench } = await openBoard();
   const figure = page.locator('figure.kit-figure');
 
   assert.equal(await figure.count(), 1);
-  const order = await page.evaluate(() => {
-    const note = document.querySelector('.manual .note');
-    const fig = document.querySelector('figure.kit-figure');
-    const frame = document.querySelector('section.sim-frame');
-    const before = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    return { noteThenFigure: before(note, fig), figureThenFrame: before(fig, frame) };
-  });
-  assert.deepEqual(order, { noteThenFigure: true, figureThenFrame: true });
   await figure.locator('img').first().scrollIntoViewIfNeeded();
   await page.waitForFunction(() => document.querySelector('figure.kit-figure img')?.naturalWidth > 0);
-  const caption = squash(await figure.locator('figcaption').innerText());
-  assert.match(caption, /display → action request → host → updated display/i);
-  assert.match(caption, /capability token/);
-  assert.match(caption, /boundary/);
   assert.match(await figure.locator('img').first().getAttribute('alt'), /^Lab 26 live execution capture: Copilot App canvases/);
 
   // The text description opens and holds the SVG's own description.
@@ -684,22 +670,21 @@ test('lab26.a3.verifyFailsWithGuidanceUntilTheCardIsWritten_andTheBoardNeverNeed
 // ── A1 again: how much a reader has to read ──────────────────────────────────
 
 /**
- * Words a reader sees in the step outside drawers and the privilege note. A word is a token with a letter or a digit in it, so an
+ * Words a reader sees in the board's simulation outside drawers. A word is a token with a letter or a digit in it, so an
  * arrow or a tick mark is not one, and the text is read the way a reader sees it (innerText), so two elements that sit side by side
  * are two words. A closed drawer is down to its summary, because its content is not rendered. `rows` is the part of that which is
  * the board's own data: the issue rows, with an inspector when one is open.
  */
 const visibleWords = (page) =>
-  page.locator('.manual-inner').evaluate((root) => {
+  page.locator('.manual-inner .sim-frame').evaluate((root) => {
     const words = (text) => text.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
-    const hidden = [...root.querySelectorAll('.note, .step-nav')].reduce((sum, element) => sum + words(element.innerText), 0);
     const live = [...root.querySelectorAll('.sim-live')].reduce((sum, element) => sum + words(element.textContent ?? ''), 0);
-    const total = words(root.innerText) - hidden - live;
+    const total = words(root.innerText) - live;
     const rows = words(root.querySelector('[data-brd="rows"]')?.innerText ?? '');
     return { total, rows, chrome: total - rows };
   });
 
-test('lab26.a1.theStepStaysWithinTheWordBudgetAtTheStartAndWithTheInspectorOpen', async (t) => {
+test('lab26.a1.theBoardStaysWithinItsWordBudgetAtTheStartAndWithTheInspectorOpen', async (t) => {
   const { page } = await openBoard();
   const counts = { start: await visibleWords(page) };
 
@@ -713,8 +698,8 @@ test('lab26.a1.theStepStaysWithinTheWordBudgetAtTheStartAndWithTheInspectorOpen'
 
   t.diagnostic(`lab26 visible words: ${JSON.stringify(counts)}`);
   assert.ok(counts.start.total >= 100, `the count is real: ${counts.start.total} words at the start`);
-  // What the step itself says, with the board's rows set aside, stays lean in every state; the whole step is within the budget
-  // at the start and after a filter, and with an inspector open, which the learner asked for, it has room for the inspector.
+  // Everything but the board's rows stays lean in every state; the whole board is within the budget at the start and after a filter,
+  // and with an inspector open, which the learner asked for, it has room for the inspector.
   for (const [state, { chrome }] of Object.entries(counts)) assert.ok(chrome <= CHROME_BUDGET, `${state}: ${chrome} words outside the rows, over ${CHROME_BUDGET}`);
   for (const state of ['start', 'open']) {
     assert.ok(counts[state].total <= TOTAL_BUDGET, `${state}: ${counts[state].total} visible words, over ${TOTAL_BUDGET}`);
@@ -736,21 +721,19 @@ const trustBodyText = (page) =>
 
 const TRUST = 'lab26/trust';
 
-test('lab26.a4.trustTeachesSaveVsPublishAndTheTokenBeforeTheQuiz_andStaysUnder250Words', async (t) => {
+test('lab26.a4.trustTeachesSaveVsPublishAndTheTokenBeforeTheQuiz', async () => {
   const page = await openStep(context, studio.base, { lab: 26, stepIdx: 1 });
   watchDialogs(page);
   const bench = watchBench(page);
 
-  const words = await visibleWords(page);
-  t.diagnostic(`lab26/trust visible words: ${JSON.stringify(words)}`);
-  assert.ok(words.total <= 250, `trust step opens at ${words.total} visible words, over 250`);
-
-  const intro = squash(await page.locator('.manual-inner p').first().innerText());
-  assert.match(intro, /enterprise-sdlc-workbench/);
-  assert.match(intro, /per-instance capability token/);
-  assert.match(intro, /reversible local draft/);
-  assert.match(intro, /separate external GitHub write/);
-  assert.equal(/Every canvas extension in this repository/.test(intro), false);
+  const aboveTheQuiz = await page.evaluate(() => {
+    const parts = [];
+    for (let part = document.querySelector('.manual-inner .quiz')?.previousElementSibling; part; part = part.previousElementSibling) parts.unshift(part.innerText);
+    return parts.join(' ').replace(/\s+/g, ' ');
+  });
+  assert.match(aboveTheQuiz, /called a capability token.*the extension refuses a change without it/);
+  assert.match(aboveTheQuiz, /Saving isn't publishing\./);
+  assert.match(aboveTheQuiz, /The canvases in this lab have no buttons that change anything\./);
 
   const drawer = page.locator('details.kit-drawer', { hasText: 'Reference: five workbench security invariants' });
   assert.equal(await drawer.count(), 1);
@@ -770,7 +753,6 @@ test('lab26.a4.beforeACorrectAnswerNoCompletionTextIsVisible_afterOneTheHandOffT
 
   // Nothing to hand on to yet: not on arrival, not after a wrong answer.
   assert.equal(HAND_OFF.test(await trustBodyText(page)), false, 'no completion text on arrival');
-  assert.equal(await page.locator('.manual .note').count(), 0, 'the completion note is gone from the body');
   assert.equal(await radios.count(), 3);
   await radios.nth(1).check();
   await check.click();

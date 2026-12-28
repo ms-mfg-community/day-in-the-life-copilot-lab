@@ -825,8 +825,8 @@ test('track5Labs21To24And26.browser.insertRunCmdVerifyAndQuizCompleteInRealBrows
     assert.deepEqual(await location(), { labIdx: lab.number - 1, stepIdx: lab.bundleStepIdx });
     assert.equal(await page.locator('.rail-steps button').count(), lab.stepKeys.length,
       `Lab ${lab.number} keeps its ${lab.stepKeys.length} steps`);
-    assert.match(await page.locator('.manual .note').first().innerText(), /^Privilege and admin boundary\./,
-      `Lab ${lab.number}: the privilege note leads Step 1`);
+    assert.equal(await page.locator('.manual .note').filter({ hasText: /^Privilege and admin boundary\./ }).isVisible(), true,
+      `Lab ${lab.number}: Step 1 shows the privilege note`);
 
     // A step that keeps its bench cards in the optional drawer shows them only once the drawer is open.
     const drawers = page.locator('.manual details.bench-drawer');
