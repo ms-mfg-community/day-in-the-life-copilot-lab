@@ -431,16 +431,8 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
         verifyId: "lab26/canvas",
         files: [".github/extensions/sdlc-filter/filter.mjs"],
       },
-      {
-        stepKey: "lab27/graders",
-        verifyId: "lab27/graders",
-        files: [".github/evals/graders/tool-calls-issued.mjs", ".vally.yaml", "evals/hermetic/reviewer-routing/eval.yaml"],
-      },
-      {
-        stepKey: "lab27/eval-spec",
-        verifyId: "lab27/eval-spec",
-        files: [".github/evals/graders/tool-calls-issued.mjs", ".vally.yaml", "evals/hermetic/reviewer-routing/eval.yaml"],
-      },
+      { stepKey: "lab27/graders", verifyId: "lab27/graders", files: [] },
+      { stepKey: "lab27/eval-spec", verifyId: "lab27/eval-spec", files: [".github/evals/graders/tool-calls-issued.mjs", ".vally.yaml"] },
     ];
 
     for (const c of cases) {
@@ -451,8 +443,7 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
       const before = await runVerify(c.verifyId, "local");
       expect(before.pass, `${c.verifyId} should fail before writing files`).toBe(false);
       for (const path of c.files) {
-        const owner = c.verifyId === "lab27/graders" && path !== ".github/evals/graders/tool-calls-issued.mjs" ? "lab27/eval-spec" : c.verifyId === "lab27/eval-spec" && path === ".github/evals/graders/tool-calls-issued.mjs" ? "lab27/graders" : c.stepKey;
-        writeWorkspaceFile(path, card(owner, path));
+        writeWorkspaceFile(path, card(c.stepKey, path));
       }
       if (c.verifyId.startsWith("lab27/")) {
         const run = async (line: string): Promise<void> => {
@@ -461,20 +452,10 @@ describe("Phase 6 rendered lessons and their real writable artifacts", () => {
           const out = await runVallyCommand({ args: action.args, stdinFile: action.stdinFile, mode: "local", root: SANDBOX_DIR });
           recordVallyExit(line, out.exitCode, out.started, out.redEvidence);
         };
-        if (c.verifyId === "lab27/graders") {
-          await run("vally eval --suite pr-gate --executor mock");
-          await run("vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl");
-        } else {
-          // The spec's red -> fix -> green loop: a strict-lint failure, then a red mock gate before the fixture.
-          const spec = "evals/hermetic/reviewer-routing/eval.yaml";
-          const good = readWorkspaceFile(spec);
-          writeWorkspaceFile(spec, good.replace("threshold: 1.0", "threshold: 1.5"));
-          await run("vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict");
-          writeWorkspaceFile(spec, good);
-          await run("vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict");
-          await run("vally eval --suite pr-gate --executor mock --require-pass");
-          writeWorkspaceFile(spec, good.replace("    tags:\n", `    agent_environment:\n      files:\n        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"\n          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"\n    tags:\n`));
-          await run("vally eval --suite pr-gate --executor mock --require-pass");
+        // Every command of the step, in order, each after the file card that comes before it.
+        for (const { props } of elements(step(c.stepKey).body)) {
+          if (typeof props.path === "string") writeWorkspaceFile(props.path, String(props.content));
+          for (const line of props.lines ?? []) await run(line);
         }
       }
       const res = await runVerify(c.verifyId, "local");

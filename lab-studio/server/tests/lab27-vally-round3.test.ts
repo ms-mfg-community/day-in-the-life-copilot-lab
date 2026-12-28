@@ -10,6 +10,7 @@ import { commandHistory, recordVallyExit } from "../src/sim-terminal.js";
 import { classifyVally, FREE_GRADER_TYPES, runVallyCommand, SHIPPED_ROOT } from "../src/vally-runner.js";
 import { canonicalPath, prepareExperiment, readYaml } from "../src/vally-spec.js";
 import { runVerify, WORKER_ENV, WORKER_NODE_FLAGS } from "../src/verify.js";
+import { routingFiles } from "../../client/src/labs/sims/lab27/routing-files.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -291,69 +292,57 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
     expect(readFileSync(join(SANDBOX_DIR, LEARNER_SPEC), "utf8")).toBe(shipped("REVIEWER_ROUTING_EVAL_YAML"));
   }, 120_000);
 
-  it("Verify does not accept a refused require-pass run as the expected red run", async () => {
+  const GATE = "vally eval --suite pr-gate --executor mock --require-pass";
+  /** The workspace after the third run of step 2: the better agent's eval file, and two passed cases in the last results. */
+  function afterTheBetterAgent(): void {
     writeWorkspaceFile(LEARNER_GRADER, shipped("ISSUED_GRADER_MJS"));
     writeWorkspaceFile(".vally.yaml", shipped("VALLY_CONFIG_YAML"));
-    writeWorkspaceFile(LEARNER_SPEC, shipped("REVIEWER_ROUTING_EVAL_YAML"));
-    writeWorkspaceFile("vally-results/last-lint.txt", `✔ ${LEARNER_SPEC} is valid\n`);
-    writeWorkspaceFile("vally-results/run-1/results.jsonl", `${JSON.stringify({ type: "trial-result", gradeResult: { passed: false } })}\n`);
-    record(`vally lint -e ${LEARNER_SPEC} --strict`, 1, true, "threshold");
-    record(`vally lint -e ${LEARNER_SPEC} --strict`, 0);
-    record("vally eval --suite pr-gate --executor mock --require-pass", 403, false);
-    record("vally eval --suite pr-gate --executor mock", 0);
-    expect((await runVerify("lab27/eval-spec", "hosted")).pass).toBe(false);
-  });
+    writeWorkspaceFile(LEARNER_SPEC, routingFiles(shipped("REVIEWER_ROUTING_EVAL_YAML")).betterAgent);
+    const passed = JSON.stringify({ type: "trial-result", gradeResult: { passed: true } });
+    writeWorkspaceFile("vally-results/run-1/results.jsonl", `${passed}\n${passed}\n`);
+  }
 
-  it("hosted eval-spec Verify needs the exit-0 mock run as well as the require-pass red run", async () => {
-    writeWorkspaceFile(LEARNER_GRADER, shipped("ISSUED_GRADER_MJS"));
-    writeWorkspaceFile(".vally.yaml", shipped("VALLY_CONFIG_YAML"));
-    writeWorkspaceFile(LEARNER_SPEC, shipped("REVIEWER_ROUTING_EVAL_YAML"));
-    writeWorkspaceFile("vally-results/last-lint.txt", `✔ ${LEARNER_SPEC} is valid\n`);
-    writeWorkspaceFile("vally-results/run-1/results.jsonl", `${JSON.stringify({ type: "trial-result", stimulus: "route-pr-diff-to-code-reviewer", gradeResult: { passed: false } })}\n`);
-    record(`vally lint -e ${LEARNER_SPEC} --strict`, 1, true, "threshold");
-    record(`vally lint -e ${LEARNER_SPEC} --strict`, 0);
-    record("vally eval --suite pr-gate --executor mock --require-pass", 1, true, "failed-trial");
-    const redOnly = await runVerify("lab27/eval-spec", "hosted");
-    expect(redOnly.pass).toBe(false);
-    expect(redOnly.message).toMatch(/exit code 0/);
-    record("vally eval --suite pr-gate --executor mock --require-pass", 0);
-    record("vally eval --suite pr-gate --executor mock --require-pass", 1, true, "failed-trial");
-    expect((await runVerify("lab27/eval-spec", "hosted")).pass, "a green run with --require-pass is not the free exit-0 run").toBe(false);
-    record("vally eval --suite pr-gate --executor mock", 0);
-    record("vally eval --suite pr-gate --executor mock --require-pass", 1, true, "failed-trial");
-    expect(await runVerify("lab27/eval-spec", "hosted")).toMatchObject({ pass: true });
-  });
-
-  it("local eval-spec Verify needs the red lint and the red gate before the green ones", async () => {
-    writeWorkspaceFile(LEARNER_GRADER, shipped("ISSUED_GRADER_MJS"));
-    writeWorkspaceFile(".vally.yaml", shipped("VALLY_CONFIG_YAML"));
-    writeWorkspaceFile(LEARNER_SPEC, shipped("REVIEWER_ROUTING_EVAL_YAML"));
-    writeWorkspaceFile("vally-results/last-lint.txt", `✔ ${LEARNER_SPEC} is valid\n`);
-    writeWorkspaceFile("vally-results/run-1/results.jsonl", `${JSON.stringify({ type: "trial-result", stimulus: "route-pr-diff-to-code-reviewer", gradeResult: { passed: true } })}\n`);
-    const lint = `vally lint -e ${LEARNER_SPEC} --strict`;
-    const gate = "vally eval --suite pr-gate --executor mock --require-pass";
-    record(lint, 0);
-    record(gate, 0);
-    const noRedLint = await runVerify("lab27/eval-spec", "local");
-    expect(noRedLint.pass).toBe(false);
-    expect(noRedLint.message).toMatch(/threshold: 1\.5/);
-    record(lint, 1);
-    record(lint, 0);
-    record(gate, 0);
-    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/threshold: 1\.5/);
-    record(lint, 1, true, "threshold");
-    record(lint, 0);
-    const noRedGate = await runVerify("lab27/eval-spec", "local");
-    expect(noRedGate.pass).toBe(false);
-    expect(noRedGate.message).toMatch(/exit code 1/);
-    record(gate, 1);
-    record(gate, 0);
-    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/exit code 1/);
-    record(gate, 1, true, "failed-trial");
-    record(gate, 0);
+  it("eval-spec Verify wants a pass, then a failed case, then a pass", async () => {
+    afterTheBetterAgent();
+    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/case 1 only/);
+    record(GATE, 1, true, "failed-trial");
+    record(GATE, 0);
+    expect((await runVerify("lab27/eval-spec", "local")).message, "the run with case 1 only is missing").toMatch(/case 1 only/);
+    commandHistory.length = 0;
+    record(GATE, 0);
+    record(GATE, 0);
+    expect((await runVerify("lab27/eval-spec", "local")).message, "no run caught the bad agent").toMatch(/exit code 1/);
+    record(GATE, 1, true, "failed-trial");
+    expect((await runVerify("lab27/eval-spec", "local")).message, "the last run failed").toMatch(/better agent/);
+    record(GATE, 0);
     expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: true });
   });
 
+  it("eval-spec Verify does not take a refused run, or one without a failed case, for the run that caught the bad agent", async () => {
+    afterTheBetterAgent();
+    record(GATE, 0);
+    record(GATE, 403, false);
+    record(GATE, 1);
+    record(GATE, 0);
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/exit code 1/) });
+  });
+
+  it("eval-spec Verify refuses a last run that held one case only", async () => {
+    afterTheBetterAgent();
+    writeWorkspaceFile("vally-results/run-1/results.jsonl", `${JSON.stringify({ type: "trial-result", gradeResult: { passed: true } })}\n`);
+    record(GATE, 0);
+    record(GATE, 1, true, "failed-trial");
+    record(GATE, 0);
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/one case/) });
+  });
+
+  it("eval-spec Verify sends a Studio that does not run inserted files to the recording", async () => {
+    afterTheBetterAgent();
+    record(GATE, 0);
+    record(GATE, 1, true, "failed-trial");
+    record(GATE, 0);
+    expect(await runVerify("lab27/eval-spec", "hosted")).toMatchObject({ pass: false, message: expect.stringMatching(/recording/) });
+  });
   it("guard Verify needs the grader's PASS verdict, not 'Guard not exercised'", async () => {
     writeWorkspaceFile("vally-results/last-pre-tool-guard.txt", '{"permissionDecision":"deny","permissionDecisionReason":"Blocked"}\n');
     writeWorkspaceFile(".vally-guard-audit.jsonl", '{"permissionDecision":"deny"}\n');
@@ -364,9 +353,12 @@ if (typeof process === "object" && process.env && process.env.EVALUATE_GRADER_IN
     expect(unexercised.pass).toBe(false);
     expect(unexercised.message).toMatch(/pre-tool-guard\.cjs/);
     writeWorkspaceFile("vally-results/last-guarded-commands.txt", '{"name":"guarded-commands","kind":"code","passed":true,"score":1,"evidence":"Hook decision recorded (1 deny), paired with a blocked attempt"}\n');
+    expect((await runVerify("lab27/guard", "local")).message, "the guard's gap has not been looked for").toMatch(/git -C "my repo" push/);
+    // The guard says nothing to this one, so its last output is empty. The log still holds the block.
+    record("node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-quoted-push.json", 0);
+    writeWorkspaceFile("vally-results/last-pre-tool-guard.txt", "");
     expect(await runVerify("lab27/guard", "local")).toMatchObject({ pass: true });
   });
-
   it("cost Verify needs one budget that passed and one that failed", async () => {
     writeWorkspaceFile("vally-results/last-eval-cost.txt", "LLM-judge usage is excluded from agent root-only AIC (agent trial cost only).\nTotal root-only AIC: 2.93 AIC | Budget status: PASS\n");
     record("node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5", 0);

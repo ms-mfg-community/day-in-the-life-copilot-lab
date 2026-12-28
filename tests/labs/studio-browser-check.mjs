@@ -606,6 +606,7 @@ test('mergedDiagrams.browser.builtLab25And27KeepTheirCostControlsIndependentAcro
   assert.equal(await chat.locator('.idg-tag').innerText(), 'filtered out');
 
   await openLab(27);
+  await page.locator('.manual details > summary', { hasText: 'The five parts of an eval' }).click();
   const pipeline = page.locator('.manual figure.idg');
   const executor = pipeline.locator('[data-diagram-node="executor"]');
   const free = pipeline.locator('[data-diagram-band="free"]');

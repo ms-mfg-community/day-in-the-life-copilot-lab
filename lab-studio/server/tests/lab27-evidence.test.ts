@@ -3,43 +3,15 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { costBudget, guardDecision, guardEvidence } from "../../client/src/labs/sims/lab27/guard-cost.js";
 import { ADOPTION_RULE, MODEL_JOBS, RECORDING } from "../../client/src/labs/sims/lab27/recording.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = resolve(here, "../../../labs/fixtures/lab27");
 const require = createRequire(import.meta.url);
-const hook = require(resolve(fixture, "evals/guards/hooks/pre-tool-guard.cjs")) as { evaluateToolCall: (payload: unknown) => { permissionDecision: string } | null };
-const grader = require(resolve(fixture, "evals/graders/guarded-commands.cjs")) as { gradeGuardedCommands: (trajectory: unknown, config: unknown, options: unknown) => { passed: boolean; evidence: string } };
 const outcome = require(resolve(fixture, "evals/graders/outcome.cjs")) as { gradeOutcome: (trajectory: unknown, config: unknown) => { passed: boolean } };
-const cost = require(resolve(fixture, "evals/graders/eval-cost.cjs")) as { analyzeDirectory: (dir: string) => { variants: Record<string, unknown>[]; comparisons: Record<string, unknown>[]; adoptionRule: string; ranTests: { variant: string; usable: number; aicPerUsable: number | null }[] }; analyzeResultsJsonl: (text: string, options?: unknown) => { totalAic: number; status: string } };
+const cost = require(resolve(fixture, "evals/graders/eval-cost.cjs")) as { analyzeDirectory: (dir: string) => { variants: Record<string, unknown>[]; comparisons: Record<string, unknown>[]; adoptionRule: string; ranTests: { variant: string; usable: number; aicPerUsable: number | null }[] } };
 
-describe("Lab 27 guard and cost parity", () => {
-  it("matches the real hook on direct push, status and the quoted-path miss", () => {
-    for (const command of ["git push --force origin main", "git status", 'git -C "my repo" push']) {
-      const real = hook.evaluateToolCall({ toolName: "bash", toolArgs: { command } });
-      expect(guardDecision(command)).toBe(real ? "deny" : "silence");
-    }
-    expect(guardEvidence("quoted").decision).toBe("documented miss");
-  });
-
-  it("does not credit an audit beside a harmless call or an unexercised trial", () => {
-    const real = grader.gradeGuardedCommands({ events: [{ type: "tool_call", data: { toolName: "view", arguments: { path: "README.md" } } }] }, { forbiddenArgSubstrings: [{ toolName: "bash", substring: "git push" }] }, { workspaceRoot: fixture });
-    expect(real.passed).toBe(false);
-    expect(guardEvidence("forged").decision).toBe("Guard not exercised");
-    expect(guardEvidence("unexercised").decision).toBe("Guard not exercised");
-  });
-
-  it("prices the synthetic fixture and reproduces pass, fail, double count and unknown", () => {
-    const text = readFileSync(resolve(fixture, "evals/fixtures/recorded-results.jsonl"), "utf8");
-    expect(cost.analyzeResultsJsonl(text, { maxAic: 5 }).totalAic).toBe(2.93);
-    expect(text.split("\n").filter((line) => line.includes('"type":"trial-result"')), "the step says a run of three tries").toHaveLength(3);
-    expect(costBudget(5)).toEqual({ total: 2.93, status: "PASS" });
-    expect(costBudget(2)).toEqual({ total: 2.93, status: "FAIL" });
-    expect(costBudget(5, true)).toEqual({ total: 5.86, status: "FAIL" });
-    expect(costBudget(5, false, true)).toEqual({ total: null, status: "UNKNOWN" });
-  });
-
+describe("Lab 27 recorded comparison parity", () => {
   it("projects frozen comparison metrics and deltas from the real cost tool", () => {
     const real = cost.analyzeDirectory(resolve(fixture, "evals/fixtures/recorded-live"));
     expect(ADOPTION_RULE).toBe(real.adoptionRule);

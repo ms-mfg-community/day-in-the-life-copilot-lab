@@ -798,13 +798,11 @@ describe("Lab 27 pipeline, as the shipped first step renders it", () => {
     expect(text).toContain("program / prompt / panel");
   });
 
-  it("pipelineStep.render.keepsTheOpeningTextTheTableAndTheGraderCard", () => {
+  it("pipelineStep.render.namesTheFivePartsInTheTableAboveTheDiagramInTheDiagramsOrder", () => {
     const html = htmlOf(body());
-    const text = plain(html);
+    const table = plain(html.slice(html.indexOf("The five parts of an eval, with Vally"), html.indexOf('<figure class="idg">')));
 
-    expect(text).toContain("Stimulus → Executor → Trajectory → Graders → Score");
-    expect(text).toContain("requiredAgents / forbiddenAgents");
-    expect(text).toContain(".github/evals/graders/tool-calls-issued.mjs");
+    expect(lab27.PIPELINE_STAGES.map((stage) => table.indexOf(` ${stage.label} `)).every((at, index, all) => at > (all[index - 1] ?? 0))).toBe(true);
   });
 
   it("pipelineStep.render.keepsTheBareWordAiuOutOfEveryLabel", () => {
