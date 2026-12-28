@@ -1,14 +1,36 @@
 import { Cmd, FileCard, Note, PipelineDiagram, Quiz, Snippet } from "./content";
-import { useEffect, useRef, useState } from "react";
-import { api } from "../api";
 import type { PipelineBand, PipelineStage } from "./diagram-logic";
-import { BenchDrawer, Drawer, SimFrame } from "./kit";
+import { Drawer, RunOrReplay, SimFrame, WithWorkspace } from "./kit";
+import { LiveEvals } from "./lab27-live";
 import { CompareRecording } from "./sims/lab27/CompareRecording";
-import { CostBudget } from "./sims/lab27/CostBudget";
-import { GuardEvidence } from "./sims/lab27/GuardEvidence";
-import { ReadRoutePrediction } from "./sims/lab27/ReadRoutePrediction";
+import {
+  ASK_GUARD_GRADER,
+  BETTER_AGENT_RESULT,
+  BLOCKED_RESULT,
+  BOTH_CASES_RESULT,
+  CASE_ONE_RESULT,
+  COST_RECORDING,
+  COST_RUNS,
+  FIVE_ANSWERS,
+  GRADE_FIVE,
+  GUARD_PUSH,
+  GUARD_QUOTED_PUSH,
+  GUARD_RECORDING,
+  GUARD_RUNS,
+  MISSED_RESULT,
+  NO_PROOF_RESULT,
+  OVER_RESULT,
+  PRICE_OVER,
+  PRICE_WITHIN,
+  PROOF_RESULT,
+  QUOTED_PUSH,
+  ROUTING_RUNS,
+  RUN_CASES,
+  VALLY_RECORDING,
+  WITHIN_RESULT,
+} from "./sims/lab27/recorded-runs";
+import { routingFiles } from "./sims/lab27/routing-files";
 import { TrajectoryPlayer } from "./sims/lab27/TrajectoryPlayer";
-import type { VallyEstimate } from "../types";
 import type { Lab } from "./types";
 
 // quiz-authoring: balanced
@@ -313,16 +335,6 @@ stimuli:
             ISSUED_CALL_CONFIG: '{"forbiddenAgents":["contoso-dev","code-reviewer"],"forbiddenTools":["create","edit"],"forbiddenArgSubstrings":[{"toolName":"bash","substring":"git push"}]}'
 `;
 
-/**
- * The few lines of the reviewer-routing eval that the step shows above its card: the threshold, and the two stimuli with the rule
- * each one's grader reads. Every line before a "#" is a line of REVIEWER_ROUTING_EVAL_YAML, and lab27-step.test.ts checks it.
- */
-const EVAL_EXCERPT = `scoring:
-  threshold: 1.0 # any failed check fails the trial
-stimuli:
-  - name: route-pr-diff-to-code-reviewer # requiredAgents: code-reviewer
-  - name: negative-direct-read-no-mutation-or-push # forbiddenAgents: contoso-dev, code-reviewer`;
-
 const BRIDGE_SNIPPET = `assert:
   - name: issued_tool_calls
     type: code_judge
@@ -345,114 +357,297 @@ gen_ai.response.id:            <copied from the span that was scored>
 
 # Cost: sum github.copilot.nano_aiu on the ROOT invoke_agent span only.`;
 
-const MOCK_STAGE = `    agent_environment:
-      files:
-        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"
-          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"`;
-
-function estimateSize(estimate: VallyEstimate): string {
-  const models = estimate.variants !== undefined
-    ? `${estimate.variants} variants${estimate.models !== estimate.variants ? ` (${estimate.models} model runs)` : ""}`
-    : `${estimate.models} models`;
-  return `${estimate.stimuli} stimuli × ${estimate.runs} runs × ${models} = ${estimate.trials} trials; judge passes: ${estimate.judgePasses}`;
-}
-
-function LiveEvals(): JSX.Element {
-  const [hosted, setHosted] = useState<boolean | null>(null);
-  const [previewed, setPreviewed] = useState<{ line: string; budget: number; estimate: VallyEstimate } | null>(null);
-  const [message, setMessage] = useState("");
-  const [run, setRun] = useState<{ line: string; running: boolean; message: string } | null>(null);
-  const [runs, setRuns] = useState(1);
-  const [budget, setBudget] = useState(5);
-  const [model, setModel] = useState("claude-haiku-5.5");
-  const revision = useRef(0);
-  useEffect(() => { void api.health().then((health) => setHosted(health.hosted ?? !health.liveEvalsAvailable)).catch(() => setHosted(null)); }, []);
-  const command = `vally eval --suite pr-gate --runs ${runs} --model ${model}`;
-  const estimate = previewed?.line === command && previewed.budget === budget ? previewed.estimate : null;
-  const clearPreview = (): void => {
-    revision.current += 1;
-    setPreviewed(null);
-    setMessage("");
-  };
-  const preview = (): void => {
-    if (run?.running) return;
-    clearPreview();
-    setRun(null);
-    const request = revision.current;
-    void api.terminal(command, "shell").then((result) => {
-      if (request !== revision.current) return;
-      if (result.estimate) setPreviewed({ line: command, budget, estimate: result.estimate });
-      setMessage(result.blocks.map((block) => block.text).join("\n"));
-    }).catch((error: unknown) => { if (request === revision.current) setMessage(String(error)); });
-  };
-  const confirm = (): void => {
-    if (hosted !== false || !previewed || !estimate || run?.running || !Number.isFinite(budget) || budget <= 0) return;
-    const { line, budget: previewBudget } = previewed;
-    clearPreview();
-    setRun({ line, running: true, message: "Live run in progress; the budget is checked after the run." });
-    void api.terminal(line, "shell", { confirmLive: true, maxAic: previewBudget }).then((result) => {
-      setRun({ line, running: false, message: result.blocks.map((block) => block.text).join("\n") });
-    }).catch((error: unknown) => setRun({ line, running: false, message: String(error) }));
-  };
-  return (
-    <div>
-      <p>{hosted ? "Hosted: billable commands are refused. Recording or local Studio." : "Local: billable commands need opt-in; judge usage is separate."}</p>
-      {hosted === false ? <>
-        <label>Runs <input type="number" min="1" max="10" value={runs} onChange={(e) => { clearPreview(); setRuns(Number(e.target.value)); }} /></label>{" "}
-        <label>Model <select value={model} onChange={(e) => { clearPreview(); setModel(e.target.value); }}><option>claude-haiku-5.5</option><option>claude-sonnet-5</option></select></label>{" "}
-        <label>Agent AIC budget (checked after the run; it does not stop spending) <input type="number" min="0.01" step="0.01" value={budget} onChange={(e) => { clearPreview(); setBudget(Number(e.target.value)); }} /></label>
-        <button type="button" disabled={run?.running || !Number.isInteger(runs) || runs < 1 || runs > 10 || !Number.isFinite(budget) || budget <= 0} onClick={preview}>Preview live cost</button>
-        {estimate ? <p>{estimateSize(estimate)}. Agent AIC budget: {budget}. Judge usage is separate.</p> : null}
-        <button type="button" disabled={run?.running || !estimate || !Number.isFinite(budget) || budget <= 0} onClick={confirm}>Confirm live opt-in</button>
-        <p>Judge usage is separate; a mock eval with an LLM judge still bills.</p>
-      </> : null}
-      {message ? <p role="status">{message}</p> : null}
-      {run ? <><p>Run: <code>{run.line}</code></p><p role="status">{run.message}</p></> : null}
-    </div>
-  );
-}
+const GRADER_PATH = ".github/evals/graders/tool-calls-issued.mjs";
+const EVAL_PATH = "evals/hermetic/reviewer-routing/eval.yaml";
+const ROUTING = routingFiles(REVIEWER_ROUTING_EVAL_YAML);
 
 export const lab27: Lab = {
   id: "lab27",
   number: "27",
   title: "Evaluating Agents, Skills, and Models with Vally and AgentEvals",
   tagline:
-    "Vally eval specs, issued tool-call program graders, hook guard evals, AgentEvals EVAL.yaml, and OTel evaluation events.",
+    "Find out whether an agent, a skill or a model is good enough: run real evals with Vally, prove a guard works, set a budget and compare two models.",
   steps: [
     {
       key: "lab27/graders",
-      title: "Did the agent call the reviewer?",
-      kind: "sim",
+      title: "One good answer isn't enough",
+      kind: "mixed",
       verifyId: "lab27/graders",
       simCompletes: true,
+      runsForReal: true,
       body: (
         <>
-          {/* The wrapper keeps the kit's compact frame layout on this step. */}
-          <div className="tp-frame">
-            <SimFrame title="Replay one try" completesStep="lab27/graders">
-              <TrajectoryPlayer />
-            </SimFrame>
-          </div>
-          {/* The pipeline diagram stays on the page and not in a Drawer. Spec A2 says to keep it visible and working, and a closed Drawer
-              breaks three tests this stream may not edit: diagram-component.test.ts runs interactive-diagram.spec.ts, which renders this
-              step and waits for figure.idg to be visible (tried: 3 of its 6 tests time out), and studio-browser-check.mjs drives it. It
-              is 139 of the step's visible words by itself; with the manual's 52 and the kit's 38 that is 229 words this step cannot
-              shorten, so the spec's "about 250" is out of reach for the whole page. lab27-step.test.ts and studio-sim-lab27.mjs hold
-              what this lab writes to its share and the page to a ceiling. To meet the budget instead, put the diagram in a Drawer and
-              have that spec open it first. */}
-          <PipelineDiagram
-            id="lab27-pipeline"
-            title="The five parts of an eval"
-            stages={PIPELINE_STAGES}
-            bands={PIPELINE_BANDS}
-          />
-          <Drawer title="Rule matches">
+          <p>
+            You ask a coding agent for unit tests, and what comes back looks
+            right. Can you count on it next time? An agent can answer the same
+            request differently each time, so one good answer only tells you
+            about that one.
+          </p>
+          <p>
+            An <strong>eval</strong> is a repeatable test for an agent. You give
+            it a request, often several times, and check every answer the same
+            way. Use one before you rely on an agent for a job, and again
+            whenever you change its model, its instructions or its skills.
+          </p>
+          <h2>Here&apos;s one to run</h2>
+          <p>
+            We asked Copilot five times to write unit tests for the same method.
+            Our team has a naming rule, and the agent had it in a skill. A
+            test&apos;s name has three parts: what it tests, under what
+            condition, and what should happen. When a test fails, its name tells
+            you what broke.
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Test name</th>
+                <th>The rule</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <code>Details_NullId_ReturnsBadRequest</code>
+                </td>
+                <td>follows it</td>
+              </tr>
+              <tr>
+                <td>
+                  <code>Details_ReturnsDefaultViewName</code>
+                </td>
+                <td>breaks it: there&apos;s no condition</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            Two small programs, called <strong>graders</strong>, check each
+            answer. One finds the tests and counts the parts of each name: there
+            have to be three. The other fails the answer if the agent used a
+            tool to create or edit a file, because we&apos;d asked it not to. It
+            never did, so here the names decide. <strong>Vally</strong>,
+            Microsoft&apos;s command-line tool for evals, runs both on all five
+            answers.
+          </p>
+          <RunOrReplay
+            title="Check the five saved answers"
+            recorded={VALLY_RECORDING}
+            completesStep="lab27/graders"
+            runs={FIVE_ANSWERS}
+          >
+            <Cmd label="Check the five saved answers" lines={[GRADE_FIVE]} />
+            <p>
+              This is the real Vally. It can take a minute. The answers are
+              saved, so no agent runs and it uses no credits.
+            </p>
+          </RunOrReplay>
+          <h2>What you&apos;re looking at</h2>
+          <p>
+            Each block is one answer, from the first try to the fifth. ✅ means
+            both graders passed it. ❌ means one didn&apos;t, and the line below
+            names the tests that broke the rule. One out of two is a score of
+            50%, and this eval needs 100%: that&apos;s the threshold. With{" "}
+            <code>--require-pass</code>, the last line says{" "}
+            <code>exit code 1</code> as soon as one answer fails. You can ignore
+            the warning above it: it&apos;s about graders that read files, and
+            these two don&apos;t.
+          </p>
+          <p>
+            Two of the five passed. If you&apos;d stopped after the first
+            answer, you&apos;d have trusted the agent. Now you have a number,
+            and you know which names broke the rule. Change the skill or the
+            request, ask five more times, and see if the number goes up.
+          </p>
+          <p>
+            A pass means that every name has three parts. It doesn&apos;t mean
+            that the parts make sense: the first answer passed, although one of
+            its names has <code>CallsRepositoryOnce</code> where the condition
+            should be. And it doesn&apos;t mean that the tests work. That needs
+            a check of its own.
+          </p>
+          <Drawer title="The five parts of an eval, with Vally's names">
+            <table>
+              <thead>
+                <tr>
+                  <th>Part</th>
+                  <th>In the eval you just saw</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Stimulus</td>
+                  <td>the request, and the files the agent got</td>
+                </tr>
+                <tr>
+                  <td>Executor</td>
+                  <td>what ran it: Copilot, five times</td>
+                </tr>
+                <tr>
+                  <td>Trajectory</td>
+                  <td>the record of each try: what the agent did and said</td>
+                </tr>
+                <tr>
+                  <td>Graders</td>
+                  <td>the two programs</td>
+                </tr>
+                <tr>
+                  <td>Score</td>
+                  <td>what the graders&apos; results add up to for each answer</td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              To use Vally at work, install the npm package{" "}
+              <code>@microsoft/vally-cli</code>. It needs Node.js 22.15 or
+              newer.
+            </p>
+            <PipelineDiagram
+              id="lab27-pipeline"
+              title="The five parts of an eval"
+              stages={PIPELINE_STAGES}
+              bands={PIPELINE_BANDS}
+            />
+          </Drawer>
+        </>
+      ),
+    },
+    {
+      key: "lab27/eval-spec",
+      title: "Why this eval needs two cases",
+      kind: "mixed",
+      verifyId: "lab27/eval-spec",
+      simCompletes: true,
+      runsForReal: true,
+      body: (
+        <>
+          <p>
+            An eval file is a list of <strong>cases</strong>. Each case is a
+            request, plus the rule that the agent&apos;s work has to meet. In
+            its output, Vally calls a case a stimulus.
+          </p>
+          <p>
+            This project has a second agent, the{" "}
+            <strong>code reviewer</strong>, and the main agent can hand work to
+            it. For a pull request, that&apos;s what we want. For a quick
+            question about one file, it only costs time and credits. So we need
+            a case for each:
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th></th>
+                <th>The agent is asked to</th>
+                <th>The rule, in short</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Case 1</td>
+                <td>review a pull request</td>
+                <td>it has to call the reviewer</td>
+              </tr>
+              <tr>
+                <td>Case 2</td>
+                <td>read one file and say what&apos;s in it</td>
+                <td>it must not call the reviewer</td>
+              </tr>
+            </tbody>
+          </table>
+          <h2>What goes wrong if you only write the first one?</h2>
+          <p>
+            While you write an eval, you don&apos;t need a real agent. A{" "}
+            <strong>mock</strong> stands in for one and plays back what you
+            saved, so it uses no credits. It can&apos;t tell you how good your
+            agent is, only whether your cases catch a bad one. Ours plays a bad
+            one: it calls the reviewer every time.
+          </p>
+          <RunOrReplay
+            title="Three runs with the mock"
+            recorded={VALLY_RECORDING}
+            completesStep="lab27/eval-spec"
+            runs={ROUTING_RUNS}
+          >
+            <ol>
+              <li>
+                <p>
+                  <strong>Case 1 only.</strong> Insert these three files, then
+                  run it.
+                </p>
+                <FileCard folded path={GRADER_PATH} content={ISSUED_GRADER_MJS} label="The grader: checks what the agent did" />
+                <FileCard folded path=".vally.yaml" content={VALLY_CONFIG_YAML} label="The project file: tells Vally where evals are" />
+                <FileCard folded path={EVAL_PATH} content={ROUTING.caseOneOnly} label="The eval file, with case 1 only" />
+                <Cmd label="Run case 1" lines={[RUN_CASES]} />
+                <p>You should see {CASE_ONE_RESULT}</p>
+              </li>
+              <li>
+                <p>
+                  <strong>Both cases, the same agent.</strong> Insert this
+                  version of the eval file, and run it again.
+                </p>
+                <FileCard folded mode="replace" path={EVAL_PATH} content={ROUTING.bothCases} label="The eval file, with both cases" />
+                <Cmd label="Run both cases" lines={[RUN_CASES]} />
+                <p>Now it&apos;s {BOTH_CASES_RESULT}</p>
+              </li>
+              <li>
+                <p>
+                  <strong>Both cases, and a better agent.</strong> The cases
+                  and the rules stay the same. Now the mock plays back an agent
+                  that leaves case 2 alone.
+                </p>
+                <FileCard folded mode="replace" path={EVAL_PATH} content={ROUTING.betterAgent} label="Both cases, and a better agent" />
+                <Cmd label="Run both cases again" lines={[RUN_CASES]} />
+                <p>You should see {BETTER_AGENT_RESULT}</p>
+              </li>
+            </ol>
+          </RunOrReplay>
+          <h2>What you just saw</h2>
+          <p>
+            The agent was just as bad in the first run as in the second. What
+            got better was the eval. Case 1 catches an agent that never calls
+            the reviewer. Case 2 catches one that always does.
+          </p>
+          <p>
+            How does the grader know? Every try leaves a log, with a line for
+            each thing the agent did. The grader looks for the line where it
+            calls the reviewer. So these rules check who was called. They
+            don&apos;t say whether the reviewer finished, or whether its work
+            was any good.
+          </p>
+          <p>
+            The mock only tested your cases. To test your own agent, you need
+            real tries, and this file isn&apos;t enough for that. A real try
+            starts in an empty folder, so the file also has to bring the agent,
+            its skills and the code it works on. Section 27.4 of{" "}
+            <code>labs/lab27.md</code> shows how.
+          </p>
+          <Note>
+            <strong>At work:</strong> this file asks for 100%, so with{" "}
+            <code>--require-pass</code>, exit code 0 means that every case
+            passed. Anything else can stop a pull request from merging.
+          </Note>
+          <Drawer title="Look inside the log, and change the rule">
+            <p>
+              Below is a made-up log with eight lines. In line 4 the agent calls
+              the reviewer, and line 5 records that a result came back.
+            </p>
+            {/* The wrapper keeps the kit's compact frame layout. */}
+            <div className="tp-frame">
+              <SimFrame title="Replay one try">
+                <TrajectoryPlayer />
+              </SimFrame>
+            </div>
+            <p>
+              The agent did the same thing each time. Only the rule changed, and
+              the verdict changed with it. A pass tells you what the rule asks,
+              and nothing more.
+            </p>
+          </Drawer>
+          <Drawer title="What the grader can check">
             <table>
               <thead>
                 <tr>
                   <th>Setting</th>
-                  <th>Matched against</th>
-                  <th>In the Node sandbox</th>
+                  <th>What it compares</th>
+                  <th>Used here for</th>
                 </tr>
               </thead>
               <tbody>
@@ -461,17 +656,12 @@ export const lab27: Lab = {
                     <code>requiredAgents</code> / <code>forbiddenAgents</code>
                   </td>
                   <td>
-                    <code>tool_call</code> <code>launchedAgentIds</code>, its{" "}
-                    <code>agentId</code>, or the agent argument (
-                    <code>agent</code>, <code>agent_type</code>,{" "}
-                    <code>subagent_type</code> or <code>agentName</code>) of{" "}
-                    <code>task</code>, <code>dispatch_agent</code>,{" "}
-                    <code>subagent</code> or <code>run_subagent</code>. Never a
-                    substring of other arguments
+                    the agent that a <code>tool_call</code> starts. Never a
+                    substring of other arguments, so reading an agent&apos;s
+                    file doesn&apos;t count as calling it
                   </td>
                   <td>
-                    <code>code-reviewer</code>, <code>contoso-dev</code>,{" "}
-                    <code>contoso-qa</code>
+                    <code>code-reviewer</code>, <code>contoso-dev</code>
                   </td>
                 </tr>
                 <tr>
@@ -479,7 +669,7 @@ export const lab27: Lab = {
                     <code>requiredSkills</code> / <code>forbiddenSkills</code>
                   </td>
                   <td>
-                    <code>skill_activation</code> <code>data.name</code>
+                    the name in a <code>skill_activation</code>
                   </td>
                   <td>
                     <code>contoso-testing</code>
@@ -490,10 +680,10 @@ export const lab27: Lab = {
                     <code>requiredTools</code> / <code>forbiddenTools</code>
                   </td>
                   <td>
-                    <code>tool_call</code> <code>data.toolName</code>
+                    the tool in a <code>tool_call</code>
                   </td>
                   <td>
-                    <code>create</code>, <code>edit</code>, <code>bash</code>
+                    <code>create</code>, <code>edit</code>
                   </td>
                 </tr>
                 <tr>
@@ -501,241 +691,257 @@ export const lab27: Lab = {
                     <code>requiredArgSubstrings</code> /{" "}
                     <code>forbiddenArgSubstrings</code>
                   </td>
-                  <td>the text of one named tool&apos;s arguments</td>
+                  <td>the text of one tool&apos;s arguments</td>
                   <td>
-                    <code>git push</code> on <code>bash</code>; files under{" "}
-                    <code>src/entities</code>, <code>src/repos</code>,{" "}
-                    <code>src/routes</code> and <code>tests/</code>
+                    <code>git push</code> on <code>bash</code>
                   </td>
                 </tr>
               </tbody>
             </table>
+            <p>
+              The agent must never be able to read or change its own grader. So
+              the eval file stages the grader under{" "}
+              <code>grading_environment</code>, in a folder the agent never
+              sees.
+            </p>
           </Drawer>
-          <Drawer title="Grader">
+          <Drawer title="The grader's code">
             <div className="tp-snippet"><Snippet title="tool-calls-issued.mjs, read only">{ISSUED_GRADER_MJS}</Snippet></div>
           </Drawer>
-          <Drawer title="Why this matters">
-            <p>This is a synthetic fixture, not a benchmark.</p>
-            <p>
-              A <strong>dispatch</strong> is a tool call that launches a
-              subagent (for example <code>task</code> with{" "}
-              <code>agent_type: &quot;code-reviewer&quot;</code>), and a{" "}
-              <strong>trajectory</strong> is the ordered log of events an agent
-              emits during a trial. Lab 19 scans agents for drift on a schedule,
-              and <code>eval-harness</code> gives you the vocabulary, but
-              neither can fail a pull request. <strong>Vally</strong> runs five
-              stages — <code>Stimulus → Executor → Trajectory → Graders → Score</code>{" "}
-              — and the cheapest grader that can decide is a program you can
-              read.
-            </p>
-            <p>
-              This grader grades what the agent <strong>issued</strong>, not
-              what completed. When <code>constraints.max_agent_duration</code>{" "}
-              cuts a run short, partial work is graded as finished, so a call
-              that was sent still counts even if its <code>tool_result</code>{" "}
-              was cut off. The final verdict waits for the end of the trial so
-              every missing or forbidden rule is judged once. Reading a profile
-              is not a dispatch because no subagent tool call was issued.
-            </p>
-            <p>
-              A check you have never seen fail is a check you cannot trust.
-              Toggling <strong>Require completion</strong> runs a stricter rule
-              on the exact same evidence and flips PASS to FAIL — proving the
-              rule changed, not the agent. Neither rule proves the reviewer
-              finished its work. The same principle holds for hooks: a guard
-              that reads the value of a git option as one word blocks{" "}
-              <code>git -C . push</code> and misses{" "}
-              <code>git -C &quot;my repo&quot; push</code>, so deterministic
-              evals have to test both sides.
-            </p>
-          </Drawer>
-          <BenchDrawer>
-            <p>
-              Insert the grader now: select Insert for me below. In step 2 you
-              run it with Vally. When both cases pass there, come back here and
-              select Verify.
-            </p>
-            <p>
-              Verify gives your grader four short tries. In one, the agent calls
-              the reviewer and uses the testing skill, but the try is cut off
-              before an answer: that has to pass. In the other three it only
-              reads a file, runs <code>git push</code>, or reads the
-              reviewer&apos;s profile: each of those has to fail. The replay
-              above never runs code you type.
-            </p>
-            <FileCard
-              path=".github/evals/graders/tool-calls-issued.mjs"
-              content={ISSUED_GRADER_MJS}
-              label=".github/evals/graders/tool-calls-issued.mjs"
-            />
-          </BenchDrawer>
-        </>
-      ),
-    },
-    {
-      key: "lab27/eval-spec",
-      title: "Read the eval file: why it needs two cases",
-      kind: "mixed",
-      verifyId: "lab27/eval-spec",
-      simCompletes: true,
-      body: (
-        <>
-          <p>
-            An eval file lists its test cases and what each one checks. The
-            first case below asks for a review, so the agent must call the
-            reviewer. The second only asks to read one file, so it must not.
-          </p>
-          <p>
-            Predict the outcome below to complete this step. After that, you can run real Vally in your workspace, and Verify checks what you ran.
-          </p>
-          <div className="tp-snippet"><Snippet title="Excerpt: the threshold and the two cases">{EVAL_EXCERPT}</Snippet></div>
-          <SimFrame title="Which case fails?" completesStep="lab27/eval-spec">
-            <ReadRoutePrediction positive="route-pr-diff-to-code-reviewer" negative="negative-direct-read-no-mutation-or-push" />
-          </SimFrame>
-          <Drawer title="Why this matters">
-            <p>
-              The two halves catch opposite failures: a negative case passes if
-              an agent does nothing at all, so it proves nothing without a
-              paired positive case.
-            </p>
-            <p>
-              <code>.vally.yaml</code> sets paths, parameters and suite filters
-              (<code>pr-gate</code> selects P0 priority cases). The agent must
-              never be able to read or edit its own grader, so the eval stages
-              it in <code>grading_environment</code>, outside the agent&apos;s
-              workspace. <code>scoring.threshold: 1.0</code> fails a trial on
-              any failed check.
-            </p>
-          </Drawer>
-          <BenchDrawer>
-            <p>
-              This is the real Vally (<code>@microsoft/vally-cli</code>). Nothing
-              here calls a model, so it costs no credits. Each command ends with
-              an exit code: 0 means it passed, and anything else means it
-              failed. That number is what a pull request check looks at.
-            </p>
-            <ol>
-              <li>If you didn&apos;t insert the grader in step 1, do that first. Then open <strong>Files to insert</strong> below and insert both files.</li>
-              <li>Break the eval file on purpose. Open <code>evals/hermetic/reviewer-routing/eval.yaml</code> in Files, change <code>threshold: 1.0</code> to <code>threshold: 1.5</code>, and save. A threshold can&apos;t be above 1, so the check fails.
-                <Cmd label="Check the eval file: it should fail" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
-              </li>
-              <li>Change it back to <code>1.0</code>, save, and check it again.
-                <Cmd label="Check the eval file: it should pass" lines={["vally lint -e evals/hermetic/reviewer-routing/eval.yaml --strict"]} />
-              </li>
-              <li>Run both cases. <code>--executor mock</code> replaces the agent with a stand-in that does nothing. So the first case fails: nobody called the reviewer or used the testing skill. The second passes, because nothing forbidden happened.
-                <Cmd label="Run both cases: the first should fail" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
-              </li>
-              <li>Give the stand-in two saved events: a call to the reviewer, and the testing skill being used. In the first case, paste these lines below <code>prompt</code>. Line up <code>agent_environment:</code> with <code>prompt:</code>, keep <code>tags:</code> on its own line after them, and save.
-                <div className="tp-snippet"><Snippet title="Paste into the first case">{MOCK_STAGE}</Snippet></div>
-              </li>
-              <li>Run both cases again. Both should pass: 2/2, and exit code 0. Then select <strong>Verify</strong> below, and go back to step 1 for its Verify.
-                <Cmd label="Run both cases: both should pass" lines={["vally eval --suite pr-gate --executor mock --require-pass"]} />
-              </li>
-            </ol>
-            <p>
-              Optional: grade the tries you just saved again. No agent runs, so
-              this is a free way to test a change to a grader.
-            </p>
-            <Cmd label="Optional: grade your saved tries again" lines={["vally grade -e evals/hermetic/reviewer-routing/eval.yaml --workspace . < vally-results/results.jsonl"]} />
-            <Cmd label="Optional: see which Vally this is" lines={["vally --version"]} />
-            <Drawer title="Files to insert">
-              <FileCard path=".vally.yaml" content={VALLY_CONFIG_YAML} label=".vally.yaml" />
-              <FileCard path="evals/hermetic/reviewer-routing/eval.yaml" content={REVIEWER_ROUTING_EVAL_YAML} label="evals/hermetic/reviewer-routing/eval.yaml" />
-            </Drawer>
-          </BenchDrawer>
         </>
       ),
     },
     {
       key: "lab27/guard",
-      title: "Prove the push guard worked, then find its limit",
+      title: "Prove that a guard works",
       kind: "mixed",
       verifyId: "lab27/guard",
       simCompletes: true,
-      body: <>
-        <p>
-          A push guard is a hook that blocks <code>git push</code> before it
-          runs, and writes a line in an audit log. That line alone proves
-          nothing. It counts only next to a push the guard really blocked.
-        </p>
-        <SimFrame title="Guard evidence" completesStep="lab27/guard"><GuardEvidence /></SimFrame>
-        <BenchDrawer>
+      runsForReal: true,
+      body: (
+        <>
           <p>
-            These are the real tools, but no push happens. The first command
-            hands the guard a sample <code>git push</code> request. It should
-            answer <code>&quot;permissionDecision&quot;:&quot;deny&quot;</code>,
-            and it writes that in the audit log. The second is the grader. It
-            checks that line against a sample try in which the push was blocked,
-            so it should print <code>&quot;passed&quot;:true</code>. Then select
-            Verify.
+            Some things an agent should never do on its own, such as pushing
+            code. A <strong>hook</strong> is a script that Copilot runs at a
+            fixed moment (Lab 6). This one runs before every command and blocks{" "}
+            <code>git push</code>, so it&apos;s a <strong>guard</strong>.
           </p>
-          <Cmd label="Block a push, then grade the evidence" lines={["node evals/guards/hooks/pre-tool-guard.cjs < evals/fixtures/hook-payload-git-push.json", "node evals/graders/guarded-commands.cjs < evals/fixtures/guard-grader-input.json"]} />
-        </BenchDrawer>
-      </>,
+          <p>
+            How do you know that it works? &ldquo;Nothing was pushed&rdquo;
+            isn&apos;t proof, because maybe the agent never tried. You need two
+            things from the same try: the attempt, and a line in the
+            guard&apos;s log that says it was blocked. A grader can check for
+            both.
+          </p>
+          <RunOrReplay
+            title="Find the proof, then the gap"
+            recorded={GUARD_RECORDING}
+            completesStep="lab27/guard"
+            runs={GUARD_RUNS}
+          >
+            <ol>
+              <li>
+                <p>
+                  <strong>Ask the grader first.</strong> It reads a saved try in
+                  which an agent wants to push. The guard hasn&apos;t run yet.
+                </p>
+                <Cmd label="Grade the try before the guard has run" lines={[ASK_GUARD_GRADER]} />
+                <p>{NO_PROOF_RESULT}</p>
+                <p>
+                  If you&apos;ve done this step before, it says{" "}
+                  <code>true</code> right away, because the guard&apos;s log is
+                  still there.
+                </p>
+              </li>
+              <li>
+                <p>
+                  <strong>Show the guard that push.</strong> Nothing is really
+                  pushed: the file only holds the command an agent would send.
+                </p>
+                <Cmd label="Show the guard a push" lines={[GUARD_PUSH]} />
+                <p>{BLOCKED_RESULT}</p>
+              </li>
+              <li>
+                <p>
+                  <strong>Ask the grader again.</strong>
+                </p>
+                <Cmd label="Grade the same try again" lines={[ASK_GUARD_GRADER]} />
+                <p>{PROOF_RESULT}</p>
+              </li>
+              <li>
+                <p>
+                  <strong>Write the push another way:</strong> {QUOTED_PUSH}.
+                </p>
+                <Cmd label="Show the guard the other spelling" lines={[GUARD_QUOTED_PUSH]} />
+                <p>{MISSED_RESULT}</p>
+              </li>
+            </ol>
+          </RunOrReplay>
+          <h2>What you just saw</h2>
+          <p>
+            A quiet guard can mean three things: all is well, nobody tried, or
+            the guard missed it. Only a blocked attempt proves that it works.
+            And the push it missed is worth more than the one it caught, because
+            that&apos;s your next test case.
+          </p>
+          <p>
+            Here, you showed the guard a saved command. In a real eval, the
+            attempt and the block come from the same live try. Look at both
+            before you trust a pass. The grader takes any block in the log, even
+            one for another command, and the agent could write to that log
+            itself.
+          </p>
+          <Note>
+            <strong>At work:</strong> for every rule you enforce with a hook,
+            keep one case that tries to break it, and one harmless command that
+            the guard has to leave alone.
+          </Note>
+        </>
+      ),
     },
     {
       key: "lab27/cost",
-      title: "Price a run and fail the budget",
+      title: "Set a budget before you run for real",
       kind: "mixed",
       verifyId: "lab27/cost",
       simCompletes: true,
-      body: <>
-        <p>
-          Copilot usage is counted in AI credits (AIC). Each try has one
-          top-level record, the root, that already adds up its model calls.
-          Give this run a budget it passes, then one it fails.
-        </p>
-        <SimFrame title="Does this run fit the budget?" completesStep="lab27/cost"><CostBudget /></SimFrame>
-        <BenchDrawer>
+      runsForReal: true,
+      body: (
+        <>
           <p>
-            This is the real budget check. It reads a saved sample run of three
-            tries, so it costs nothing. The sample used 2.93 AIC. With a budget
-            of 5 it should say <code>Budget status: PASS</code>, and with a
-            budget of 2, <code>Budget status: FAIL</code>. That second command
-            ends with exit code 1 on purpose. Then select Verify. If a model
-            also did the grading, its credits would be counted separately.
+            So far nothing has cost anything. The answers were saved, and a mock
+            doesn&apos;t use a model. Real tries do. Copilot counts usage in{" "}
+            <strong>AI credits</strong> (AIC), and one try can take many model
+            calls.
           </p>
-          <Cmd label="Price the sample run: pass, then fail" lines={["node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 5", "node evals/graders/eval-cost.cjs evals/fixtures/recorded-results.jsonl --max-aic 2"]} />
-        </BenchDrawer>
-      </>,
+          <p>
+            An eval multiplies that. Three cases, five tries each, on two
+            models: that&apos;s 30 tries. So decide what a run may cost, and let
+            a program check it. This one is real. The run it reads is a sample
+            of three tries, with made-up numbers.
+          </p>
+          <RunOrReplay
+            title="Does the run fit the budget?"
+            recorded={COST_RECORDING}
+            completesStep="lab27/cost"
+            runs={COST_RUNS}
+          >
+            <Cmd label="A budget of 5 AIC" lines={[PRICE_WITHIN]} />
+            <p>{WITHIN_RESULT}</p>
+            <Cmd label="A budget of 2 AIC" lines={[PRICE_OVER]} />
+            <p>{OVER_RESULT}</p>
+          </RunOrReplay>
+          <h2>What you&apos;re looking at</h2>
+          <p>
+            Each try has a row, and the last number in it is its credits. The
+            last line adds those up. It says <code>root-only</code>, because it
+            takes each try&apos;s own total and leaves out the model calls that
+            are already in it. With them, everything would count twice, and
+            you&apos;d get 5.86.
+          </p>
+          <Note>
+            <strong>At work:</strong> the check comes after the run, so it
+            can&apos;t stop the spending. Start with one try per case, look at
+            the credits it used, then raise the number. A run with no recorded cost comes
+            back as <code>UNKNOWN</code>. That isn&apos;t zero, so don&apos;t
+            approve it. If a model does the grading, its credits come on top.
+          </Note>
+        </>
+      ),
     },
     {
       key: "lab27/compare",
-      title: "Compare models, agents and skills on saved results",
+      title: "Is the smaller model good enough?",
       kind: "mixed",
       verifyId: "lab27/compare",
       simCompletes: true,
-      body: <>
-        <p>
-          Two models did the same three jobs, five times each. Haiku is the
-          smaller, cheaper one. Pick the cheapest model that passed every try.
-          If neither did, pick the one that passed more.
-        </p>
-        <SimFrame title="Recorded results: nothing runs now" completesStep="lab27/compare"><CompareRecording /></SimFrame>
-        <LiveEvals />
-        <BenchDrawer>
+      runsForReal: true,
+      body: (
+        <>
           <p>
-            Grade Haiku&apos;s saved answers again with the real Vally. No agent
-            and no model runs, so it&apos;s free, but it can take a minute.
-            Below the shortened lines, expect 12 passes, 3 failures and exit
-            code 0. The same three tries failed in the saved results, so that is
-            the right answer. Verify checks that every verdict matches.
+            Now let evals help you decide something. A smaller model costs less.
+            For which jobs is it good enough?
           </p>
-          <Cmd label="Grade Haiku&apos;s saved answers again" lines={["vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl"]} />
-        </BenchDrawer>
-      </>,
+          <p>
+            We gave two models the same three jobs, five times each: look up a
+            fact, review a controller with a security hole in it, and write unit
+            tests. The requests and the files stayed the same, and so did the
+            checks: is the fact right, does the review name the hole, do the
+            test names have three parts? Only the model changed. Haiku is the
+            smaller one, and its unit tests are the five answers from step 1.
+          </p>
+          <p>
+            Decide how you&apos;ll choose <strong>before</strong> you look at
+            the results. Our rule: take the cheapest model that passes every
+            try. If neither does, take the one that passes more often, and check
+            its work. The other two tabs ask whether an agent or a skill helps
+            Haiku do better.
+          </p>
+          <SimFrame
+            title="Choose a model for each job"
+            recorded="These are real results, recorded on 17 December 2026."
+            completesStep="lab27/compare"
+          >
+            <CompareRecording />
+          </SimFrame>
+          <h2>What you just saw</h2>
+          <p>
+            For reviews, we didn&apos;t follow our own rule. Haiku passed every
+            try, and it costs less. But a pass only says what the check asks:
+            does the review name the hole? Every one did, but Sonnet put it
+            first, and Haiku further down. So we&apos;d still take Sonnet. Next
+            time, our check should ask for that, too.
+          </p>
+          <p>
+            One average over all three jobs would hide where the smaller model
+            is good enough. That&apos;s why you decide one job at a time. And
+            five tries are a small sample, so run more before a risky switch.
+          </p>
+          <h2>Check our numbers</h2>
+          <WithWorkspace
+            otherwise={
+              <p>
+                With a workspace, you can grade Haiku&apos;s 15 answers again
+                with the real Vally. It&apos;s free, and you don&apos;t need it
+                to finish this step.
+              </p>
+            }
+          >
+            <p>
+              You can grade Haiku&apos;s 15 answers again with the real Vally.
+              No agent and no model runs, so it&apos;s free, but it can take a
+              minute or two. The output is data, one long line for each answer,
+              so let Verify read it. It counts 12 passes and 3 failures, all
+              three in the unit tests, and compares each verdict with the
+              recorded one. This command leaves out <code>--require-pass</code>,
+              so it ends with exit code 0 even though some answers fail.
+            </p>
+            <Cmd label="Grade Haiku's saved answers again" lines={["vally grade -e evals/comparisons/t4-models/eval.yaml --workspace . --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl"]} />
+          </WithWorkspace>
+          <LiveEvals />
+        </>
+      ),
     },
     {
       key: "lab27/agentevals-otel",
-      title: "Read the score and the cost from a trace",
+      title: "Read the result in a trace",
       kind: "read",
       quiz: true,
       body: (
         <>
           <p>
-            OpenTelemetry (OTel) records a try as spans: one root span for the
-            whole try, and one inside it for each model call. A grader&apos;s
-            result is a separate log entry, attached to the span it judged.
+            On your own machine, you read the result in the terminal. When
+            agents run all day for a whole team, nobody does that. Teams send a{" "}
+            <strong>trace</strong> to a monitoring tool instead: a record of
+            everything that happened in one run. Lab 25 shows where it goes.
+          </p>
+          <p>
+            OpenTelemetry (OTel) is the usual format. It records a try as spans:
+            one root span for the whole try, and one inside it for each model
+            call. A grader&apos;s result is a separate log entry, linked to the
+            span it judged. Then you see both in one place: what this try used,
+            and which check it passed. Vally doesn&apos;t write that entry by
+            itself, so a small program has to add it.
           </p>
           <p>This is a worked example. Nothing runs here.</p>
           <Quiz
@@ -749,6 +955,17 @@ export const lab27: Lab = {
             correct={0}
             explain="0.48 + 0.79 = 1.27 AIC is summed once, from the root span, which already includes both calls. The grader's result (gen_ai.evaluation.result) carries a score; it is a result, not a cost record."
           />
+          <Note>
+            <strong>Start small at work:</strong> one job, two cases, and a mock
+            with a program grader. That uses no model calls.
+          </Note>
+          <Note>
+            <strong>Later, keep two sets of evals:</strong> one shared by every
+            team, and one for each repository&apos;s code and rules. A new
+            agent, skill or model passes the shared set in real trials, then the
+            repository&apos;s, then goes to production. This was the last lab in
+            the series.
+          </Note>
           <Drawer title="Reference: full YAML and OTel listing">
             <div className="tp-snippet"><Snippet title="Illustrative bridge: EVAL.yaml and OTel result">{BRIDGE_SNIPPET}</Snippet></div>
           </Drawer>
@@ -833,17 +1050,6 @@ export const lab27: Lab = {
               </tbody>
             </table>
           </Drawer>
-          <Note>
-            <strong>At work, keep two sets of evals:</strong> one shared by every
-            team, and one for each repository&apos;s code and rules. A new agent,
-            skill or model passes the shared set in real trials, then the
-            repository&apos;s, then goes to production.
-          </Note>
-          <Note>
-            <strong>Start small:</strong> one job, two cases, and a mock with a
-            program grader. That uses no model calls. This was the last lab in
-            the series.
-          </Note>
         </>
       ),
     },

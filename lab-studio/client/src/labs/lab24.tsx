@@ -50,36 +50,47 @@ export const lab24: Lab = {
   steps: [
     {
       key: "lab24/task-prompt",
-      title: "Push a signal, guard the hand-off, repair T014",
+      title: "Hand over work that's ready",
       kind: "sim",
       verifyId: "lab24/task-prompt",
       simCompletes: true,
       body: (
         <>
-          <Note>
-            <strong>Privilege and admin boundary.</strong> The validator, the
-            router and the approvals counter are plain Node scripts. They need
-            no admin rights and no model, and in the workspace their output is
-            simulated and tagged SIM. Going live is different. Switching the
-            funnel from staged to real writes needs an organization Projects
-            admin token plus repository write access, and{" "}
-            <code>speckit.taskstoissues</code> needs an authenticated GitHub
-            remote and the GitHub MCP server.
-          </Note>
           <p>
-            <strong>What you&apos;ll do:</strong> Push a signal, test a wrong
-            assignment, then repair T014. <strong>Why it matters:</strong>{" "}
-            Checks prevent misrouting and unworkable tasks.
+            A gate that nobody knows about is just a queue. The spec is
+            done, and the person who has to approve it hasn&apos;t heard.
+            So whenever a stage ends, someone has to tell the next person.
           </p>
-          <Figure
-            figure={TRACK5_FIGURES.lab24}
-            caption={
-              <>
-                Capture: <code>implement/T016</code>; the fixtures:{" "}
-                <code>rework/T016</code>.
-              </>
-            }
-          />
+          <p>
+            Who that is, is written in a table, and a small program looks
+            it up. That&apos;s not a job for a model. The agent only
+            writes the message. Before anything is sent, a{" "}
+            <strong>guard</strong> looks up the answer again, and stops
+            whatever doesn&apos;t match it.
+          </p>
+          <p>
+            It starts with a push. The stage that&apos;s finished adds a
+            line to a file in the repository, and pushing that file is the
+            signal. A file on your laptop can&apos;t tell anyone anything.
+          </p>
+          <h2>Try it</h2>
+          <ol>
+            <li>
+              Choose a stage, for example <strong>feature-spec</strong>.
+              Select <strong>Save locally</strong>, and then <strong>Push
+              signal</strong>.
+            </li>
+            <li>
+              Select <strong>Change the assignee</strong>, and then{" "}
+              <strong>Run the guard</strong>.
+            </li>
+            <li>
+              Select <strong>Restore the computed proposal</strong>. The
+              guard accepts it, and shows what it would send. That
+              completes the step, but there&apos;s one more exercise
+              below.
+            </li>
+          </ol>
           {/* ghcp-was-here: kit bug. SimFrame's completion chip is white-space: nowrap, so on a 390 px phone "✓ Step complete" is
               wider than the frame's head and the frame scrolls sideways once the step is complete. fun-frame only scopes the fix
               in sims/lab24/funnel.css; drop it and that rule when the kit's chip wraps by itself. */}
@@ -94,18 +105,74 @@ export const lab24: Lab = {
               <Funnel />
             </SimFrame>
           </div>
-          <SimFrame
-            title="Break and repair T014's task prompt"
-            intro={
-              <>
-                Simulated subset of <code>validate-tasks.mjs</code>.{" "}
-                <code>canEnroll</code>: add a 4th owned file; repair before
-                Step 2.
-              </>
-            }
-          >
+          <p>
+            The guard stopped a name that&apos;s on the list of allowed
+            people. Allowed isn&apos;t the same as right: only the table
+            knows whose turn it is.
+          </p>
+          <h2>Is the work ready, too?</h2>
+          <p>
+            When an agent does the next task, the task has to say
+            everything: the goal, the files the agent may change, how to
+            check the result, and when to stop and ask. The one below is
+            T014, which builds the limit for course enrollments. A{" "}
+            <strong>validator</strong> refuses a task that breaks a rule,
+            before any agent starts. Try to get past it, and select{" "}
+            <strong>Repair</strong> after each try:
+          </p>
+          <ul>
+            <li>
+              Add the three files that aren&apos;t protected. With the
+              locked one, that makes four, and three is the limit.
+            </li>
+            <li>
+              Add <code>src/entities/course.ts</code>, which is on the
+              list of files not to touch.
+            </li>
+            <li>
+              Under <code>tier</code>, replace <code>standard</code> with
+              the name of a model from the green box. A task names a level
+              (<code>cheap</code>, <code>standard</code> or{" "}
+              <code>premium</code>), and a central list says which model
+              that is today.
+            </li>
+          </ul>
+          <SimFrame title="Break and repair T014's task prompt">
             <TaskEditor />
           </SimFrame>
+          <h2>What you just saw</h2>
+          <p>
+            Each time, the task was refused, and nothing started. No model
+            was asked to repair it. A green preview means that the task
+            passed these checks; the real validator has more of them. It
+            doesn&apos;t mean that the work is done, or that its test
+            passed.
+          </p>
+          <Note>
+            <strong>At work:</strong> if you have to steer an agent
+            halfway through, first ask whether the task was too big or too
+            vague. Improve the task, not the conversation.
+          </Note>
+          <Figure
+            figure={TRACK5_FIGURES.lab24}
+            caption={
+              <>
+                The whole lab in one picture: the signal, the task and the
+                approvals. It says <code>implement/T016</code> where the lab
+                has <code>rework/T016</code>. Select Enlarge to read it.
+              </>
+            }
+          />
+          <Note>
+            <strong>Privilege and admin boundary.</strong> The validator, the
+            router and the approvals counter are plain Node scripts. They need
+            no admin rights and no model, and in the workspace their output is
+            simulated and tagged SIM. Going live is different. Switching the
+            funnel from staged to real writes needs an organization Projects
+            admin token plus repository write access, and{" "}
+            <code>speckit.taskstoissues</code> needs an authenticated GitHub
+            remote and the GitHub MCP server.
+          </Note>
           <Drawer title="Why this matters">
             <ul>
               <li>
@@ -242,27 +309,53 @@ export const lab24: Lab = {
     },
     {
       key: "lab24/funnel",
-      title: "Count the real QA decision, then supersede T014",
+      title: "Count only the approvals that are real",
       kind: "sim",
       quiz: true,
       body: (
         <>
           <p>
-            <strong>What you&apos;ll do:</strong> Compare each marker&apos;s
-            claim with the platform record, count the valid rejection, then
-            create T016. <strong>Why it matters:</strong> Verified evidence
-            justifies rework; a new task keeps T014&apos;s failure visible.
+            In Lab 23, the gate kept the answer, but not who gave it. When
+            it matters who approved, you need a record that others can
+            check. GitHub has one: a review on the pull request. GitHub
+            itself records who wrote it and when, and whether it approves.
           </p>
-          <SimFrame
-            title="Approvals, then rework T014"
-            intro={<strong>Whose rejection counts, and what happens to T014?</strong>}
-          >
+          <p>
+            The reviewer adds a <strong>marker</strong> to a review or a
+            comment: a bit of text that says which gate it&apos;s for and
+            what the answer is. But anyone can type text. So a program
+            counts a marker only if the right person posted it: the one it
+            names, who also owns that gate. If it&apos;s in a review, the
+            review has to say the same as the marker, too.
+          </p>
+          <h2>Try it</h2>
+          <ol>
+            <li>
+              Select <strong>Try Dana&apos;s marker</strong>, which says
+              that it&apos;s from Casey. Then select <strong>Try
+              Casey&apos;s APPROVED review</strong>, whose marker says
+              reject.
+            </li>
+            <li>
+              Select <strong>Count the complete seed</strong>. That checks
+              every marker on the issue and the pull request, and counts
+              the real ones.
+            </li>
+            <li>
+              Casey rejected the work on T014: its code lets one student
+              too many into a full course. Select <strong>Project T014
+              again</strong>, which tries to create a GitHub issue for the
+              same task once more. Then select <strong>Add and validate
+              T016</strong>, a new task for the fix.
+            </li>
+            <li>
+              Compare <strong>Resume only</strong> with <strong>Start
+              fresh QA</strong>.
+            </li>
+          </ol>
+          <SimFrame title="Approvals, then rework T014">
             <QaDecisionFlow />
           </SimFrame>
-          <p>
-            <strong>Order:</strong> try mismatches, Count, compare tasks, then
-            Resume vs fresh QA. Quiz checks repeats.
-          </p>
           <Quiz
             stepKey="lab24/funnel"
             question="Predict: casey-qa posts the same CHANGES_REQUESTED review again, marker unchanged. What does the count show?"
@@ -274,6 +367,24 @@ export const lab24: Lab = {
             correct={2}
             explain="The counter counts the same decision once, so round 2 stays unused. A distinct valid reject reaches the cap."
           />
+          <h2>What you just saw</h2>
+          <p>
+            Two of the seven markers didn&apos;t count. That left four
+            approvals and one rejection.
+          </p>
+          <p>
+            T014 already had an issue, so projecting it again created
+            nothing. The fix is a new task, T016, which says that it
+            replaces T014 and closes its issue. So the history still shows
+            that the first try failed. And resuming only asks the gate
+            again. It doesn&apos;t look at the new code, so QA has to
+            start afresh first.
+          </p>
+          <Note>
+            <strong>At work:</strong> this team stops after two
+            rejections. Then the problem is probably in the spec or the
+            task, and a person decides what has to change.
+          </Note>
           <Drawer title="Why this matters">
             <ul>
               <li>

@@ -15,8 +15,12 @@ async function open(lab: 'span' | 'pipeline') {
   page.setDefaultNavigationTimeout(20_000);
   page.on('pageerror', (error: Error) => console.error(error.message));
   await page.goto(`${harness.base}?lab=${lab}`);
-  await page.locator('figure.idg').waitFor();
-  return page.locator('figure.idg').first();
+  const figure = page.locator('figure.idg').first();
+  await figure.waitFor({ state: 'attached' });
+  // Lab 27 keeps its diagram in a closed section.
+  await figure.evaluate((node: HTMLElement) => node.closest('details')?.setAttribute('open', ''));
+  await figure.waitFor();
+  return figure;
 }
 
 describe('diagram logic boundary guards', () => {

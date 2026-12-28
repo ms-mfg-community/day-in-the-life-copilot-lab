@@ -79,15 +79,11 @@ describe("lab26/canvas is a simulation that completes the step", () => {
 
     expect(first).toMatchObject({ kind: "sim", verifyId: CANVAS, simCompletes: true });
     expect(first.quiz).toBeFalsy();
-    expect(first.title).toBe("Filter the board and inspect escaped text");
+    expect(first.title).toBe("A board that stays open next to the chat");
   });
 
   it("step.stillHasBothOfItsOriginalKeys", () => {
     expect(lab.steps.map((candidate) => candidate.key)).toEqual(["lab26/canvas", "lab26/trust"]);
-  });
-
-  it("body.startsWithThePrivilegeNoteSoThePinnedBoundaryContractHolds", () => {
-    expect(html(step(CANVAS).body).startsWith('<div class="note"><strong>Privilege and admin boundary.</strong>')).toBe(true);
   });
 
   it("body.hasExactlyOneSimFrameBoundToTheStepsOwnKey", () => {
@@ -104,21 +100,6 @@ describe("lab26/canvas is a simulation that completes the step", () => {
     expect(markup.match(/<section class="sim-frame"/g)).toHaveLength(1);
     expect(markup).toContain('<span class="badge sim">simulated</span>');
     expect(markup).toContain("Simulated in your browser");
-  });
-
-  it("body.theNote.thenTheSimulation.thenTheReference", () => {
-    const markup = html(step(CANVAS).body);
-    const at = (needle: string): number => markup.indexOf(needle);
-
-    expect(at('<section class="sim-frame"')).toBeGreaterThan(at("Privilege and admin boundary."));
-    expect(at("Reference: canvases, modes and policy")).toBeGreaterThan(at('<section class="sim-frame"'));
-  });
-
-  it("body.theSimulationOpensWithItsInvitationBeforeAnyControl", () => {
-    const frame = frameOf(html(step(CANVAS).body));
-
-    expect(frame).toContain("Filter the board, then feed it a hostile title.");
-    expect(frame.indexOf("feed it a hostile title")).toBeLessThan(frame.indexOf('aria-pressed="'));
   });
 
   it("body.theReferenceDrawer.keepsTheThreeCanvasesTheirModesAndThePolicyAndIsClosed", () => {
@@ -248,14 +229,9 @@ describe("a board with no rows says so instead of drawing an empty list", () => 
   });
 });
 
-describe("the lab's animated figure follows the privilege note", () => {
-  it("body.isTheNoteThenTheFigureThenTheSimulation", () => {
-    const markup = html(step(CANVAS).body);
-    const at = (needle: string): number => markup.indexOf(needle);
-
-    expect(markup.match(/<figure class="kit-figure">/g)).toHaveLength(1);
-    expect(at('<figure class="kit-figure">')).toBeGreaterThan(at("Privilege and admin boundary."));
-    expect(at('<section class="sim-frame"')).toBeGreaterThan(at('<figure class="kit-figure">'));
+describe("the lab's animated figure is on the first step", () => {
+  it("body.holdsTheFigureOnce", () => {
+    expect(html(step(CANVAS).body).match(/<figure class="kit-figure">/g)).toHaveLength(1);
   });
 
   it("figure.theLab26Capture.isOnTheStepWithTheRealSvgAltEnlargeAndATextDescription", () => {
@@ -270,13 +246,10 @@ describe("the lab's animated figure follows the privilege note", () => {
     expect(figure).toContain("per-instance window.CAPABILITY_TOKEN required for mutating actions");
   });
 
-  it("figure.theCaption.namesDisplayActionRequestHostAndUpdatedDisplayAndTheCapabilityTokenBoundary", () => {
+  it("figure.theCaption.saysWhatThePictureShows", () => {
     const caption = /<span class="kit-figure-cap">([\s\S]*?)<\/span>/.exec(html(step(CANVAS).body))?.[1] ?? "";
-    const flat = caption.replace(/\s+/g, " ");
 
-    expect(flat.toLowerCase()).toContain("display → action request → host → updated display");
-    expect(flat).toContain("capability token");
-    expect(flat).toContain("boundary");
+    expect(caption).toContain("How a canvas and its extension work together");
   });
 });
 
@@ -323,12 +296,11 @@ describe("the optional bench is one drawer holding the card and the shell comman
     }
   });
 
-  it("body.isTheNoteThenTheFigureThenTheSimulationThenTheReferenceThenTheBench", () => {
+  it("body.isTheSimulationThenTheReferenceThenTheBench", () => {
     const markup = html(step(CANVAS).body);
     const at = (needle: string): number => markup.indexOf(needle);
 
-    expect(at('<figure class="kit-figure">')).toBeGreaterThan(at("Privilege and admin boundary."));
-    expect(at('<section class="sim-frame"')).toBeGreaterThan(at('<figure class="kit-figure">'));
+    expect(at('<section class="sim-frame"')).toBeGreaterThan(-1);
     expect(at("Reference: canvases, modes and policy")).toBeGreaterThan(at('<section class="sim-frame"'));
     expect(at('class="kit-drawer bench-drawer"')).toBeGreaterThan(at("Reference: canvases, modes and policy"));
   });
@@ -343,26 +315,6 @@ describe("the optional bench is one drawer holding the card and the shell comman
 });
 
 describe("the board at the start, as the step renders it", () => {
-  /**
-   * What a reader sees: the text of the markup with every drawer closed down to its summary, less the privilege note, counted as
-   * words (a token with a letter or a digit in it), so an arrow or a tick mark is not one. Tags are replaced by spaces, so two
-   * elements that sit side by side are two words, as they are on screen.
-   */
-  const visibleWords = (markup: string): number => {
-    const text = markup
-      .replace(/<details[^>]*>\s*<summary>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 ")
-      .replace(/^<div class="note">[\s\S]*?<\/div>/, " ")
-      .replace(/<[^>]*>/g, " ");
-    return text.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token)).length;
-  };
-
-  it("body.visibleWordsOutsideDrawersAndThePrivilegeNote.stayWithinTheBudgetTheTenRowsAllow", () => {
-    // The target is about 250 words a step. The Manual adds the eyebrow, the heading and two completion cards (about 40 words)
-    // around this body, and the ten issues are about 135 words of fixture data before the step has said anything, so the body is
-    // held to what it measures with a little room: the browser test holds the whole step and what it says outside the rows.
-    expect(visibleWords(html(step(CANVAS).body))).toBeLessThanOrEqual(290);
-  });
-
   const frame = (): string => frameOf(html(step(CANVAS).body));
   const buttons = (markup: string): [string, string][] =>
     [...markup.matchAll(/<button type="button" class="brd-choice" aria-pressed="(true|false)">([^<]*)<\/button>/g)].map(
@@ -641,23 +593,20 @@ describe("lab26/trust hands the learner on only once the quiz is answered", () =
     expect(markup).not.toContain("Lab 26 complete");
     expect(markup).not.toContain("Lab 27");
     expect(markup).not.toContain("Continue to");
-    expect(markup).not.toContain('<div class="note">');
   });
 
   it("explain.theSuccessFeedback.carriesTheHandOffToLab27AndKeepsTheReasonWhy", () => {
     const explain = String(quiz()?.explain ?? "");
 
-    expect(explain).toContain("Separating save_draft from publish keeps local iteration safe");
-    expect(explain).toContain("Lab 26 complete!");
-    expect(explain).toContain("Continue to Lab 27 — Evaluating Agents, Skills, and Models with Vally and AgentEvals");
-    expect(explain).toContain("Track 5 (Labs 21–27) enterprise agentic SDLC harness");
-    expect(explain).toContain("deterministic Vally program graders, hook guard evaluations, AgentEvals specs, and OpenTelemetry evaluation events");
+    expect(explain).toContain("you can look at the draft before others see it");
+    expect(explain).toContain("stops working when you close it");
+    expect(explain).toContain("Next comes Lab 27");
   });
 
-  it("quiz.theRightAnswerIsNotTheSecondOption_andItIsTheOneAboutAReversibleSaveAndAnExternalPublish", () => {
+  it("quiz.theRightAnswerIsNotTheSecondOption_andItIsTheOneAboutALocalDraftAndAPostThatOthersSee", () => {
     expect(quiz()?.correct).toBe(0);
-    expect(options()[0]).toMatch(/^Saving a draft is a reversible local write/);
-    expect(options()[0]).toContain("per-instance capability token");
+    expect(options()[0]).toMatch(/^A draft stays on your machine, and publishing shows it to others/);
+    expect(options()[0]).toContain("this open panel");
     expect(options()).toHaveLength(3);
   });
 
@@ -673,9 +622,8 @@ describe("lab26/trust hands the learner on only once the quiz is answered", () =
   it("quiz.everyWrongOption.isAClaimTheLabContradicts", () => {
     const wrong = options().filter((_option, at) => at !== Number(quiz()?.correct));
 
-    expect(wrong.map((option) => option.split(" ")[0])).toEqual(["Because", "Capability"]);
-    expect(wrong[0]).toContain("Copilot SDK only allows one filesystem call per action");
-    expect(wrong[1]).toContain("encrypt the release notes in transit");
+    expect(wrong[0]).toContain("can make only one call");
+    expect(wrong[1]).toContain("encrypts the text on its way");
   });
 
   it("lab26.tsx.isEnrolledInTheQuizLintWithTheMarkerOnALineOfItsOwn", () => {
@@ -684,22 +632,20 @@ describe("lab26/trust hands the learner on only once the quiz is answered", () =
     expect(source.split(/\r?\n/)).toContain("// quiz-authoring: balanced");
   });
 
-  it("body.teachesSaveVsPublishAndTheCapabilityTokenBeforeTheQuiz_scopedToThisWorkbench", () => {
+  it("body.teachesSaveVsPublishAndTheCapabilityTokenBeforeTheQuiz_scopedToThisLabsCanvases", () => {
     const markup = html(step(TRUST).body);
     const beforeQuiz = markup.slice(0, markup.indexOf('<div class="quiz">'));
 
-    expect(beforeQuiz).not.toContain("Every canvas extension in this repository");
-    expect(beforeQuiz).toContain("enterprise-sdlc-workbench");
-    expect(beforeQuiz).toContain("reversible local draft");
-    expect(beforeQuiz).toContain("separate external GitHub write");
-    expect(beforeQuiz).toContain("per-instance capability token");
-    expect(beforeQuiz).toContain('<details class="kit-drawer"><summary>Reference: five workbench security invariants</summary>');
+    expect(beforeQuiz).not.toMatch(/Every canvas (extension|has)/);
+    expect(beforeQuiz).toContain("The canvases in this lab have no buttons that change anything.");
+    expect(beforeQuiz).toContain("called a capability token");
+    expect(beforeQuiz).toContain("the extension refuses a change without it");
+    expect(beforeQuiz).toContain("Saving isn&#x27;t publishing.");
   });
 
-  it("body.keepsTheFiveInvariantsAboveTheQuiz", () => {
-    const markup = html(step(TRUST).body);
+  it("body.keepsTheFiveInvariantsInTheClosedReference", () => {
+    const drawer = /<details class="kit-drawer"><summary>Reference: five workbench security invariants<\/summary>([\s\S]*?)<\/details>/.exec(html(step(TRUST).body))?.[1] ?? "";
 
-    expect(markup.indexOf("five canvas security invariants")).toBeGreaterThan(-1);
-    expect(markup.indexOf("five canvas security invariants")).toBeLessThan(markup.indexOf('<div class="quiz">'));
+    expect(drawer).toContain("five canvas security invariants");
   });
 });

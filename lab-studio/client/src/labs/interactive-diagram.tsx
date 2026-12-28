@@ -225,7 +225,7 @@ export function SpanTreeDiagram({
             <strong>{formatAic(total)}</strong>
             <span className={`idg-verdict ${isTrueTotal ? "is-ok" : "is-bad"}`}>
               {isTrueTotal
-                ? "✓ the true turn total"
+                ? "✓ the true total"
                 : `✕ ${formatFactor(factor)} the true total: every chat span is counted twice`}
             </span>
           </div>

@@ -49,6 +49,11 @@ const read = (path: string): string => readFileSync(path, 'utf8').replace(/\r\n/
 const loadYaml = (path: string): any => yaml.load(read(path));
 const lab = (): string => read(LAB);
 const spec = (): string => read(SPEC);
+/** Lab Studio's Lab 27 as a reader meets it: the page, and every part that it shows. */
+const studioLesson = (): string[] => {
+  const labs = join(ROOT, 'lab-studio/client/src/labs');
+  return [join(labs, 'lab27.tsx'), join(labs, 'lab27-live.tsx'), ...walkFiles(join(labs, 'sims/lab27'))];
+};
 
 const NODE = process.execPath;
 const runNode = (args: string[], options: { input?: string; cwd?: string; env?: NodeJS.ProcessEnv } = {}) =>
@@ -809,7 +814,7 @@ describe('lab27 contract: D3 — the hook’s push-pattern limit is written wher
   it.each([
     ['the hook header', () => read(HOOK)],
     ['§27.5 of the lab', () => section('27.5', '27.6')],
-    ['Lab Studio’s Lab 27', () => read(join(ROOT, 'lab-studio/client/src/labs/lab27.tsx'))],
+    ['Lab Studio’s Lab 27', () => studioLesson().map(read).join('\n')],
   ])('%s names a push with a quoted option value that holds a space as one the hook lets through', (where, text) => {
     expect(flat(text()).includes(PUSH), `${where} never mentions \`${PUSH}\`, the push the hook lets through`).toBe(true);
   });
@@ -910,14 +915,14 @@ describe('lab27 contract: AC13 — privacy and path sanitization', () => {
 
   const deliverables = (): string[] => {
     const optional = [
-      'lab-studio/client/src/labs/lab27.tsx',
       'lab-studio/server/tests/verify-lab27-evals.test.ts',
       'workshop/slides/65-module-6b-agent-evals-vally.md',
       'workshop/speaker-scripts/module-06b-agent-evals-vally.md',
       'workshop/spa/content/datasets/eval-cost-model.json',
       'tests/lab-structure/lab27-contract.test.ts',
     ].map((rel) => join(ROOT, rel));
-    return [LAB, SPEC, ...walkFiles(FIXTURE), ...optional.filter((p) => existsSync(p))];
+    const studioFiles = walkFiles(join(ROOT, 'lab-studio/server/template/evals'));
+    return [LAB, SPEC, ...walkFiles(FIXTURE), ...studioLesson(), ...studioFiles, ...optional.filter((p) => existsSync(p))];
   };
 
   it('scans a meaningful set of files', () => {
@@ -1645,7 +1650,7 @@ describe('lab27 contract: readers see AI credits (AIC), never AIU', () => {
       join(ROOT, 'workshop/spa/content/diagrams.json'),
       join(ROOT, 'workshop/spa/content/datasets/eval-cost-model.json'),
       join(ROOT, 'docs/images/labs/vally-eval-pipeline.svg'),
-      join(ROOT, 'lab-studio/client/src/labs/lab27.tsx'),
+      ...studioLesson(),
       join(ROOT, 'lab-studio/README.md'),
       ...walkFiles(FIXTURE),
     ].filter((file) => !file.endsWith('.jsonl'));

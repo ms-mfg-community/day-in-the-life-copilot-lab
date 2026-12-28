@@ -12,6 +12,8 @@ export interface LabStep {
   quiz?: boolean;
   /** Completes in the browser through a SimFrame bound to this key. A verifyId becomes an optional signed-in bench check. */
   simCompletes?: boolean;
+  /** Leads with the real tool: a RunOrReplay, or a recorded SimFrame, bound to this key. With a workspace Verify completes the step, without one the recording does. */
+  runsForReal?: boolean;
   body: ReactNode;
 }
 

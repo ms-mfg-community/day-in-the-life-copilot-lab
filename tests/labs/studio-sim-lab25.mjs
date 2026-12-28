@@ -570,21 +570,20 @@ test('A1.13 the console has no horizontal overflow at the manual column or at 39
 });
 
 /**
- * The words a learner sees in the step before opening anything: the innerText of the step body as it is laid out, so a closed drawer
+ * The words a learner sees in the console and the quiz before opening anything: their innerText as they are laid out, so a closed drawer
  * counts as its summary and two blocks side by side are two words, not one. The polite live region is clipped to nothing and is
  * never seen, but it is in the text a script reads, so the count is given with it and without it, and both are held to the budget.
  */
 const visibleWords = (page) =>
   page.evaluate(() => {
     const words = (text) => text.split(/\s+/).filter(Boolean).length;
-    const body = document.querySelector('.manual-inner > h1 + div');
-    const live = body.querySelector('.sim-live');
-    const cards = [...document.querySelectorAll('.manual-inner .verify-card')].map((card) => card.innerText).join(' ');
-    const withLive = words(`${body.innerText} ${cards}`);
+    const parts = [...document.querySelectorAll('.manual-inner .sim-frame, .manual-inner .quiz')];
+    const live = document.querySelector('.manual-inner .sim-live');
+    const withLive = words(parts.map((part) => part.innerText).join(' '));
     return { withLive, seen: withLive - words(live?.innerText ?? '') };
   });
 
-test('A1.14 the step stays within about 250 visible words in every state of the console', async (t) => {
+test('A1.14 the console and the quiz stay within about 250 visible words in every state', async (t) => {
   const page = await openKql();
   const bench = watchBench(page);
   /**
@@ -670,7 +669,7 @@ test('A1.16 a returning learner finds the step complete, and the console still s
   assert.deepEqual(await progress(page), { [STEP]: true });
   assert.equal(await results(page).getAttribute('data-state'), 'empty');
   assert.equal(await pressed(page, 'cost-double-count'), true);
-  assert.equal(await page.locator('.manual h1').innerText(), 'Run KQL presets and prove a QA rejection');
+  assert.equal(await page.locator('.manual h1').innerText(), 'Ask the records a question');
 });
 
 test('A1.17 all presets work offline and rerunning an unchanged result announces it again', async () => {
@@ -815,46 +814,16 @@ test('A1.20 mobile reference cards show field labels without repeating them in a
   bench.assertNoBenchCalls();
 });
 
-test('A1.21 the console intro instructs the learner through the provenance proof before the quiz', async () => {
-  const page = await openKql();
-  const bench = watchBench(page);
-  const intro = frame(page).locator('.sim-intro');
-
-  assert.equal(await intro.count(), 1);
-  assert.match(await intro.innerText(), /run provenance, select qa-review, compare file revision IDs, hide the span key before answering/i);
-  assert.equal(
-    await page.evaluate(() => {
-      const introEl = document.querySelector('.sim-frame .sim-intro');
-      const consoleEl = document.querySelector('.sim-frame [data-qc="console"]');
-      return Boolean(introEl && consoleEl && (introEl.compareDocumentPosition(consoleEl) & Node.DOCUMENT_POSITION_FOLLOWING));
-    }),
-    true,
-    'intro sits above the console controls',
-  );
-  bench.assertNoBenchCalls();
-});
-
 // ── A2: the schematic is labelled honestly ────────────────────────────────────
 
-test('A2.1 the span tree says its figures are baseline-window totals, rounded, and not a single trace', async () => {
+test('A2.1 the span tree has the shape of one turn and says that its numbers are sums over many', async () => {
   const page = await openTelemetry();
   const bench = watchBench(page);
   const before = await progress(page);
 
-  const line = page.locator('.manual-inner > h1 + div > p').filter({ hasText: 'Schematic, not a single trace' });
-
-  assert.equal(await line.count(), 1);
-  assert.equal(
-    await line.innerText(),
-    "Schematic, not a single trace: one turn's shape; fixture baseline-window totals, rounded, before the bundle change.",
-  );
-  assert.equal(
-    await page.evaluate(() => {
-      const figure = document.querySelector('figure.idg');
-      const prev = figure?.previousElementSibling;
-      return prev?.textContent?.startsWith('Schematic, not a single trace');
-    }),
-    true,
+  assert.match(
+    await page.evaluate(() => document.querySelector('figure.idg')?.previousElementSibling?.textContent ?? ''),
+    /The tree has the shape of one turn\. Its numbers are sums over many turns, from sample data\.$/,
     'it sits right above the span tree so the learner reads it before 113.2 AIC',
   );
   assert.equal(await page.locator('.manual figure.idg .idg-total strong').innerText(), '113.2 AIC');
@@ -894,19 +863,8 @@ test('A2.3 step 1 has no simulation of its own: Lab 25\'s one SimFrame is step 2
   assert.equal(await page.locator('.sim-frame').count(), 0);
   assert.equal(await page.locator('.rail-steps button').count(), 2, 'two steps, as the spec says for Loop A');
   assert.deepEqual(await page.locator('.rail-steps button').allInnerTexts().then((texts) => texts.map((text) => text.replace(/\s+/g, ' ').trim())), [
-    'Governed telemetry settings and the span hierarchy',
-    'Run KQL presets and prove a QA rejection',
+    'See what a turn did, and what it used',
+    'Ask the records a question',
   ]);
-  bench.assertNoBenchCalls();
-});
-
-test('A2.4 step 1 stays within its word budget with the one added line', async (t) => {
-  const page = await openTelemetry();
-  const bench = watchBench(page);
-
-  const words = await visibleWords(page);
-
-  t.diagnostic(`step 1 visible words: ${JSON.stringify(words)}`);
-  assert.ok(words.withLive <= 250, `step 1 has ${words.withLive} visible words`);
   bench.assertNoBenchCalls();
 });

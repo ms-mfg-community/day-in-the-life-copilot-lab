@@ -59,7 +59,7 @@ export function CompareRecording(): JSX.Element {
   };
   return (
     <div className="tp-evidence">
-      <p className="tp-evidence-progress">Finish: choose a model for each job and visit all tabs: {remaining} left.</p>
+      <p className="tp-evidence-progress">To finish: choose a model for each job, select <strong>Show what we would do</strong>, and open the other two tabs. {remaining} left.</p>
       <div className="tp-evidence-controls" role="group" aria-label="Frozen comparisons">
         {TABS.map(({ label }, index) => <button key={label} type="button" aria-pressed={selected === index} onClick={() => choose(index)}>{label}</button>)}
       </div>

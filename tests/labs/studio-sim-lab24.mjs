@@ -98,14 +98,13 @@ async function tabTo(page, target, { key = 'Tab', limit = 40 } = {}) {
 }
 
 /**
- * Words a reader sees in the step outside drawers and the privilege note: drawers are down to their summaries. This is the count Loop A
- * made, and it counts the funnel's part of the first step: the task editor's frame is left out, because it has a budget of its own below.
+ * Words a reader sees in the funnel, with its drawers down to their summaries. The task editor has a budget of its own below, and what the
+ * page says around the two is in lab-studio/server/tests/track5-explains.test.ts.
  */
 const visibleWords = (page) =>
-  page.locator('.manual-inner').evaluate((root) => {
-    const clone = root.cloneNode(true);
-    for (const frame of clone.querySelectorAll('section.sim-frame')) if (frame.querySelector('.ted')) frame.remove();
-    for (const hidden of clone.querySelectorAll('details > :not(summary), .note, .step-nav, .sim-live, .fun-status > [aria-hidden="true"]')) {
+  page.locator('.manual-inner section.sim-frame').first().evaluate((funnel) => {
+    const clone = funnel.cloneNode(true);
+    for (const hidden of clone.querySelectorAll('details > :not(summary), .sim-live, .fun-status > [aria-hidden="true"]')) {
       hidden.remove();
     }
     return (clone.textContent ?? '').split(/\s+/).filter(Boolean).length;
@@ -114,8 +113,8 @@ const visibleWords = (page) =>
 /**
  * Words a reader sees, by the stricter count the other Track 5 labs use: the text as a reader sees it (innerText, so two elements that
  * sit side by side are two words), a word being a token with a letter or a digit in it, and a closed drawer down to its summary because
- * its content is not rendered. The step's eyebrow, title and the simulation's own chrome count; the privilege note, the step's
- * navigation and the live region do not. With `frame` it is that one simulation frame's words.
+ * its content is not rendered. It counts the step's simulations and its quiz, without the live region. With `frame` it is that one
+ * simulation frame's words.
  */
 const strictWords = (page, frame) =>
   page.locator('.manual-inner').evaluate((root, frameAt) => {
@@ -124,9 +123,8 @@ const strictWords = (page, frame) =>
       const found = root.querySelectorAll('section.sim-frame')[frameAt];
       return words(found.innerText) - words(found.querySelector('.sim-live')?.textContent ?? '');
     }
-    const hidden = [...root.querySelectorAll('.note, .step-nav')].reduce((sum, element) => sum + words(element.innerText), 0);
     const live = [...root.querySelectorAll('.sim-live')].reduce((sum, element) => sum + words(element.textContent ?? ''), 0);
-    return words(root.innerText) - hidden - live;
+    return [...root.querySelectorAll('section.sim-frame, .quiz')].reduce((sum, part) => sum + words(part.innerText), 0) - live;
   }, frame);
 
 /** Every dialog the page raises: text that was turned into markup would raise one. */
@@ -145,8 +143,7 @@ test('lab24.a1.theStepOpensWithTheProblemAndTheFunnelIsAnAmberSimulationThatComp
   const { page, bench } = await openFunnel();
 
   assert.match(await page.locator('.manual .eyebrow').innerText(), /simulated/i, 'the step is badged as a simulation');
-  assert.equal(await page.locator('.manual h1').innerText(), 'Push a signal, guard the hand-off, repair T014');
-  assert.match(await page.locator('.manual .note').first().innerText(), /^Privilege and admin boundary\./);
+  assert.equal(await page.locator('.manual h1').innerText(), 'Hand over work that\'s ready');
   assert.equal(await page.locator('section.sim-frame').count(), 2, 'the funnel, then the task editor');
   assert.match(await sim(page).locator('.badge.sim').innerText(), /simulated/i);
   assert.match(await sim(page).innerText(), /The tasks are ready\. Who knows to review them\?/);
@@ -555,8 +552,7 @@ test('lab24.a1.completingTheStepAtPhoneWidthKeepsTheCompletionChipInsideTheFrame
   }
 });
 
-test('lab24.a1.theFunnelsPartOfTheStepStaysWithinAboutTwoHundredFiftyVisibleWordsInEveryState', async () => {
-  // The task editor below the funnel is a second simulation with its own budget (lab24.b2.10); `visibleWords` leaves its frame out.
+test('lab24.a1.theFunnelStaysWithinAboutTwoHundredFiftyVisibleWordsInEveryState', async () => {
   const { page } = await openFunnel();
   const counts = { start: await visibleWords(page) };
 
@@ -569,24 +565,16 @@ test('lab24.a1.theFunnelsPartOfTheStepStaysWithinAboutTwoHundredFiftyVisibleWord
   counts.previewed = await visibleWords(page);
 
   for (const [state, words] of Object.entries(counts)) assert.ok(words <= 250, `${state}: ${words} visible words`);
-  assert.ok(counts.start >= 100, `the count is real: ${counts.start} words at the start`);
+  assert.ok(counts.start >= 40, `the count is real: ${counts.start} words at the start`);
 });
 
 // ── A2: the figure ───────────────────────────────────────────────────────────
 
-test('lab24.a2.theFigureFollowsThePrivilegeNoteAndEnlargeEscAndTheTextDescriptionAllWork', async () => {
+test('lab24.a2.theFiguresEnlargeEscAndTextDescriptionAllWork', async () => {
   const { page, bench } = await openFunnel();
   const figure = page.locator('figure.kit-figure');
 
   assert.equal(await figure.count(), 1);
-  const order = await page.evaluate(() => {
-    const note = document.querySelector('.manual .note');
-    const fig = document.querySelector('figure.kit-figure');
-    const frame = document.querySelector('section.sim-frame');
-    const before = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    return { noteThenFigure: before(note, fig), figureThenFrame: before(fig, frame) };
-  });
-  assert.deepEqual(order, { noteThenFigure: true, figureThenFrame: true });
   await figure.locator('img').first().scrollIntoViewIfNeeded();
   await page.waitForFunction(() => document.querySelector('figure.kit-figure img')?.naturalWidth > 0);
   assert.match(await figure.locator('figcaption').innerText(), /implement\/T016.*rework\/T016/s);
@@ -785,8 +773,6 @@ test('lab24.b2.theEditorIsAnAmberSimulatedSubsetBelowTheFunnelAndStartsWithTheBe
   assert.equal(await page.locator('section.sim-frame').count(), 2);
   assert.match(await frame.locator('.badge.sim').innerText(), /simulated/i);
   assert.match(await frame.innerText(), /Break and repair T014's task prompt/);
-  assert.match(await frame.innerText(), /Simulated subset of validate-tasks\.mjs\./);
-  assert.match(await frame.innerText(), /canEnroll.*add a 4th owned file.*repair before Step 2/s);
   assert.match(await frame.locator('.sim-foot').innerText(), /Simulated in your browser/);
   const funnelFirst = await page.evaluate(() => {
     const [first, second] = document.querySelectorAll('section.sim-frame');
@@ -1089,11 +1075,11 @@ test('lab24.b2.9.theEditorFitsTheManualColumnAndAPhoneWithNoHorizontalScroll', a
   }
 });
 
-/** The common rule's target for a step's own writing, outside drawers and the privilege note. */
+/** What the simulations and the quiz of a step may hold as it opens, outside drawers. */
 const WORD_TARGET = 250;
 /** What the editor frame alone may hold in any state its two fields can reach, drawers closed. */
 const EDITOR_FRAME_BUDGET = 115;
-/** The whole first step with combined errors across both simulations (rework replay + both fields tampered + all editor faults). */
+/** Both simulations of the first step with combined errors (rework replay + both fields tampered + all editor faults). */
 const FIRST_STEP_COMBINED_BUDGET = 410;
 
 test('lab24.b2.completingTheFunnelHandsOffToTheTaskEditorBelow', async () => {
@@ -1131,8 +1117,8 @@ test('lab24.b2.10.theFirstStepOpensWithinTheWordTargetAndMeasuresWholeStepCombin
   counts.editorHealthyAgain = await strictWords(page, 1);
 
   t.diagnostic(`lab24 first step, visible words by the strict count: ${JSON.stringify(counts)}`);
-  assert.ok(counts.start >= 100, `the count is real: ${counts.start} words at the start`);
-  assert.ok(counts.start <= WORD_TARGET, `the first step opens at ${counts.start} visible words, over about ${WORD_TARGET}`);
+  assert.ok(counts.start >= 40, `the count is real: ${counts.start} words at the start`);
+  assert.ok(counts.start <= WORD_TARGET, `the first step's simulations open at ${counts.start} visible words, over about ${WORD_TARGET}`);
   for (const state of ['editorHealthy', 'editorFourthFile', 'editorFourthAndProtected', 'editorCombined', 'editorHealthyAgain']) {
     assert.ok(counts[state] <= EDITOR_FRAME_BUDGET, `${state}: the editor frame holds ${counts[state]} words, over ${EDITOR_FRAME_BUDGET}`);
   }
@@ -1214,11 +1200,10 @@ async function timelineSnapshot(page) {
 test('lab24.b1.theStepOpensWithTheTimelineByIssueAndPrOldestFirstAndGithubMetadataIsReadOnlyText', async () => {
   const { page, bench } = await openQa();
 
-  assert.equal(await page.locator('.manual h1').innerText(), 'Count the real QA decision, then supersede T014');
+  assert.equal(await page.locator('.manual h1').innerText(), 'Count only the approvals that are real');
   assert.match(await page.locator('.manual .eyebrow').innerText(), /simulated/i, 'the step is badged as a simulation');
   assert.equal(await page.locator('section.sim-frame').count(), 1);
   assert.match(await sim(page).locator('.badge.sim').innerText(), /simulated/i);
-  assert.match(await sim(page).innerText(), /Whose rejection counts, and what happens to T014\?/);
   assert.match(await sim(page).locator('.sim-foot').innerText(), /Simulated in your browser/);
   assert.equal(await page.locator('.verify-card').count(), 0, 'a quiz step has no Verify card and no completion card before its quiz');
 
@@ -1756,8 +1741,8 @@ test('lab24.b1.15.theSecondStepOpensWithinTheWordTargetAndMeasuresWholeStepInclu
   counts.everythingOpen = await strictWords(page);
 
   t.diagnostic(`lab24 second step, visible words by the strict count: ${JSON.stringify(counts)}`);
-  assert.ok(counts.start >= 100, `the count is real: ${counts.start} words at the start`);
-  assert.ok(counts.start <= WORD_TARGET, `the second step opens at ${counts.start} visible words, over about ${WORD_TARGET}`);
+  assert.ok(counts.start >= 40, `the count is real: ${counts.start} words at the start`);
+  assert.ok(counts.start <= WORD_TARGET, `the second step's simulation opens at ${counts.start} visible words, over about ${WORD_TARGET}`);
   for (const state of ['bothTries', 'counted', 'projectAgain', 't016', 'resumeOnly', 'freshQa']) {
     assert.ok(counts[state] <= SECOND_STEP_MAIN_PATH_BUDGET, `${state}: ${counts[state]} visible words, over ${SECOND_STEP_MAIN_PATH_BUDGET}`);
   }

@@ -13,16 +13,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
  * What a signed-out learner meets on Lab 21's two steps, read off the rendered markup the way phase6-rendered renders every step
- * body: the privilege note first, then a short What/Why lead, then the figure, then the simulation, with the reference tables and
- * the optional bench cards in closed drawers. The measure that matters most to a learner at the ~454 px manual column is how much
- * there is to read before the interaction, so the visible words are counted here and held to the spec's budget.
+ * body: what is in the simulations, in the reference tables and in the optional bench cards. The explanation around them, the order
+ * of the page and its length are in track5-explains.test.ts.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
 const client = resolve(here, "../../client/src");
-
-/** Spec: at most about 250 visible words per step outside drawers and the privilege note. */
-const MAX_VISIBLE_WORDS = 250;
 
 interface Step {
   key: string;
@@ -71,9 +67,9 @@ function elements(node: ReactNode): ReactElement<Props>[] {
 const nameOf = (element: ReactElement): string =>
   typeof element.type === "string" ? element.type : ((element.type as { name?: string }).name ?? "");
 
-/** The words a learner sees without opening anything: no privilege note, no closed drawer, no closed dialog, one selected option. */
+/** The words a learner sees without opening anything: no closed drawer, no closed dialog, one selected option. */
 function visibleWords(markup: string): string[] {
-  let out = markup.replace(/^<div class="note"><strong>Privilege and admin boundary\.<\/strong>[\s\S]*?<\/div>/, "");
+  let out = markup;
   const innermostDetails = /<details\b[^>]*>(?:(?!<details\b)[\s\S])*?<\/details>/g;
   for (let before = ""; before !== out; ) {
     before = out;
@@ -91,11 +87,11 @@ function visibleWords(markup: string): string[] {
   return out.split(/\s+/).filter((word) => word !== "");
 }
 
-describe("the bundle step leads with the figure, then the load walk, the QA rehearsal and the preflight", () => {
+describe("the bundle step holds the load walk, the QA rehearsal and the preflight", () => {
   it("bundle.keepsItsKeyAndBecomesASimulationThatCompletesInTheBrowser", () => {
     expect(bundle).toMatchObject({
       key: "lab21/bundle",
-      title: "Load the right role; prove the QA boundary",
+      title: "A reviewer that only reviews",
       kind: "sim",
       verifyId: "lab21/bundle",
       simCompletes: true,
@@ -103,21 +99,10 @@ describe("the bundle step leads with the figure, then the load walk, the QA rehe
     expect(bundle.quiz).toBeFalsy();
   });
 
-  it("bundle.startsWithThePrivilegeNoteThenTheLeadThenTheFigureThenTheSimulation", () => {
+  it("bundle.theReferenceAndThenTheBench.comeAfterTheSimulation", () => {
     const markup = html(bundle.body);
+    const positions = ['<section class="sim-frame"', "<summary>Reference: the three roles", 'class="kit-drawer bench-drawer"'].map((marker) => markup.indexOf(marker));
 
-    expect(markup.startsWith('<div class="note"><strong>Privilege and admin boundary.</strong>')).toBe(true);
-    const note = markup.indexOf("</div>") + "</div>".length;
-    const lead = /^<p>[\s\S]*?<\/p>/.exec(markup.slice(note))?.[0] ?? "";
-    expect(lead, "the visible lead comes directly after the note").not.toBe("");
-    expect(markup.slice(note + lead.length).startsWith('<figure class="kit-figure">'), "the Figure comes directly after the lead").toBe(true);
-    const order = [
-      '<figure class="kit-figure">',
-      '<section class="sim-frame"',
-      "<summary>Reference: the three roles",
-      'class="kit-drawer bench-drawer"',
-    ];
-    const positions = order.map((marker) => markup.indexOf(marker));
     expect(positions.every((at) => at >= 0), JSON.stringify(positions)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
@@ -127,7 +112,7 @@ describe("the bundle step leads with the figure, then the load walk, the QA rehe
     const caption = String(figure?.props.caption ?? "");
 
     expect(figure?.props.figure?.title).toContain("Lab 21 live execution capture");
-    const zones = ["source org and policy files", "marketplace and telemetry gate", "local dry-run and QA boundary"];
+    const zones = ["the policy files", "the list of allowed marketplaces", "the local checks"];
     const at = zones.map((zone) => caption.indexOf(zone));
     expect(at.every((index) => index >= 0), caption).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
@@ -160,15 +145,10 @@ describe("the bundle step leads with the figure, then the load walk, the QA rehe
     expect(markup).not.toContain('class="l21-motion"');
   });
 
-  it("bundle.oneSimFrameIsBoundToTheStepsOwnKeyAndGivesTheThreeStepRoute", () => {
+  it("bundle.oneSimFrameIsBoundToTheStepsOwnKey", () => {
     const frames = elements(bundle.body).filter((element) => nameOf(element) === "SimFrame");
 
-    expect(frames).toHaveLength(1);
-    expect(frames[0]?.props.completesStep).toBe("lab21/bundle");
-    const intro = String((frames[0]?.props as { intro?: string }).intro ?? "");
-    expect(intro).toContain("Walk one turn");
-    expect(intro).toContain("verdict-only vs extra-write QA");
-    expect(intro).toContain("Delete/Restore");
+    expect(frames.map((frame) => frame.props.completesStep)).toEqual(["lab21/bundle"]);
   });
 
   it("bundle.theRoleTableIsInAClosedReferenceDrawerNotOnThePage", () => {
@@ -208,10 +188,6 @@ describe("the bundle step leads with the figure, then the load walk, the QA rehe
     expect(bench).toContain("as a Studio-only extra, also reads your");
     expect(bench).toContain("only thing it reads from your workspace");
     expect(bench).toContain("every other entrypoint it lists is fixed example data");
-  });
-
-  it("bundle.theVisibleWordsStayWithinTheBudget", () => {
-    expect(visibleWords(html(bundle.body)).length).toBeLessThanOrEqual(MAX_VISIBLE_WORDS);
   });
 });
 
@@ -293,36 +269,20 @@ describe("the load walk, the QA rehearsal and the preflight share the one frame,
 
 describe("the lockdown step is the console, then the quiz", () => {
   it("lockdown.keepsItsKeyAndIsASimulationCompletedByItsQuiz", () => {
-    expect(lockdown).toMatchObject({ key: "lab21/lockdown", title: "Apply the policy; try the install", kind: "sim", quiz: true });
+    expect(lockdown).toMatchObject({ key: "lab21/lockdown", title: "Decide where plugins may come from", kind: "sim", quiz: true });
     expect(lockdown.verifyId).toBeUndefined();
     expect(lockdown.simCompletes).toBeFalsy();
   });
 
-  it("lockdown.theFrameCompletesNothingAndDirectsTheLearnerThroughTheRefusals", () => {
+  it("lockdown.theFrameCompletesNothing", () => {
     const frames = elements(lockdown.body).filter((element) => nameOf(element) === "SimFrame");
 
-    expect(frames).toHaveLength(1);
-    expect(frames[0]?.props.completesStep).toBeUndefined();
-    const intro = String((frames[0]?.props as { intro?: string }).intro ?? "");
-    expect(intro).toContain("unreviewed");
-    expect(intro).toContain("before and after publishing");
-    expect(intro).toContain("[]");
-    expect(intro).toContain("Spec Kit launch toggle");
+    expect(frames.map((frame) => frame.props.completesStep)).toEqual([undefined]);
   });
 
-  it("lockdown.theIntroCarriesNoUnbreakableTokenThatWouldWidenTheNarrowManual", () => {
-    // The intro is a plain string, so it cannot wrap a long word. At 390 px the manual column is about 190 px wide, and
-    // SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0 in it made the whole manual scroll sideways. The toggle's own button carries that name.
-    const intro = String((elements(lockdown.body).find((element) => nameOf(element) === "SimFrame")?.props as { intro?: string }).intro ?? "");
-
-    expect(intro).not.toContain("SPECKIT_COPILOT_ALLOW_ALL_TOOLS");
-    for (const word of intro.split(/\s+/)) expect(word.length, `"${word}" cannot wrap`).toBeLessThanOrEqual(20);
-  });
-
-  it("lockdown.theConsoleComesFirstThenTheQuiz", () => {
+  it("lockdown.theConsoleComesBeforeTheQuiz", () => {
     const markup = html(lockdown.body);
 
-    expect(markup.indexOf('<section class="sim-frame"')).toBe(0);
     expect(markup.indexOf('<div class="quiz">')).toBeGreaterThan(markup.indexOf("</section>"));
   });
 
@@ -342,10 +302,6 @@ describe("the lockdown step is the console, then the quiz", () => {
     expect(drawer?.[1]).toContain("SPECKIT_COPILOT_ALLOW_ALL_TOOLS=0");
     expect(drawer?.[1]).toContain("lockCaptureContent");
     expect(markup.indexOf("<summary>Reference: load modes")).toBeGreaterThan(markup.indexOf('<div class="quiz">'));
-  });
-
-  it("lockdown.theVisibleWordsStayWithinTheBudget", () => {
-    expect(visibleWords(html(lockdown.body)).length).toBeLessThanOrEqual(MAX_VISIBLE_WORDS);
   });
 });
 

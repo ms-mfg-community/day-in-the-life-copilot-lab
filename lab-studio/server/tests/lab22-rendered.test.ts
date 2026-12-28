@@ -7,9 +7,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { initialScene, reduce, type Action, type Scene } from "../../client/src/labs/sims/lab22/scene.js";
 
 /**
- * Lab 22's first step as the manual renders it: what it holds, in what order, the copy that tells a learner the truth about the
- * optional bench, and the budget a step that leads with an interaction has to keep. The step is imported through Vite, as the
- * lessons are, and rendered the way phase6-rendered.test.ts renders every step body.
+ * Lab 22's first step as the manual renders it: what it holds, in what order, and the copy that tells a learner the truth about the
+ * optional bench. The step is imported through Vite, as the lessons are, and rendered the way phase6-rendered.test.ts renders every
+ * step body. What the page explains, and how long it is, are in track5-explains.test.ts.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -58,15 +58,6 @@ function plain(html: string): string {
     .trim();
 }
 
-/** The step as a learner sees it before opening anything: no privilege note, and each closed drawer reduced to its summary. */
-function visibleText(html: string): string {
-  const withoutNote = html.replace(/^<div class="note">[\s\S]*?<\/div>/, " ");
-  const closed = withoutNote.replace(/<details\b[^>]*>\s*<summary>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 ");
-  return plain(closed);
-}
-
-const wordCount = (text: string): number => (text === "" ? 0 : text.split(" ").length);
-
 /** Every element reachable through props.children, as phase6-rendered's walker finds the cards. */
 function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
   return Children.toArray(node).flatMap((child) => {
@@ -88,8 +79,8 @@ describe("lab22/preset is a simulation step with an optional bench", () => {
     });
   });
 
-  it("step.title.namesTheDrill", () => {
-    expect(preset.title).toBe("Resolve, break and repair a preset");
+  it("step.title.saysWhatThePresetIsFor", () => {
+    expect(preset.title).toBe("One source for every team's templates");
   });
 
   it("step.catalogStep.isASimulationStepThatStillCompletesByItsQuizAlone", () => {
@@ -104,7 +95,7 @@ describe("lab22/preset is a simulation step with an optional bench", () => {
       key: "lab22/catalog",
       kind: "sim",
       quiz: true,
-      title: "Catch the green exit and govern discovery",
+      title: "Check what was really installed",
       verifyId: undefined,
       simCompletes: undefined,
     });
@@ -114,20 +105,6 @@ describe("lab22/preset is a simulation step with an optional bench", () => {
 describe("what the step holds, in order", () => {
   const html = (): string => htmlOf(preset.body);
   const at = (needle: string): number => html().indexOf(needle);
-
-  it("order.thePrivilegeNote.leads", () => {
-    expect(html().startsWith('<div class="note"><strong>Privilege and admin boundary.</strong>')).toBe(true);
-  });
-
-  it("order.theFigure.comesAfterTheNoteAndBeforeTheSimulation", () => {
-    expect(at("</div>") < at('<figure class="kit-figure">') && at('<figure class="kit-figure">') < at('<section class="sim-frame"')).toBe(true);
-  });
-
-  it("order.theLead.isSetApartFromTheFigureCaptionSoTheWordCounterDoesNotJoinTheirWords", () => {
-    // The counters read textContent, which puts no gap between adjacent elements: without this space the lead's last word and the
-    // caption's first are counted as one.
-    expect(html()).toMatch(/<p class="step-lead">[\s\S]*?<\/p> <figure class="kit-figure">/);
-  });
 
   it("reference.theTieBreakBetweenPresets.isKeptInTheClosedDrawer", () => {
     const drawer = /<details class="kit-drawer">([\s\S]*?)<\/details>/.exec(html())?.[1] ?? "";
@@ -204,7 +181,7 @@ describe("the figure", () => {
   it("figure.theCaption.namesThePanelsTheCaptureHas", () => {
     const caption = /<figcaption><span class="kit-figure-cap">([\s\S]*?)<\/span>/.exec(htmlOf(preset.body))?.[1] ?? "";
 
-    expect(["resolution stack", "catalog governance", "bundle validation"].filter((panel) => !caption.includes(panel))).toEqual([]);
+    expect(["the layers", "the catalogs", "a bundle"].filter((panel) => !caption.includes(panel))).toEqual([]);
   });
 
   it("figure.theCaption.namesTheSameThreePanelsAsTheCapturesOwnTitle", () => {
@@ -215,7 +192,7 @@ describe("the figure", () => {
 });
 
 describe("what the privilege note tells a signed-out learner", () => {
-  const note = (): string => plain(/^<div class="note">([\s\S]*?)<\/div>/.exec(htmlOf(preset.body))?.[1] ?? "");
+  const note = (): string => plain(/<div class="note">(<strong>Privilege and admin boundary\.[\s\S]*?)<\/div>/.exec(htmlOf(preset.body))?.[1] ?? "");
 
   it("note.theBrowserSimulation.isSaidToExploreResolutionAndCatalogBehavior", () => {
     expect(note()).toContain("This browser simulation explores resolution and catalog behavior;");
@@ -417,20 +394,6 @@ describe("the drill panel when nothing shows the break", () => {
     const html = panel(play(PRESET, EDIT, REINSTALL));
 
     expect(html.indexOf('data-comp="drill-hidden"')).toBeGreaterThan(html.lastIndexOf("</button>"));
-  });
-});
-
-describe("the step leads with the interaction", () => {
-  it("words.outsideTheDrawersAndThePrivilegeNote.stayWithinTheBudget", () => {
-    const words = wordCount(visibleText(htmlOf(preset.body)));
-
-    expect(words, `the step shows ${words} words before anything is opened`).toBeLessThanOrEqual(250);
-  });
-
-  it("words.theBudgetCounter.isLive", () => {
-    const html = '<div class="note">a b c</div><p>one two</p><details class="kit-drawer"><summary>Open it</summary><p>hidden words here</p></details>';
-
-    expect(wordCount(visibleText(html))).toBe(4);
   });
 });
 

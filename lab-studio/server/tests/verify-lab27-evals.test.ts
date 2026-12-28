@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, utimesSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import {
   writeWorkspaceFile,
 } from "../src/sandbox.js";
 import { commandHistory, recordVallyExit, runTerminalLine } from "../src/sim-terminal.js";
+import { routingFiles } from "../../client/src/labs/sims/lab27/routing-files.js";
 import { runVallyCommand, type StudioMode } from "../src/vally-runner.js";
 import { runIssuedGraderCases, runVerify } from "../src/verify.js";
 import { SANDBOX_DIR } from "../src/sandbox.js";
@@ -19,7 +20,6 @@ const studio = resolve(here, "../..");
 const GRADER_PATH = ".github/evals/graders/tool-calls-issued.mjs";
 const VALLY_PATH = ".vally.yaml";
 const EVAL_PATH = "evals/hermetic/reviewer-routing/eval.yaml";
-const RESULTS_PATH = "vally-results/2026-11-24T15-00-00Z/results.jsonl";
 
 /** How long a runaway grader runs if nothing stops it: far above the 2,000 ms learner timeout. */
 const RUNAWAY_CAP_MS = 12_000;
@@ -87,50 +87,40 @@ async function terminal(line: string, mode: StudioMode = "local") {
   return result;
 }
 
+const ROUTING = routingFiles(VALID_EVAL);
+const GATE = "vally eval --suite pr-gate --executor mock --require-pass";
+const GRADE_FIVE = "vally grade -e evals/comparisons/t4-models/eval.yaml --require-pass < evals/fixtures/five-tries.jsonl";
+
 function writeValidWorkspace(): void {
   writeWorkspaceFile(GRADER_PATH, VALID_GRADER);
   writeWorkspaceFile(VALLY_PATH, VALID_VALLY);
-  writeWorkspaceFile(EVAL_PATH, VALID_EVAL);
-}
-
-function stageMock(): void {
-  const addition = `    agent_environment:
-      files:
-        - src: "../../../evals/fixtures/mock-reviewer-dispatch.json"
-          dest: ".mock-executor/route-pr-diff-to-code-reviewer.json"
-`;
-  writeWorkspaceFile(EVAL_PATH, VALID_EVAL.replace("    tags:\n", addition + "    tags:\n"));
+  writeWorkspaceFile(EVAL_PATH, ROUTING.betterAgent);
 }
 
 describe("Lab 27 real Vally and honest Verify", () => {
   it("file presence alone cannot pass any runnable step", async () => {
     writeValidWorkspace();
-    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/Check your eval file with `vally lint`/);
-    expect((await runVerify("lab27/graders", "local")).message).toMatch(/do the practice in step 2/);
+    expect((await runVerify("lab27/graders", "local")).message).toMatch(/Run the command above first/);
+    expect((await runVerify("lab27/eval-spec", "local")).message).toMatch(/run the eval with case 1 only/);
     expect((await runVerify("lab27/guard", "local")).message).toMatch(/Run.*pre-tool-guard/);
     expect((await runVerify("lab27/cost", "local")).message).toMatch(/Run.*eval-cost/);
-    expect((await runVerify("lab27/compare", "local")).message).toMatch(/Run the practice above, and wait for exit code 0/);
+    expect((await runVerify("lab27/compare", "local")).message).toMatch(/Run the command above, and wait for exit code 0/);
   });
 
-  it("hosted Verify refuses learner code even when a grader file exists", async () => {
-    writeWorkspaceFile(GRADER_PATH, VALID_GRADER);
-    expect(await runVerify("lab27/graders", "hosted")).toMatchObject({ pass: false, message: expect.stringMatching(/does not run a grader you wrote/) });
-  });
+  it("step 1's Verify says why a grade without verdicts counts for nothing, and asks for its own command after another step's grade", async () => {
+    commandHistory.push({ line: GRADE_FIVE, mode: "shell", at: Date.now(), exitCode: 124, real: true });
+    writeWorkspaceFile("vally-results/last-grade.txt", "Vally timed out after 120 s; retry with a smaller run.");
+    expect(await runVerify("lab27/graders", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/printed no verdicts.*run the command above again/) });
 
-  it("static config failures still give the next concrete fix", async () => {
-    expect((await runVerify("lab27/eval-spec", "local")).message).toContain(".vally.yaml");
-    writeWorkspaceFile(VALLY_PATH, VALID_VALLY.replace("  RUN_DIR:", "  RUN_FOLDER:"));
-    expect((await runVerify("lab27/eval-spec", "local")).message).toContain("RUN_DIR");
-    writeValidWorkspace();
-    writeWorkspaceFile(EVAL_PATH, VALID_EVAL.replace("threshold: 1.0", "threshold: 1.5"));
-    expect((await runVerify("lab27/eval-spec", "local")).message).toContain("threshold: 1.0");
+    commandHistory.push({ line: "vally grade -e evals/comparisons/t4-models/eval.yaml --output jsonl < evals/fixtures/recorded-live/t4-models/model-haiku/results.jsonl", mode: "shell", at: Date.now(), exitCode: 0, real: true });
+    writeWorkspaceFile("vally-results/last-grade.txt", Array(15).fill("Score: 100.0% | PASSED (threshold: 100.0%)").join("\n"));
+    expect(await runVerify("lab27/graders", "local")).toMatchObject({ pass: false, message: "Run the command above first, and wait for the exit code." });
   });
 
   it("converts Lab 27 Verify rejections into a failed result", async () => {
-    writeValidWorkspace();
-    mkdirSync(resolve(SANDBOX_DIR, "vally-results", "last-lint.txt"), { recursive: true });
-    commandHistory.push({ line: `vally lint -e ${EVAL_PATH} --strict`, mode: "shell", at: Date.now(), exitCode: 0, real: true });
-    const result = await runVerify("lab27/eval-spec", "local");
+    mkdirSync(resolve(SANDBOX_DIR, "vally-results", "last-grade.txt"), { recursive: true });
+    commandHistory.push({ line: GRADE_FIVE, mode: "shell", at: Date.now(), exitCode: 1, real: true });
+    const result = await runVerify("lab27/graders", "local");
     expect(result).toEqual({ pass: false, message: "Lab 27 verification failed. Check the workspace files and try again." });
   });
 
@@ -141,39 +131,72 @@ describe("Lab 27 real Vally and honest Verify", () => {
     beforeEach(() => { vi.stubEnv("LAB_STUDIO_OWN_GRADERS", ownGraders); });
     afterEach(() => vi.unstubAllEnvs());
 
-    it("real strict lint is red then green, and a real learner mock is red then green", async () => {
+    it("step 1: the five saved answers get their recorded verdicts, and an edited copy does not pass", async () => {
+      const run = await terminal(GRADE_FIVE, mode);
+      expect(run.exitCode).toBe(1);
+      expect(run.blocks.every((block) => block.sim !== true)).toBe(true);
+      expect(await runVerify("lab27/graders", mode)).toMatchObject({ pass: true, message: expect.stringMatching(/^2 answers passed and 3 failed/) });
+
+      const tries = readWorkspaceFile("evals/fixtures/five-tries.jsonl").trim().split("\n");
+      writeWorkspaceFile("evals/fixtures/five-tries.jsonl", `${tries[0]}\n`);
+      await terminal(GRADE_FIVE, mode);
+      expect(await runVerify("lab27/graders", mode)).toMatchObject({ pass: false, message: expect.stringMatching(/recorded/) });
+    }, 240_000);
+
+    it("step 2: the bad agent passes one case and fails two, and the better one passes both", async () => {
       writeValidWorkspace();
-      writeWorkspaceFile(EVAL_PATH, VALID_EVAL.replace("threshold: 1.0", "threshold: 1.5"));
-      const bad = await terminal(`vally lint -e ${EVAL_PATH} --strict`, mode);
-      expect(bad.exitCode).toBe(1);
-      expect(bad.redEvidence).toBe("threshold");
-      expect(bad.blocks.every((b) => b.sim !== true)).toBe(true);
-      expect(bad.blocks.map((b) => b.text).join("\n")).toMatch(/scoring-threshold-range|threshold/);
-      writeWorkspaceFile(EVAL_PATH, VALID_EVAL);
-      const lint = await terminal(`vally lint -e ${EVAL_PATH} --strict`, mode);
-      expect(lint.exitCode).toBe(0);
-      const red = await terminal("vally eval --suite pr-gate --executor mock --require-pass", mode);
-      expect(red.exitCode).toBe(1);
-      expect(red.redEvidence).toBe("failed-trial");
+      for (const [spec, exitCode, redEvidence] of [[ROUTING.caseOneOnly, 0, undefined], [ROUTING.bothCases, 1, "failed-trial"], [ROUTING.betterAgent, 0, undefined]] as const) {
+        writeWorkspaceFile(EVAL_PATH, spec);
+        expect(await terminal(GATE, mode)).toMatchObject({ exitCode, redEvidence });
+      }
       expect(readWorkspaceFile("vally-results/results.jsonl")).toContain('"type":"trial-result"');
-      expect((await runVerify("lab27/eval-spec", mode)).message).toMatch(/Your last run failed/);
-      stageMock();
-      const green = await terminal("vally eval --suite pr-gate --executor mock --require-pass", mode);
-      expect(green.exitCode).toBe(0);
       expect((await runVerify("lab27/eval-spec", mode)).pass).toBe(true);
+
+      writeWorkspaceFile(EVAL_PATH, ROUTING.bothCases);
+      expect((await terminal("vally eval --suite pr-gate --executor mock", mode)).exitCode).toBe(0);
+      writeWorkspaceFile(EVAL_PATH, ROUTING.betterAgent);
+      expect(await runVerify("lab27/eval-spec", mode)).toMatchObject({ pass: false, message: expect.stringMatching(/last run.*did not pass/i) });
+
+      expect((await terminal(GATE, mode)).exitCode).toBe(0);
       expect((await terminal("vally eval --suite pr-gate --executor mock --skip-grade", mode)).exitCode).toBe(0);
       expect(await runVerify("lab27/eval-spec", mode)).toMatchObject({ pass: false, message: expect.stringMatching(/was not graded/) });
-    }, 90_000);
-
-    it("real grade history and a confined learner grader both have to pass", async () => {
-      writeValidWorkspace();
-      await terminal("vally eval --suite pr-gate --executor mock", mode);
-      await terminal(`vally grade -e ${EVAL_PATH} --workspace . < vally-results/results.jsonl`, mode);
-      expect((await runVerify("lab27/graders", mode)).pass).toBe(true);
-      writeWorkspaceFile(GRADER_PATH, ALWAYS_PASS);
-      expect((await runVerify("lab27/graders", mode)).message).toMatch(/must fail/);
-    }, 90_000);
+    }, 240_000);
   });
+
+  it("step 2 still checks the learner's own files: a grader that always passes, a bad threshold and a renamed setting", async () => {
+    writeValidWorkspace();
+    const passed = JSON.stringify({ type: "trial-result", gradeResult: { passed: true } });
+    for (const [run, results] of [[1, `${passed}\n`], [2, `${passed}\n${passed}\n`]] as const) {
+      writeWorkspaceFile(`vally-results/run-${run}/results.jsonl`, results);
+      utimesSync(resolve(SANDBOX_DIR, `vally-results/run-${run}/results.jsonl`), run, run);
+    }
+    for (const [exitCode, redEvidence] of [[0, undefined], [1, "failed-trial"], [0, undefined]] as const) commandHistory.push({ line: GATE, mode: "shell", at: Date.now(), exitCode, real: true, redEvidence });
+    expect((await runVerify("lab27/eval-spec", "local")).pass).toBe(true);
+
+    commandHistory.push({ line: "vally eval --suite pr-gate --executor mock", mode: "shell", at: Date.now(), exitCode: 1, real: true });
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/last run failed/i) });
+    commandHistory.pop();
+
+    writeWorkspaceFile("vally-results/run-2/results.jsonl", `${passed}\n${JSON.stringify({ type: "trial-result", gradeResult: {} })}\n`);
+    utimesSync(resolve(SANDBOX_DIR, "vally-results/run-2/results.jsonl"), 2, 2);
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/last run.*did not pass/i) });
+    writeWorkspaceFile("vally-results/run-2/results.jsonl", `${passed}\n${passed}\n`);
+    utimesSync(resolve(SANDBOX_DIR, "vally-results/run-2/results.jsonl"), 2, 2);
+
+    for (const [path, broken, reason] of [
+      [GRADER_PATH, ALWAYS_PASS, /must fail/],
+      [GRADER_PATH, REGRESSED_GRADER, /must pass/],
+      [GRADER_PATH, WAITS_FOR_TOOL_RESULT, /must pass/],
+      [GRADER_PATH, QUEUES_A_RUNAWAY_PROMISE_CALLBACK, /timed out/],
+      [EVAL_PATH, ROUTING.betterAgent.replace("threshold: 1.0", "threshold: 0.5"), /threshold: 1\.0/],
+      [EVAL_PATH, MALFORMED_CONFIG_EVAL, /valid JSON/],
+      [VALLY_PATH, VALID_VALLY.replace("  RUN_DIR:", "  RUN_FOLDER:"), /RUN_DIR/],
+    ] as const) {
+      writeWorkspaceFile(path, broken);
+      expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(reason) });
+      writeValidWorkspace();
+    }
+  }, 60_000);
 
   it("real shipped guard and cost tools leave inspectable output", async () => {
     const hook = await runVallyCommand({ args: ["node", "evals/guards/hooks/pre-tool-guard.cjs"], stdinFile: "evals/fixtures/hook-payload-git-push.json", mode: "local", root: SANDBOX_DIR });
@@ -184,7 +207,6 @@ describe("Lab 27 real Vally and honest Verify", () => {
     expect(cost.blocks.map((b) => b.text).join("\n")).toMatch(/2\.93 AIC.*FAIL/);
   });
 });
-
 describe("Lab 27 confined learner worker", () => {
   it("runs the shipped grader and refuses a host object or host Function escape", async () => {
     const code = `export function gradeIssuedToolCalls(trajectory, config) { let escaped = false; try { escaped = ({}).constructor.constructor("return typeof process")() !== "undefined"; } catch {} return { name: "tool-calls-issued", kind: "code", passed: !escaped && typeof process === "undefined" && typeof require === "undefined" && typeof WebSocket === "undefined", score: 1, evidence: String(typeof process) + ":" + String(typeof require) }; }`;
