@@ -97,7 +97,7 @@ Get-Content ~/.copilot/mcp-config.json
     "context7": {
       "type": "local",
       "command": "npx",
-      "args": ["-y", "@upstash/context7-mcp@2.2.1"],
+      "args": ["-y", "@upstash/context7-mcp@4.9.15"],
       "tools": ["*"]
     },
     "microsoft-learn": {
@@ -109,7 +109,7 @@ Get-Content ~/.copilot/mcp-config.json
 }
 ```
 
-> 💡 This is an excerpt: a real file can hold more servers inside the same top-level `mcpServers` object. `@2.2.1` is the `context7` pin recorded in [`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml) under `mcp_servers:` — take pins from there rather than from memory. (This repo's own `.copilot/mcp-config.json` still leaves `context7` unpinned.)
+> 💡 This is an excerpt: a real file can hold more servers inside the same top-level `mcpServers` object. `@4.9.15` is the `context7` pin recorded in [`docs/_meta/registry.yaml`](../docs/_meta/registry.yaml) under `mcp_servers:` — take pins from there rather than from memory. (This repo's own `.copilot/mcp-config.json` still leaves `context7` unpinned.)
 
 > 💡 **`tools: ["*"]`** means all tools from the server are available. You can restrict this to specific tools for security.
 

@@ -778,11 +778,10 @@ as good as your CI.
 **2. Gates record no approver.** The approval of record is the PR review or comment
 (§24.8). If a reviewer answers the local gate and posts no marker, nothing of record exists.
 
-**3. Don't rely on spans from the Copilot app.** The `epic` and `feature-spec` stages
-happen there. The managed `telemetry` key now
-[covers the app](https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/enterprise-administrators/enterprise-managed-settings),
-but whether it emits the same span tree as the CLI is unconfirmed, so their history still
-comes from stage events and approvals of record. [Lab 25](lab25.md) picks this up.
+**3. Copilot app spans don't replace stage history.** The `epic` and `feature-spec` stages
+happen in the app, which can export client telemetry once it is enabled. Spans record
+agent activity, not approvals, so the history of those stages still comes from stage
+events and approvals of record. [Lab 25](lab25.md) picks this up.
 
 **4. `taskstoissues` matches by title only.** If someone renames `T014: …`, the command
 no longer sees the issue and creates a duplicate.

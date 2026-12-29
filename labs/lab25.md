@@ -212,8 +212,8 @@ The keys are `enabled`, `endpoint`, `protocol`, `capture` (or the legacy `captur
 credentials in `headers` from your secret store at deploy time, never in the repo.
 
 _Verified 2026-12-27:_ the client support table marks the managed `telemetry` key as
-supported in Copilot CLI, VS Code, the Copilot app and JetBrains, with support varying by
-sub-property (see the deviation note below and [Lab 21 §21.5](lab21.md)). Managed
+supported in Copilot CLI, VS Code, the Copilot app and JetBrains, but not in cloud sessions.
+Support varies by sub-property (see the deviation note below and [Lab 21 §21.5](lab21.md)). Managed
 values take precedence over environment variables. The `capture` object, with its six
 classes, supersedes the legacy `captureContent` boolean, which was the single switch for
 prompts and responses. `lockCaptureContent` stops users turning capture back on.
@@ -238,12 +238,15 @@ workspace retention and table-level access before the first byte lands.
 > The managed delta also sets `"captureContent": false` for legacy-only clients;
 > keep it alongside the six disabled classes and `lockCaptureContent`.
 
-> 📝 **Deviation from the epic.** EPIC-001 says the Copilot app emits no OTel. On
-> 2026-10-12 the concept page lists capture controls for Copilot CLI, the GitHub Copilot
-> app, and VS Code with Agent Host, and on 2026-12-27 the managed-settings table marks
-> `telemetry` as supported in the app. Whether the app emits the same span tree is
-> **unconfirmed**. Either way, epic and feature-spec history still comes from durable
-> artifacts (Lab 24), not from spans.
+> 📝 **Deviation from the epic (verified 2026-12-27).** EPIC-001 says the Copilot app emits
+> no OTel. The docs now say otherwise: the
+> [managed-settings reference](https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/enterprise-administrators/enterprise-managed-settings)
+> marks `telemetry` as supported for the app, and the
+> [OpenTelemetry reference](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference)
+> describes one shared runtime for Copilot CLI, the app and VS Code sessions that use Agent
+> Host, with the same `invoke_agent`, `chat` and `execute_tool` spans. Export is off until
+> you enable it. Epic and feature-spec history still comes from durable artifacts (Lab 24),
+> because spans record activity, not approvals.
 
 ## 25.4 The correlation key
 

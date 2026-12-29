@@ -1,6 +1,6 @@
 # Weekly Content Staleness Audit
 
-> Audit of 2026-12-27, compared with the baseline of 2026-12-20.
+> Audit of 2026-12-27, compared with the baseline of 2026-12-20, with the follow-up to drift report #109.
 
 ## Summary
 
@@ -8,23 +8,23 @@
 |-------|---------:|--------------:|-------------:|
 | 1. Copilot CLI version | 1 | 0 | 1 |
 | 2. gh-aw schema/features | 1 | 0 | 1 |
-| 3. MCP server versions | 2 | 0 | 2 |
-| 4. Documentation URLs | 3 | 2 | 1 |
+| 3. MCP server versions | 2 | 1 | 1 |
+| 4. Documentation URLs | 3 | 3 | 0 |
 | 5. Package versions | 0 | 0 | 0 |
 | 6. Model names & pricing | 0 | 0 | 0 |
 | 7. Lab pacing | 0 | 0 | 0 |
 | 8. Spec Kit release | 1 | 0 | 1 |
 | 9. Azure Monitor API versions | 0 | 0 | 0 |
-| **Total** | **8** | **2** | **6** |
+| **Total** | **8** | **4** | **4** |
 
-The three documentation findings are applied. No registry value changed.
+The three documentation findings and the `context7` pin are applied. No other registry value changed.
 
 ## Checks
 
 What the registry says about itself:
 
 - **Freshness threshold:** could not be determined; the registry states none.
-- **Verification dates:** recorded in comments and in `last_verified` / `*_last_verified` keys. The latest is 2026-12-23, in the `models:` comment. The latest structured key is `vally_cli_version_last_verified: 2026-12-17`.
+- **Verification dates:** recorded in comments and in `last_verified` / `*_last_verified` keys. The latest was 2026-12-23, in the `models:` comment; this change adds 2026-12-27 for `context7`. The latest structured key is `vally_cli_version_last_verified: 2026-12-17`.
 - **Structured claim-to-file mapping:** could not be determined; none exists, only comments.
 - **Consumers named in comments:** they include `scripts/preflight.sh` and `scripts/preflight.ps1`, Labs 05, 10, 12, 14, 17, 20 and 21-27, the Lab 25 and Lab 27 fixtures, `workshop/curriculum.md`, and tests under `tests/lab25/`, `tests/lab-structure/`, `tests/content-currency/` and `tests/workshop/`.
 
@@ -50,8 +50,8 @@ Report-only: `gh_aw_schema_version` stays `0.86.2`. New releases:
 
 ### 3. MCP server versions
 
-- `context7` is pinned at 2.2.1; the latest is [4.9.20](https://github.com/upstash/context7/releases) (2026-12-25), two major versions ahead. Not bumped: compatibility could not be tested here.
-- `modelcontextprotocol/servers` released [v2.10.0](https://github.com/modelcontextprotocol/servers/releases) on 2026-12-25. The per-package versions of `memory`, `sequential-thinking` and `filesystem` were not mapped to it, so nothing was bumped.
+- **`context7` 2.2.1 → 4.9.15, applied.** The [release notes](https://github.com/upstash/context7/releases) limit the 3.0.0 change to HTTP sessions; 4.0.0 adopts the 2026-07-28 protocol revision. The stdio command and both tool names are unchanged. It needs Node.js 20.18.1 or later. Tested: started through npx, and one lookup from Copilot CLI. The latest is 4.9.20 (2026-12-25), which not every package feed has yet. Files: `docs/_meta/registry.yaml`, `labs/lab05.md`.
+- **`filesystem`, `memory` and `sequential-thinking`: pins not moved.** [v2.10.0](https://github.com/modelcontextprotocol/servers/releases) contains 2.6.0, 2.2.4 and 2.2.2. These are newer than the date-versioned pins although they sort lower. [GHSA-rppc-7pwm-qf4p](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-rppc-7pwm-qf4p) (filesystem, low severity) is fixed in 2.5.0. The packaging build needs the registry, `packaging/core/tools/package.json` and its lockfile to agree. A dated registry comment records this.
 - The WorkIQ and Fabric server releases were not checked.
 
 ### 4. Documentation URLs
@@ -60,7 +60,7 @@ Four cited pages changed. Only the Dreaming page needed an edit; nothing in the 
 
 - **Applied:** [Copilot Dreaming](https://docs.github.com/en/copilot/concepts/prompting-and-context/copilot-dreaming). Lab 10, its Studio counterpart and `docs/memory-decision-tree.md` now cover default session sync, default repository coverage, what drives cost, and what turning Dreaming off does not stop.
 - **Applied:** [Enterprise managed settings](https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/enterprise-administrators/enterprise-managed-settings). The Lab 21 matrix and figure now show `sandbox` in VS Code and `telemetry` in the Copilot app, and the matrix splits cloud sessions into sandbox and Actions rows. It also notes the JetBrains sandbox side effect from the [2026-12-24 changelog](https://github.blog/changelog/2026-12-24-automations-cron-trigger-and-more-in-copilot-for-jetbrains).
-- **Applied, needs review:** Labs 24 and 25 and `docs/enterprise-harness-blueprint.md` no longer say that the Copilot app emits no client telemetry. The managed key covers the app; whether it emits the CLI's span tree is unconfirmed.
+- **Applied:** Copilot app telemetry. The [managed-settings reference](https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/enterprise-administrators/enterprise-managed-settings) marks `telemetry` as supported for the app. The [OpenTelemetry reference](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference) describes one shared runtime and span tree for the CLI, the app and VS Code Agent Host sessions. Labs 21, 24 and 25, the enterprise blueprint and the Lab 21 diagram said that the app emits nothing or that this was unconfirmed.
 
 ### 5. Package versions
 
@@ -76,7 +76,7 @@ _No findings._ No pacing value changed.
 
 ### 8. Spec Kit release
 
-- The pin is 1.0.12 (verified 2026-09-28); the latest is [v1.5.1](https://github.com/github/spec-kit/releases) (2026-12-15). Not bumped: Labs 21-24 depend on its generated files and commands, which could not be run here.
+- **1.0.12 → 1.5.1: pin not moved.** [v1.3.0](https://github.com/github/spec-kit/releases) removed the core `/speckit.taskstoissues` command, which Lab 24's workflow, preset, tests and simulator use. A dated registry comment records this.
 
 ### 9. Azure Monitor API versions
 
@@ -85,8 +85,10 @@ _No findings._ The workspaces and tables version `2026-03-01` matches Microsoft 
 ## Suggestions for Additions
 
 - When CLI 1.0.130 is stable, add the `permissionRequest` matcher change to Lab 06 and `docs/copilot-config-reference.md`, and `COPILOT_GITHUB_MCP_TOKEN` to the reference and Lab 05.
-- When CLI 1.0.130 is stable, consider `--service-tier flex` for `docs/token-and-model-guide.md`.
+- When CLI 1.0.130 is stable, consider `--service-tier flex` for `docs/token-and-model-guide.md`, and mention connector skills such as `/workiqmcp` in Lab 05.
 - Find a source for the 2026-09-01 enterprise model policy date in `docs/token-and-model-guide.md`, Lab 14 and Lab 20, or remove the date.
+- Move the three `modelcontextprotocol/servers` pins together with the packaging manifest and lockfile, filesystem first because of its advisory.
+- Replace `/speckit.taskstoissues` in Lab 24, then run Labs 21-24 on the current Spec Kit release.
 
 ## Metadata
 

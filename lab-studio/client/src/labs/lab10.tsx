@@ -314,7 +314,7 @@ one task          promoted when durable:               hardens into a rule
             Session sync is on by default for Copilot CLI and the Copilot app,
             subject to policy, so your sessions may already be synced. Coverage
             starts with all eligible repositories unless an administrator
-            selects fewer. Turning it off stops future runs but does <em>not</em> undo what
+            selects fewer. Turning Dreaming off stops future runs but does <em>not</em> undo what
             earlier runs changed. Neither this lab nor the full workshop turns
             it on. The trade versus <code>consolidate-lessons</code>: control
             (dry run, every change a diff in git) versus convenience — and

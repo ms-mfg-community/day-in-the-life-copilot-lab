@@ -371,9 +371,10 @@ VS Code, the `deny`, `ask`, and `allow` rules apply to sessions that use Agent H
   CLI 1.0.93, the Copilot app 1.1.26, and VS Code 1.141.0 (Agent Host sessions
   only). Once you set the key, older clients can't connect, so upgrade first.
 - **`telemetry` varies by sub-property and client.** The matrix marks JetBrains as
-  supported, but the documented fine-grained capture controls name only Copilot
-  CLI, the Copilot app and VS Code with Agent Host. Treat JetBrains as ambiguous
-  and verify it before relying on it.
+  supported, but the fine-grained capture controls and the
+  [OpenTelemetry reference](https://docs.github.com/en/copilot/reference/enterprise-administrators/opentelemetry-reference)
+  name only Copilot CLI, the Copilot app and VS Code with Agent Host. Treat
+  JetBrains as ambiguous and verify it before relying on it.
 - **JetBrains and `sandbox`.** The matrix says not supported, yet the
   [2026-12-24 changelog](https://github.blog/changelog/2026-12-24-automations-cron-trigger-and-more-in-copilot-for-jetbrains)
   says that enabling sandbox in managed settings disables the plugin's local
