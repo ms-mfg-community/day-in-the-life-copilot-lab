@@ -350,16 +350,34 @@ these team files.
 | Surface             | Bundle primitives                                        | Marketplace/plugin | `telemetry` | deny/ask/allow | disable bypass | `model` | `autoTier` | MCP allow/deny | `sandbox` | remote control |
 | ------------------- | -------------------------------------------------------- | -----------------: | ----------: | -------------: | -------------: | ------: | ---------: | -------------: | --------: | -------------: |
 | Copilot CLI         | Agents and skills                                        |                Yes |         Yes |            Yes |            Yes |     Yes |        Yes |            Yes |       Yes |            Yes |
-| VS Code             | Custom agents and skills                                 |                Yes |         Yes |            Yes |            Yes |     Yes |        Yes |            Yes |        No |            Yes |
-| GitHub Copilot app  | Plugin-provided agents/skills supported by the app       |                Yes |          No |            Yes |            Yes |     Yes |         No |            Yes |       Yes |            Yes |
-| Copilot cloud agent | Repository/plugin capabilities supported by cloud agent  |                Yes |          No |             No |             No |     Yes |         No |             No |        No |             No |
+| VS Code             | Custom agents and skills                                 |                Yes |         Yes |            Yes |            Yes |     Yes |        Yes |            Yes |       Yes |            Yes |
+| GitHub Copilot app  | Plugin-provided agents/skills supported by the app       |                Yes |         Yes |            Yes |            Yes |     Yes |         No |            Yes |       Yes |            Yes |
+| Cloud: sandbox      | Repository capabilities; no managed plugin keys          |                 No |          No |            Yes |            Yes |     Yes |         No |            Yes |        No |             No |
+| Cloud: Actions      | Repository/plugin capabilities supported by cloud agent  |                Yes |          No |             No |             No |     Yes |         No |             No |        No |             No |
 | JetBrains IDEs      | Custom agents are preview; verify each bundled primitive |                Yes |   Ambiguous |             No |            Yes |      No |         No |            Yes |        No |             No |
 
+_Checked 2026-12-27 against the
+[client support table](https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/enterprise-administrators/enterprise-managed-settings)._
 Copilot code review isn't a client in the published matrix. The Copilot app
-supports all four `permissions.*` keys. In VS Code, the `deny`, `ask`, and
-`allow` rules apply to sessions that use Agent Host. Telemetry stays ambiguous
-for JetBrains: the key's description names Copilot CLI and VS Code, while the
-matrix also marks JetBrains, so verify that surface before relying on it.
+supports all four `permissions.*` keys in this table's two permission columns. In
+VS Code, the `deny`, `ask`, and `allow` rules apply to sessions that use Agent Host.
+
+- **Cloud sessions have two rows.** A cloud session runs in a cloud sandbox or on
+  GitHub Actions, and the two honour different keys. Sandboxes are the default
+  where a user can choose, and they **don't** support the plugin and marketplace
+  keys, so don't count on this lab's lockdown there. Assigning an issue to
+  Copilot or mentioning `@Copilot` in a pull request currently runs on Actions.
+- **`sandbox` here means the local sandbox**, and it has version floors: Copilot
+  CLI 1.0.93, the Copilot app 1.1.26, and VS Code 1.141.0 (Agent Host sessions
+  only). Once you set the key, older clients can't connect, so upgrade first.
+- **`telemetry` varies by sub-property and client.** The matrix marks JetBrains as
+  supported, but the documented fine-grained capture controls name only Copilot
+  CLI, the Copilot app and VS Code with Agent Host. Treat JetBrains as ambiguous
+  and verify it before relying on it.
+- **JetBrains and `sandbox`.** The matrix says not supported, yet the
+  [2026-12-24 changelog](https://github.blog/changelog/2026-12-24-automations-cron-trigger-and-more-in-copilot-for-jetbrains)
+  says that enabling sandbox in managed settings disables the plugin's local
+  harness. Expect that side effect, not sandbox enforcement.
 
 The QA reviewer's verdict writer comes from its agent-scoped `mcp-servers`
 block. VS Code and other IDE custom agents don't use that block, so run the QA

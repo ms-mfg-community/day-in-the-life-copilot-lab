@@ -211,8 +211,9 @@ The keys are `enabled`, `endpoint`, `protocol`, `capture` (or the legacy `captur
 `lockCaptureContent`, `serviceName`, `resourceAttributes` and `headers`. Put collector
 credentials in `headers` from your secret store at deploy time, never in the repo.
 
-_Verified 2026-10-12:_ the managed `telemetry` key applies to Copilot CLI and VS Code
-(the concept page now also lists the Copilot app — see the deviation note below). Managed
+_Verified 2026-12-27:_ the client support table marks the managed `telemetry` key as
+supported in Copilot CLI, VS Code, the Copilot app and JetBrains, with support varying by
+sub-property (see the deviation note below and [Lab 21 §21.5](lab21.md)). Managed
 values take precedence over environment variables. The `capture` object, with its six
 classes, supersedes the legacy `captureContent` boolean, which was the single switch for
 prompts and responses. `lockCaptureContent` stops users turning capture back on.
@@ -239,7 +240,8 @@ workspace retention and table-level access before the first byte lands.
 
 > 📝 **Deviation from the epic.** EPIC-001 says the Copilot app emits no OTel. On
 > 2026-10-12 the concept page lists capture controls for Copilot CLI, the GitHub Copilot
-> app, and VS Code with Agent Host. Whether the app emits the same span tree is
+> app, and VS Code with Agent Host, and on 2026-12-27 the managed-settings table marks
+> `telemetry` as supported in the app. Whether the app emits the same span tree is
 > **unconfirmed**. Either way, epic and feature-spec history still comes from durable
 > artifacts (Lab 24), not from spans.
 
