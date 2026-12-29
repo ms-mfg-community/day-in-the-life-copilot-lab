@@ -1139,16 +1139,27 @@ what you would be deciding:
   for Copilot code review is updated with no pull request.
 - **What it needs.** An eligible paid plan above Copilot Pro, a model that
   your policy allows (the concept page names it; this lab does not), and, for
-    memory and instruction curation, session sync, which saves your local
-    Copilot sessions to your GitHub
-  account. On Business and Enterprise an administrator's policy must allow
-  that. It is not available with GitHub Enterprise Cloud data residency.
+  memory and instruction curation, session sync, which saves your local
+  Copilot sessions to your GitHub account. Curating code review guidance does
+  not need session sync. On Business and Enterprise an administrator's policy
+  must allow sync. It is not available with GitHub Enterprise Cloud data
+  residency.
+- **Check what already syncs.** Session sync is **on by default** for Copilot
+  CLI and the Copilot app, subject to organization and enterprise policy, so
+  your sessions may already be synced even though Dreaming is off. Turning
+  sync off does not delete sessions that were synced earlier.
 - **What it costs.** Model usage is billed in **AI credits** as part of your
   existing Copilot usage, and **every run uses AI credits, including a run
-  that changes nothing**. The concept page gives no per-run amount, so this
-  lab quotes none. Administrators should review repository coverage and
-  spending controls first, because an alert alone does not stop usage.
-- **What turning it off does.** It stops future runs. It does **not** undo what
+  that changes nothing**. Cost grows with the number of enabled users and
+  repositories, inactive repositories included. The concept page gives no
+  per-run amount, so this lab quotes none. Administrators should review
+  repository coverage and spending controls first, because an alert alone does
+  not stop usage. With no saved **Repository access** choice, coverage starts
+  with **all** eligible repositories; **Selected repositories** limits a pilot
+  where enterprise policy allows it.
+- **What turning it off does.** It stops future runs, though a run already in
+  progress may continue, and turning off personal Dreaming does not stop runs
+  for organization-owned repositories. It does **not** undo what
   earlier runs changed, close their pull requests or restore memories they
   deleted: you review and delete memories in settings and handle the pull
   requests yourself.

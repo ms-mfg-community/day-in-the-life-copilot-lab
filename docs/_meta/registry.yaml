@@ -56,6 +56,11 @@ gh_aw_schema_version: "0.86.2"
 # establish "nothing newer" on its own.) The pin did not move. Three days
 # without a release is NOT evidence the cadence has slowed — re-check before
 # the next cohort and at the start of any work that consumes this key.
+#
+# Upstream checked 2026-12-27: v1.5.1 is released. The pin did not move, because
+# v1.3.0 removed the core `/speckit.taskstoissues` command that Lab 24's
+# workflow, preset, tests and simulator use. Replace that command and run
+# Labs 21-24 on the new release before moving the pin.
 spec_kit_version: "1.0.12"
 spec_kit_version_last_verified: "2026-09-28"
 
@@ -100,12 +105,29 @@ mcp_protocol_spec_version: "2026-07-28"
 # stateless MCP spec revision above. Floating `@latest` tags remain in the
 # per-server `mcp-configs/*/individual/*.json` files for the weekly audit to
 # detect drift; this registry records the *known-good* version.
+#
+# context7 4.9.15 tested 2026-12-27: started through npx, and one lookup from
+# Copilot CLI. 3.0.0 changed HTTP session handling only, and 4.0.0 moved to the
+# 2026-07-28 protocol revision and made HTTP stateless. The stdio command and
+# the resolve-library-id and query-docs tools are unchanged. It needs Node.js
+# >= 20.18.1. Newer 4.9.x releases exist, but not every package feed has them.
+#
+# modelcontextprotocol/servers checked 2026-12-27: release v2.10.0 contains
+# filesystem 2.6.0, memory 2.2.4 and sequential-thinking 2.2.2. These packages
+# moved from date versions to semantic versions, so the date pins below are
+# OLDER although they sort higher, and package managers will not offer the
+# upgrade. GHSA-rppc-7pwm-qf4p (filesystem) is fixed in 2.5.0 and tells users
+# of a date version to install the fix explicitly. Its range is "< 2.5.0", so a
+# scanner may not flag the pin 2026.8.31. The three pins did not move because
+# packaging/core/build/inputs.mjs requires them to equal
+# packaging/core/tools/package.json and package-lock.json. Move all three files
+# together, naming each version explicitly and regenerating the lock with npm.
 mcp_servers:
   - name: context7
     transport: stdio
-    pin: "2.2.1"
+    pin: "4.9.15"
     npm_package: "@upstash/context7-mcp"
-    last_verified: "2026-08-31"
+    last_verified: "2026-12-27"
   - name: memory
     transport: stdio
     pin: "2026.1.26"

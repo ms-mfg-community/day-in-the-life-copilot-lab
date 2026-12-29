@@ -66,7 +66,7 @@ measure so that the pilot can find out ([§9](#9-measuring-value)).
   │      business user → tech lead + PM → IC → QA → (rework)               │
   │      tasks arrive as executable prompts, agent + model pre-bound       │
   └───────────────────────┬────────────────────────────────────────────────┘
-                          │ CLI/IDE emit client OTel; DIY events cover app + Actions
+                          │ CLI/IDE/app emit client OTel; DIY events cover stages + Actions
                           ▼
   ┌────────────────────────────────────────────────────────────────────────┐
   │  U5  OpenTelemetry → collector → Azure Log Analytics                   │
@@ -103,8 +103,9 @@ measure so that the pilot can find out ([§9](#9-measuring-value)).
 task-as-prompt, the stage events, the OTel resource attributes and the audit comments. Each
 gate's **approval of record** is a durable GitHub artifact, such as a `CODEOWNERS` PR review
 or a comment carrying the run ID, verdict, approver and artifact SHA. The `epic` and
-`feature-spec` stages run in the Copilot app, which emits no client OTel, so their history
-comes from those artifacts, not from spans.
+`feature-spec` stages run in the Copilot app. It can export client OTel once enabled, but
+spans record activity, not approvals, so the history of those stages comes from the
+artifacts.
 
 ---
 
@@ -158,9 +159,9 @@ dash. *Verified* is the date the claim was read against the source.
 
 | Capability | Status | Source | Verified |
 |---|---|---|---|
-| Copilot client OpenTelemetry export under the managed `telemetry` key (CLI and VS Code per the key's text; the docs' support table also ticks JetBrains) | Supported product | [OpenTelemetry for Copilot](https://docs.github.com/en/copilot/concepts/enterprise/opentelemetry); [Enterprise managed settings](https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/enterprise-administrators/enterprise-managed-settings) | 2026-10-01 |
+| Copilot client OpenTelemetry export under the managed `telemetry` key (CLI, VS Code, the Copilot app and JetBrains per the docs' support table; support varies by sub-property) | Supported product | [OpenTelemetry for Copilot](https://docs.github.com/en/copilot/concepts/enterprise/opentelemetry); [Enterprise managed settings](https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/enterprise-administrators/enterprise-managed-settings) | 2026-12-27 |
 | Content capture to *your* collector, off by default — the `capture` object (six classes) supersedes the all-or-nothing `captureContent`; VS Code's local harness still honours only `captureContent` ([Lab 25](../labs/lab25.md) sets both off and locked) | Supported product — governance decision | [OpenTelemetry for Copilot](https://docs.github.com/en/copilot/concepts/enterprise/opentelemetry) | 2026-10-12 |
-| Client OTel from the GitHub Copilot app (`epic`, `feature-spec` stages) | **You build this** — the app emits no client OTel; cover these stages with DIY stage events | [Enterprise managed settings](https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/enterprise-administrators/enterprise-managed-settings) | 2026-10-01 |
+| Client OTel from the GitHub Copilot app (`epic`, `feature-spec` stages) | Supported product — off until enabled; stage transitions and approvals still need DIY stage events | [OpenTelemetry for Copilot](https://docs.github.com/en/copilot/concepts/enterprise/opentelemetry); [Enterprise managed settings](https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/enterprise-administrators/enterprise-managed-settings) | 2026-12-27 |
 | Agent and pseudonymous user identity on spans (`gen_ai.agent.*`, `enduser.pseudo.id`) | Supported product | [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) | 2026-10-01 |
 | Per-session `OTEL_RESOURCE_ATTRIBUTES` surviving managed `resourceAttributes` | **You build this** — unverified (still open after [Lab 25](../labs/lab25.md): it needs admin-deployed managed settings); test before relying on it, and fall back to a per-event `task.id` attribute | [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) | 2026-10-01 |
 | Copilot usage metrics reports API (NDJSON download links) | Supported product | [Copilot usage metrics API](https://docs.github.com/en/rest/copilot/copilot-usage-metrics) | 2026-09-17 |
@@ -427,9 +428,10 @@ Business Case (What It Actually Costs); What Comes Next (What the Author Probabl
   |---|---|---|
   | Copilot CLI | Yes | Yes |
   | VS Code | Yes | Yes |
-  | GitHub Copilot app | Yes | **No** — the `epic` and `feature-spec` stages emit no client OTel |
-  | Copilot cloud agent | Yes | No |
-  | JetBrains | Yes | The key's text names CLI and VS Code only; the support table also ticks JetBrains. Treat it as unconfirmed |
+  | GitHub Copilot app | Yes | Yes |
+  | Copilot in the cloud (sandbox, the default where users can choose) | **No** | No |
+  | Copilot in the cloud (GitHub Actions) | Yes | No |
+  | JetBrains | Yes | The support table ticks it, but the OpenTelemetry reference doesn't name it. Treat it as unconfirmed |
   | Copilot Code Review | **Not a managed-settings client** | No |
 
 - **Portability:** `SKILL.md` files and Spec Kit artifacts are portable across tools. The
