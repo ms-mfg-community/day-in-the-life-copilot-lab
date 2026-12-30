@@ -40,6 +40,38 @@ describe('Courses API (Fastify inject)', () => {
     expect(body.data.credits).toBe(4);
   });
 
+  it.each([
+    ['numeric', { departmentId: 7 }, 7],
+    ['null', { departmentId: null }, null],
+    ['absent', {}, null],
+  ] as const)('POST /api/courses persists a %s departmentId', async (_label, department, expected) => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/courses',
+      payload: { title: 'Calculus I', credits: 4, ...department },
+    });
+    expect(res.statusCode).toBe(201);
+    const body = res.json();
+    expect(body.data.departmentId).toBe(expected);
+
+    const stored = await app.inject({ method: 'GET', url: `/api/courses/${body.data.id}` });
+    expect(stored.statusCode).toBe(200);
+    expect(stored.json()).toEqual(body);
+  });
+
+  it('POST /api/courses rejects a fractional departmentId without creating a course', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/courses',
+      payload: { title: 'Calculus I', credits: 4, departmentId: 7.5 },
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ success: false, error: expect.stringMatching(/\bint(?:eger)?\b/i) });
+    const courses = await app.inject({ method: 'GET', url: '/api/courses' });
+    expect(courses.json().data).toEqual([]);
+  });
+
   it('GET /api/courses/:id returns the created course', async () => {
     const created = await app.inject({
       method: 'POST',
@@ -65,6 +97,10 @@ describe('Courses API (Fastify inject)', () => {
       payload: { title: '', credits: -1 },
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json().success).toBe(false);
+    expect(res.json()).toEqual({
+      success: false,
+      error: expect.stringMatching(/\S/),
+    });
+    expect(res.json().error).not.toMatch(/stack|(?:node|web)[/\\]|zoderror/i);
   });
 });

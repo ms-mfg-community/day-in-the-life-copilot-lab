@@ -51,12 +51,15 @@ async function serverFor(root: string): Promise<{ server: ViteDevServer; sent: u
     server: { middlewareMode: true, ws: false },
   });
   const sent: unknown[] = [];
-  const hot = server.hot as unknown as { send: (...args: unknown[]) => void };
-  const originalSend = hot.send.bind(hot);
-  hot.send = (...args) => {
-    sent.push(args.length === 1 ? args[0] : args);
-    originalSend(...args);
-  };
+  // Vite's client environment sends its own HMR; the legacy server.hot broadcaster
+  // is separate and is used by the plugin when Vite has no module to reload.
+  for (const hot of [server.hot, server.environments.client.hot]) {
+    const originalSend = hot.send.bind(hot);
+    hot.send = (...args: unknown[]) => {
+      sent.push(args.length === 1 ? args[0] : args);
+      (originalSend as (...values: unknown[]) => void)(...args);
+    };
+  }
   await server.transformRequest('/main.js');
   return { server, sent };
 }

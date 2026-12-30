@@ -35,4 +35,4 @@ A failing test surface gives Copilot more accurate context to ground its answers
 
 🤖 **In Copilot CLI (`copilot>`):**
 
-> `Using Context7, in the node/ workspace I have Fastify v4 and Drizzle ORM (better-sqlite3). Show me the idiomatic way to register a route plugin that depends on a Drizzle db instance via Fastify decorators.`
+> `Using Context7, in the node/ workspace I have Fastify v5 and Drizzle ORM (better-sqlite3). Show me the idiomatic way to register a route plugin that depends on a Drizzle db instance via Fastify decorators.`
