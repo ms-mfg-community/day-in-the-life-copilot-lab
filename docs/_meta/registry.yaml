@@ -100,11 +100,16 @@ vally_cli_version_last_verified: "2026-12-17"
 # 2025-11-25-era session handshake.
 mcp_protocol_spec_version: "2026-07-28"
 
-# MCP server pins — re-verified 2026-08-31 against npm registry and each
-# server's own release notes, including compatibility with the 2026-07-28
-# stateless MCP spec revision above. Floating `@latest` tags remain in the
-# per-server `mcp-configs/*/individual/*.json` files for the weekly audit to
-# detect drift; this registry records the *known-good* version.
+# MCP server pins — the *known-good* version of each server. Floating `@latest`
+# tags remain in the per-server `mcp-configs/*/individual/*.json` files for the
+# weekly audit to detect drift.
+#
+# memory, sequential-thinking and filesystem, the three local servers of the
+# prepared core, were re-verified 2026-12-30 on Node.js 22.23.2: initialize
+# (2025-11-25), create_entities and read_graph across processes,
+# list_allowed_directories, list_directory, a refused read outside the root and
+# sequentialthinking all passed. The 2026-07-28 spec above remains the protocol
+# the labs teach.
 #
 # context7 4.9.15 tested 2026-12-27: started through npx, and one lookup from
 # Copilot CLI. 3.0.0 changed HTTP session handling only, and 4.0.0 moved to the
@@ -112,16 +117,15 @@ mcp_protocol_spec_version: "2026-07-28"
 # the resolve-library-id and query-docs tools are unchanged. It needs Node.js
 # >= 20.18.1. Newer 4.9.x releases exist, but not every package feed has them.
 #
-# modelcontextprotocol/servers checked 2026-12-27: release v2.10.0 contains
-# filesystem 2.6.0, memory 2.2.4 and sequential-thinking 2.2.2. These packages
-# moved from date versions to semantic versions, so the date pins below are
-# OLDER although they sort higher, and package managers will not offer the
-# upgrade. GHSA-rppc-7pwm-qf4p (filesystem) is fixed in 2.5.0 and tells users
-# of a date version to install the fix explicitly. Its range is "< 2.5.0", so a
-# scanner may not flag the pin 2026.8.31. The three pins did not move because
-# packaging/core/build/inputs.mjs requires them to equal
-# packaging/core/tools/package.json and package-lock.json. Move all three files
-# together, naming each version explicitly and regenerating the lock with npm.
+# packaging/core/build/inputs.mjs requires the pins of the three local servers
+# to equal packaging/core/tools/package.json and package-lock.json. Move all
+# three files together and regenerate the lock with npm. These servers now use
+# semantic versions, which look older to npm than the former date versions, so
+# name each version explicitly. Release v2.10.0 contains filesystem 2.6.0, but not every
+# package feed has it; 2.5.0 has the fix for GHSA-rppc-7pwm-qf4p (reading very
+# long lines could hold the server at full CPU).
+# Open point: all three servers declare Node.js 24 or newer. The image has
+# Node.js 22.23.2, where they answer the calls above; npm only warns.
 mcp_servers:
   - name: context7
     transport: stdio
@@ -130,9 +134,9 @@ mcp_servers:
     last_verified: "2026-12-27"
   - name: memory
     transport: stdio
-    pin: "2026.1.26"
+    pin: "2.2.4"
     npm_package: "@modelcontextprotocol/server-memory"
-    last_verified: "2026-08-31"
+    last_verified: "2026-12-30"
     note: >-
       Persistent memory is an application-layer convention (e.g. this repo's
       .copilot/lessons pattern), not a protocol-level session — the
@@ -141,9 +145,9 @@ mcp_servers:
       arguments, not an implicit session.
   - name: sequential-thinking
     transport: stdio
-    pin: "2025.12.18"
+    pin: "2.2.2"
     npm_package: "@modelcontextprotocol/server-sequential-thinking"
-    last_verified: "2026-08-31"
+    last_verified: "2026-12-30"
   - name: microsoft-learn
     transport: http
     pin: latest
@@ -170,9 +174,9 @@ mcp_servers:
       work — Lab 12 should make explicit which variant each exercise uses.
   - name: filesystem
     transport: stdio
-    pin: "2026.8.31"
+    pin: "2.5.0"
     npm_package: "@modelcontextprotocol/server-filesystem"
-    last_verified: "2026-09-08"
+    last_verified: "2026-12-30"
     note: "Prepared core only; restricted to this checkout's synthetic fixture directory."
 
 # Azure Monitor / Log Analytics resource API versions for Lab 25 (EPIC-001 U5).
@@ -237,7 +241,7 @@ prepared_core:
     typescript: "5.9.3"
     typescript-language-server: "6.0.0"
     ajv: "8.17.1"
-    js-yaml: "4.1.0"
+    js-yaml: "4.3.3"
   local_mcp: [filesystem, memory, sequential-thinking]
   dotnet_tools:
     csharp-ls: "0.18.0"
