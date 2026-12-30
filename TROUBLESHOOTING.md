@@ -80,8 +80,8 @@ These cover the labs added in Phases 1, 5, 6, and 7 plus the Node parity track.
 
 **Quick Fix:**
 ```bash
-# Confirm Node 18+ and pnpm
-node --version          # Should be >= 18
+# Confirm Node 22+ and pnpm
+node --version          # Should be >= 22
 corepack enable && corepack prepare pnpm@latest --activate
 
 # Reinstall from a clean lockfile

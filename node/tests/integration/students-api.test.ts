@@ -81,4 +81,27 @@ describe('Students API (Fastify inject)', () => {
     expect(res.statusCode).toBe(400);
     expect(res.json().success).toBe(false);
   });
+
+  it('PUT /api/students/:id rejects an invalid enrollment date without partially updating the student', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/students',
+      payload: { firstMidName: 'Ada', lastName: 'Lovelace', enrollmentDate: '2024-09-01' },
+    });
+    expect(created.statusCode).toBe(201);
+    const original = created.json();
+    const url = `/api/students/${original.data.id}`;
+
+    const res = await app.inject({
+      method: 'PUT',
+      url,
+      payload: { firstMidName: 'Changed', enrollmentDate: 'not-a-date' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ success: false, error: 'invalid date' });
+
+    const stored = await app.inject({ method: 'GET', url });
+    expect(stored.statusCode).toBe(200);
+    expect(stored.json()).toEqual(original);
+  });
 });

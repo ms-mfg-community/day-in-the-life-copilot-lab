@@ -17,19 +17,19 @@
   "dependencies": {
     "@fastify/formbody": "^8.0.1",
     "better-sqlite3": "^11.5.0",
-    "drizzle-orm": "^0.36.4",
-    "fastify": "^5.1.0",
-    "zod": "^3.23.8"
+    "drizzle-orm": "^0.45.2",
+    "fastify": "^5.12.2",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@playwright/test": "^1.48.2",
     "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^22.9.0",
-    "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/coverage-v8": "^4.1.12",
     "prettier": "^3.9.6",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.5"
+    "vitest": "^4.1.12"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
