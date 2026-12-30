@@ -151,7 +151,7 @@
   },
   "lab26": {
     "source": "labs/lab26.md",
-    "sourceHash": "85efe05d533a5459",
+    "sourceHash": "1d2e39c4aed1840c",
     "studio": "client/src/labs/lab26.tsx",
     "studioExists": true
   },

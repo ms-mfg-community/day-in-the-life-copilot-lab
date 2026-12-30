@@ -54,7 +54,7 @@ tasks from Lab 24, and the correlation and telemetry path from Lab 25.
   App/CLI version whose canvas picker is available.
 - A local clone of this repository and permission to load its
   project-scoped `.github/extensions/` content.
-- Node.js 18+ (already required by the repo's preflight) and basic
+- Node.js 22+ (already a prerequisite for this workshop) and basic
   familiarity with ES module JavaScript (`*.mjs`) and Vitest for the
   §26.7 extension-authoring exercise.
 - You don't need `gh` authentication or GitHub write access. Every canvas

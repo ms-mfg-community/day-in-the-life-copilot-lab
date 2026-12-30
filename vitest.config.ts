@@ -8,7 +8,9 @@ export default defineConfig({
     // would sink `npm test` for every lab, making AC1 meaningless.
     // See specs/labs/README.md, "Pending contract tests".
     exclude: [...configDefaults.exclude, 'tests/lab-structure/pending/**'],
-    testTimeout: 30000,
+    // Vitest 4 also counts the time in which a test blocks. On Windows, tests that wait for
+    // Git, Bash or a cold WSL start came close to the former 30 seconds.
+    testTimeout: 60000,
     hookTimeout: 30000,
     reporters: ['default'],
     coverage: {
