@@ -17,9 +17,10 @@ const PNPM_LOCKFILE = 'node/pnpm-lock.yaml';
 // A v1 lockfile keeps its tree under `dependencies`, so a reader that only walks
 // `packages` would inspect nothing and report green over a fully downgraded file.
 const SUPPORTED_LOCKFILE_VERSION = 3;
-// These lockfiles carry well over a hundred downloaded entries, so this floor
-// trips only when the map is emptied, renamed or truncated, never on churn.
-const MINIMUM_DOWNLOADED_ENTRIES = 50;
+// The smallest of these lockfiles, the prepared tools, carries 36 downloaded
+// entries, the others hundreds. This floor trips when the map is emptied,
+// renamed or cut off, not when an update drops a few packages.
+const MINIMUM_DOWNLOADED_ENTRIES = 25;
 const REGENERATION_HINT =
   'regenerate with `npm install --registry https://registry.npmjs.org/` on a host that can reach npmjs';
 
