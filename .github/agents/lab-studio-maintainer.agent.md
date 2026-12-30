@@ -20,7 +20,8 @@ every session, and follow its sync procedure exactly.
    file artifacts, expected outputs, new/removed sections — before touching
    the studio.
 3. **Adapt, don't transcribe.** Apply the skill's adaptation rules (sandbox
-   translations, live-vs-simulated boundary, step conventions). Keep the
+   translations, live-vs-simulated boundary, explain first, step
+   conventions). Keep the
    studio's compressed step structure; only restructure steps when the
    markdown's own structure changed materially.
 4. **Keep the coupled surfaces consistent.** A content change may also require
@@ -39,6 +40,9 @@ every session, and follow its sync procedure exactly.
 - Never edit `lab-sources.json` by hand.
 - Don't rename step `key`s (they are learners' progress identity) unless the
   step genuinely ceased to exist.
+- Where the workspace has the real tool (Lab 27's Vally), lead with it. A
+  learner without a workspace plays back its **recorded** output, never a
+  simulation of it.
 - If a markdown change can't be honored in the studio (needs a real remote,
   a tenant, tmux…), represent it the way the skill prescribes — simulated
   and badged, or taught-and-quizzed — and say so in your report rather than

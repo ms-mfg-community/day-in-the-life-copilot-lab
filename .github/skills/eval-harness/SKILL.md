@@ -163,6 +163,14 @@ Store evals in project:
     baseline.json       # Regression baselines
 ```
 
+## Running Evals Automatically
+
+This skill is guidance, not a runner. To turn a definition into a spec that a
+pipeline can execute, use Vally as [Lab 27](../../../labs/lab27.md) teaches it.
+Its worked specs and graders are in `labs/fixtures/lab27/evals/`, and
+`docs/_meta/registry.yaml` pins the CLI version as `vally_cli_version`. A live
+`vally eval` spends AI credits, so lint the spec first.
+
 ## Best Practices
 
 1. **Define evals BEFORE coding** - Forces clear thinking about success criteria
