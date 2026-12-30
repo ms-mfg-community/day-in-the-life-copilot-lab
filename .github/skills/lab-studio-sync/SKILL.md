@@ -53,7 +53,7 @@ Drift detection: `cd lab-studio && npm run drift` (hash baseline in
    is and why someone would use it. After it, the step says what the learner
    just saw. There is no word limit, but a step of 1,000 words is a wall:
    put reference material in a `<Drawer>`.
-5. **Compress, don't dilute.** A lab becomes 2–5 steps. Reference tables and
+5. **Compress, don't dilute.** A lab becomes 2–6 steps. Reference tables and
    key insights survive; platform-specific shell variants (PowerShell/WSL
    duplicates), cleanup checklists, and presenter pacing do not.
 

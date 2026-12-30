@@ -146,7 +146,14 @@ Do not commit on the user's behalf unless explicitly asked.
 ## Scheduling note
 
 This skill is **command-only** by design. If you want consolidation
-on autopilot, add a cron/launchd/Task Scheduler entry that invokes
-`copilot /consolidate-lessons` on a cadence that matches how quickly
-your wiki grows (weekly is a reasonable default). Lab 10 §10.5 shows
-a one-line cron example; no cron is shipped in this repo.
+on autopilot, add a cron/launchd/Task Scheduler entry that starts a
+non-interactive session with `copilot -p "/consolidate-lessons --scope project"`
+plus the tool approvals it needs, on a cadence that matches how quickly
+your wiki grows (weekly is a reasonable default).
+
+A non-interactive run cannot ask for permission, so it denies any tool
+request that no allow rule approves. Prefer narrow `--allow-tool` rules or
+`--assisted-approval` over the blanket `--allow-all-tools`, and rehearse
+with this skill's `--dry-run` first. [Lab 10](../../../labs/lab10.md)
+§10.5d shows an example command and explains the trade-offs; no schedule
+is shipped in this repo.
