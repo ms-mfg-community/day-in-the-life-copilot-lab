@@ -18,8 +18,9 @@ const PNPM_LOCKFILE = 'node/pnpm-lock.yaml';
 // `packages` would inspect nothing and report green over a fully downgraded file.
 const SUPPORTED_LOCKFILE_VERSION = 3;
 // The smallest of these lockfiles, the prepared tools, carries 36 downloaded
-// entries, the others hundreds. This floor trips when the map is emptied,
-// renamed or cut off, not when an update drops a few packages.
+// entries, the others hundreds. This floor only keeps the guards from passing
+// over an emptied, renamed or mostly missing map. It does not prove that the
+// lockfile is complete: `npm ci` does, and refuses one that lacks a package.
 const MINIMUM_DOWNLOADED_ENTRIES = 25;
 const REGENERATION_HINT =
   'regenerate with `npm install --registry https://registry.npmjs.org/` on a host that can reach npmjs';
