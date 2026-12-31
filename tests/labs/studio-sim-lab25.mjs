@@ -822,7 +822,7 @@ test('A2.1 the span tree has the shape of one turn and says that its numbers are
   const before = await progress(page);
 
   assert.match(
-    await page.evaluate(() => document.querySelector('figure.idg')?.previousElementSibling?.textContent ?? ''),
+    await page.evaluate(() => document.querySelector('figure.idg')?.closest('.sim-frame')?.previousElementSibling?.textContent ?? ''),
     /The tree has the shape of one turn\. Its numbers are sums over many turns, from sample data\.$/,
     'it sits right above the span tree so the learner reads it before 113.2 AIC',
   );
@@ -841,9 +841,11 @@ test('A2.2 every part of the span tree still works: 113.2 to 226.4 and back, wit
 
   assert.equal(await tree.locator('.idg-total strong').innerText(), '113.2 AIC');
   await chat.click();
+  assert.deepEqual(await progress(page), {}, 'selecting a span alone does not complete the step');
   await tree.getByRole('button', { name: /All spans/ }).click();
   assert.equal(await tree.locator('.idg-total strong').innerText(), '226.4 AIC');
   assert.equal(await chat.locator('.idg-tag').innerText(), 'counted');
+  assert.equal((await progress(page))['lab25/telemetry'], true, 'selecting a span and switching the sum completes the step');
   await tree.getByRole('button', { name: /Root only/ }).click();
   assert.equal(await tree.locator('.idg-total strong').innerText(), '113.2 AIC');
   assert.equal(await chat.locator('.idg-tag').innerText(), 'filtered out');
@@ -856,15 +858,56 @@ test('A2.2 every part of the span tree still works: 113.2 to 226.4 and back, wit
   await shot(page, 'lab25-A2-2-span-tree-toggled.png');
 });
 
-test('A2.3 step 1 has no simulation of its own: Lab 25\'s one SimFrame is step 2\'s console', async () => {
+test('A2.3 step 1 has its own span-tree exercise and step 2 keeps its console', async () => {
   const page = await openTelemetry();
   const bench = watchBench(page);
 
-  assert.equal(await page.locator('.sim-frame').count(), 0);
+  assert.equal(await page.locator('.sim-frame').count(), 1);
+  assert.equal(await page.locator('.sim-frame .sim-title').innerText(), 'Explore the span tree');
   assert.equal(await page.locator('.rail-steps button').count(), 2, 'two steps, as the spec says for Loop A');
   assert.deepEqual(await page.locator('.rail-steps button').allInnerTexts().then((texts) => texts.map((text) => text.replace(/\s+/g, ' ').trim())), [
     'See what a turn did, and what it used',
     'Ask the records a question',
   ]);
+  await page.locator('.rail-steps button').nth(1).click();
+  assert.equal(await page.locator('.sim-frame').count(), 1);
+  assert.equal(await page.locator('.sim-frame .sim-title').innerText(), 'KQL preset console');
+  bench.assertNoBenchCalls();
+});
+
+test('A2.4 the unit alone cannot complete, a span can follow the switch, and Reset keeps signed-out progress', async () => {
+  const page = await openTelemetry();
+  const bench = watchBench(page);
+  const frame = page.locator('.manual .sim-frame');
+  const tree = frame.locator('figure.idg');
+  const unit = tree.locator('[data-diagram-node="github.copilot.nano_aiu"]');
+  const chat = tree.locator('[data-diagram-node="chat"]');
+  const all = tree.getByRole('button', { name: /All spans/ });
+  const root = tree.getByRole('button', { name: /Root only/ });
+
+  assert.deepEqual(await progress(page), {});
+  assert.equal(await frame.locator('.sim-chip').count(), 0);
+  assert.equal(await page.locator('.verify-card').getByText('Optional: check your work in the workspace', { exact: true }).count(), 1);
+  const note = page.locator('.manual .note').filter({ hasText: 'With a workspace' });
+  assert.match(await note.innerText(), /Select a span and switch the sum to complete this step without a workspace\./);
+  assert.match(await note.innerText(), /With a workspace, select Insert for me and then Verify to check the settings\./);
+
+  await root.click();
+  await unit.click();
+  await all.click();
+  assert.deepEqual(await progress(page), {}, 'selecting the unit and switching is not selecting a span');
+  assert.equal(await frame.locator('.sim-chip').count(), 0);
+  await chat.click();
+  assert.equal((await progress(page))['lab25/telemetry'], true, 'switching before selecting a span also completes');
+  assert.equal(await frame.locator('.sim-chip').innerText(), '✓ Step complete');
+
+  await frame.getByRole('button', { name: 'Reset ↺', exact: true }).click();
+  assert.equal(await tree.locator('.idg-total strong').innerText(), '113.2 AIC');
+  assert.equal(await tree.locator('[data-diagram-node][aria-pressed="true"]').count(), 0);
+  assert.equal(await frame.locator('.sim-chip').innerText(), '✓ Step complete');
+  assert.equal((await progress(page))['lab25/telemetry'], true, 'Reset keeps step progress');
+  await page.reload();
+  await frame.locator('.sim-chip').waitFor();
+  assert.equal((await progress(page))['lab25/telemetry'], true, 'completion is saved in the browser');
   bench.assertNoBenchCalls();
 });

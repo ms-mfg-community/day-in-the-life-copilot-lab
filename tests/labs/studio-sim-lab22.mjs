@@ -671,6 +671,7 @@ test('A2.1 the figure loads, and Enlarge, Esc and the text description work', as
 
   assert.equal(await figure.count(), 1);
   const image = figure.locator('img');
+  await image.scrollIntoViewIfNeeded();
   await page.waitForFunction((el) => el.complete && el.naturalWidth > 0, await image.elementHandle());
   assert.equal(await image.evaluate((img) => img.naturalWidth), 1600, 'the capture loads at 1600 px');
   await shot(page, 'lab22-A2-figure-in-the-manual.png');

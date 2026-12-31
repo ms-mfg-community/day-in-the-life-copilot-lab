@@ -194,6 +194,28 @@ test('homeAndRail.browser.showFiveTracksAndPreserveExistingProgressAndNumericLoc
   assert.match(await page.locator('.rail-steps button').last().innerText(), /marketplace/i);
 });
 
+test('bench.browser.statusLampNamesTheCopilotSessionInEveryState', async () => {
+  let active = false;
+  let busy = false;
+  await page.route('**/api/session/meta', (route) => route.fulfill({ json: {
+    active, busy, sessionId: active ? 'test-session' : null, selectedAgent: null, model: null,
+    agents: [], skills: [], mcpServers: [], instructions: [],
+  } }));
+  const lamp = page.locator('.bench .lamp');
+  for (const [sessionActive, sessionBusy, label, state] of [
+    [false, false, 'no Copilot session', 'off'],
+    [true, false, 'Copilot idle', 'idle'],
+    [true, true, 'Copilot working', 'busy'],
+  ]) {
+    active = sessionActive;
+    busy = sessionBusy;
+    await page.reload();
+    await lamp.getByText(label, { exact: true }).waitFor();
+    assert.equal(await lamp.getAttribute('class'), `lamp ${state}`);
+    assert.equal(await page.getByRole('region', { name: 'Workspace', exact: true }).count(), 1);
+  }
+});
+
 const resetEndpoint = '**/api/sandbox/reset';
 const resetButton = () => page.getByRole('button', { name: 'reset workspace', exact: true });
 const firstTrackProgress = () => page.locator('.rail-track-progress').first();
@@ -248,7 +270,7 @@ test('rail.browser.aRunningWorkspaceRefusalPreservesProgressAndFilesUntilARealRe
     agents: [], skills: [], mcpServers: [], instructions: [],
   } }));
   await page.reload();
-  await page.getByText('session idle', { exact: true }).waitFor();
+  await page.getByText('Copilot idle', { exact: true }).waitFor();
   const before = await progress();
   assert.equal(before['lab01/marketplace'], true);
   const file = 'qa-reset-sentinel.txt';
@@ -601,6 +623,7 @@ test('mergedDiagrams.browser.builtLab25And27KeepTheirCostControlsIndependentAcro
   assert.equal(await span.locator('.idg-total strong').innerText(), '226.4 AIC');
   assert.equal(await chat.getAttribute('aria-pressed'), 'true');
   assert.equal(await chat.locator('.idg-tag').innerText(), 'counted');
+  assert.equal((await progress())['lab25/telemetry'], true, 'the span exercise completes Lab 25');
   await span.getByRole('button', { name: /Root only/ }).click();
   assert.equal(await span.locator('.idg-total strong').innerText(), '113.2 AIC');
   assert.equal(await chat.locator('.idg-tag').innerText(), 'filtered out');
@@ -641,7 +664,7 @@ test('mergedDiagrams.browser.builtLab25And27KeepTheirCostControlsIndependentAcro
   await page.setViewportSize({ width: 390, height: 844 });
   await span.getByRole('button', { name: /All spans/ }).click();
   assert.equal(await span.locator('.idg-total strong').innerText(), '226.4 AIC');
-  assert.deepEqual(await progress(), beforeProgress, 'exploring diagrams does not complete either lab');
+  assert.deepEqual(await progress(), { ...beforeProgress, 'lab25/telemetry': true }, 'only the completed span exercise changes progress');
 });
 
 // Track 5 labs whose first step is interactive. Per lab: the cards Step 1 writes, the terminal

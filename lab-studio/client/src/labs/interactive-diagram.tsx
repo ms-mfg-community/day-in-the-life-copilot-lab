@@ -1,4 +1,4 @@
-import { useReducer, type KeyboardEvent, type ReactNode } from "react";
+import { useReducer, useRef, type KeyboardEvent, type ReactNode } from "react";
 import {
   bandHighlights,
   canStep,
@@ -19,9 +19,11 @@ import {
   type PipelineBand,
   type PipelineStage,
   type SpanSpec,
+  type SpanTreeAction,
   type StageFact,
   type UnitSpec,
 } from "./diagram-logic";
+import { useSim } from "./kit";
 
 /**
  * Interactive diagrams for the lab manuals. What is selected and what is summed is decided by
@@ -118,6 +120,16 @@ export function SpanTreeDiagram({
     selected: null,
     mode: "root",
   });
+  const { complete } = useSim();
+  const explored = useRef({ span: false, sum: false });
+  const act = (action: SpanTreeAction): void => {
+    if (action.type === "select" && action.id !== state.selected && spans.some((span) => span.id === action.id)) {
+      explored.current.span = true;
+    }
+    if (action.type === "mode" && action.mode !== state.mode) explored.current.sum = true;
+    dispatch(action);
+    if (explored.current.span && explored.current.sum) complete();
+  };
   const inspectorId = `${id}-inspector`;
   const selectedSpan = spans.find((span) => span.id === state.selected);
   const unitSelected = state.selected === unit.id;
@@ -153,7 +165,7 @@ export function SpanTreeDiagram({
                     aria-pressed={selected}
                     aria-controls={inspectorId}
                     data-diagram-node={span.id}
-                    onClick={() => dispatch({ type: "select", id: span.id })}
+                    onClick={() => act({ type: "select", id: span.id })}
                   >
                     <Radio on={selected} />
                     <span className="idg-node-main">
@@ -178,7 +190,7 @@ export function SpanTreeDiagram({
               aria-pressed={unitSelected}
               aria-controls={inspectorId}
               data-diagram-node={unit.id}
-              onClick={() => dispatch({ type: "select", id: unit.id })}
+              onClick={() => act({ type: "select", id: unit.id })}
             >
               <Radio on={unitSelected} />
               <span className="idg-node-main">
@@ -200,14 +212,14 @@ export function SpanTreeDiagram({
             <button
               type="button"
               aria-pressed={state.mode === "root"}
-              onClick={() => dispatch({ type: "mode", mode: "root" })}
+              onClick={() => act({ type: "mode", mode: "root" })}
             >
               <Radio on={state.mode === "root"} /> Root only
             </button>
             <button
               type="button"
               aria-pressed={state.mode === "all"}
-              onClick={() => dispatch({ type: "mode", mode: "all" })}
+              onClick={() => act({ type: "mode", mode: "all" })}
             >
               <Radio on={state.mode === "all"} /> All spans
             </button>

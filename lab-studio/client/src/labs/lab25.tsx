@@ -86,6 +86,7 @@ export const lab25: Lab = {
       title: "See what a turn did, and what it used",
       kind: "mixed",
       verifyId: "lab25/telemetry",
+      simCompletes: true,
       body: (
         <>
           <p>
@@ -115,23 +116,25 @@ export const lab25: Lab = {
             the shape of one turn. Its numbers are sums over many turns,
             from sample data.
           </p>
-          <SpanTreeDiagram
-            id="lab25-span-tree"
-            title="span tree and the 2× AIC double-count trap"
-            spans={SPAN_TREE}
-            unit={AIC_UNIT}
-            rule={
-              <>
-                <strong>CRITICAL:</strong> Always filter{" "}
-                <code>
-                  SpanName == &quot;invoke_agent&quot; and
-                  isempty(ParentSpanId)
-                </code>{" "}
-                when summing AIC. Summing all spans double-counts every chat
-                span (2×).
-              </>
-            }
-          />
+          <SimFrame title="Explore the span tree" completesStep="lab25/telemetry">
+            <SpanTreeDiagram
+              id="lab25-span-tree"
+              title="span tree and the 2× AIC double-count trap"
+              spans={SPAN_TREE}
+              unit={AIC_UNIT}
+              rule={
+                <>
+                  <strong>CRITICAL:</strong> Always filter{" "}
+                  <code>
+                    SpanName == &quot;invoke_agent&quot; and
+                    isempty(ParentSpanId)
+                  </code>{" "}
+                  when summing AIC. Summing all spans double-counts every chat
+                  span (2×).
+                </>
+              }
+            />
+          </SimFrame>
           <h2>What you just saw</h2>
           <p>
             The total doubled, although nothing more was used. Every model
@@ -161,12 +164,11 @@ export const lab25: Lab = {
             label="enterprise/managed-settings.telemetry.json"
           />
           <Note>
-            To mark this step complete, select <strong>Insert for
-            me</strong> and then <strong>Verify</strong>. On the hosted
-            site, that needs a workspace: sign in with a GitHub account
-            that has Copilot, and select <strong>Start workspace</strong>.
-            Without one, go on to the next step. This one then stays
-            unchecked.
+            Select a span and switch the sum to complete this step without
+            a workspace. With a workspace, select <strong>Insert for me</strong>{" "}
+            and then <strong>Verify</strong> to check the settings. To get
+            one on the hosted site, sign in with a GitHub account that has
+            Copilot, and select <strong>Start workspace</strong>.
           </Note>
           <Note>
             <strong>At work:</strong> recording prompts isn&apos;t a

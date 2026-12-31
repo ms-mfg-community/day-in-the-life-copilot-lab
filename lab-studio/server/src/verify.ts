@@ -122,7 +122,9 @@ function recordedVerdicts(): boolean[] {
 /** Step 2 needs three graded runs of its own eval, in any order: case 1 alone passes, two cases catch the bad agent, and both pass with the better one. What is missing, or nothing. */
 function missingRoutingRun(): VerifyResult | undefined {
   // The saved verdicts tell the runs apart. Vally's exit code says that a case failed only with --require-pass.
-  const runs = realLab27Runs(/^vally\s+eval\b/).length === 0 ? [] : lab27Runs().filter((tries) => tries.every((row) => row.evalName === "contoso-reviewer-routing" && row.gradeResult));
+  const runs = realLab27Runs(/^vally\s+eval\b/).length === 0 ? [] : lab27Runs()
+    .map((tries) => tries.filter((row) => row.evalName === "contoso-reviewer-routing"))
+    .filter((tries) => tries.length > 0 && tries.every((row) => typeof row.gradeResult?.passed === "boolean"));
   const passed = (tries: SavedTry[]): boolean => tries.every((row) => row.gradeResult?.passed === true);
   if (!runs.some((tries) => tries.length === 1 && passed(tries))) return fail("Insert the three files above, and run the eval with case 1 only. It should end with exit code 0.");
   if (!runs.some((tries) => tries.length > 1 && !passed(tries))) return fail("Now insert the eval file with both cases, and run it. Case 2 should catch the bad agent: exit code 1.");

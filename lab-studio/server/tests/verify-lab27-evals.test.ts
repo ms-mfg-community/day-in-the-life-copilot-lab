@@ -90,6 +90,17 @@ async function terminal(line: string, mode: StudioMode = "local") {
 const ROUTING = routingFiles(VALID_EVAL);
 const GATE = "vally eval --suite pr-gate --executor mock --require-pass";
 const GRADE_FIVE = "vally grade -e evals/comparisons/t4-models/eval.yaml --require-pass < evals/fixtures/five-tries.jsonl";
+const ROUTING_EVAL = "contoso-reviewer-routing";
+
+const trial = (evalName = ROUTING_EVAL, passed?: boolean) => ({
+  type: "trial-result",
+  evalName,
+  ...(passed === undefined ? {} : { gradeResult: { passed } }),
+});
+
+function saveTrials(run: string, tries: readonly { type: string; evalName: string; gradeResult?: { passed?: boolean } }[]): void {
+  writeWorkspaceFile(`vally-results/${run}/results.jsonl`, `${tries.map((row) => JSON.stringify(row)).join("\n")}\n`);
+}
 
 function writeValidWorkspace(): void {
   writeWorkspaceFile(GRADER_PATH, VALID_GRADER);
@@ -190,6 +201,32 @@ describe("Lab 27 real Vally and honest Verify", () => {
       writeValidWorkspace();
     }
   }, 60_000);
+
+  it("step 2: mixed results files count only the routing eval's graded tries", async () => {
+    writeValidWorkspace();
+    commandHistory.push({ line: GATE, mode: "shell", at: Date.now(), exitCode: 0, real: true });
+    saveTrials("case-one", [trial("another-eval"), trial(ROUTING_EVAL, true), { type: "run-info", evalName: ROUTING_EVAL }]);
+    saveTrials("bad-agent", [trial("another-eval", true), trial(ROUTING_EVAL, true), trial(ROUTING_EVAL, false)]);
+    saveTrials("better-agent", [trial(ROUTING_EVAL, true), trial("another-eval", false), trial(ROUTING_EVAL, true)]);
+    saveTrials("only-another-eval", [trial("another-eval", true)]);
+
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: true });
+  });
+
+  it("step 2: files with no routing tries or ungraded routing tries cannot satisfy a run", async () => {
+    writeValidWorkspace();
+    commandHistory.push({ line: GATE, mode: "shell", at: Date.now(), exitCode: 0, real: true });
+    saveTrials("only-another-eval", [trial("another-eval", true)]);
+    saveTrials("ungraded-routing", [trial(ROUTING_EVAL), trial("another-eval", true)]);
+    saveTrials("no-verdict-routing", [{ ...trial(ROUTING_EVAL), gradeResult: {} }]);
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/case 1 only/) });
+
+    saveTrials("case-one", [trial("another-eval"), trial(ROUTING_EVAL, true)]);
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/with both cases/) });
+
+    saveTrials("ungraded-two", [trial(ROUTING_EVAL, true), trial(ROUTING_EVAL), trial("another-eval", true)]);
+    expect(await runVerify("lab27/eval-spec", "local")).toMatchObject({ pass: false, message: expect.stringMatching(/with both cases/) });
+  });
 
   it("real shipped guard and cost tools leave inspectable output", async () => {
     const hook = await runVallyCommand({ args: ["node", "evals/guards/hooks/pre-tool-guard.cjs"], stdinFile: "evals/fixtures/hook-payload-git-push.json", mode: "local", root: SANDBOX_DIR });
