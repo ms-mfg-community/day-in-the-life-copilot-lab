@@ -20,7 +20,7 @@ import { QA_KEY } from "../../client/src/labs/sims/lab25/fixture.js";
 
 /**
  * Lab 25's two steps as the manual renders them, and the console's markup in each state it can be in: what the steps hold and in
- * what order, that step 1 is the one it was with one added line, the words a learner reads before opening anything, the
+ * what order, that step 1 completes through its span tree, the words a learner reads before opening anything, the
  * controls and what they announce through aria-pressed, and the rules every simulation keeps (no reserved names, no browser globals
  * at render, files under 400 lines). The steps are imported through Vite, as the lessons are, and rendered the way
  * phase6-rendered.test.ts renders every step body.
@@ -115,14 +115,14 @@ const rowsOf = (html: string): { kind: string; joined: string; selected: string;
     text: plain(m[4] ?? ""),
   }));
 
-describe("step 1 is what it was, with one added line", () => {
+describe("step 1 completes through the span tree", () => {
   it("step1.theStep.keepsItsKeyKindAndVerifier", () => {
     expect({ key: telemetry.key, kind: telemetry.kind, verifyId: telemetry.verifyId, quiz: Boolean(telemetry.quiz), simCompletes: Boolean(telemetry.simCompletes) }).toEqual({
       key: "lab25/telemetry",
       kind: "mixed",
       verifyId: "lab25/telemetry",
       quiz: false,
-      simCompletes: false,
+      simCompletes: true,
     });
   });
 
@@ -134,8 +134,11 @@ describe("step 1 is what it was, with one added line", () => {
 
   it("step1.theSchematicLine.sitsRightBeforeTheSpanTree", () => {
     const html = htmlOf(telemetry.body);
+    const line = html.indexOf("The tree has the shape of one turn.");
 
-    expect(html.indexOf("Schematic, not a single trace") < html.indexOf("<figure")).toBe(true);
+    expect(line).toBeGreaterThan(-1);
+    expect(html.slice(line)).toMatch(/^[^<]*<\/p><section class="sim-frame"/);
+    expect(html.indexOf("<figure")).toBeGreaterThan(html.indexOf('class="sim-frame"'));
   });
 
   it("step1.theSchematicLine.doesNotSayTheDoubledTotalBeforeALearnerToggles", () => {
@@ -154,11 +157,21 @@ describe("step 1 is what it was, with one added line", () => {
     );
   });
 
-  it("step1.theStep.holdsNoSimulationAndNoSecondFileCard", () => {
+  it("step1.theStep.holdsOneBoundExerciseAndNoSecondFileCard", () => {
     const html = htmlOf(telemetry.body);
     const cards = elements(telemetry.body).filter((element) => typeof element.props.path === "string");
+    const frame = elements(telemetry.body).find((element) => element.props.completesStep === "lab25/telemetry");
 
-    expect([html.includes('class="sim-frame"'), cards.length]).toEqual([false, 1]);
+    expect([html.includes('class="sim-frame"'), cards.length]).toEqual([true, 1]);
+    expect(elements(frame?.props.children as ReactNode).some((element) => element.props.id === "lab25-span-tree")).toBe(true);
+  });
+
+  it("step1.theNote.makesTheExerciseEnoughAndTheWorkspaceCheckOptional", () => {
+    const text = plain(htmlOf(telemetry.body));
+
+    expect(text).toContain("Select a span and switch the sum to complete this step without a workspace.");
+    expect(text).toContain("With a workspace, select Insert for me and then Verify to check the settings.");
+    expect(text).not.toContain("This one then stays unchecked");
   });
 });
 

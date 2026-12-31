@@ -601,6 +601,7 @@ test('mergedDiagrams.browser.builtLab25And27KeepTheirCostControlsIndependentAcro
   assert.equal(await span.locator('.idg-total strong').innerText(), '226.4 AIC');
   assert.equal(await chat.getAttribute('aria-pressed'), 'true');
   assert.equal(await chat.locator('.idg-tag').innerText(), 'counted');
+  assert.equal((await progress())['lab25/telemetry'], true, 'the span exercise completes Lab 25');
   await span.getByRole('button', { name: /Root only/ }).click();
   assert.equal(await span.locator('.idg-total strong').innerText(), '113.2 AIC');
   assert.equal(await chat.locator('.idg-tag').innerText(), 'filtered out');
@@ -641,7 +642,7 @@ test('mergedDiagrams.browser.builtLab25And27KeepTheirCostControlsIndependentAcro
   await page.setViewportSize({ width: 390, height: 844 });
   await span.getByRole('button', { name: /All spans/ }).click();
   assert.equal(await span.locator('.idg-total strong').innerText(), '226.4 AIC');
-  assert.deepEqual(await progress(), beforeProgress, 'exploring diagrams does not complete either lab');
+  assert.deepEqual(await progress(), { ...beforeProgress, 'lab25/telemetry': true }, 'only the completed span exercise changes progress');
 });
 
 // Track 5 labs whose first step is interactive. Per lab: the cards Step 1 writes, the terminal
