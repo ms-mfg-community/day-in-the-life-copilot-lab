@@ -9,10 +9,10 @@ function StatusLamp(): JSX.Element {
   const state = !meta?.active ? "off" : copilotBusy ? "busy" : "idle";
   const label =
     state === "off"
-      ? "no session"
+      ? "no Copilot session"
       : state === "busy"
-        ? "copilot working"
-        : "session idle";
+        ? "Copilot working"
+        : "Copilot idle";
   return (
     <div className={`lamp ${state}`} title={meta?.sessionId ?? undefined}>
       <span className="lamp-dot" />

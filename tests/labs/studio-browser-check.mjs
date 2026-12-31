@@ -194,6 +194,28 @@ test('homeAndRail.browser.showFiveTracksAndPreserveExistingProgressAndNumericLoc
   assert.match(await page.locator('.rail-steps button').last().innerText(), /marketplace/i);
 });
 
+test('bench.browser.statusLampNamesTheCopilotSessionInEveryState', async () => {
+  let active = false;
+  let busy = false;
+  await page.route('**/api/session/meta', (route) => route.fulfill({ json: {
+    active, busy, sessionId: active ? 'test-session' : null, selectedAgent: null, model: null,
+    agents: [], skills: [], mcpServers: [], instructions: [],
+  } }));
+  const lamp = page.locator('.bench .lamp');
+  for (const [sessionActive, sessionBusy, label, state] of [
+    [false, false, 'no Copilot session', 'off'],
+    [true, false, 'Copilot idle', 'idle'],
+    [true, true, 'Copilot working', 'busy'],
+  ]) {
+    active = sessionActive;
+    busy = sessionBusy;
+    await page.reload();
+    await lamp.getByText(label, { exact: true }).waitFor();
+    assert.equal(await lamp.getAttribute('class'), `lamp ${state}`);
+    assert.equal(await page.getByRole('region', { name: 'Workspace', exact: true }).count(), 1);
+  }
+});
+
 const resetEndpoint = '**/api/sandbox/reset';
 const resetButton = () => page.getByRole('button', { name: 'reset workspace', exact: true });
 const firstTrackProgress = () => page.locator('.rail-track-progress').first();
@@ -248,7 +270,7 @@ test('rail.browser.aRunningWorkspaceRefusalPreservesProgressAndFilesUntilARealRe
     agents: [], skills: [], mcpServers: [], instructions: [],
   } }));
   await page.reload();
-  await page.getByText('session idle', { exact: true }).waitFor();
+  await page.getByText('Copilot idle', { exact: true }).waitFor();
   const before = await progress();
   assert.equal(before['lab01/marketplace'], true);
   const file = 'qa-reset-sentinel.txt';
